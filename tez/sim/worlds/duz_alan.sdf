@@ -78,7 +78,6 @@
         <filename>model://insan/meshes/walk_tez.dae</filename>
       </animation>
       <plugin filename="InsanHareket" name="tez::InsanHareket">
-        <speed>1.4</speed>
         <follow_model>insan_izle</follow_model>
       </plugin>
     </actor>

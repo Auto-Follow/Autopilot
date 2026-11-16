@@ -119,3 +119,28 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Bilinen sınır:** "geride" insanın arkası değil dünyanın batısı. İnsan dönünce bakış onunla dönmez (dönme parçasında ele alınacak).
 
 **Ne gördüm:** `insan_izle`'ye Follow deyince pencere insanı takip ediyor.
+
+## Adım 6 — İnsan komutla hareket ediyor; klavye Gazebo'nun Teleop paneliyle (16.11.2026)
+
+**Ne yapıldı**
+- `InsanHareket` artık kendi başına yürümüyor; komut bekliyor. Komut Gazebo'nun standart hız mesajı
+  (`gz.msgs.Twist`, "cmd_vel"), konu `/model/insan/cmd_vel`: ileri hız [m/s] ve dönüş hızı [rad/s, sola artı].
+- Her adımda önce döner, sonra baktığı yöne ilerler. Hız varsa yürüme, yoksa durma hareketi oynar; hareket
+  değişince yenisi baştan başlar. Eksi hız 0 sayılır (geri yürüme yok).
+- `duz_alan.sdf`: `<speed>` satırı çıktı.
+
+**Nasıl sürülür (kod yok, hepsi Gazebo penceresinden)**
+1. Entity Tree'de `insan_izle` → sağ tık → Follow.
+2. Sağ üstteki üç nokta menüsü → Teleop.
+3. Topic: `/model/insan/cmd_vel` (Enter). Forward 1.4, Yaw 0.5.
+4. "Input from keyboard" açılır, 3B görüntüye bir kez tıklanır. W ileri, A / D dönüş, tuş bırakılınca durur.
+
+**Kararlar**
+- Komut biçimi Gazebo'nun standart `cmd_vel` mesajı: robotların sürüldüğü mesaj ve Gazebo'nun hazır Teleop paneli
+  bunu gönderiyor; klavye için ayrı program yazılmadı.
+- Sürüş oyunlardaki gibi: ileri tuşu insanın baktığı yöne yürütür.
+
+**Henüz yok (sıradaki parça: doğal hareket):** hızlanma ve yavaşlama (komut gelince hız anında değişir), koşma
+(hız ne olursa olsun yürüme hareketi), durduğu yerde dönerken adım atma.
+
+**Ne gördüm:** insan başta duruyor; tuşla yürüyor, bırakınca duruyor.
