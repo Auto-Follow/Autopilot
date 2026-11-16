@@ -144,3 +144,42 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 (hız ne olursa olsun yürüme hareketi), durduğu yerde dönerken adım atma.
 
 **Ne gördüm:** insan başta duruyor; tuşla yürüyor, bırakınca duruyor.
+
+## Adım 7 — Doğal hareket ve çim zemin (16–17.11.2026)
+
+**Ne yapıldı: insanın hareketi (`InsanHareket`, 276 satır)**
+- Hızlanma ve yavaşlama: yürürken 2.0, koşarken 2.5 m/s². En yüksek hız 6 m/s.
+- Koşma: hız 2.1 m/s'yi geçince koşma hareketi (`run_tez.dae`), 1.9'un altında yürüme.
+- Hızlıyken dönüş yumuşar (yana ivme sınırı: yürürken 1.5, koşarken 3.0 m/s²).
+- İleri komut yokken dönüş istenirse insan olduğu yerde, adım atarak döner; dönüş hızı komutun 2 katı.
+- Dururken adımını bitirir: ayakların yan yana geleceği noktada duracak şekilde fren yapar, sonra durma pozuna geçer.
+- Yürüme ↔ koşma geçişi de yalnız ayakların yan yana geldiği anda yapılır.
+- Sayıların hepsi `InsanHareket.cpp`'nin başında adlarıyla durur.
+
+**Ne yapıldı: zemin**
+- `tez/sim/models/cim_zemin/`: çim fotoğrafı (ambientCG Grass001, CC0; 1.55 kat açıldı) ve onu 1.4 m'de bir
+  tekrarlayan 500 m × 500 m düz kare. `duz_alan.sdf`'te zeminin görünüşü düz renk yerine bu oldu.
+
+**Benim bulgularım ve kararlar**
+- Dururken 0.3 m'lik çemberde dönmek "yeterince küçük değil" → olduğu yerde dönüş.
+- Dönerken yavaşlaması "saçma" → kaldırıldı. Yay yarıçapı = hız ÷ dönüş hızı; dar yay için Teleop'ta Yaw artırılır
+  (1.4 m/s'de Yaw 0.75 → 1.9 m).
+- Yürümeden koşmaya geçiş ve durunca poz sıçraması "biraz göze batıyor" → geçişler ayakların yan yana geldiği ana
+  alındı.
+- "Dönüş hâlâ aynı" sorununun sebebi hareket değil görüntüydü: Follow bakışı insanla birlikte dönüyor ve düz, tek
+  renk zeminde dönüş anlaşılmıyordu. Dokulu zemin bunun için eklendi (kamera adımını beklemedi).
+- Zemin rengi dron rahat seçilsin diye açıldı (1.25 → 1.4 → 1.5 → 1.6 → 1.55 kat).
+- İnsanın boyu 172 cm (model dosyasından ölçüldü).
+
+**Kullanım notları**
+- Takip kamerası geride kalmasın: üç nokta menüsü → "Camera Tracking Config" → Follow P Gain 1.
+- Follow bakışı insanın arkasında kalır (oyunlardaki üçüncü şahıs bakışı).
+
+**Bilinen sınırlar**
+- Yerinde dönerken adımlar yürüme hareketinin tam boy adımları; "yerinde yürüyor" gibi görünür. Küçük adımlar için
+  ayrı bir dönme hareketi üretmek gerekir.
+- Gazebo iki hareketi karıştıramaz; geçişte kollarda küçük bir sıçrama kalabilir.
+- Aynı çim fotoğrafı tekrarlandığı için yukarıdan düzenli bir desen sezilebilir.
+- Her seferinde Teleop açıp konu yazmak uğraştırıcı; ileride ana arayüze kolay bir insan yönlendirme eklenecek.
+
+**Ne gördüm:** dönüş anlaşılıyor; yürüme, durma ve koşmada ayak kayması görmedim. Son renk ayarına (1.55) bakmadım.

@@ -36,15 +36,21 @@
         </collision>
         <visual name="visual">
           <geometry>
-            <plane>
-              <normal>0 0 1</normal>
-              <size>500 500</size>
-            </plane>
+            <mesh>
+              <uri>model://cim_zemin/meshes/zemin.obj</uri>
+            </mesh>
           </geometry>
           <material>
-            <ambient>0.30 0.45 0.20 1</ambient>
-            <diffuse>0.30 0.45 0.20 1</diffuse>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
             <specular>0.05 0.05 0.05 1</specular>
+            <pbr>
+              <metal>
+                <albedo_map>model://cim_zemin/materials/textures/cim.jpg</albedo_map>
+                <metalness>0</metalness>
+                <roughness>1</roughness>
+              </metal>
+            </pbr>
           </material>
         </visual>
         <pose>0 0 0 0 -0 0</pose>
@@ -76,6 +82,9 @@
       </animation>
       <animation name="walk">
         <filename>model://insan/meshes/walk_tez.dae</filename>
+      </animation>
+      <animation name="run">
+        <filename>model://insan/meshes/run_tez.dae</filename>
       </animation>
       <plugin filename="InsanHareket" name="tez::InsanHareket">
         <follow_model>insan_izle</follow_model>

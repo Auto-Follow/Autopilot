@@ -35,5 +35,4 @@ Kopyalar 15.11.2026'da üretildi. Üreten araç bu dalda değildir; `arsiv/m06-h
 
 ## Bilinen sınırlar
 
-- 16.11.2026'da gözle kontrol edildi: duran insanda tabanlar zeminde; yürüyen insanda basan ayak kaymıyor.
-  Koşma henüz kontrol edilmedi.
+- 16.11.2026'da gözle kontrol edildi: duran insanda tabanlar zeminde; yürüyen ve koşan insanda basan ayak kaymıyor.

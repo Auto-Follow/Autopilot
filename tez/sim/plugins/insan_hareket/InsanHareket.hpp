@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <mutex>
 #include <string>
 
@@ -12,7 +11,9 @@
 namespace tez
 {
 // Moves the actor it is attached to as commanded: forward speed and turn rate (a gz.msgs.Twist message, the usual
-// "cmd_vel" of Gazebo). Without a command the person stands.
+// "cmd_vel" of Gazebo). Without a command the person stands. The person moves like a person: speeds up and slows
+// down, walks or runs by speed, turns less sharply when fast, steps on the spot to turn while standing, and
+// finishes the step before standing still.
 class InsanHareket:
 	public gz::sim::System,
 	public gz::sim::ISystemConfigure,
@@ -46,10 +47,9 @@ private:
 	double _command_speed{0.0};     // [m/s] forward
 	double _command_turn_rate{0.0}; // [rad/s] to the left (counter-clockwise seen from above)
 
-	double _hip_speed{0.2194}; // [m/s] hip travel of walk_tez.dae when it plays at its own pace
-
-	gz::math::Pose3d _pose;                             // where the person is, in the world
-	std::string _animation{"stand"};                    // the animation that is playing: stand or walk
-	std::chrono::steady_clock::duration _anim_time{0};  // how far that animation has played
+	gz::math::Pose3d _pose;          // where the person is, in the world
+	double _speed{0.0};              // [m/s] how fast the person is moving forward now
+	std::string _animation{"stand"}; // the animation that is playing: stand, walk or run
+	double _anim_time{0.0};          // [s] how far that animation has played
 };
 } // namespace tez
