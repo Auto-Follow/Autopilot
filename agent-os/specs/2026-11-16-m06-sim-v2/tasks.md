@@ -70,3 +70,29 @@ ne geldi, ne değişti, ne çıkarıldı, ne gördüm.
 - Önce ham `stand.dae` ile: insan ayakta, ama ayakların bir kısmı zemine gömülü.
 - Düzeltilmiş `stand_tez.dae` ile: ayaklar zeminde. Eski çalışmada yarım kalan ayak düzeltmesi böylece gözle doğrulandı
   (duran insan için; yürüme ve koşma sıradaki adımda görülecek).
+
+## Adım 4 — Yürüyen insan: `InsanHareket` eklentisi, 1. parça (16.11.2026)
+
+**Amaç:** insan yalnız benim komutlarımla hareket edecek; önce klavyeyle, sonra önceden yazılmış listeyle. Bu adım
+onun ilk parçası: henüz komut yok, insan düz yürüyor.
+
+**Ne yapıldı**
+- `tez/sim/plugins/insan_hareket/`: C++ ile yazılmış Gazebo eklentisi (`CMakeLists.txt`, `InsanHareket.hpp`,
+  `InsanHareket.cpp`; 113 satır). İnsanı her fizik adımında baktığı yöne 1.4 m/s ile ilerletir; bacak hareketini
+  yürünen mesafeye bağlar (yol / 0.2194 m/s: `walk_tez.dae`'nin kalça hızı), böylece basan ayak kaymaz.
+- `duz_alan.sdf`: insanın duruş rotası (`<script>`) çıktı; başlangıç yeri (`13 0 1.0`), yürüme hareketi
+  (`walk_tez.dae`) ve eklenti geldi.
+- `tez/sim/kur.sh`: `tez/sim/plugins/` altındaki eklentileri derler ve PX4'ün eklenti klasörüne (`build/` içinde)
+  bağlar.
+
+**Kararlar**
+- Gazebo'nun hazır "işareti takip eden insan" eklentisi (`FollowActor`) kullanılmadı: insan doğrudan sürülmüyor,
+  durunca adımın ortasında donuyor, koşma yok.
+- Eklenti C++ ile yazıldı, Python ile değil: Python arayüzünde değişikliği Gazebo penceresine bildiren çağrı yok;
+  eski çalışmada pencere insanı donuk çiziyordu. C++, Gazebo ve PX4 eklentilerinin de dili.
+- Ad: `insan_hareket` / `InsanHareket` ("sürücü" taşıt çağrıştırdığı için seçilmedi).
+- Sıradaki parçalar: komut alma, klavye, doğal hareket (hızlanma, dönme, dur–yürü–koş), sonra yazılı liste.
+
+**Ne gördüm**
+- İnsan Gazebo penceresinde yürüyor (donuk değil), drondan uzaklaşarak doğuya gidiyor; ayaklar kaymıyor.
+- Gazebo penceresinin sağ tık menüsündeki "Follow / Track" seçenekleri dronda var, insanda yok (açık konu).
