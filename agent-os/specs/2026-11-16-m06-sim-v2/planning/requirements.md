@@ -14,6 +14,7 @@ Bu dosya Ahmet'in sözleriyle yazılır. Yeni bir karar verdikçe buraya eklenir
 
 - Sahnede **tek bir insan** olacak. Kalabalık olmayacak.
 - İnsan **kendi başına hareket etmeyecek**; yalnız benim verdiğim komutları uygulayacak.
+- İnsan, eski simdeki insanımın aynısı olacak; hareketleri çok iyiydi.
 
 ## Nasıl çalışıyoruz
 

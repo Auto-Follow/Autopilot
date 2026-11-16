@@ -47,3 +47,26 @@ ne geldi, ne değişti, ne çıkarıldı, ne gördüm.
 
 **Ne gördüm**
 - `make px4_sitl gz_x500_duz_alan` ile yeşil zemin ve mavi gökyüzü. Beğendim, kaldı.
+
+## Adım 3 — Duran insan (16.11.2026)
+
+**Ne yapıldı**
+- Dünyaya `insan` adlı bir kişi eklendi (`duz_alan.sdf`, `<actor>`): dronun 13 m önünde (`13 0`), ayakta duruyor.
+- İnsan, eski simdeki insanın aynısı: `tez/sim/models/insan/meshes/` içinde dört dosya (9.4 MB). Görünüş `walk.dae`,
+  hareketler `stand_tez.dae`, `walk_tez.dae`, `run_tez.dae`. Kaynak, lisans ve dosyalarda neyin değiştirildiği
+  `tez/sim/models/insan/KAYNAK.md`'de.
+- `tez/sim/kur.sh` artık modelleri de bağlıyor (`tez/sim/models/` → PX4'ün model klasörü); dünyalar için olan döngünün
+  aynısı.
+
+**Kararlar**
+- İnsan Gazebo'nun kendi yöntemiyle eklendi (`<actor>`); model Gazebo'nun kütüphanesindeki Mingfei "actor" modeli
+  (Gazebo'nun örneklerindeki model). MakeHuman ile üretilen insan seçilmedi: Blender ve ~400 satır kod gerektiriyor.
+- Ham model yerine eski simdeki düzeltilmiş dosyalar kullanıldı: hareketleri çok iyiydi, aynısını istedim.
+- Dosyalar git'e girdi: ekip yalnız `git pull` ve `kur.sh` ile birebir aynı insanı görür. Lisans (CC BY 4.0)
+  değiştirilmiş kopyaların paylaşılmasına izin veriyor; tezde kaynak gösterilecek.
+- Bu dosyaları üreten araç bu dalda yok (`arsiv/m06-hedef-hareketleri-yarim` dalında); gerekirse ayrıca konuşulur.
+
+**Ne gördüm**
+- Önce ham `stand.dae` ile: insan ayakta, ama ayakların bir kısmı zemine gömülü.
+- Düzeltilmiş `stand_tez.dae` ile: ayaklar zeminde. Eski çalışmada yarım kalan ayak düzeltmesi böylece gözle doğrulandı
+  (duran insan için; yürüme ve koşma sıradaki adımda görülecek).
