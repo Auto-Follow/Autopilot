@@ -4,6 +4,8 @@
 
 #include <gz/plugin/Register.hh>
 #include <gz/sim/components/Actor.hh>
+#include <gz/sim/components/Model.hh>
+#include <gz/sim/components/Name.hh>
 #include <gz/sim/components/Pose.hh>
 
 using namespace tez;
@@ -25,6 +27,10 @@ void InsanHareket::Configure(const Entity &_entity,
 
 	if (_sdf->HasElement("speed")) {
 		_speed = _sdf->Get<double>("speed");
+	}
+
+	if (_sdf->HasElement("follow_model")) {
+		_follow_model_name = _sdf->Get<std::string>("follow_model");
 	}
 
 	// Start where the world file puts the actor (<pose>). From now on the plugin gives the whole pose as the
@@ -67,4 +73,14 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	*_ecm.Component<components::AnimationTime>(_actor) = components::AnimationTime(_anim_time);
 	_ecm.SetChanged(_actor, components::TrajectoryPose::typeId, ComponentState::OneTimeChange);
 	_ecm.SetChanged(_actor, components::AnimationTime::typeId, ComponentState::OneTimeChange);
+
+	// Carry the follow model along. It is looked up here and not in Configure: the world may create it after the actor.
+	if (_follow_model == kNullEntity && !_follow_model_name.empty()) {
+		_follow_model = _ecm.EntityByComponents(components::Name(_follow_model_name), components::Model());
+	}
+
+	if (_follow_model != kNullEntity) {
+		_ecm.SetComponentData<components::Pose>(_follow_model, _pose);
+		_ecm.SetChanged(_follow_model, components::Pose::typeId, ComponentState::OneTimeChange);
+	}
 }

@@ -95,4 +95,27 @@ onun ilk parçası: henüz komut yok, insan düz yürüyor.
 
 **Ne gördüm**
 - İnsan Gazebo penceresinde yürüyor (donuk değil), drondan uzaklaşarak doğuya gidiyor; ayaklar kaymıyor.
-- Gazebo penceresinin sağ tık menüsündeki "Follow / Track" seçenekleri dronda var, insanda yok (açık konu).
+- Gazebo penceresinin sağ tık menüsündeki "Follow / Track" seçenekleri dronda var, insanda yok (Adım 5'te çözüldü).
+
+## Adım 5 — İnsanı Gazebo penceresinde takip: `insan_izle` modeli (16.11.2026)
+
+**Sorun:** Entity Tree'de drona (`x500_0`) sağ tıklayıp Follow diyebiliyorum, insana diyemiyorum.
+
+**Neden:** Gazebo'nun menüsü Follow ve Track'i yalnız model, link, visual, light ve performer türlerinde açıyor
+(gz-sim 8 kaynak kodu, `EntityContextMenu.qml`). İnsan "actor" türünde; listede yok. Gazebo'nun kendisi değiştirilmez.
+
+**Ne yapıldı**
+- `duz_alan.sdf`: görünmez, içi boş bir model (`insan_izle`) ve eklentiye `<follow_model>insan_izle</follow_model>`.
+- `InsanHareket`: bu modeli her adımda insanın olduğu yere taşır (22 satır). `<follow_model>` yazılmazsa eskisi gibi çalışır.
+
+**Nasıl kullanılır:** Entity Tree'de `insan_izle`'ye sağ tık → Follow. Uzaklık Gazebo'nun varsayılanı (3 m geri, 2 m
+yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking Config".
+
+**Kararlar**
+- Betik (`.sh`) istemedim: dronda nasıl elle Follow diyorsam insanda da öyle olsun.
+- İnsan gözünden bakış (first person) eklenmedi: tezde bir işe yaramıyor, actor'a kamera takılamadığı için sallantı
+  gerçek olmaz, ek kamera simi yavaşlatır. Sunum videosu için en sonda yeniden bakılabilir.
+
+**Bilinen sınır:** "geride" insanın arkası değil dünyanın batısı. İnsan dönünce bakış onunla dönmez (dönme parçasında ele alınacak).
+
+**Ne gördüm:** `insan_izle`'ye Follow deyince pencere insanı takip ediyor.

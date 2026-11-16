@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <string>
 
 #include <gz/math/Pose3.hh>
 #include <gz/sim/System.hh>
@@ -26,6 +27,11 @@ public:
 
 private:
 	gz::sim::Entity _actor{gz::sim::kNullEntity};
+
+	// A model that is carried along with the person, so the Gazebo window can follow it (its menu has no
+	// "Follow" for actors, only for models).
+	std::string _follow_model_name;
+	gz::sim::Entity _follow_model{gz::sim::kNullEntity};
 
 	double _speed{1.4};        // [m/s] walking speed
 	double _hip_speed{0.2194}; // [m/s] hip travel of walk_tez.dae when it plays at its own pace
