@@ -31,3 +31,19 @@ ne geldi, ne değişti, ne çıkarıldı, ne gördüm.
     cd /home/ahmet/Desktop/Projects/Auto-Follow/Autopilot
     bash ./tez/sim/kur.sh
     make px4_sitl gz_x500_duz_alan
+
+## Adım 2 — Zemin ve gökyüzü rengi (16.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/worlds/duz_alan.sdf`'te dört satır değişti:
+  - 16. satır, gökyüzü (arka plan): gri `0.7 0.7 0.7` → açık mavi `0.6 0.75 0.9`.
+  - 45–47. satırlar, zemin: açık gri `0.8 0.8 0.8` → mat çim yeşili `0.30 0.45 0.20`; parlama `0.8` → `0.05`.
+
+**Kararlar**
+- Zemin şimdilik düz renk (PX4'ün `lawn` dünyasındaki yöntem). Dokulu çim (hazır çim modeli ya da kendi fotoğrafımız)
+  kamera adımına bırakıldı: şu an kamera yok, doku hiçbir sonucu etkilemiyor.
+- Renk, eski simin düz dünyasındaki renkle aynı ve kalabalık parkın koyu çimine (`0.30 0.40 0.18`) yakın.
+- Gökyüzü düz renk; bulutlu gökyüzü eklenmedi.
+
+**Ne gördüm**
+- `make px4_sitl gz_x500_duz_alan` ile yeşil zemin ve mavi gökyüzü. Beğendim, kaldı.
