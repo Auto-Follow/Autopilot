@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Makes the worlds in tez/sim/worlds/ visible to PX4, so that
+# `make px4_sitl gz_x500_<world>` works. Run after cloning the repository and after every `git pull`.
+set -e
+
+REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+OUR_WORLDS="$REPO/tez/sim/worlds"
+PX4_WORLDS="$REPO/Tools/simulation/gz/worlds"
+EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --absolute-git-dir)/info/exclude"
+
+for world in "$OUR_WORLDS"/*.sdf; do
+    name="$(basename "$world")"
+    if [ -e "$PX4_WORLDS/$name" ] && [ ! -L "$PX4_WORLDS/$name" ]; then
+        echo "SKIPPED $name: PX4 already has a world with this name"
+        continue
+    fi
+    ln -sfn "$world" "$PX4_WORLDS/$name"
+    grep -qxF "worlds/$name" "$EXCLUDE" || echo "worlds/$name" >> "$EXCLUDE"
+    echo "linked $name"
+done
+
+# PX4 lists the worlds only while configuring the build; configure again so the new make targets exist.
+# The output of the configure step is shown only if it fails.
+if [ -f "$REPO/build/px4_sitl_default/CMakeCache.txt" ]; then
+    if ! output="$(cmake "$REPO/build/px4_sitl_default" 2>&1)"; then
+        echo "$output"
+        echo "ERROR: could not configure the PX4 build"
+        exit 1
+    fi
+fi
+echo "done"

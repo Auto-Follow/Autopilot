@@ -19,8 +19,11 @@ Bu dosya Ahmet'in sözleriyle yazılır. Yeni bir karar verdikçe buraya eklenir
 
 - Adımlar baştan topluca kararlaştırılmaz. Her adım sırası gelince konuşulur; bazı adımlar yapılmayabilir.
 - Her işlemden önce Claude ne yapacağını söyler ve onayımı bekler.
-- Her parça sıfırdan yazılmaz: eski daldaki (`ozellik/m06-sim-ortami`) çalışan hâli temel alınır, birlikte okunur,
-  neyin kalacağına / değişeceğine / çıkacağına ben karar veririm.
+- İşler olabilecek en saf, en alışılmış, en bilinen yöntemle yapılır (PX4 ve Gazebo belgelerindeki yol).
+- Temel, PX4'ün hazır simülasyonudur. Üstüne ne eklenecekse ben söylerim; adım adım, düşünerek eklenir.
+- Projede bilmediğim kod olmayacak. Kod yazmıyorum ama kodlara hâkim olacağım: her dosya eklenmeden önce bana anlatılır.
+- İzin verilmeyen bir şey yapılmaz (kilit, izinli yollar).
+- Eski dal (`ozellik/m06-sim-ortami`) yalnız başvuru kaynağıdır; oradan dosya getirilmez.
 - Erken adımlarda gereken geçici kodlar dosyada `# GECICI: <ne zaman değişecek>` diye işaretlenir.
 
 ## Değişmeyen kararlar (istersem değiştiririm)
