@@ -225,3 +225,35 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Kamerasız ve kameralı model arasında her geçişte PX4 ayarlarını sıfırlayıp yeniden yükler (PX4'ün normal davranışı).
 - PX4 yeniden derlenirse derleme klasöründeki bağlantı silinebilir; `kur.sh` yeniden çalıştırılır.
 - `experimental:params` adında "deneysel" geçen bir SDF özelliği; kurulu Gazebo sürümünde çalışıyor.
+
+## Adım 9 — Kalkış yüksekliği 9 m ve kameranın yerde gördüğü alan (17.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/airframes/22001_gz_x500_kamera_35`: `param set-default MIS_TAKEOFF_ALT 9`. Kameralı dronla
+  `commander takeoff` artık 9 m'ye çıkar (PX4'ün varsayılanı 2.5 m). Kamerasız `x500` değişmedi.
+
+**Benim tespitlerim ve kararlar**
+- Arkadaşlarımın bilgisayarında benden farklı hiçbir şey olmayacak; onlar da ben ne yapıyorsam yapabilmeli. Simin
+  davranışını değiştiren her ayar git'teki bir dosyadan gelir. Bu ayar bir ölçüm sırasında yalnız benim bilgisayarıma
+  kaydedilmişti; ayar dosyasına taşındı (PX4'ün kendi ayar dosyalarındaki yöntem: `param set-default`).
+- İnsanın yürüyeceği rotaların ölçüleri dron 9 m'deyken geçerli; bu yüzden 9 m herkeste aynı olmalı.
+
+**Ne görüldü**
+- Temiz ayarlarla açılan PX4'te `MIS_TAKEOFF_ALT` 9.0 geldi.
+- Dron 9 m'de düz dururken insanın ayaktan başa tamamının göründüğü alan (açılardan hesaplandı; simde dört köşeye
+  konan işaretler görüntünün tam köşelerine düştü):
+
+  | Dronun önünde | İnsanın görüntüdeki boyu | Yana en çok |
+  |---|---|---|
+  | 6.4 m (en yakın; daha yakında ayaklar kesilir) | yaklaşık 200 piksel | ±6.0 m |
+  | 13 m (insanın başladığı yer) | 170 piksel | ±9.6 m |
+  | 20 m | 138 piksel | ±13.3 m |
+  | 27.3 m (en uzak; daha uzakta baş kesilir) | 115 piksel | ±17.1 m |
+
+  Zemin 33.7 m'ye kadar görünür. Yakın kenarda bel 5.8 m'de, baş 5.2 m'de; uzak kenarda bel 30.5 m'de kesilir.
+- Dron PX4 ile 9 m'de 95 saniye havada dururken: yeri ±5 cm, eğilmesi ±0.45°, burun yönü yaklaşık 1° oynadı. Bu
+  yüzden yakın sınır 6.25–6.50 m, uzak sınır 26.5–28.1 m arasında gezdi; yan sınır 13 m ileride ±0.26 m oynadı.
+
+**Bilinen sınırlar**
+- Simde rüzgâr yok; gerçek uçuşta dron daha çok oynar. Bu sayılar yalnız sim içindir.
+- Bel için boyun yarısı (86 cm) alındı; modelin gerçek bel yüksekliği ölçülmedi.

@@ -8,3 +8,7 @@
 PX4_SIM_MODEL=${PX4_SIM_MODEL:=x500_kamera_35}
 
 . ${R}etc/init.d-posix/airframes/4001_gz_x500
+
+# Take off to the flight height of the thesis (9 m) instead of PX4's 2.5 m: the camera then sees the same ground
+# area on every computer.
+param set-default MIS_TAKEOFF_ALT 9
