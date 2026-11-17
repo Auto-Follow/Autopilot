@@ -9,7 +9,7 @@
 #                          olsun bölümün ilk satırındaki noktaya gider ve oradan devam eder.
 # x dronun önüne, y dronun soluna doğru metredir; dron x = 0, y = 0 noktasının 9 m üstündedir.
 
-# İnsan bu dosyadaki bölümlerin hepsinde kadrajdadır. Koşan insan keskin dönemez; keskin köşelere gelmeden
+# İnsan son bölüm (sinirlar) dışında hep kadrajdadır. Koşan insan keskin dönemez; keskin köşelere gelmeden
 # yavaşlar ve köşeyi yürüyerek döner.
 
 bolum yaklas
@@ -23,29 +23,41 @@ git   7      0     1.6      # yürüyerek yaklaşır; en yakın
 git   7     -5.6   1.6      # en yakın, sağ köşe
 don   360 120
 
-bolum capraz_yuru
-# Yürüyerek köşeden köşeye, drondan uzağa; sonra en uzak kenar boyunca koşar.
+bolum capraz
+# Yürüyerek köşeden köşeye, drondan uzağa (sırtı kameraya dönük).
 git   7     -5.6   1.6      # en yakın, sağ köşe
 git   22     11.4  1.6      # çapraz
 git   25.5   15.4  1.6      # en uzak, sol köşe
-git   25.5  -8.5   3.5      # en uzak kenar boyunca koşar
 
-bolum capraz_kos
-# Koşarak köşeden köşeye, drona doğru; sonra en yakın kenar boyunca yürür.
-git   25.5  -15.4  1.6      # en uzak, sağ köşe
-git   12     0     3.5      # çapraz
-git   7      5.6   1.6      # en yakın, sol köşe
-git   7     -5.6   1.6      # en yakın kenar boyunca yürür
+bolum gecisler
+# Koşarken ve yürürken aniden durur; en uzakta bir süre kıpırdamaz.
+git   25.5  -2     3.5      # en uzak kenar boyunca koşar, aniden durur
+bekle 4                     # uzakta kıpırdamadan durur
+git   13     0     1.6      # geri döner, yürür, aniden durur
+bekle 1.5
 
-bolum sekiz
-# Koşarak sekiz çizer: bir halka sola, bir halka sağa döner; halkalar yan kenarlara kadar uzanır.
-git   13    -6     3.5
-git   19     0     3.5
-git   25     6     3.5
-git   19     11.7  3.5
-git   13     6     3.5
-git   19     0     3.5
-git   25    -6     3.5
-git   19    -11.7  3.5
-git   13    -6     3.5
-git   10    -3     1.6      # yavaşlar ve durur
+bolum sinirlar
+# Kadrajın dört kenarından birer kez çıkar ve geri girer: iki kenardan yürüyerek, iki kenardan koşarak girer.
+# Yürüdüğü her geçişte kenarın üstünde, yarısı görünürken 1.5 saniye durur. Dışarıda yalnız geri dönecek kadar
+# kalır; en sonda kadraj 4 saniye boş kalır.
+git   12.6  -11.5  3.5      # sağ kenar: koşarak çıkar
+bekle 0.5
+git   12.6  -9.9   1.6      # yürüyerek girer; yarısı görünürken durur
+bekle 1.5
+git   12.4   6     3.5      # koşarak karşıya geçer
+git   12.35  9.75  1.6      # sol kenar: yürüyerek çıkar; yarısı görünürken durur
+bekle 1.5
+git   12.35  11.5  1.6      # tamamen çıkar
+bekle 0.5
+git   12.35  4.2   3.5      # koşarak girer
+git   5.75   4.2   1.6      # yakın kenar: drona doğru yürüyerek çıkar; yalnız belden yukarısı görünürken durur
+bekle 1.5
+git   4.2    4.2   1.6      # tamamen çıkar
+bekle 0.5
+git   35.2   2     3.5      # koşarak girer, ortadan geçer; uzak kenar: koşarak çıkar
+bekle 4                     # kadraj boş
+git   30.5   2     1.6      # yürüyerek girer; yalnız belden aşağısı görünürken durur
+bekle 1.5
+git   26     1.5   1.6
+git   16     0.3   3.5      # koşarak ortaya döner
+git   13     0     1.6      # yavaşlar ve durur

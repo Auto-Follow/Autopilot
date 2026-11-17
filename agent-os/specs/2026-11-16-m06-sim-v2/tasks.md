@@ -297,3 +297,44 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Orta uzaklıkta ve yan kenarlarda durup dönme yok; yan kenarlardan yalnız sekizde, koşarak geçilir.
 - Koşarken durma noktası 1 m kadar sapabilir; rotada durulan her noktaya yürüyerek varılır.
 - Kadrajdan çıkma ve geri girme, ani dur-kalk, uzun hareketsizlik henüz yok (sıradaki bölümler).
+
+## Adım 11 — `model_testi` rotası tamamlandı: kenar geçişleri eklendi, rota kısaltıldı (18.11.2026)
+
+**Ne yapıldı**
+- `rotalar/model_testi.txt` dört bölüm oldu; toplam 2 dk 10 sn. Eklenti değişmedi.
+
+  | Bölüm | İnsan ne yapar | Süre |
+  |---|---|---|
+  | `yaklas` | Koşarak uzaklaşır, en uzakta tam tur; yürüyerek yaklaşır, en yakın sağ köşede tam tur | 29 sn |
+  | `capraz` | Yürüyerek köşeden köşeye, drondan uzağa | 15 sn |
+  | `gecisler` | En uzak kenar boyunca koşar, aniden durur, 4 sn kıpırdamaz; geri dönüp yürür, aniden durur | 22 sn |
+  | `sinirlar` | Dört kenardan birer kez çıkar ve girer; sonda kadraj boş kalır | 1 dk 4 sn |
+
+- `sinirlar` bölümünde kenarlar:
+
+  | Kenar | Çıkış | Giriş | Durduğunda görünen |
+  |---|---|---|---|
+  | Sağ | Koşarak | Yürüyerek; girerken kenarda 1.5 sn durur | yaklaşık yarısı |
+  | Sol | Yürüyerek; çıkarken kenarda 1.5 sn durur | Koşarak | yaklaşık yarısı |
+  | Yakın | Yürüyerek; kenarda 1.5 sn durur | Koşarak | belden yukarısı |
+  | Uzak | Koşarak; sonra kadraj boş | Yürüyerek; kenarda 1.5 sn durur | belden aşağısı |
+
+**Benim tespitlerim ve kararlar**
+- Model yarım görünen insanı kaybediyor mu ve kadraja yeniden giren insanı ne kadar çabuk buluyor, bunlar da
+  denenmeli; bu yüzden insan kenarlarda kısmen ve tamamen çıkıyor, fazla beklemeden geri giriyor.
+- Rota olabildiğince kısa olmalı. Sırayla çıkarılanlar: aynı şeklin iki hızda tekrarı, kenarlarda durup dönme,
+  her kenardan ikinci geçiş, sekiz, koşarak çapraz; beklemeler kısaltıldı. 4 dk 53 sn'den 2 dk 10 sn'ye indi.
+- Çıkarılanların bedeli kabul edildi: her kenardan tek hızla giriliyor (sağ ve uzaktan yürüyerek, sol ve yakından
+  koşarak); sürekli dönerek koşma ve koşarak çapraz yok.
+
+**Ne görüldü**
+- Penceresiz simde dört geçişin her birinde insan 3.5–4 sn hiç görünmedi; sondaki boş kadraj 8.6 sn sürdü.
+- Kenarda durduğunda görünen kısım (dron tam düz dururken): sağda %57, solda %41, yakında %48, uzakta %52.
+  Bir bölümden başlatınca %43–52 arasında kaldı.
+- Aynı rota iki koşuda aynı noktada bitti; her bölümden doğrudan başlatma çalıştı.
+
+**Bilinen sınırlar**
+- Kenarda görünen oran dronun havadaki oynamasıyla değişir (yan ve yakın kenarda görünür bant yalnız 1.1–1.2 m).
+  Kesin oran ve yeniden bulma süresi için insanın ve dronun gerçek konumları kaydedilmeli (sıradaki iş).
+- İnsan adımını bitirip durduğu için durak yeri adım boyuyla (64 cm) oynar. Yan kenarlarda geçiş hattı bu yüzden
+  13 m yerine 12.6 ve 12.35 m'de; rota değişirse duraklar yeniden ölçülmeli.
