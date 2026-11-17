@@ -56,7 +56,8 @@ make px4_sitl && make px4_fmu-v6c_default
 | `verify_pin` → "yerel submodule'lar kayitli commit'te degil" | `git submodule update --init --recursive` (**`--remote` DEĞİL**) |
 | `git status`'ta `Tools/setup/xtensa-esp-elf-*.tar.xz` | Repo dışına taşıyın; commit'lemeyin (GitHub 100 MB sınırı) |
 | `git status` → `modified: platforms/nuttx/NuttX/nuttx (untracked content)` | Pixhawk derlemesinin ürettiği `tools/jlink-nuttx`; zararsız, commit'e girmez, kilidi etkilemez |
-| `make px4_sitl gz_x500_duz_alan` → `unknown target` | `bash ./tez/sim/kur.sh` çalıştırın |
+| `make px4_sitl gz_x500_duz_alan` ya da `gz_x500_kamera_35_duz_alan` → `unknown target` | `bash ./tez/sim/kur.sh` çalıştırın |
+| Açılışta `Unknown model gz_x500_kamera_35` | PX4 yeniden derlenince olur: `bash ./tez/sim/kur.sh` çalıştırın |
 | `commander takeoff` → `Arming denied`, `Preflight Fail: No connection to the GCS` | QGroundControl'ü açın; x500 ayarı yer istasyonu bağlantısı ister |
 | Gazebo çok yavaş / Intel GPU kullanıyor | `tez/env/VERSIONS.md` → NVIDIA PRIME offload bölümü |
 
@@ -64,7 +65,8 @@ make px4_sitl && make px4_fmu-v6c_default
 | Amaç | Komut |
 |---|---|
 | Simülasyon (standart X500, Gazebo Harmonic) | `make px4_sitl gz_x500` |
-| Simülasyon (tezin düz alan dünyası) | Önce `bash ./tez/sim/kur.sh` (depoyu indirdikten ve her `git pull`'dan sonra bir kez), sonra `make px4_sitl gz_x500_duz_alan` |
+| Simülasyon (tezin düz alan dünyası) | Önce `bash ./tez/sim/kur.sh` (PX4 bir kez derlendikten sonra: `make px4_sitl`; ardından her `git pull`'dan sonra bir kez), sonra `make px4_sitl gz_x500_duz_alan` |
+| Simülasyon (35° aşağı bakan kameralı dron) | `make px4_sitl gz_x500_kamera_35_duz_alan` (önce `kur.sh`, üstteki satırdaki gibi) |
 | Pixhawk 6C firmware | `make px4_fmu-v6c_default` |
 | Gerçek araç airframe | `SYS_AUTOSTART = 4019` (Holybro X500 V2) |
 

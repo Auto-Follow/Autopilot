@@ -183,3 +183,45 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Her seferinde Teleop açıp konu yazmak uğraştırıcı; ileride ana arayüze kolay bir insan yönlendirme eklenecek.
 
 **Ne gördüm:** dönüş anlaşılıyor; yürüme, durma ve koşmada ayak kayması görmedim. Son renk ayarına (1.55) bakmadım.
+
+## Adım 8 — Kameralı dron: `x500_kamera_35` (17.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/models/x500_kamera_35/`: PX4'ün x500'ü ve üstünde sabit bir kamera. PX4'ün hazır kameralı modeliyle
+  (`x500_mono_cam`) aynı biçimde: "x500'ü al, kamerayı tak".
+- `tez/sim/airframes/22001_gz_x500_kamera_35`: PX4'ün bu model için ayar dosyası (hazır `4010_gz_x500_mono_cam`
+  ile aynı; x500'ün ayarlarını yükler). 22000–22999 arası PX4'te özel modellere ayrılmış.
+- `tez/sim/kur.sh`: ayar dosyalarını PX4'ün ayar klasörüne ve derleme klasörüne bağlar.
+- Komut: `make px4_sitl gz_x500_kamera_35_duz_alan`.
+
+**Kameranın değerleri**
+
+| Değer | Seçim | Neden |
+|---|---|---|
+| Eğim | 35° aşağı, sabit (gimbal yok) | Değişmeyen kararım |
+| Yatay görüş açısı | 66° | Raspberry Pi Camera Module 3, standart mercek |
+| Çözünürlük | 2304 × 1296, 30 kare/sn | Gerçek kameranın bir çalışma modu |
+| Yer | Gövde merkezinin 9 cm önü, 3.5 cm altı | Sarı tutucunun hemen önü (tahmin; gerçek dronda ölçülecek) |
+
+**Benim tespitlerim ve kararlar**
+- PX4'ün x500 çizimi gerçek dronuma göre 180° tersti: çizimde raylar önde, sarı tutucu arkadaydı. Gerçek dronda
+  Pixhawk'ın oku kameranın olduğu tarafı gösterir; GPS ve uzun raylar arkadadır. Kendi modelimizde yalnız gövde
+  resmi 180° çevrildi (SDF'in `experimental:params` özelliğiyle, 5 satır); motorlar, sensörler ve uçuş aynı.
+- Gerçek dronda ön taraftaki ray kısa; bu yüzden kamera 15.1 cm'de değil 9 cm'de.
+- Hüseyin'e sim tamamen bitince soracağım. O zamana kadar ayar dosyası `tez/sim/airframes/` altında durur ve
+  `kur.sh` bağlar; PX4'ün kilitli klasörlerine commit edilen bir şey yok. İzin gelirse dosya PX4'ün kendi ayar
+  klasörüne taşınır; komut değişmez.
+- Çözünürlük gerçek kameradaki gibi tutuldu; sim hızını düşürmedi.
+
+**Ne görüldü**
+- 9 m yükseklikten: 13 m öndeki insan görüntünün ortasında, yaklaşık 175 piksel boyunda; önünü kapatan bir şey yok.
+- PX4 modeli adıyla buldu (`SYS_AUTOSTART=22001`), kamera saniyede 30 kare verdi, sim hızı gerçek zamanın %100'ü
+  (pencere kapalıyken ölçüldü).
+- Pencerede baktım: sarı tutucu ve kamera dronun önünde; iyi.
+
+**Bilinen sınırlar**
+- Mercek bozulması ve görüntü gürültüsü yok (gerçek kamera kalibre edilince eklenir).
+- İnsanın yeşil üstü çimin üstünde az seçiliyor (algılama adımında konuşulacak).
+- Kamerasız ve kameralı model arasında her geçişte PX4 ayarlarını sıfırlayıp yeniden yükler (PX4'ün normal davranışı).
+- PX4 yeniden derlenirse derleme klasöründeki bağlantı silinebilir; `kur.sh` yeniden çalıştırılır.
+- `experimental:params` adında "deneysel" geçen bir SDF özelliği; kurulu Gazebo sürümünde çalışıyor.

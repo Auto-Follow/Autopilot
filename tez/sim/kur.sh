@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Makes the worlds in tez/sim/worlds/ and the models in tez/sim/models/ visible to PX4 and builds the Gazebo
-# plugins in tez/sim/plugins/, so that `make px4_sitl gz_x500_<world>` works. Run after cloning the repository
-# and after every `git pull`.
+# Makes the worlds in tez/sim/worlds/, the models in tez/sim/models/ and the airframes in tez/sim/airframes/
+# visible to PX4 and builds the Gazebo plugins in tez/sim/plugins/, so that `make px4_sitl gz_<model>_<world>`
+# works. Run after cloning the repository and building PX4 once (make px4_sitl), and after every `git pull`.
 set -e
 
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -9,6 +9,10 @@ OUR_WORLDS="$REPO/tez/sim/worlds"
 PX4_WORLDS="$REPO/Tools/simulation/gz/worlds"
 OUR_MODELS="$REPO/tez/sim/models"
 PX4_MODELS="$REPO/Tools/simulation/gz/models"
+OUR_AIRFRAMES="$REPO/tez/sim/airframes"
+PX4_AIRFRAMES="$REPO/ROMFS/px4fmu_common/init.d-posix/airframes"
+BUILD_AIRFRAMES="$REPO/build/px4_sitl_default/etc/init.d-posix/airframes"
+REPO_EXCLUDE="$(git -C "$REPO" rev-parse --absolute-git-dir)/info/exclude"
 OUR_PLUGINS="$REPO/tez/sim/plugins"
 PX4_PLUGINS="$REPO/build/px4_sitl_default/src/modules/simulation/gz_plugins"
 EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --absolute-git-dir)/info/exclude"
@@ -33,6 +37,24 @@ for model in "$OUR_MODELS"/*/; do
     ln -sfn "${model%/}" "$PX4_MODELS/$name"
     grep -qxF "models/$name" "$EXCLUDE" || echo "models/$name" >> "$EXCLUDE"
     echo "linked $name"
+done
+
+# An airframe is needed in two places: next to PX4's own airframes, where the build finds the model names for
+# the make targets, and in the build folder, where PX4 looks for it when it starts.
+for airframe in "$OUR_AIRFRAMES"/*; do
+    name="$(basename "$airframe")"
+    if [ -e "$PX4_AIRFRAMES/$name" ] && [ ! -L "$PX4_AIRFRAMES/$name" ]; then
+        echo "SKIPPED $name: PX4 already has an airframe with this name"
+        continue
+    fi
+    ln -sfn "$airframe" "$PX4_AIRFRAMES/$name"
+    grep -qxF "ROMFS/px4fmu_common/init.d-posix/airframes/$name" "$REPO_EXCLUDE" || echo "ROMFS/px4fmu_common/init.d-posix/airframes/$name" >> "$REPO_EXCLUDE"
+    if [ -d "$BUILD_AIRFRAMES" ]; then
+        ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
+        echo "linked $name"
+    else
+        echo "NOTE: $name is not ready yet: build PX4 once (make px4_sitl), then run this script again"
+    fi
 done
 
 for plugin in "$OUR_PLUGINS"/*/; do
