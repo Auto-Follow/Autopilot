@@ -88,6 +88,7 @@
       </animation>
       <plugin filename="InsanHareket" name="tez::InsanHareket">
         <follow_model>insan_izle</follow_model>
+        <route_folder>model://insan/rotalar</route_folder>
       </plugin>
     </actor>
     <model name="insan_izle">

@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <fstream>
+#include <sstream>
 
 #include <gz/common/Console.hh>
+#include <gz/common/Util.hh>
 #include <gz/plugin/Register.hh>
 #include <gz/sim/components/Actor.hh>
 #include <gz/sim/components/Model.hh>
@@ -27,6 +30,15 @@ const double kRunLateral = 3.0;    // ... while running
 const double kStandTurnGain = 2.0; // a person turning on the spot turns this many times faster than commanded
 const double kMinLegSpeed = 0.6;   // the legs step at least as if walking this fast (turning on the spot, last step)
 const double kStopSpeed = 1e-3;    // slower than this is standing
+
+// Following a route. [rad/s], [1/s], [rad]
+const double kRouteTurnRate = 2.1;     // turning on the spot towards the next point (120 degrees per second)
+const double kRouteSteerGain = 4.0;    // while walking: turn rate per radian of heading error
+const double kRouteSteerRate = 1.0;    // ... but not faster than this
+const double kRouteAimError = 0.3;     // facing the point this well, the person sets off (standing) or speeds up (moving)
+const double kRouteDefaultTurn = 90.0; // [deg/s] "don" without a rate
+const double kRouteReach = 0.3;        // [m] passing a point without stopping: this close counts as there
+const double kRouteSharpest = 2.6;     // [rad] a sharper corner (150 degrees) is rounded as if it were this sharp
 
 // The animation files of the person (tez/sim/models/insan/meshes), measured from the files. Each cycle is two
 // steps and begins where the feet pass each other; so do its two halves.
@@ -69,6 +81,14 @@ void InsanHareket::Configure(const Entity &_entity,
 	_node.Subscribe(topic, &InsanHareket::OnCommand, this);
 	gzmsg << "InsanHareket: listening for commands on [" << topic << "]" << std::endl;
 
+	// Routes: the name of a route file sent to /model/<name of the actor>/rota starts that route.
+	if (_sdf->HasElement("route_folder")) {
+		_route_folder = _sdf->Get<std::string>("route_folder");
+		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/rota";
+		_node.Subscribe(topic, &InsanHareket::OnRoute, this);
+		gzmsg << "InsanHareket: listening for routes on [" << topic << "]" << std::endl;
+	}
+
 	// Start where the world file puts the actor (<pose>). From now on the plugin gives the whole pose as the
 	// "trajectory pose", which Gazebo applies on top of the actor's own pose: so the actor's own pose becomes zero.
 	_pose = _ecm.ComponentData<components::Pose>(_actor).value_or(gz::math::Pose3d::Zero);
@@ -91,6 +111,213 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 	std::lock_guard<std::mutex> lock(_command_mutex);
 	_command_speed = std::max(0.0, _msg.linear().x()); // no walking backwards
 	_command_turn_rate = _msg.angular().z();
+
+	// A command from the keyboard takes over from the route.
+	if (!_route.empty()) {
+		_route.clear();
+		gzmsg << "InsanHareket: route stopped by a keyboard command" << std::endl;
+	}
+}
+
+void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
+{
+	// The message: the name of the route file and, if wanted, the name of the section to start from.
+	std::istringstream message(_msg.data());
+	std::string name;
+	std::string section;
+	message >> name >> section;
+
+	// Find the file the way Gazebo finds the files of a model (model://...).
+	const std::string uri = _route_folder + "/" + name + ".txt";
+	const std::string path = gz::common::findFile(uri);
+	std::ifstream file(path);
+
+	if (path.empty() || !file) {
+		gzerr << "InsanHareket: route file [" << uri << "] not found" << std::endl;
+		return;
+	}
+
+	// Read it: one job per line; anything after a # is a note. A file with a line that cannot be read is not
+	// started at all.
+	std::vector<RouteJob> route;
+	std::size_t first_job = 0;            // the job to start from
+	bool section_found = section.empty(); // no section asked for: start from the first line
+	std::string line;
+
+	for (int number = 1; std::getline(file, line); ++number) {
+		std::istringstream text(line.substr(0, line.find('#')));
+		std::string word;
+		std::string rest;
+		RouteJob job;
+		bool ok = true;
+		bool is_job = true;
+
+		if (!(text >> word)) {
+			continue; // an empty line or only a note
+		}
+
+		if (word == "git") {
+			job.kind = RouteJob::Kind::Go;
+			ok = static_cast<bool>(text >> job.x >> job.y >> job.speed) && job.speed > 0.0;
+
+		} else if (word == "don") {
+			double degrees = 0.0;
+			double rate = kRouteDefaultTurn;
+			job.kind = RouteJob::Kind::Turn;
+			ok = static_cast<bool>(text >> degrees);
+
+			if (ok && !(text >> rate)) {
+				text.clear(); // no rate given
+				rate = kRouteDefaultTurn;
+			}
+
+			job.angle = degrees * M_PI / 180.0;
+			job.rate = rate * M_PI / 180.0;
+			ok = ok && rate > 0.0;
+
+		} else if (word == "bekle") {
+			job.kind = RouteJob::Kind::Wait;
+			ok = static_cast<bool>(text >> job.duration) && job.duration >= 0.0;
+
+		} else if (word == "bolum") {
+			// The name of a section: not a job, only a mark on the job that comes after it.
+			std::string title;
+			is_job = false;
+			ok = static_cast<bool>(text >> title);
+
+			if (ok && title == section) {
+				first_job = route.size();
+				section_found = true;
+			}
+
+		} else {
+			ok = false;
+		}
+
+		if (!ok || (text >> rest)) {
+			gzerr << "InsanHareket: [" << path << "] line " << number << " cannot be read: " << line << std::endl;
+			return;
+		}
+
+		if (is_job) {
+			route.push_back(job);
+		}
+	}
+
+	if (!section_found) {
+		gzerr << "InsanHareket: [" << path << "] has no section [" << section << "]" << std::endl;
+		return;
+	}
+
+	// Start it. If a route is being followed, this one takes its place: the person goes on from where they are.
+	std::lock_guard<std::mutex> lock(_command_mutex);
+	_route = route;
+	_route_job = first_job;
+	_route_progress = 0.0;
+	_route_arrived = false;
+	gzmsg << "InsanHareket: route [" << path << "] started at job " << first_job + 1 << " of " << route.size()
+	      << std::endl;
+}
+
+double InsanHareket::StepRemainder() const
+{
+	if (_animation == "stand") {
+		return 0.0;
+	}
+
+	const bool running = _animation == "run";
+	const double half_cycle = (running ? kRunCycle : kWalkCycle) / 2; // [s] one step of the animation
+	const double step = half_cycle * (running ? kRunHipSpeed : kWalkHipSpeed); // [m] ... and how far it carries the person
+
+	return (1.0 - std::fmod(_anim_time, half_cycle) / half_cycle) * step;
+}
+
+void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_rate_out)
+{
+	const bool standing = _animation == "stand";
+
+	while (_route_job < _route.size()) {
+		const RouteJob &job = _route[_route_job];
+		bool done = false;
+		_speed_out = 0.0;
+		_turn_rate_out = 0.0;
+
+		if (job.kind == RouteJob::Kind::Wait) {
+			done = _route_progress >= job.duration;
+			_route_progress += _dt;
+
+		} else if (job.kind == RouteJob::Kind::Turn) {
+			const double left = std::abs(job.angle) - _route_progress;
+
+			if (left <= 1e-9) {
+				done = standing; // turned far enough; the job is done when the feet are together again
+
+			} else if (_speed < kStopSpeed) {
+				_turn_rate_out = std::copysign(std::min(job.rate, left / _dt), job.angle);
+				_route_progress += std::abs(_turn_rate_out) * _dt;
+			}
+
+		} else {
+			const double dx = job.x - _pose.Pos().X();
+			const double dy = job.y - _pose.Pos().Y();
+			const double distance = std::hypot(dx, dy);
+			// how far the person has to turn to face the point, between -pi and pi
+			const double error = std::remainder(std::atan2(dy, dx) - _pose.Rot().Yaw(), 2 * M_PI);
+			// one step of walking: told to stop, the person stops where this step ends; so they are told when
+			// that is as close to the point as a step end can be (at most half a step away)
+			const double walk_step = kWalkCycle / 2 * kWalkHipSpeed;
+
+			// The job after this one is "git" too: the person does not stop at this point. They begin to turn
+			// towards the next point before they reach this one, so that the curve rounds the corner on its inside:
+			// as far before the point as a curve of the tightest radius they can turn at the speed of this job
+			// needs to touch both legs of the corner.
+			const bool passing = _route_job + 1 < _route.size() && _route[_route_job + 1].kind == RouteJob::Kind::Go;
+			double room = 0.0;
+
+			if (passing) {
+				const RouteJob &next = _route[_route_job + 1];
+				// how far the way turns at this point: 0 = straight on
+				const double corner = std::abs(std::remainder(
+					std::atan2(next.y - job.y, next.x - job.x) - std::atan2(dy, dx), 2 * M_PI));
+				// the tightest turn at that speed: see step 3 of PreUpdate and kRouteSteerRate
+				const double lateral = job.speed > kRunSpeed ? kRunLateral : kWalkLateral;
+				const double radius = job.speed / std::min(kRouteSteerRate, lateral / job.speed);
+				room = std::max(kRouteReach, radius * std::tan(std::min(corner, kRouteSharpest) / 2));
+			}
+
+			if (_route_arrived) {
+				done = standing;
+
+			} else if (passing && distance <= room) {
+				done = true;
+
+			} else if (!passing && distance <= StepRemainder() + walk_step / 2) {
+				_route_arrived = true;
+
+			} else if (_speed < kStopSpeed && std::abs(error) > kRouteAimError) {
+				// standing and not facing the point: turn on the spot first
+				_turn_rate_out = std::copysign(std::min(kRouteTurnRate, std::abs(error) / _dt), error);
+
+			} else {
+				// in a corner the person keeps their speed (or slows down) and speeds up only when they face the point
+				_speed_out = std::abs(error) > kRouteAimError ? std::min(job.speed, _speed) : job.speed;
+				_turn_rate_out = std::clamp(kRouteSteerGain * error, -kRouteSteerRate, kRouteSteerRate);
+			}
+		}
+
+		if (!done) {
+			return;
+		}
+
+		++_route_job;
+		_route_progress = 0.0;
+		_route_arrived = false;
+	}
+
+	_speed_out = 0.0;
+	_turn_rate_out = 0.0;
+	_route.clear();
+	gzmsg << "InsanHareket: route finished" << std::endl;
 }
 
 void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_ecm)
@@ -99,15 +326,22 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 		return;
 	}
 
+	const double dt = std::chrono::duration<double>(_info.dt).count();
 	double speed;
 	double turn_rate;
+	bool on_route;
 	{
 		std::lock_guard<std::mutex> lock(_command_mutex);
+		on_route = !_route.empty();
+
+		if (on_route) {
+			// 0. A route is being followed: the command comes from its current job.
+			RouteCommand(dt, _command_speed, _command_turn_rate);
+		}
+
 		speed = _command_speed;
 		turn_rate = _command_turn_rate;
 	}
-
-	const double dt = std::chrono::duration<double>(_info.dt).count();
 	const bool standing = _animation == "stand";
 	const bool running = _animation == "run";
 	const double accel = running ? kRunAccel : kWalkAccel;
@@ -121,8 +355,8 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	const bool turning_on_spot = speed < kStopSpeed && turn_rate != 0.0;
 	const bool stopping = speed < kStopSpeed && !turning_on_spot && !standing;
 
-	if (turning_on_spot) {
-		turn_rate *= kStandTurnGain;
+	if (turning_on_spot && !on_route) {
+		turn_rate *= kStandTurnGain; // only for the keyboard: a route gives the turn rate it wants
 	}
 
 	// 2. Speed up or slow down towards the wanted speed. A stopping person finishes the step: they brake so that

@@ -257,3 +257,43 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Bilinen sınırlar**
 - Simde rüzgâr yok; gerçek uçuşta dron daha çok oynar. Bu sayılar yalnız sim içindir.
 - Bel için boyun yarısı (86 cm) alındı; modelin gerçek bel yüksekliği ölçülmedi.
+
+## Adım 10 — İnsan dosyadaki rotayı yürüyor; `model_testi` rotasının ilk dört bölümü (17–18.11.2026)
+
+**Ne yapıldı**
+- `InsanHareket`: `/model/insan/rota` konusuna bir rota dosyasının adı yollanınca insan o dosyadaki işleri sırayla
+  yapar. Dosyalar `tez/sim/models/insan/rotalar/` altında durur (`duz_alan.sdf`'te `<route_folder>`).
+- Dosyadaki satırlar: `git <x> <y> <hız>`, `don <derece> [<hız>]`, `bekle <saniye>`, `bolum <ad>`.
+- `git`'ten sonraki satır da `git` ise insan durmaz; köşeyi yürürken kavis çizerek döner. Değilse o noktada durur.
+- Komutta dosya adından sonra bölüm adı yazılırsa (`model_testi sekiz`) rota o bölümden başlar; rota yürürken
+  yollanırsa insan olduğu yerden o bölüme geçer.
+- `rotalar/model_testi.txt`: dron 9 m'de havada dururken algılama modelini denemek için. İnsan hep kadrajda.
+
+  | Bölüm | İnsan ne yapar | Süre |
+  |---|---|---|
+  | `yaklas` | Koşarak uzaklaşır, en uzakta tam tur; yürüyerek yaklaşır, en yakın sağ köşede tam tur | 29 sn |
+  | `capraz_yuru` | Köşeden köşeye yürür (drondan uzağa), en uzak kenar boyunca koşar | 23 sn |
+  | `capraz_kos` | Köşeden köşeye koşar (drona doğru), en yakın kenar boyunca yürür | 16 sn |
+  | `sekiz` | Koşarak sekiz çizer; halkalar yan kenarlara uzanır | 22 sn |
+
+**Benim tespitlerim ve kararlar**
+- İki rota olacak: biri algılama modelini (Yusuf Ortatepe), öbürü takip kodunu (Yusuf Kurt) en ince ayrıntısına
+  kadar zorlayacak. Bu adım birincisinin kadraj içindeki kısmı.
+- İlk hâli (her noktada dur, dön, yürü; 4 dakika) çok yavaş ve kesikti. İnsan akıcı olmalı: durmadan geçer,
+  koşar, tur 3 saniye sürer.
+- Aynı şekli hem yürüyerek hem koşarak tekrarlamak gereksiz; her şekil bir kez, yarısı yürüyerek yarısı koşarak.
+  Rota 4 dk 53 sn'den 1 dk 31 sn'ye indi.
+- Rotanın istenen yerine atlanabilmeli; bu yüzden bölümler var. Kaydırma çubuğu arayüz işi, sonraya kaldı.
+- Kenar payları: yakın kenara 0.5 m, yan kenarlara 0.75 m, uzak kenara 1.5 m.
+
+**Ne görüldü**
+- Penceresiz simde bütün yol boyunca insanın tamamı kadrajda; kenar payı en çok 4 cm aşıldı.
+- Aynı rota iki ayrı koşuda santimetresine aynı noktada bitti.
+- Bölümden başlatma, yürürken bölüme atlama ve olmayan bölüm adı (hata verir, rota başlamaz) denendi.
+
+**Bilinen sınırlar**
+- İnsan keskin köşelere tam varmaz; durmadan dönebilmek için köşeye 3–4 m kala döner.
+- Koşan insan 4 m yarıçaptan dar dönemez; keskin köşelerden önce yavaşlar ve yürüyerek döner.
+- Orta uzaklıkta ve yan kenarlarda durup dönme yok; yan kenarlardan yalnız sekizde, koşarak geçilir.
+- Koşarken durma noktası 1 m kadar sapabilir; rotada durulan her noktaya yürüyerek varılır.
+- Kadrajdan çıkma ve geri girme, ani dur-kalk, uzun hareketsizlik henüz yok (sıradaki bölümler).

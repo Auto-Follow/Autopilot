@@ -2,8 +2,10 @@
 
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include <gz/math/Pose3.hh>
+#include <gz/msgs/stringmsg.pb.h>
 #include <gz/msgs/twist.pb.h>
 #include <gz/sim/System.hh>
 #include <gz/transport/Node.hh>
@@ -14,6 +16,18 @@ namespace tez
 // "cmd_vel" of Gazebo). Without a command the person stands. The person moves like a person: speeds up and slows
 // down, walks or runs by speed, turns less sharply when fast, steps on the spot to turn while standing, and
 // finishes the step before standing still.
+//
+// The commands come from the keyboard (cmd_vel) or from a route file: a text file with one job per line,
+//   git <x> <y> <speed>      walk (or run) to the point x, y of the world [m] at this speed [m/s]. If the next job
+//                            is "git" too, the person does not stop: they round the corner in a curve. Otherwise
+//                            they stop at the point.
+//   don <degrees> [<rate>]   turn on the spot, + is left; rate in degrees per second (90 if not given)
+//   bekle <seconds>          stand still
+//   bolum <name>             not a job: the name of the section that begins here
+// The person does the jobs one after the other, timed by the clock of the simulation: the same file gives the
+// same path in every run. A route is started by sending its file name to /model/<name of the actor>/rota; with
+// the name of a section after it ("model_testi hareket") the route starts from that section. Sent while a route
+// is being followed, it takes over: this is how to jump back or ahead to a section.
 class InsanHareket:
 	public gz::sim::System,
 	public gz::sim::ISystemConfigure,
@@ -34,6 +48,17 @@ private:
 	// Called by Gazebo's messaging (in another thread) whenever a command arrives.
 	void OnCommand(const gz::msgs::Twist &_msg);
 
+	// Called by Gazebo's messaging (in another thread) when the name of a route file arrives: reads the file and
+	// starts the route from its first line, or from the section named in the message.
+	void OnRoute(const gz::msgs::StringMsg &_msg);
+
+	// The command (forward speed, turn rate) that the current job of the route asks for right now. Moves on to
+	// the next job when the current one is done.
+	void RouteCommand(double _dt, double &_speed, double &_turn_rate);
+
+	// How far the person still goes in the step they are taking [m] (0 while standing).
+	double StepRemainder() const;
+
 	gz::sim::Entity _actor{gz::sim::kNullEntity};
 
 	// A model that is carried along with the person, so the Gazebo window can follow it (its menu has no
@@ -46,6 +71,24 @@ private:
 	std::mutex _command_mutex;
 	double _command_speed{0.0};     // [m/s] forward
 	double _command_turn_rate{0.0}; // [rad/s] to the left (counter-clockwise seen from above)
+
+	// One line of a route file.
+	struct RouteJob {
+		enum class Kind { Go, Turn, Wait } kind;
+		double x{0.0};        // Go: the point to go to [m]
+		double y{0.0};
+		double speed{0.0};    // Go: how fast [m/s]
+		double angle{0.0};    // Turn: how far [rad], + is left
+		double rate{0.0};     // Turn: how fast [rad/s]
+		double duration{0.0}; // Wait: how long [s]
+	};
+
+	// The route that is being followed (empty: none). Guarded by the same mutex as the last command.
+	std::string _route_folder;   // where the route files are (<route_folder> in the world file)
+	std::vector<RouteJob> _route;
+	std::size_t _route_job{0};   // the job that is being done
+	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
+	bool _route_arrived{false};  // Go: close enough to the point, now stopping
 
 	gz::math::Pose3d _pose;          // where the person is, in the world
 	double _speed{0.0};              // [m/s] how fast the person is moving forward now
