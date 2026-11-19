@@ -40,23 +40,23 @@ bolum sinirlar
 # Kadrajın dört kenarından birer kez çıkar ve geri girer: iki kenardan yürüyerek, iki kenardan koşarak girer.
 # Yürüdüğü her geçişte kenarın üstünde, yarısı görünürken 1.5 saniye durur. Dışarıda yalnız geri dönecek kadar
 # kalır; en sonda kadraj 4 saniye boş kalır.
-git   12.6  -11.5  3.5      # sağ kenar: koşarak çıkar
+git   12.35 -11.5  3.5      # sağ kenar: koşarak çıkar
 bekle 0.5
-git   12.6  -9.9   1.6      # yürüyerek girer; yarısı görünürken durur
+git   12.35 -9.9   1.6      # yürüyerek girer; yarısı görünürken durur
 bekle 1.5
 git   12.4   6     3.5      # koşarak karşıya geçer
 git   12.35  9.75  1.6      # sol kenar: yürüyerek çıkar; yarısı görünürken durur
 bekle 1.5
 git   12.35  11.5  1.6      # tamamen çıkar
 bekle 0.5
-git   12.35  4.2   3.5      # koşarak girer
-git   5.75   4.2   1.6      # yakın kenar: drona doğru yürüyerek çıkar; yalnız belden yukarısı görünürken durur
+git   12.35  4     3.5      # koşarak girer
+git   5.9    4     1.6      # yakın kenar: drona doğru yürüyerek çıkar; yalnız belden yukarısı görünürken durur
 bekle 1.5
-git   4.2    4.2   1.6      # tamamen çıkar
+git   4.2    4     1.6      # tamamen çıkar
 bekle 0.5
-git   35.2   2     3.5      # koşarak girer, ortadan geçer; uzak kenar: koşarak çıkar
+git   36.2   2     3.5      # koşarak girer, ortadan geçer; uzak kenar: koşarak çıkar
 bekle 4                     # kadraj boş
-git   30.5   2     1.6      # yürüyerek girer; yalnız belden aşağısı görünürken durur
+git   31.4   2     1.6      # yürüyerek girer; yalnız belden aşağısı görünürken durur
 bekle 1.5
 git   26     1.5   1.6
 git   16     0.3   3.5      # koşarak ortaya döner

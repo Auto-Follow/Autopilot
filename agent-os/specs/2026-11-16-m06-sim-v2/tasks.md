@@ -446,3 +446,38 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Rotanın hangi bölümünde olunduğu kayıtta yok (eklentinin bunu bildirmesi gerekir).
 - PX4'ün uçuş kaydıyla (ULog) saat eşleştirmesi yok; yol haritası madde 17'nin işi.
 - Sütunları ve kamera değerlerini ekibe anlatan Türkçe belge henüz yazılmadı (sıradaki iş).
+
+## Adım 15 — Görüş alanı sayılarının düzeltilmesi ve `sinirlar` duraklarının yeniden ayarı (19.11.2026)
+
+**Ne yapıldı**
+- Adım 9'daki görüş alanı tablosu düzeltildi. Kalkıştan sonra dron gövdesi yerden yaklaşık 9.24 m'de, kamera
+  9.2 m'de durur (Adım 9 kamerayı 8.97 m'de saymıştı). İnsanın omuzlarıyla birlikte tamamı dronun 6.5–28.2 m
+  önünde görünür (en yakında boyu 195, en uzakta 111 piksel). Aradaki uzaklıklarda:
+
+  | Dronun önünde | İnsanın görüntüdeki boyu | Yana en çok |
+  |---|---|---|
+  | 7 m | 194 piksel | ±6.2 m |
+  | 13 m | 167 piksel | ±9.4 m |
+  | 20 m | 137 piksel | ±13.1 m |
+  | 25.5 m | 118 piksel | ±16.0 m |
+
+  Yakın kenarda insanın yarısı 5.9 m'de, hiçbir yeri 5.3 m'de; uzak kenarda yarısı 31.4 m'de, hiçbir yeri 34.6 m'de
+  görünür.
+- `model_testi.txt` `sinirlar` bölümünde durak yerleri bu sayılara göre yeniden ayarlandı (yedi satır): sağ kenar
+  hattı x 12.6 → 12.35; yakın kenar hattı y 4.2 → 4, durağı x 5.75 → 5.9; uzak kenar durağı x 30.5 → 31.4, dışarı
+  çıkış x 35.2 → 36.2. Rotanın süresi değişmedi.
+
+**Benim tespitlerim ve kararlar**
+- Hata Claude'undu: Gazebo dronun yerini modelin tabanından bildirir, gövde 0.24 m üstündedir. Kayıt betiğinin
+  kutuları gerçek karelerin üstüne çizilince fark edildi.
+
+**Ne görüldü**
+- Rotanın tamamı dron PX4 ile havadayken yürütüldü ve kaydedildi (140 s). Kadraj içi üç bölümde insanın tamamı her
+  an görünüyor (3413 satırın hepsinde).
+- Duraklarda gerçekte görünen pay: yakında %44, uzakta %48, sağda %84, solda %14. Dron tam düz dursa sağ %50,
+  sol %53 olurdu; bu koşuda burnu 1.1° sağa dönüktü.
+
+**Bilinen sınırlar**
+- Yan kenarlarda görünen pay dronun burun yönüne çok duyarlı: 1° yaklaşık 22 cm eder, görünür bant 1.2 m'dir.
+  Gerçek pay her koşuda kayıttan (`visible`) okunmalı.
+- Adım 9 ve Adım 11 notlarındaki eski sayılar yerinde bırakıldı; geçerli olan bu adımdakilerdir.
