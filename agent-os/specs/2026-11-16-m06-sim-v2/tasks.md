@@ -481,3 +481,40 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Yan kenarlarda görünen pay dronun burun yönüne çok duyarlı: 1° yaklaşık 22 cm eder, görünür bant 1.2 m'dir.
   Gerçek pay her koşuda kayıttan (`visible`) okunmalı.
 - Adım 9 ve Adım 11 notlarındaki eski sayılar yerinde bırakıldı; geçerli olan bu adımdakilerdir.
+
+## Adım 16 — Görüntünün koda ulaştığının örneği ve ekip için kamera belgesi (19.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/kamera_karesi.py`: sim açıkken kameradan bir kare alır, NumPy dizisine çevirir,
+  `~/auto_follow_kayitlar/kare_<sim saati>.png` olarak kaydeder, boyutunu ve zamanını yazar. `.venv-tez`'in Python'uyla
+  çalışır (OpenCV 5.0.0.93, NumPy). Algılama yapmaz; m06 şartındaki "kamera görüntüsü laptop'taki kod tarafından okunur"
+  sözünün kanıtıdır.
+- Ekip için belge: "m06 Simülasyonu: Kamera ve Gerçek Değerler Kaydı" (PDF, 11 sayfa;
+  `~/Desktop/Follow/m06_Kamera_ve_Gercek_Degerler_Kaydi.pdf`). Belge şunları anlatır:
+  - simi çalıştırma adımları,
+  - kameranın gördüğü alan (yandan ve üstten çizim),
+  - kameranın değerleri ve dron üzerindeki yeri (PX4 gövde ekseninde),
+  - görüntüyü koda almak için kısa bir Python kodu,
+  - gerçek değerler kaydıyla karşılaştırma örneği,
+  - bilinen sınırlar.
+
+  Ek A görüntü mesajının ayrıntılarını, Ek B kaydın 34 sütununu verir.
+
+**Benim tespitlerim ve kararlar**
+- Belge ekibe PDF olarak verilir, repoda `.md` olarak tutulmaz. Arkadaşlar okuyacağı için okuyucuya göre düzenlendi:
+  önce ne yapılacağı, ayrıntılar sonda ek olarak.
+- Örnek NumPy + OpenCV ile yazıldı, çünkü Vision kodunun izleyeceği yola en yakını bu.
+- Pikselden yöne çevirme hesabı belgeye yazılmadı; o m10'un işi. Belge yalnız gereken değerleri verir.
+
+**Ne görüldü**
+- Kameranın kendi bildirdiği değerler (`camera_info`): odak 1773.925 piksel, görüntü merkezi (1152, 648), lens bozulması
+  yok. Görüntü RGB, bir kare 9 MB, sim saatine göre saniyede 30 kare.
+- Dron havadayken, insan rotadayken kendi simimde `kamera_karesi.py` ile kare aldım: 2304 × 1296, renkler doğru, insan
+  görünüyor.
+- PX4'ün `GstCameraSystem` eklentisi aynı görüntüyü sıkıştırıp UDP 5600'e de yolluyor. Paketlerin geldiği görüldü;
+  QGC'de açılması denenmedi.
+
+**Bilinen sınırlar**
+- Belgedeki kısa Python kodu simsiz çalıştırıldı (hatasız başlıyor). Kare gelince çalışan satırları
+  `kamera_karesi.py` ile aynı.
+- Belge repoda değil. Sim bitince Hüseyin'e sorulacak: belge repoda mı dursun?
