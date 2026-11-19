@@ -79,14 +79,14 @@ void InsanHareket::Configure(const Entity &_entity,
 	}
 
 	_node.Subscribe(topic, &InsanHareket::OnCommand, this);
-	gzmsg << "InsanHareket: listening for commands on [" << topic << "]" << std::endl;
+	gzmsg << "InsanHareket: komutlar [" << topic << "] konusundan dinleniyor" << std::endl;
 
 	// Routes: the name of a route file sent to /model/<name of the actor>/rota starts that route.
 	if (_sdf->HasElement("route_folder")) {
 		_route_folder = _sdf->Get<std::string>("route_folder");
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/rota";
 		_node.Subscribe(topic, &InsanHareket::OnRoute, this);
-		gzmsg << "InsanHareket: listening for routes on [" << topic << "]" << std::endl;
+		gzmsg << "InsanHareket: rotalar [" << topic << "] konusundan dinleniyor" << std::endl;
 	}
 
 	// Start where the world file puts the actor (<pose>). From now on the plugin gives the whole pose as the
@@ -115,7 +115,7 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 	// A command from the keyboard takes over from the route.
 	if (!_route.empty()) {
 		_route.clear();
-		gzmsg << "InsanHareket: route stopped by a keyboard command" << std::endl;
+		gzmsg << "InsanHareket: rota klavye komutuyla durduruldu" << std::endl;
 	}
 }
 
@@ -133,7 +133,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	std::ifstream file(path);
 
 	if (path.empty() || !file) {
-		gzerr << "InsanHareket: route file [" << uri << "] not found" << std::endl;
+		gzerr << "InsanHareket: rota dosyası [" << uri << "] bulunamadı" << std::endl;
 		return;
 	}
 
@@ -195,7 +195,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 		}
 
 		if (!ok || (text >> rest)) {
-			gzerr << "InsanHareket: [" << path << "] line " << number << " cannot be read: " << line << std::endl;
+			gzerr << "InsanHareket: [" << path << "] satır " << number << " okunamadı: " << line << std::endl;
 			return;
 		}
 
@@ -205,7 +205,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	}
 
 	if (!section_found) {
-		gzerr << "InsanHareket: [" << path << "] has no section [" << section << "]" << std::endl;
+		gzerr << "InsanHareket: [" << path << "] dosyasında [" << section << "] bölümü yok" << std::endl;
 		return;
 	}
 
@@ -215,8 +215,8 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	_route_job = first_job;
 	_route_progress = 0.0;
 	_route_arrived = false;
-	gzmsg << "InsanHareket: route [" << path << "] started at job " << first_job + 1 << " of " << route.size()
-	      << std::endl;
+	gzmsg << "InsanHareket: rota [" << path << "] başladı: " << route.size() << " işin " << first_job + 1
+	      << ". işinden" << std::endl;
 }
 
 double InsanHareket::StepRemainder() const
@@ -317,7 +317,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 	_speed_out = 0.0;
 	_turn_rate_out = 0.0;
 	_route.clear();
-	gzmsg << "InsanHareket: route finished" << std::endl;
+	gzmsg << "InsanHareket: rota bitti" << std::endl;
 }
 
 void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_ecm)

@@ -20,23 +20,23 @@ EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --absolute-git-dir)/info
 for world in "$OUR_WORLDS"/*.sdf; do
     name="$(basename "$world")"
     if [ -e "$PX4_WORLDS/$name" ] && [ ! -L "$PX4_WORLDS/$name" ]; then
-        echo "SKIPPED $name: PX4 already has a world with this name"
+        echo "ATLANDI $name: PX4'te bu adla bir dünya zaten var"
         continue
     fi
     ln -sfn "$world" "$PX4_WORLDS/$name"
     grep -qxF "worlds/$name" "$EXCLUDE" || echo "worlds/$name" >> "$EXCLUDE"
-    echo "linked $name"
+    echo "bağlandı $name"
 done
 
 for model in "$OUR_MODELS"/*/; do
     name="$(basename "$model")"
     if [ -e "$PX4_MODELS/$name" ] && [ ! -L "$PX4_MODELS/$name" ]; then
-        echo "SKIPPED $name: PX4 already has a model with this name"
+        echo "ATLANDI $name: PX4'te bu adla bir model zaten var"
         continue
     fi
     ln -sfn "${model%/}" "$PX4_MODELS/$name"
     grep -qxF "models/$name" "$EXCLUDE" || echo "models/$name" >> "$EXCLUDE"
-    echo "linked $name"
+    echo "bağlandı $name"
 done
 
 # An airframe is needed in two places: next to PX4's own airframes, where the build finds the model names for
@@ -44,16 +44,16 @@ done
 for airframe in "$OUR_AIRFRAMES"/*; do
     name="$(basename "$airframe")"
     if [ -e "$PX4_AIRFRAMES/$name" ] && [ ! -L "$PX4_AIRFRAMES/$name" ]; then
-        echo "SKIPPED $name: PX4 already has an airframe with this name"
+        echo "ATLANDI $name: PX4'te bu adla bir airframe zaten var"
         continue
     fi
     ln -sfn "$airframe" "$PX4_AIRFRAMES/$name"
     grep -qxF "ROMFS/px4fmu_common/init.d-posix/airframes/$name" "$REPO_EXCLUDE" || echo "ROMFS/px4fmu_common/init.d-posix/airframes/$name" >> "$REPO_EXCLUDE"
     if [ -d "$BUILD_AIRFRAMES" ]; then
         ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
-        echo "linked $name"
+        echo "bağlandı $name"
     else
-        echo "NOTE: $name is not ready yet: build PX4 once (make px4_sitl), then run this script again"
+        echo "NOT: $name henüz hazır değil: PX4'ü bir kez derleyin (make px4_sitl), sonra bu betiği yeniden çalıştırın"
     fi
 done
 
@@ -62,12 +62,12 @@ for plugin in "$OUR_PLUGINS"/*/; do
     out="$REPO/build/tez_sim_plugins/$name"
     if ! output="$(cmake -S "$plugin" -B "$out" -DCMAKE_BUILD_TYPE=Release 2>&1 && cmake --build "$out" 2>&1)"; then
         echo "$output"
-        echo "ERROR: could not build the plugin $name"
+        echo "HATA: $name eklentisi derlenemedi"
         exit 1
     fi
     mkdir -p "$PX4_PLUGINS"
     ln -sfn "$out"/lib*.so "$PX4_PLUGINS/"
-    echo "built $name"
+    echo "derlendi $name"
 done
 
 # PX4 lists the worlds only while configuring the build; configure again so the new make targets exist.
@@ -75,8 +75,8 @@ done
 if [ -f "$REPO/build/px4_sitl_default/CMakeCache.txt" ]; then
     if ! output="$(cmake "$REPO/build/px4_sitl_default" 2>&1)"; then
         echo "$output"
-        echo "ERROR: could not configure the PX4 build"
+        echo "HATA: PX4 derlemesi yapılandırılamadı"
         exit 1
     fi
 fi
-echo "done"
+echo "bitti"

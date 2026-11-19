@@ -373,3 +373,23 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - "Dron ne kadar iyi takip etti" sorusu ancak insanın ve dronun gerçek konumları kaydedilince ölçülür (sıradaki iş).
 - Eklentide koşudan duruş hâlâ sert; klavyeyle ya da başka bir rotada koşarken durdurulan insan olduğu yerde donar.
 - Rota başladığı yerden 43 m uzakta biter; baştan yeniden başlatılırsa insan önce oraya yürür.
+
+## Adım 13 — Ekranda görünen yazılar Türkçe (19.11.2026)
+
+**Ne yapıldı**
+- `kur.sh`'ın terminale yazdıkları Türkçe oldu (`bağlandı`, `derlendi`, `ATLANDI`, `NOT`, `HATA`, `bitti`).
+- `InsanHareket` eklentisinin terminale yazdıkları Türkçe oldu (ör. `rota [...] başladı: 59 işin 51. işinden`,
+  `rota bitti`, `[...] dosyasında [...] bölümü yok`).
+- Üç modelin `model.config` dosyasındaki açıklama Türkçe oldu.
+
+**Benim tespitlerim ve kararlar**
+- Kod, değişken adları, kod yorumları ve commit mesajları İngilizce kalır; bunların dışında kalan, insanın okuduğu
+  her yazı Türkçedir. Bu dalda bu kurala uymayan yerler tarandı ve düzeltildi.
+
+**Ne görüldü**
+- Belgeler (`tasks.md`, `requirements.md`, `KAYNAK.md`, `TEZ_README.md`'ye eklenen satırlar) ve rota dosyaları zaten
+  Türkçeydi. Eklenti derlendi; rota eskisiyle aynı noktada bitti.
+
+**Bilinen sınırlar**
+- Eklentinin yazdığı `stand` / `walk` / `run` satırları dünya dosyasındaki animasyon adlarıdır, çevrilmedi.
+- Airframe dosyasındaki `@name` satırı PX4'ün okuduğu bir kod yorumudur, İngilizce kaldı.
