@@ -1,0 +1,95 @@
+# Takip testi: dron insanı takip ederken insanın yaptığı hareketler. Takip kodunu denemek içindir.
+#
+# Satırlar:
+#   git <x> <y> <hız>      x, y noktasına bu hızla [m/s] gider (2 m/s üstü koşudur). Sonraki satır da "git" ise
+#                          durmaz, yürürken kavis çizerek döner; değilse o noktada durur.
+#   don <derece> [<hız>]   olduğu yerde döner; + sola. Hız derece/saniye.
+#   bekle <saniye>         kıpırdamadan durur
+#   bolum <ad>             buradan başlayan bölümün adı; rota bu bölümden başlatılabilir. İnsan nerede olursa
+#                          olsun bölümün ilk satırındaki noktaya gider ve oradan devam eder.
+# x doğuya, y kuzeye doğru metredir; dron x = 0, y = 0 noktasından kalkar ve başta doğuya bakar.
+
+# Her bölüm tek bir şeyi dener, kolaydan zora sıralıdır. İnsan her bölüme durarak başlar ve bölümü durarak
+# bitirir; böylece dronun her harekete verdiği karşılık öbürlerinden ayrı görülür. Bu yüzden her bölüm, bir
+# öncekinin bittiği noktaya "git" ile başlar. Koşan insan durmadan önce yürüyüşe düşer (birkaç adımda durur).
+
+bolum yerinde
+# Hiç yürümez: önce kıpırdamadan durur, sonra olduğu yerde tam bir tur döner. Dron da yerinde kalmalı.
+git   13     0     1.6
+bekle 4
+don   360 120
+
+bolum duz
+# Düz çizgide hız basamakları, durmadan: çok yavaş, yürüyüş, koşu, en hızlı koşu; sonra yavaşlayıp durur.
+git   13     0     1.6
+bekle 2
+git   17     0     0.8      # çok yavaş
+git   25     0     1.6      # yürüyüş
+git   43     0     3.5      # koşu
+git   73     0     6        # en hızlı koşu
+git   82     0     1.6      # yavaşlar ve durur
+
+bolum dur_kalk
+# Aniden kalkar ve durur: bir kez yürüyerek, iki kez koşarak.
+git   82     0     1.6
+bekle 2
+git   82     5     1.6      # yürür, durur
+bekle 2
+git   82     14    3.5      # koşmaya başlar
+git   82     17    1.6      # birkaç adımda durur
+bekle 2
+git   82     26    3.5
+git   82     29    1.6
+
+bolum donus
+# Durmadan dik dönüşler: yürüyerek sağa ve sola, sonra koşarak sola ve sağa.
+git   82     29    1.6
+bekle 2
+git   76     29    1.6
+git   76     35    1.6      # sağa
+git   70     35    1.6      # sola
+git   58     35    3.5
+git   58     23    3.5      # sola
+git   46     23    3.5      # sağa
+git   42     23    1.6
+
+bolum slalom
+# Koşarak zikzak: önce dar ve sık, sonra geniş. Dron sağa sola savrulmadan izlemeli.
+git   42     23    1.6
+bekle 2
+git   36     26    3.5      # dar zikzak
+git   30     20    3.5
+git   24     26    3.5
+git   18     20    3.5
+git   12     26    3.5
+git   4      17    3.5      # geniş zikzak
+git  -4      29    3.5
+git  -12     17    3.5
+git  -18     23    1.6
+
+bolum daire
+# Koşarak bir tam daire çizer (sola döner).
+git  -18     23    1.6
+bekle 2
+git  -22.24  21.24 3.5
+git  -24     17    3.5
+git  -22.24  12.76 3.5
+git  -18     11    3.5
+git  -13.76  12.76 3.5
+git  -12     17    3.5
+git  -13.76  21.24 3.5
+git  -18     23    3.5
+git  -23     23    1.6
+
+bolum geri
+# Geri döner ve geldiği yöne, yani arkasından gelen drona doğru gider: önce yürürken durup dönerek, sonra
+# koşarken geniş bir yay çizerek.
+git  -23     23    1.6
+bekle 2
+git  -23     11    1.6      # yürür, durur
+bekle 1
+git  -23     23    1.6      # geri döner, drona doğru yürür
+bekle 2
+git  -23    -8     3.5      # koşar; bu noktaya varmadan yay çizerek geri döner
+git  -23     19    3.5      # drona doğru koşar
+git  -23     23    1.6      # yavaşlar ve durur

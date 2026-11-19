@@ -338,3 +338,38 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   Kesin oran ve yeniden bulma süresi için insanın ve dronun gerçek konumları kaydedilmeli (sıradaki iş).
 - İnsan adımını bitirip durduğu için durak yeri adım boyuyla (64 cm) oynar. Yan kenarlarda geçiş hattı bu yüzden
   13 m yerine 12.6 ve 12.35 m'de; rota değişirse duraklar yeniden ölçülmeli.
+
+## Adım 12 — `takip_testi` rotası: takip kodunu deneyen hareketler (19.11.2026)
+
+**Ne yapıldı**
+- `rotalar/takip_testi.txt`: dron insanı takip ederken insanın yaptığı hareketler; 2 dk 43 sn, 336 m. Eklenti
+  değişmedi.
+
+  | Bölüm | İnsan ne yapar | Dronda aranan hata | Süre |
+  |---|---|---|---|
+  | `yerinde` | Kıpırdamaz, sonra olduğu yerde tam tur döner | Yerinde duramama, titreme | 7 sn |
+  | `duz` | Düz çizgide hız basamakları: 0.8, 1.6, 3.5, 6 m/s; sonra yavaşlayıp durur | Geride kalma, en yüksek hız | 26 sn |
+  | `dur_kalk` | Bir kez yürüyerek, iki kez koşarak kalkar ve durur | Geç tepki, insanın üstüne gelme | 21 sn |
+  | `donus` | Durmadan dik dönüşler, yürüyerek ve koşarak, sağa ve sola | İnsanı yandan kaçırma | 25 sn |
+  | `slalom` | Koşarak zikzak: dar ve sık, sonra geniş | Sağa sola savrulma | 26 sn |
+  | `daire` | Koşarak bir tam daire | Sürekli dönüşe yetişememe | 17 sn |
+  | `geri` | Geri dönüp drona doğru gider: yürürken durup dönerek, koşarken yay çizerek | Geri çekilememe, insanın alta girmesi | 41 sn |
+
+**Benim tespitlerim ve kararlar**
+- Bu rota Yusuf Kurt'un takip kodu için; en küçük hatayı gösterecek kadar ayrıntılı olmalı. Hangi hataların
+  aranacağını Claude önerdi, ben onayladım.
+- Her bölüm tek bir şeyi dener ve kolaydan zora sıralıdır. İnsan her bölüme durarak başlar ve durarak bitirir;
+  böylece dronun her harekete verdiği karşılık öbürlerinden ayrılır.
+- Rota kısa olmalı; test etmeyen her şey çıkarıldı (sondaki başa dönüş, ikinci daire, tekrar eden dur-kalk).
+  3 dk 19 sn'den 2 dk 43 sn'ye indi. Kalan duruşlar ve tekrarlar ölçüm için gerekli.
+
+**Ne görüldü**
+- Penceresiz simde rota baştan sona yürüdü; iki koşu aynı noktada bitti; bölümden başlatma çalıştı.
+- Koşan insan durma komutunda 3.5 m/s'den sıfıra 0.1 saniyede iniyor (Adım 7'deki duruş kodunun sonucu). Gerçek
+  dışı olduğu için bu rotada koşudan duruşlar iki satırla yazıldı: insan önce yürüyüşe düşer, sonra durur.
+
+**Bilinen sınırlar**
+- Rotanın takip kodunu ne kadar iyi sınadığı henüz görülmedi; ortada takip kodu yok. Dron şimdilik yerinde durur.
+- "Dron ne kadar iyi takip etti" sorusu ancak insanın ve dronun gerçek konumları kaydedilince ölçülür (sıradaki iş).
+- Eklentide koşudan duruş hâlâ sert; klavyeyle ya da başka bir rotada koşarken durdurulan insan olduğu yerde donar.
+- Rota başladığı yerden 43 m uzakta biter; baştan yeniden başlatılırsa insan önce oraya yürür.
