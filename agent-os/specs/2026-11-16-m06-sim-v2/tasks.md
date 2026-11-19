@@ -393,3 +393,56 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Bilinen sınırlar**
 - Eklentinin yazdığı `stand` / `walk` / `run` satırları dünya dosyasındaki animasyon adlarıdır, çevrilmedi.
 - Airframe dosyasındaki `@name` satırı PX4'ün okuduğu bir kod yorumudur, İngilizce kaldı.
+
+## Adım 14 — Gerçek değerlerin kaydı: `gercek_degerler.py` (19.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/gercek_degerler.py`: sim çalışırken yanında çalıştırılır; saniyede yaklaşık 50 satırlık bir CSV yazar
+  (varsayılan yer `~/auto_follow_kayitlar/kayit_<tarih>_<saat>.csv`; kayıtlar repoya girmez). Ctrl+C ile durur ve
+  özet yazar. Yalnız ekibin sabit sürümlü Gazebo Python araçlarını kullanır (`python3-gz-transport13`,
+  `python3-gz-msgs10`); simin içine dokunmaz.
+- Her satırda 34 sütun:
+
+  | Sütunlar | Ne |
+  |---|---|
+  | `t` | Simin saati [s]; kamera kareleri de aynı saati taşır |
+  | `person_x/y/z`, `person_yaw`, `person_speed` | İnsanın ayak tabanının yeri, baktığı yön, hızı |
+  | `drone_x/y/z`, `drone_roll/pitch/yaw`, `drone_qw/qx/qy/qz`, `drone_speed` | Dron gövdesinin (`base_link`) yeri; yönü hem üç açı hem kuaterniyon olarak; hızı |
+  | `camera_x/y/z` | Kameranın yeri |
+  | `ground_distance`, `range` | Dron–insan arası yerdeki mesafe; kameradan insanın ortasına uzaklık |
+  | `bearing`, `elevation` | İnsan dronun burnunun ne kadar sağında (+), ne kadar aşağısında (−) |
+  | `los_x/y/z` | Kameradan insanın ortasına yön, uzunluğu 1, PX4 gövde ekseninde (ileri, sağ, aşağı) |
+  | `center_u/v`, `box_u_min/v_min/u_max/v_max` | İnsanın görüntüdeki ortası ve çevresindeki kutu [piksel; soldan, üstten] |
+  | `visible` | İnsanın görüntünün içinde kalan payı (0–1) |
+
+  Yerler Gazebo'nun dünyasında (x doğu, y kuzey, z yukarı, metre); açılar radyan. Sütunların anlamı betikte adlarının
+  yanında da yazılı.
+
+**Benim tespitlerim ve kararlar**
+- Kayıt kapsamlı olmalı; neyin nasıl kaydedileceğine Claude depoları inceleyerek karar verdi, ben onayladım.
+  İncelemede görülen: Yusuf Ortatepe'nin m10 gereksinim belgesi (`Vision`, `ozellik/m10-piksel-body-frame`) kodunun
+  çıktısını "gövde ekseninde birim yön" olarak tanımlıyor ve doğrusunu Gazebo'daki gerçek dron ve hedef konumlarından
+  hesaplayıp açı hatasını ölçecek; `los_x/y/z` tam bu değer. Yusuf Kurt'un henüz dalı yok; yol haritasına göre önce
+  sentetik hedef vektörüyle deneyecek, mesafe ve yön sütunları bunun için.
+- Kamera değerleri ve kameranın dron üzerindeki yeri dosyadan değil simden okunur (`camera_info` ve `pose/info`
+  konuları); böylece betik simle çelişemez.
+- Sütun adları İngilizce (kodun okuduğu adlar); ekrana yazılanlar ve seçenek adları (`--cikti`, `--dron`) Türkçe.
+
+**Ne görüldü**
+- Dron PX4 ile havadayken (penceresiz) `model_testi sinirlar` yürütüldü: 75 saniyede 3780 satır. Kameranın gerçek
+  kareleri alındı ve kayıttaki kutu üstlerine çizildi: kutu insanı baştan ayağa sarıyor, kenarda kesilen insanda da
+  tutuyor. Kare ile satırın zamanı arasındaki fark en çok 8 ms.
+- **Adım 9'daki görüş alanı tablosu hatalı çıktı.** Gazebo dronun yerini modelin tabanından bildiriyor; gövde bunun
+  0.24 m üstünde. Adım 9 kamerayı yerden 8.97 m'de saymıştı; kalkıştan sonra kamera gerçekte yaklaşık 9.18 m'de.
+  İnsanın tamamının göründüğü aralık 6.35–27.26 m değil, 6.50–28.06 m; alan %2 kadar daha büyük.
+- `model_testi` `sinirlar` duraklarında insanın gerçekte görünen payı: sağda %85, solda %34, yakında %30, uzakta %67
+  (Adım 11'de %57 / %41 / %48 / %52 yazılmıştı). Farkın bir kısmı yukarıdaki hatadan, bir kısmı dronun havada
+  oynamasından: bu koşuda gövde yüksekliği 8.98–9.32 m arasında gezdi, burun yönü −0.5°'den −1.1°'ye kaydı.
+
+**Bilinen sınırlar**
+- Adım 9'daki tablo ve Adım 11'deki durak yerleri henüz düzeltilmedi (sıradaki iş). `model_testi`'nin kadraj içi
+  bölümleri etkilenmez: alan büyüdüğü için kenar payları artmış olur.
+- Kutu, ayakta duran 1.72 m boyunda ve 0.5 m enindeki insana göredir; koşarken uzanan kol ve bacak biraz taşar.
+- Rotanın hangi bölümünde olunduğu kayıtta yok (eklentinin bunu bildirmesi gerekir).
+- PX4'ün uçuş kaydıyla (ULog) saat eşleştirmesi yok; yol haritası madde 17'nin işi.
+- Sütunları ve kamera değerlerini ekibe anlatan Türkçe belge henüz yazılmadı (sıradaki iş).
