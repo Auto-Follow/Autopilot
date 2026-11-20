@@ -39,6 +39,7 @@ const double kRouteAimError = 0.3;     // facing the point this well, the person
 const double kRouteDefaultTurn = 90.0; // [deg/s] "don" without a rate
 const double kRouteReach = 0.3;        // [m] passing a point without stopping: this close counts as there
 const double kRouteSharpest = 2.6;     // [rad] a sharper corner (150 degrees) is rounded as if it were this sharp
+const double kAnnouncePeriod = 1.0;    // [s] the route and section are told again this often, even if unchanged
 
 // The animation files of the person (tez/sim/models/insan/meshes), measured from the files. Each cycle is two
 // steps and begins where the feet pass each other; so do its two halves.
@@ -87,6 +88,11 @@ void InsanHareket::Configure(const Entity &_entity,
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/rota";
 		_node.Subscribe(topic, &InsanHareket::OnRoute, this);
 		gzmsg << "InsanHareket: rotalar [" << topic << "] konusundan dinleniyor" << std::endl;
+
+		// Where in the route the person is: told on /model/<name of the actor>/bolum.
+		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/bolum";
+		_section_publisher = _node.Advertise<gz::msgs::StringMsg>(topic);
+		gzmsg << "InsanHareket: rotanın bölümü [" << topic << "] konusunda duyuruluyor" << std::endl;
 	}
 
 	// Start where the world file puts the actor (<pose>). From now on the plugin gives the whole pose as the
@@ -142,6 +148,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	std::vector<RouteJob> route;
 	std::size_t first_job = 0;            // the job to start from
 	bool section_found = section.empty(); // no section asked for: start from the first line
+	std::string current_section;          // the last "bolum" line read: the jobs after it belong to it
 	std::string line;
 
 	for (int number = 1; std::getline(file, line); ++number) {
@@ -184,6 +191,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 			std::string title;
 			is_job = false;
 			ok = static_cast<bool>(text >> title);
+			current_section = title;
 
 			if (ok && title == section) {
 				first_job = route.size();
@@ -200,6 +208,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 		}
 
 		if (is_job) {
+			job.section = current_section;
 			route.push_back(job);
 		}
 	}
@@ -212,6 +221,8 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	// Start it. If a route is being followed, this one takes its place: the person goes on from where they are.
 	std::lock_guard<std::mutex> lock(_command_mutex);
 	_route = route;
+	_route_name = name;
+	_route_new = true;
 	_route_job = first_job;
 	_route_progress = 0.0;
 	_route_arrived = false;
@@ -320,6 +331,75 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 	gzmsg << "InsanHareket: rota bitti" << std::endl;
 }
 
+double InsanHareket::RoutePercent() const
+{
+	double total = 0.0;
+	double done = 0.0;
+
+	for (std::size_t i = 0; i < _route.size(); ++i) {
+		const RouteJob &job = _route[i];
+		total += job.expected;
+
+		if (i < _route_job) {
+			done += job.expected;
+
+		} else if (i == _route_job) {
+			// the share of the current job that is done
+			double share = 0.0;
+
+			if (job.kind == RouteJob::Kind::Go) {
+				const double way = std::hypot(job.x - job.from_x, job.y - job.from_y);
+				const double left = std::hypot(job.x - _pose.Pos().X(), job.y - _pose.Pos().Y());
+				share = way > 0.0 ? 1.0 - left / way : 1.0;
+
+			} else if (job.kind == RouteJob::Kind::Turn) {
+				share = std::abs(job.angle) > 0.0 ? _route_progress / std::abs(job.angle) : 1.0;
+
+			} else {
+				share = job.duration > 0.0 ? _route_progress / job.duration : 1.0;
+			}
+
+			done += job.expected * std::clamp(share, 0.0, 1.0);
+		}
+	}
+
+	return total > 0.0 ? 100.0 * done / total : 100.0;
+}
+
+void InsanHareket::Announce(double _now, const std::string &_route_name, const std::string &_section, double _percent)
+{
+	if (!_section_publisher) {
+		return; // no routes in this world
+	}
+
+	// "model_testi capraz %35" while a route is followed, "rota yok" otherwise.
+	std::string text = "rota yok";
+
+	if (!_route_name.empty()) {
+		text = _route_name + " " + (_section.empty() ? "-" : _section) + " %"
+		       + std::to_string(static_cast<int>(std::floor(_percent)));
+	}
+
+	// A new section, or a route that began or ended, is told at once.
+	const std::string where = _route_name + " " + _section;
+	const bool new_section = where != _announced_where;
+
+	if (!new_section && _now - _announced_at < kAnnouncePeriod) {
+		return;
+	}
+
+	if (new_section && !_section.empty()) {
+		gzmsg << "InsanHareket: bölüm [" << _section << "] başladı (rotanın %"
+		      << static_cast<int>(std::floor(_percent)) << "'i bitti)" << std::endl;
+	}
+
+	gz::msgs::StringMsg message;
+	message.set_data(text);
+	_section_publisher.Publish(message);
+	_announced_where = where;
+	_announced_at = _now;
+}
+
 void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_ecm)
 {
 	if (_info.paused) {
@@ -330,18 +410,54 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	double speed;
 	double turn_rate;
 	bool on_route;
+	std::string route_name; // where in the route the person is now (both empty with no route)
+	std::string section;
+	double percent = 0.0;
 	{
 		std::lock_guard<std::mutex> lock(_command_mutex);
 		on_route = !_route.empty();
+
+		if (on_route && _route_new) {
+			// A new route: where each way begins and how long each job is expected to take. The first way begins
+			// where the person is now.
+			double x = _pose.Pos().X();
+			double y = _pose.Pos().Y();
+
+			for (RouteJob &job : _route) {
+				if (job.kind == RouteJob::Kind::Go) {
+					job.from_x = x;
+					job.from_y = y;
+					job.expected = std::hypot(job.x - x, job.y - y) / job.speed;
+					x = job.x;
+					y = job.y;
+
+				} else if (job.kind == RouteJob::Kind::Turn) {
+					job.expected = std::abs(job.angle) / job.rate;
+
+				} else {
+					job.expected = job.duration;
+				}
+			}
+
+			_route_new = false;
+		}
 
 		if (on_route) {
 			// 0. A route is being followed: the command comes from its current job.
 			RouteCommand(dt, _command_speed, _command_turn_rate);
 		}
 
+		if (_route_job < _route.size()) {
+			route_name = _route_name;
+			section = _route[_route_job].section;
+			percent = RoutePercent();
+		}
+
 		speed = _command_speed;
 		turn_rate = _command_turn_rate;
 	}
+	Announce(std::chrono::duration<double>(_info.simTime).count(), route_name, section, percent);
+
 	const bool standing = _animation == "stand";
 	const bool running = _animation == "run";
 	const double accel = running ? kRunAccel : kWalkAccel;

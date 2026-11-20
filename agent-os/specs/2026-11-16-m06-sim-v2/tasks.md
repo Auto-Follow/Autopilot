@@ -518,3 +518,47 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Belgedeki kısa Python kodu simsiz çalıştırıldı (hatasız başlıyor). Kare gelince çalışan satırları
   `kamera_karesi.py` ile aynı.
 - Belge repoda değil. Sim bitince Hüseyin'e sorulacak: belge repoda mı dursun?
+
+## Adım 17 — Rotanın bölümü ve yüzdesi duyuruluyor, kayda üç sütun (20.11.2026)
+
+**Ne yapıldı**
+- `InsanHareket` eklentisi, rota yürürken insanın rotanın neresinde olduğunu `/model/insan/bolum` konusunda duyurur:
+  `model_testi capraz %35` (rota, bölüm, rotanın yüzde kaçı bitti).
+  - Bölüm değişince hemen, ayrıca sim saatine göre saniyede bir duyurur.
+  - Rota yokken (başlamadı, bitti ya da klavyeyle kesildi) `rota yok` der.
+  - İlk `bolum` satırından önceki işlerde bölüm `-` olarak yazılır.
+- Yüzde şöyle hesaplanır: her işin beklenen süresi toplanır (git: yol / hız, don: açı / dönüş hızı, bekle: süre).
+  Biten işler ve o anki işin biten kısmı bu toplamın yüzde kaçıysa duyurulan odur. Rota bir bölümden başlatılsa da
+  yüzde rotanın tamamına göre verilir.
+- `gercek_degerler.py` bu duyuruyu dinler ve kayda üç sütun ekler: `route`, `section`, `progress` (toplam 37). Ekrana
+  yazdığı satırın sonunda da rota, bölüm ve yüzde görünür.
+- Belge (PDF) güncellendi: Topic Echo ile izleme (1. bölüm), yeni sütunlar (5. bölüm, Ek B), sınırlar.
+
+**Benim tespitlerim ve kararlar**
+- Claude önerdi, ben onayladım: konu adı `/model/insan/bolum`; içerik rota + bölüm + yüzde; saniyede bir tekrar; rota
+  yokken `rota yok`. Önce boş metindi, ama terminalde boş satır göründüğü için değiştirildi.
+- Yüzdeyi ben istedim: koşunun genel olarak yüzde kaçta olduğunu o an görebilmek için. İlk hâlinde sayı yalnızdı
+  (`capraz 35`) ve anlaşılmıyordu; önüne `%` kondu. Kayıttaki `progress` sütunu hesap kolay olsun diye sade sayıdır.
+- Bunu görmek için ayrı terminal yerine Gazebo penceresinin Topic Echo aracı kullanılır: üç nokta → Topic Echo →
+  `/model/insan/bolum`.
+- Publisher aracıyla rota pencereden de başlatılabiliyor. Ama yeni açılan yayıncının ilk mesajı kayboluyor, her açılışta
+  ilk seferde anahtarı kapatıp açmak gerekiyor; bu yüzden belgeye konmadı.
+
+**Ne görüldü**
+- Proje dışında, dronsuz, 8 kat hızlı bir simde `model_testi` koşuldu.
+  - Bölümler beklenen sürelerle geldi: `yaklas` 28 sn, `capraz` 16 sn, `gecisler` 21 sn, `sinirlar` 65 sn; toplam
+    130 sn.
+  - Duyurulan yüzde, gerçek geçen süreden en çok 4.9 puan saptı. `gecisler` başında 35'ten 39'a sıçradı, çünkü köşe
+    kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/m06_bolum_yuzde_deneme.png`.
+  - `sinirlar`'dan başlatınca yüzde %54'ten başladı; klavye komutuyla duyuru `rota yok`'a döndü.
+- Kendi simimde Topic Echo'da önce `rota yok` göründü. Rota başlayınca `model_testi yaklas %0, %1, %2…` geldi, bölüm
+  geçişinde `capraz %22`. Değiştirilmiş kayıt betiği simime bağlanınca 37 sütun yazdı; bölüm geçişi kayıtta da aynı anda
+  göründü.
+- PX4, Gazebo'yu `--verbose=1` ile başlattığı için eklentinin terminale yazdığı satırlar (`bölüm [capraz] başladı`
+  dahil) normal simde görünmüyor.
+
+**Bilinen sınırlar**
+- Yüzde bir tahmin: insanın hızlanması, yavaşlaması ve köşe kavisleri hesaba katılmaz.
+- Kayıt rota yürürken başlatılırsa ilk duyuruya kadar (en çok 1 sn) üç sütun boş kalır.
+- Topic Echo ve Publisher panelleri kaydedilmiyor; her sim açılışında menüden yeniden eklenmeleri gerekiyor. Herkeste
+  kendiliğinden açılmaları arayüz işinin parçası.

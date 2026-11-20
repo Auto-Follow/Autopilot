@@ -28,6 +28,11 @@ namespace tez
 // same path in every run. A route is started by sending its file name to /model/<name of the actor>/rota; with
 // the name of a section after it ("model_testi hareket") the route starts from that section. Sent while a route
 // is being followed, it takes over: this is how to jump back or ahead to a section.
+//
+// While a route is followed, /model/<name of the actor>/bolum tells where in it the person is: the name of the route
+// file, the name of the section ("-" before the first section) and how much of the route is done, in percent of its
+// expected time ("model_testi capraz %35"). It is told at once when the section changes and again once a second. With
+// no route (not started, finished, or stopped by the keyboard) the message is "rota yok".
 class InsanHareket:
 	public gz::sim::System,
 	public gz::sim::ISystemConfigure,
@@ -56,6 +61,14 @@ private:
 	// the next job when the current one is done.
 	void RouteCommand(double _dt, double &_speed, double &_turn_rate);
 
+	// Tells on /model/<name of the actor>/bolum which route and which section the person is in (see above).
+	// _now: the time of the simulation [s].
+	void Announce(double _now, const std::string &_route_name, const std::string &_section, double _percent);
+
+	// How much of the route is done [%]: the expected time of the jobs done and of the part of the current job that
+	// is done, over the expected time of all jobs of the file. Called with the mutex held.
+	double RoutePercent() const;
+
 	// How far the person still goes in the step they are taking [m] (0 while standing).
 	double StepRemainder() const;
 
@@ -81,14 +94,25 @@ private:
 		double angle{0.0};    // Turn: how far [rad], + is left
 		double rate{0.0};     // Turn: how fast [rad/s]
 		double duration{0.0}; // Wait: how long [s]
+		std::string section;  // the section the job belongs to (empty before the first "bolum" line)
+		double from_x{0.0};   // Go: where the way to the point begins (the point before, or where the person is)
+		double from_y{0.0};
+		double expected{0.0}; // [s] how long the job is expected to take: way / speed, angle / rate, or duration
 	};
 
 	// The route that is being followed (empty: none). Guarded by the same mutex as the last command.
 	std::string _route_folder;   // where the route files are (<route_folder> in the world file)
+	std::string _route_name;     // the name of the route file that is being followed
 	std::vector<RouteJob> _route;
 	std::size_t _route_job{0};   // the job that is being done
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
 	bool _route_arrived{false};  // Go: close enough to the point, now stopping
+	bool _route_new{false};      // just started: the expected times are set in PreUpdate, where the person is known
+
+	// Telling where in the route the person is.
+	gz::transport::Node::Publisher _section_publisher;
+	std::string _announced_where; // the route and the section told last
+	double _announced_at{-1e9};   // [s] when, in the time of the simulation
 
 	gz::math::Pose3d _pose;          // where the person is, in the world
 	double _speed{0.0};              // [m/s] how fast the person is moving forward now

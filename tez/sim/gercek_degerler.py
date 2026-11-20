@@ -20,6 +20,7 @@ import time
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.pose_v_pb2 import Pose_V
+from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.transport13 import Node
 
 # The person (tez/sim/models/insan): the pose that Gazebo reports is the hip, this high above the soles.
@@ -45,6 +46,8 @@ COLUMNS = [
     "center_u", "center_v",                              # [pixels] their middle in the picture: from the left, from the top
     "box_u_min", "box_v_min", "box_u_max", "box_v_max",  # [pixels] box around them; may reach outside the picture
     "visible",                                           # 0 ... 1: the share of the person that is inside the picture
+    "route", "section", "progress",                      # where the person is in their route: the route file, the
+                                                         # section, [%] of the route done (all empty with no route)
 ]
 
 
@@ -87,6 +90,7 @@ class Recorder:
         # Told by Gazebo itself, so this script cannot disagree with the simulation:
         self.camera = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
         self.links = {}     # where the body ("base_link") and the camera ("camera_link") sit in the drone model
+        self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
         self.file = open(arguments.cikti, "w")
         self.file.write(",".join(COLUMNS) + "\n")
         self.last = None        # (t, person position, drone position) of the line before
@@ -97,6 +101,14 @@ class Recorder:
     def on_camera(self, message):
         k = message.intrinsics.k
         self.camera = (message.width, message.height, k[0], k[4], k[2], k[5])
+
+    def on_route_state(self, message):
+        # "model_testi capraz %35" while a route is followed, "rota yok" otherwise; "-": before the first section
+        words = message.data.split()
+        if len(words) == 3:
+            self.where = (words[0], "" if words[1] == "-" else words[1], words[2].lstrip("%"))
+        else:
+            self.where = ("", "", "")
 
     def pixel(self, camera_position, camera_rotation, point):
         """Where the camera sees a point of the world: (u from the left edge, v from the top edge), or None if
@@ -185,7 +197,7 @@ class Recorder:
                   f"{drone_speed:.3f}",
                   f"{camera_position[0]:.3f}", f"{camera_position[1]:.3f}", f"{camera_position[2]:.3f}",
                   f"{ground_distance:.3f}", f"{distance:.3f}", f"{bearing:.4f}", f"{elevation:.4f}",
-                  f"{los[0]:.5f}", f"{los[1]:.5f}", f"{los[2]:.5f}"] + picture + [f"{visible:.3f}"]
+                  f"{los[0]:.5f}", f"{los[1]:.5f}", f"{los[2]:.5f}"] + picture + [f"{visible:.3f}"] + list(self.where)
         self.file.write(",".join(values) + "\n")
         self.lines += 1
 
@@ -197,8 +209,10 @@ class Recorder:
         if t - self.shown >= 1.0:
             self.shown = t
             where = f"görüntüde ({picture[0]}, {picture[1]})" if picture[0] else "kameranın arkasında"
+            route, section, progress = self.where
+            on_route = f"   {route} {section or '-'} %{progress}" if route else "   rota yok"
             print(f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   yön {math.degrees(bearing):+6.1f}°   "
-                  f"insanın %{100 * visible:3.0f}'i görünüyor, {where}", flush=True)
+                  f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}", flush=True)
 
     def close(self):
         self.file.close()
@@ -229,6 +243,7 @@ def main():
     node.subscribe(CameraInfo, f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/camera_info",
                    recorder.on_camera)
     node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", recorder.on_poses)
+    node.subscribe(StringMsg, "/model/insan/bolum", recorder.on_route_state)
     print(f"Kayıt: {arguments.cikti}\nDurdurmak için Ctrl+C.", flush=True)
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(True))
