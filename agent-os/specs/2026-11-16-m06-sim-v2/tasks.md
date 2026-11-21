@@ -689,9 +689,10 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   - Durak noktasına en uzak duruş: `model_testi`'de 1,18 m (eskiden 0,99 m; ikisi de 3,5 m/s ile varılan (36,2, 2,0)
     durağı), `takip_testi`'de 0,71 m (eskiden 0,24 m).
   - Rota süreleri: `model_testi` 130,2 → 131,0 sn, `takip_testi` 163,2 → 163,4 sn.
+- Kendi simimde baktım: klavyeyle yürürken ve koşarken (4 m/s) tuşu bırakarak ve `model_testi` rotasının `gecisler`
+  bölümüyle. Duruş doğal görünüyor.
 
 **Bilinen sınırlar**
-- Duruş bu notta yalnız ölçümle değerlendirildi; nasıl göründüğü (özellikle koşudan duruşta son adım) yazılmadı.
 - Koşarak durakta duran insanın son adımı koşu animasyonuyla, yavaşlayarak biter.
 - Koşu hızıyla varılan duraklarda duruş yeri bir koşu adımı kadar (2,1 m) oynayabilir; bu eski kodda da böyleydi.
 - Adım 18'deki takip koşuları eski durma koduyla yapıldı; duruş yerleri en çok 0,6 m değiştiği için o sayılar yeni kodla
