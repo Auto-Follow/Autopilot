@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Shares the position of the person in the simulation with PX4, the way a phone that runs QGroundControl shares
+its own position for the Follow Me flight mode: the MAVLink message FOLLOW_TARGET, four times a second, with a
+position that is renewed once a second and is a few metres off, like the GPS of a phone.
+
+Start it while the simulation runs, then choose the mode in QGroundControl (PX4 v1.17 calls it Follow Target):
+
+    python3 konum_paylas.py              # the shared position is about 3 m off
+    python3 konum_paylas.py --hata 0     # the shared position is exact
+
+Stop it with Ctrl+C.
+"""
+import argparse
+import math
+import pathlib
+import random
+import threading
+import time
+import xml.etree.ElementTree
+
+from gz.msgs10.pose_v_pb2 import Pose_V
+from gz.transport13 import Node
+from pymavlink import mavutil
+
+HIP_HEIGHT = 1.0     # [m] the pose that Gazebo reports for the person is the hip, this high above the soles
+SEND_PERIOD = 0.25   # [s] QGroundControl sends FOLLOW_TARGET this often
+FIX_PERIOD = 1.0     # [s] the GPS of a phone gives a new position this often
+DRIFT_TIME = 60.0    # [s] the error of a GPS wanders slowly: after about this long it is a different error
+SPEED_NOISE = 0.03   # [m/s per metre of position error] the speed a phone reports is much better than its position
+MOVING_SPEED = 0.3   # [m/s] slower than this a phone reports no heading, and QGroundControl then sends no speed
+POSITION = 1         # bits of est_capabilities: which parts of the message are valid
+VELOCITY = 2
+
+# The earth as Gazebo models it (WGS84). [m]
+EQUATOR_RADIUS = 6378137.0
+FLATTENING = 1 / 298.257223563
+
+
+def origin_of(world):
+    """Latitude [deg], longitude [deg] and height [m] of the point (0, 0, 0) of the world, from its world file."""
+    file = pathlib.Path(__file__).resolve().parent / "worlds" / f"{world}.sdf"
+    place = xml.etree.ElementTree.parse(file).getroot().find("world/spherical_coordinates")
+    return (float(place.findtext("latitude_deg")), float(place.findtext("longitude_deg")),
+            float(place.findtext("elevation")))
+
+
+def latitude_longitude(origin, east, north):
+    """Latitude and longitude [deg] of the point this many metres east and north of the origin of the world."""
+    latitude = math.radians(origin[0])
+    squashed = FLATTENING * (2 - FLATTENING) * math.sin(latitude) ** 2
+    # how many metres one radian of longitude (along the equator's direction) and of latitude are at this place
+    across = EQUATOR_RADIUS / math.sqrt(1 - squashed)
+    along = across * (1 - FLATTENING * (2 - FLATTENING)) / (1 - squashed)
+    return (origin[0] + math.degrees(north / along),
+            origin[1] + math.degrees(east / (across * math.cos(latitude))))
+
+
+class Person:
+    """Keeps the newest place of the person that Gazebo reports."""
+
+    def __init__(self, name):
+        self.name = name
+        self.lock = threading.Lock()
+        self.newest = None  # (time of the simulation [s], east [m], north [m], height of the soles [m])
+
+    def on_poses(self, message):
+        for pose in message.pose:
+            if pose.name == self.name:
+                t = message.header.stamp.sec + message.header.stamp.nsec * 1e-9
+                with self.lock:
+                    self.newest = (t, pose.position.x, pose.position.y, pose.position.z - HIP_HEIGHT)
+                return
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Simülasyondaki insanın konumunu PX4'e telefon gibi paylaşır.")
+    parser.add_argument("--hata", type=float, default=3.0, help="paylaşılan konumun hatası [m]; 0 = hatasız")
+    parser.add_argument("--tohum", type=int, help="aynı sayı her seferinde aynı hata dizisini verir")
+    parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
+    parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
+    parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
+    arguments = parser.parse_args()
+    random.seed(arguments.tohum)
+
+    origin = origin_of(arguments.dunya)
+    person = Person(arguments.insan)
+    node = Node()
+    node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", person.on_poses)
+
+    # PX4 sends its own messages to this port; the first one tells where to send ours.
+    print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
+    link = mavutil.mavlink_connection(arguments.baglanti, source_system=254,
+                                      source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER)
+    link.wait_heartbeat()
+    print(f"PX4 bulundu. İnsanın konumu saniyede {1 / SEND_PERIOD:.0f} kez paylaşılıyor "
+          f"(hata yaklaşık {arguments.hata:g} m).\n"
+          "Şimdi QGroundControl'den Follow Target moduna geçebilirsiniz. Durdurmak için Ctrl+C.", flush=True)
+
+    # The error of the shared position: wanders slowly, on average as far off as --hata says.
+    each_axis = arguments.hata / math.sqrt(2)
+    keep = math.exp(-FIX_PERIOD / DRIFT_TIME)
+    error = [random.gauss(0, each_axis), random.gauss(0, each_axis)]  # east, north [m]
+    fix = None      # the last position the "phone" measured: (t, east, north, height, speed east, speed north)
+    truth = None    # where the person really was at that time: (t, east, north)
+    sent = shown = -math.inf
+
+    try:
+        while True:
+            while link.recv_match(blocking=False) is not None:
+                pass  # nothing is needed from PX4; reading keeps the connection alive
+
+            with person.lock:
+                newest = person.newest
+
+            if newest is None:
+                time.sleep(0.01)
+                continue
+
+            t, east, north, height = newest
+
+            if fix is not None and t < fix[0]:
+                fix = truth = None  # the simulation was started again
+                sent = shown = -math.inf
+
+            # A new measurement of the phone, once a second.
+            if fix is None or t - fix[0] >= FIX_PERIOD:
+                speed_east = speed_north = 0.0
+
+                if truth is not None:
+                    # a phone measures its speed directly, not from two positions: the true speed, a little off
+                    noise = SPEED_NOISE * arguments.hata
+                    speed_east = (east - truth[1]) / (t - truth[0]) + random.gauss(0, noise)
+                    speed_north = (north - truth[2]) / (t - truth[0]) + random.gauss(0, noise)
+
+                    if math.hypot(speed_east, speed_north) < MOVING_SPEED:
+                        speed_east = speed_north = 0.0
+
+                    for axis in (0, 1):
+                        error[axis] = keep * error[axis] + math.sqrt(1 - keep * keep) * random.gauss(0, each_axis)
+
+                truth = (t, east, north)
+                fix = (t, east + error[0], north + error[1], height, speed_east, speed_north)
+
+            # The same measurement goes out four times a second, as QGroundControl does.
+            if t - sent >= SEND_PERIOD:
+                sent = t
+                latitude, longitude = latitude_longitude(origin, fix[1], fix[2])
+                moving = fix[4] != 0.0 or fix[5] != 0.0
+                link.mav.follow_target_send(
+                    int(t * 1000),                                       # [ms]
+                    POSITION | (VELOCITY if moving else 0),
+                    int(round(latitude * 1e7)), int(round(longitude * 1e7)),
+                    origin[2] + fix[3],                                  # [m] above sea level
+                    [fix[5], fix[4], 0.0],                               # [m/s] north, east, down
+                    [0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0],  # acceleration, attitude, rates: unknown
+                    [arguments.hata, arguments.hata, 0.0],               # [m] how good the position is
+                    0)
+
+            if t - shown >= 1.0:
+                shown = t
+                print(f"t = {t:.1f} s   insan {east:+.1f} m doğu, {north:+.1f} m kuzey   "
+                      f"paylaşılan konum {math.hypot(error[0], error[1]):.1f} m hatalı   "
+                      f"hız {math.hypot(fix[4], fix[5]):.1f} m/s", flush=True)
+
+            time.sleep(0.01)
+
+    except KeyboardInterrupt:
+        print("\nKonum paylaşımı durdu.")
+
+
+if __name__ == "__main__":
+    main()

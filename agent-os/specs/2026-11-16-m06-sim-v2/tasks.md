@@ -621,3 +621,35 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - `px4-listener <konu> -n <sayı>` komutu sayı 1'den büyükken simin terminaline her mesajda "ekranı temizle" kodu
   yolluyor (PX4'ün kendi davranışı); terminalde yüzlerce boş satır birikiyor.
 - `konum_paylas.py` projede değil; adı ve projeye eklenmesi konuşulacak.
+
+## Adım 19 — İnsanın konumunu PX4'e paylaşan betik projede: `konum_paylas.py` (21.11.2026)
+
+**Ne yapıldı**
+- Adım 18'de proje dışında duran betik, değiştirilmeden `tez/sim/konum_paylas.py` olarak projeye eklendi.
+- Betik, sim açıkken insanın gerçek yerini Gazebo'dan okur, bir telefonun GPS'i gibi bozar ve PX4'e `FOLLOW_TARGET`
+  mesajıyla yollar. PX4 için bu, QGC çalıştıran bir telefonun konum paylaşmasıyla aynıdır.
+  - Mesaj saniyede 4 kez gider; konum saniyede 1 kez yenilenir.
+  - Konumun hatası yavaş kayar (yaklaşık 60 saniyede başka bir hataya); büyüklüğü `--hata` ile verilir (varsayılan
+    3 m, `--hata 0` hatasız). `--tohum` aynı hata dizisini yeniden verir.
+  - İnsan 0,3 m/s'den yavaşsa hız yollanmaz (telefon dururken yön bildirmez).
+- Kullanımı: sim açıkken `python3 tez/sim/konum_paylas.py`, sonra QGC'den Follow Target moduna geçilir.
+
+**Benim tespitlerim ve kararlar**
+- Claude önerdi, ben onayladım: betiğin adı `konum_paylas.py` kalır ve `gercek_degerler.py`'nin yanında durur. Betik
+  dünya dosyasını kendi yanındaki `worlds` klasöründe arıyor; `tez/sim` altında bu klasör zaten var.
+- Yeni paket gerekmedi: `pymavlink 2.4.50` ve Gazebo Python bağları `tez/env/VERSIONS.md`'de zaten sabit.
+
+**Ne görüldü**
+- Projeye eklenen dosya, Adım 18'deki koşularda kullanılan dosyayla birebir aynı.
+- Claude'un ayrı klasörde açtığı penceresiz deneme siminde (dron yerde) betik projedeki yerinden çalıştırıldı
+  (`--hata 3 --tohum 1`):
+  - Betik PX4'ü buldu ve saniyede bir durum satırı yazdı. İnsan 13 m doğuda duruyordu; paylaşılan konum 4,5 m hatalıydı,
+    hız 0.
+  - PX4'ün `follow_target` konusunda konum göründü: enlem 47.397994, boylam 8.546385. Bu, dünyanın sıfır noktasından
+    yaklaşık 16,7 m doğu ve 2,6 m kuzey eder; betiğin yazdığı hatayla uyuşuyor.
+
+**Bilinen sınırlar**
+- Projedeki kopyayla yalnız yerde, duran insanla deneme yapıldı; Follow Target uçuşu bu kopyayla yinelenmedi.
+- Hata modeli bir tahmin; gerçek bir telefonun GPS'iyle karşılaştırılmadı.
+- Betik PX4'ün 14540 kapısını dinler. Aynı kapıyı kullanan başka bir programla birlikte çalışması denenmedi.
+- Betik ekip kılavuzunda (PDF) henüz anlatılmıyor.
