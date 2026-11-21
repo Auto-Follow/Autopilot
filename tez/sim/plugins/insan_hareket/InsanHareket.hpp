@@ -15,7 +15,7 @@ namespace tez
 // Moves the actor it is attached to as commanded: forward speed and turn rate (a gz.msgs.Twist message, the usual
 // "cmd_vel" of Gazebo). Without a command the person stands. The person moves like a person: speeds up and slows
 // down, walks or runs by speed, turns less sharply when fast, steps on the spot to turn while standing, and
-// finishes the step before standing still.
+// finishes the step before standing still (and takes more steps if they are too fast to brake in this one).
 //
 // The commands come from the keyboard (cmd_vel) or from a route file: a text file with one job per line,
 //   git <x> <y> <speed>      walk (or run) to the point x, y of the world [m] at this speed [m/s]. If the next job
@@ -69,8 +69,9 @@ private:
 	// is done, over the expected time of all jobs of the file. Called with the mutex held.
 	double RoutePercent() const;
 
-	// How far the person still goes in the step they are taking [m] (0 while standing).
-	double StepRemainder() const;
+	// How far the person still goes before they can stand still [m] (0 while standing): to the end of the step
+	// they are taking, and as many whole steps more as they need to brake.
+	double StopDistance() const;
 
 	gz::sim::Entity _actor{gz::sim::kNullEntity};
 

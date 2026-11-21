@@ -653,3 +653,47 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Hata modeli bir tahmin; gerçek bir telefonun GPS'iyle karşılaştırılmadı.
 - Betik PX4'ün 14540 kapısını dinler. Aynı kapıyı kullanan başka bir programla birlikte çalışması denenmedi.
 - Betik ekip kılavuzunda (PDF) henüz anlatılmıyor.
+
+## Adım 20 — İnsan durmadan önce yavaşlıyor: durma kodunun düzeltmesi (21.11.2026)
+
+**Ne yapıldı**
+- `InsanHareket` eklentisinde durma kuralı düzeltildi. Adım 7'deki kod "bu adımda fren yapamıyorsa bir adım sonra dur"
+  diyordu, ama insan ilk ayak geçişinde, hızı ne olursa olsun bir anda duruyordu.
+- Yeni kural: insan, freninin sığdığı ilk adımın sonunda durur; gerekirse birkaç adım daha atar. Ayakta durma
+  animasyonuna ancak hızı çok düşünce (kalan fren yolu 5 cm'den az) geçer.
+- Rota kodu durma emrini aynı hesapla verir (`StopDistance()`), böylece insan durak noktasında durur.
+- Rota koduna bir kural eklendi: iş yürüyüş hızı isterken insan hâlâ koşu animasyonundaysa (koşudan yavaşlıyorsa) durma
+  emri ancak duruş noktaya yakın (±0,32 m) bitecekse ya da insan noktaya vardıysa verilir. Yoksa insan yürüyüşe geçene
+  kadar beklenir, çünkü koşu adımı uzun (2,1 m), yürüyüş adımı kısadır (0,64 m).
+
+**Benim tespitlerim ve kararlar**
+- Tutarsızlığı Claude buldu ve düzeltmeyi önerdi; kod değişmeden önce bana gösterildi, ben onayladım.
+- Claude'un ilk hesabı (rotalardaki yürüyüş duraklarının %93'ü sert) yanlış çıktı: o hesap yalnız klavyeyle rastgele
+  bir anda durdurmak için geçerliydi. Rota, durma emrini adımın başında verdiği için eski kod rotalarda çoğu durakta
+  zaten yumuşak duruyordu. Asıl sorun klavyeyle durmada ve koşarak varılan duraklardaydı.
+- Rota koduna eklenen kural başta önerilmemişti. İlk denemede iki durakta insan noktayı 1,3–1,6 m geçince eklendi.
+
+**Ne görüldü**
+- Ölçümler Claude'un ayrı klasörde açtığı deneme siminde yapıldı (PX4'süz, penceresiz, 4 kat hızlı; konum her 0,068
+  sim saniyesinde bir örneklendi). "Sert duruş": iki örnek arasında 1 m/s'den fazla hız kaybı.
+- Klavye gibi komutla, rastgele anda durdurma (her hızda 12 duruş):
+  - 1,6 m/s: eski kodda 7 sert duruş, durma süresi 0,14–0,48 sn. Yeni kodda sert duruş yok; en büyük kayıp 0,38 m/s,
+    durma yolu 0,7–1,2 m, süre 0,8–1,2 sn.
+  - 4 m/s: eski kodda 12 sert duruş (en çok 3,37 m/s kayıp). Yeni kodda sert duruş yok; en büyük kayıp 0,41 m/s, durma
+    yolu 3,3–5,3 m, süre 1,6–2,1 sn.
+- Rotalar (`model_testi` 13 duruş, `takip_testi` 10 duruş):
+  - Eski kodda 4 sert duruş: `model_testi`'de 3,5 m/s ile varılan üç durak (2,5–2,6 m/s kayıp) ve `takip_testi`'de `duz`
+    bölümünün sonu (1,6 m/s). Yeni kodda sert duruş yok; en büyük kayıp 0,40 m/s.
+  - Duruş yerleri eskiye göre en çok 0,61 m değişti (`sinirlar`'da (12,3, −9,9) ve `duz` sonu (82, 0)); ortanca fark
+    `model_testi`'de 0,19 m, `takip_testi`'de 0,09 m.
+  - Durak noktasına en uzak duruş: `model_testi`'de 1,18 m (eskiden 0,99 m; ikisi de 3,5 m/s ile varılan (36,2, 2,0)
+    durağı), `takip_testi`'de 0,71 m (eskiden 0,24 m).
+  - Rota süreleri: `model_testi` 130,2 → 131,0 sn, `takip_testi` 163,2 → 163,4 sn.
+
+**Bilinen sınırlar**
+- Duruş bu notta yalnız ölçümle değerlendirildi; nasıl göründüğü (özellikle koşudan duruşta son adım) yazılmadı.
+- Koşarak durakta duran insanın son adımı koşu animasyonuyla, yavaşlayarak biter.
+- Koşu hızıyla varılan duraklarda duruş yeri bir koşu adımı kadar (2,1 m) oynayabilir; bu eski kodda da böyleydi.
+- Adım 18'deki takip koşuları eski durma koduyla yapıldı; duruş yerleri en çok 0,6 m değiştiği için o sayılar yeni kodla
+  birebir karşılaştırılamaz.
+- `sinirlar` durakları Adım 15'te uçuşta denenmişti; yeni duruş yerleriyle uçuş yinelenmedi.

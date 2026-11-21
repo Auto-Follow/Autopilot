@@ -30,6 +30,7 @@ const double kRunLateral = 3.0;    // ... while running
 const double kStandTurnGain = 2.0; // a person turning on the spot turns this many times faster than commanded
 const double kMinLegSpeed = 0.6;   // the legs step at least as if walking this fast (turning on the spot, last step)
 const double kStopSpeed = 1e-3;    // slower than this is standing
+const double kStopSlack = 0.05;    // a stopping person who could brake within this far stands where the step ends
 
 // Following a route. [rad/s], [1/s], [rad]
 const double kRouteTurnRate = 2.1;     // turning on the spot towards the next point (120 degrees per second)
@@ -230,7 +231,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	      << ". işinden" << std::endl;
 }
 
-double InsanHareket::StepRemainder() const
+double InsanHareket::StopDistance() const
 {
 	if (_animation == "stand") {
 		return 0.0;
@@ -239,8 +240,15 @@ double InsanHareket::StepRemainder() const
 	const bool running = _animation == "run";
 	const double half_cycle = (running ? kRunCycle : kWalkCycle) / 2; // [s] one step of the animation
 	const double step = half_cycle * (running ? kRunHipSpeed : kWalkHipSpeed); // [m] ... and how far it carries the person
+	const double braking = _speed * _speed / (2 * (running ? kRunAccel : kWalkAccel)); // [m] the way braking takes
+	double room = (1.0 - std::fmod(_anim_time, half_cycle) / half_cycle) * step;
 
-	return (1.0 - std::fmod(_anim_time, half_cycle) / half_cycle) * step;
+	// too fast to brake in what is left of this step: as many whole steps more as braking needs
+	while (braking > room + kStopSlack) {
+		room += step;
+	}
+
+	return room;
 }
 
 void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_rate_out)
@@ -274,9 +282,17 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 			const double distance = std::hypot(dx, dy);
 			// how far the person has to turn to face the point, between -pi and pi
 			const double error = std::remainder(std::atan2(dy, dx) - _pose.Rot().Yaw(), 2 * M_PI);
-			// one step of walking: told to stop, the person stops where this step ends; so they are told when
-			// that is as close to the point as a step end can be (at most half a step away)
+			// one step of walking: told to stop, the person stops where a step ends (this one, or a later one if
+			// they are too fast to brake in it); so they are told when that is as close to the point as a step end
+			// can be (at most half a step away)
 			const double walk_step = kWalkCycle / 2 * kWalkHipSpeed;
+			// The job asks for walking speed but the person still runs (they slow down from a run) and will fall
+			// into a walk where a running step ends. A running step is long: they are told to stop while running
+			// only if that ends close to the point, or when they are at the point already. Otherwise they are told
+			// once they walk.
+			const bool still_running = _animation == "run" && job.speed < kRunSpeed - kRunBand;
+			const double beyond = StopDistance() - distance; // [m] how far past the point they would stop if told now
+			const bool close_enough = !still_running || beyond <= walk_step / 2 || distance <= walk_step / 2;
 
 			// The job after this one is "git" too: the person does not stop at this point. They begin to turn
 			// towards the next point before they reach this one, so that the curve rounds the corner on its inside:
@@ -302,7 +318,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 			} else if (passing && distance <= room) {
 				done = true;
 
-			} else if (!passing && distance <= StepRemainder() + walk_step / 2) {
+			} else if (!passing && beyond >= -walk_step / 2 && close_enough) {
 				_route_arrived = true;
 
 			} else if (_speed < kStopSpeed && std::abs(error) > kRouteAimError) {
@@ -463,7 +479,6 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	const double accel = running ? kRunAccel : kWalkAccel;
 	const double hip_speed = running ? kRunHipSpeed : kWalkHipSpeed;
 	const double half_cycle = (running ? kRunCycle : kWalkCycle) / 2; // [s] one step of the animation
-	const double step = half_cycle * hip_speed;                       // [m] ... and how far it carries the person
 
 	// 1. What is wanted. A person asked to turn without going forward steps on the spot, turning faster than a
 	//    walking person. A moving person with no command at all is stopping.
@@ -476,15 +491,9 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	}
 
 	// 2. Speed up or slow down towards the wanted speed. A stopping person finishes the step: they brake so that
-	//    they come to rest where the feet pass each other (one step later if this one is too short to brake in).
+	//    they come to rest where the feet pass each other (some steps later if this one is too short to brake in).
 	if (stopping) {
-		double room = (1.0 - std::fmod(_anim_time, half_cycle) / half_cycle) * step;
-
-		if (_speed * _speed / (2 * accel) > room + 0.05) {
-			room += step;
-		}
-
-		speed = std::min(_speed, std::sqrt(2 * accel * room));
+		speed = std::min(_speed, std::sqrt(2 * accel * StopDistance()));
 	}
 
 	_speed += std::clamp(speed - _speed, -accel * dt, accel * dt);
@@ -523,7 +532,8 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	std::string animation;
 
 	if (stopping) {
-		animation = "stand";
+		// slow enough to stand where this step ends; faster, the person takes one more step
+		animation = _speed * _speed / (2 * accel) <= kStopSlack ? "stand" : _animation;
 
 	} else if (speed < kStopSpeed && !turning_on_spot) {
 		animation = "stand";
