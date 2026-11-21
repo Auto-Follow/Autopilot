@@ -562,3 +562,62 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Kayıt rota yürürken başlatılırsa ilk duyuruya kadar (en çok 1 sn) üç sütun boş kalır.
 - Topic Echo ve Publisher panelleri kaydedilmiyor; her sim açılışında menüden yeniden eklenmeleri gerekiyor. Herkeste
   kendiliğinden açılmaları arayüz işinin parçası.
+
+## Adım 18 — Follow Target modu için takip ayarları; sim terminalindeki hata satırları giderildi (21.11.2026)
+
+**Ne yapıldı**
+- Dronun ayar dosyasına (`tez/sim/airframes/22001_gz_x500_kamera_35`) PX4'ün kendi takip modu (Follow Target) için üç
+  ayar eklendi: `FLW_TGT_HT 9` (takip yüksekliği, m), `FLW_TGT_DST 12` (insana uzaklık, m), `FLW_TGT_MAX_VEL 2` (insanın
+  çevresinde dönme hızı sınırı, m/s). PX4'ün kendi değerleri 8, 8 ve 5.
+- Aynı dosyaya `export GST_REGISTRY_FORK=no` eklendi. Sim terminalinde arada çıkan
+  `NodeShared::Publish() Error: Interrupted system call` ve `ERROR [vehicle_imu] ... timestamp error` satırlarını
+  giderir.
+- Follow Target modu, kendi takip kodumuzla karşılaştırılacak taban olarak denendi. Bunun için insanın konumunu PX4'e
+  telefon gibi paylaşan bir betik yazıldı (`konum_paylas.py`). Betik henüz proje dışında
+  (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/follow_me/`); projeye eklenmedi.
+
+**Benim tespitlerim ve kararlar**
+- Hedef bize konum paylaşıyormuş gibi bir takip istedim; konum telefon gibi paylaşılsın dedim (seyrek ve hatalı).
+  Sayıları Claude önerdi: saniyede 4 mesaj, saniyede 1 yeni konum, yavaş kayan yaklaşık 3 m hata.
+- QGC'de modun adı Follow Me değil Follow Target; ad PX4'ten geliyor.
+- İlk koşunun ortasında insanın kadrajda kalmadığını görüp takip yüksekliğini QGC'den 9 m yaptım. Sonra Claude ayarları
+  tek tek değiştirip aynı rotayı yeniden koşturdu. En iyi sonucu veren değerlerin dosyaya yazılmasını Claude önerdi,
+  ben onayladım.
+- Terminalin temiz görünmesini istedim. Nedenini Claude buldu:
+  - Gazebo açılırken PX4'ün kamera yayını eklentisi (GStreamer) kısa ömürlü bir yardımcı program başlatıyor.
+  - O program kapanınca Gazebo'yu çalıştıran Ruby bir zamanlayıcı kuruyor ve Gazebo'yu saniyede 10 kez kesiyor.
+  - Kesinti arada bir saat mesajının gönderimine denk geliyor, mesaj atılıyor; PX4 art arda iki IMU ölçümüne aynı zamanı
+    veriyor.
+
+  `GST_REGISTRY_FORK=no` GStreamer'ın belgeli ayarı: aynı işi yardımcı program açmadan yaptırıyor. Claude önerdi, ben
+  onayladım.
+- Ayar dronun ayar dosyasına yazıldı, çünkü PX4 bu dosyayı Gazebo'yu başlatmadan hemen önce okuyor ve PX4'ün kendi
+  dosyaları kilitli. Böylece komut değişmiyor, ayar herkese git'ten geliyor.
+
+**Ne görüldü**
+- Takip koşuları (`takip_testi`, `duz`…`geri` bölümleri, 156 sn; konum hatası yaklaşık 3 m). İnsanın tamamı kadrajda /
+  hiç görünmüyor / drona en yakın olduğu an:
+  - `FLW_TGT_DST 8`, `MAX_VEL 5` (ilk 72 sn yükseklik 8 m, sonra 9 m): %50 / %36 / 0,1 m
+  - `HT 9`, `DST 12`, `MAX_VEL 5`: %62 / %26 / 0,7 m
+  - `HT 9`, `DST 12`, `MAX_VEL 10`: %62 / %26 / 0,7 m
+  - `HT 9`, `DST 12`, `MAX_VEL 2`: %68 / %21 / 1,8 m (dosyaya yazılan)
+  - `HT 9`, `DST 12`, `MAX_VEL 2`, `FLW_TGT_RS 0,5`: %66 / %24 / 0,7 m
+- Dosyaya yazılan ayarlarda kadrajın kaybedildiği %32'nin dağılımı: dron 8°'den fazla yatık %16, insan yanda %9, insan
+  çok yakın %6, diğer %1. En zayıf bölümler `dur_kalk` (%42) ve `daire` (%49).
+- Hata satırları: kendi simimin çıktısında 35 `Interrupted system call` ve 33 IMU hatası vardı, hep yan yana.
+- Ölçüm (Claude'un ayrı klasörde açtığı deneme simleri):
+  - Ayarsız: 1 yardımcı program, Gazebo'ya 90 sn'de 1041 kesinti. Ayarlı: yardımcı program yok, kesinti 0.
+  - Follow Target modunda bütün rota: ayarlı hata yok; ayarın çıkarıldığı kopyada aynı satır çifti 1 kez çıktı.
+  - Kamera yayını (UDP 5600) ayarlı ve ayarsız aynı: 75 sn'de yaklaşık 29 400 paket, 32,9 MB.
+
+**Bilinen sınırlar**
+- Her ayar tek koşuyla ölçüldü. İlk koşunun koşulları karışık (yükseklik ortasında değişti, konum hatası dizisi farklı).
+- Kamera sabit olduğu için takip ayarlarıyla insan ancak yaklaşık üçte iki oranında tam kadrajda kalıyor.
+- İlk koşuda hata satırlarının 56 sn'de 27 kez çıkmasının nedeni bulunamadı; deneme simlerinde satırlar çok seyrek çıktı.
+- Düzeltme yalnız bu dron dosyasıyla açılan simde geçerli.
+- Bir bilgisayarda bozuk bir GStreamer eklentisi varsa, eskiden yardımcı program çökerdi; bu ayarla Gazebo açılışta
+  çökebilir.
+- QGC'de kamera görüntüsünün açıldığına gözle bakılmadı.
+- `px4-listener <konu> -n <sayı>` komutu sayı 1'den büyükken simin terminaline her mesajda "ekranı temizle" kodu
+  yolluyor (PX4'ün kendi davranışı); terminalde yüzlerce boş satır birikiyor.
+- `konum_paylas.py` projede değil; adı ve projeye eklenmesi konuşulacak.

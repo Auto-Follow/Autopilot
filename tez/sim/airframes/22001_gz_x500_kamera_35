@@ -12,3 +12,16 @@ PX4_SIM_MODEL=${PX4_SIM_MODEL:=x500_kamera_35}
 # Take off to the flight height of the thesis (9 m) instead of PX4's 2.5 m: the camera then sees the same ground
 # area on every computer.
 param set-default MIS_TAKEOFF_ALT 9
+
+# Follow Target mode (PX4's own follow, our baseline): the values that kept the person best in the picture of the
+# fixed camera (measured on the route takip_testi, 21.11.2026).
+param set-default FLW_TGT_HT 9       # [m] flight height while following: the same as the take-off height
+param set-default FLW_TGT_DST 12     # [m] distance to the person: puts them in the middle of the picture at 9 m
+param set-default FLW_TGT_MAX_VEL 2  # [m/s] how fast the drone may circle around the person (PX4's own value: 5)
+
+# GStreamer (PX4's camera streaming plugin inside Gazebo) normally starts a short helper program when Gazebo opens.
+# When that helper ends, the Ruby program that runs Gazebo starts a timer that interrupts Gazebo ten times a second
+# until the simulation is closed. Now and then an interrupt makes Gazebo drop a clock message, and the terminal shows
+# "NodeShared::Publish() Error: Interrupted system call" and "ERROR [vehicle_imu] ... timestamp error".
+# With this setting GStreamer does the same work without the helper program, so the timer never starts.
+export GST_REGISTRY_FORK=no
