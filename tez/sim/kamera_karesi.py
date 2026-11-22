@@ -56,7 +56,11 @@ def main():
     folder = pathlib.Path(arguments.klasor)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"kare_{t:.3f}.png"
-    cv2.imwrite(str(path), cv2.cvtColor(picture, cv2.COLOR_RGB2BGR))  # OpenCV keeps the colours as blue, green, red
+    # OpenCV keeps the colours as blue, green, red. imwrite does not raise when it cannot write: it returns False.
+    if not cv2.imwrite(str(path), cv2.cvtColor(picture, cv2.COLOR_RGB2BGR)):
+        print(f"Kare kaydedilemedi: {path}\nKlasör yazılabilir mi, diskte yer var mı? "
+              "Başka bir klasör için --klasor seçeneğini kullanın.")
+        return 1
     print(f"Kare alındı: {message.width} × {message.height} piksel, sim saati {t:.3f} s")
     print(f"Kaydedildi: {path}")
     return 0
