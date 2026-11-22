@@ -49,7 +49,7 @@ remove_broken_links() {  # <folder> [<exclude file> <prefix of the lines in it>]
             cat "$2.kur" > "$2"
             rm -f "$2.kur"
         fi
-        echo "silindi $(basename "$link"): gösterdiği dosya artık yok"
+        echo "kısayol silindi: $(basename "$link") (gösterdiği dosya artık yok)"
     done
 }
 remove_broken_links "$PX4_WORLDS" "$EXCLUDE" worlds/
@@ -66,7 +66,7 @@ for world in "$OUR_WORLDS"/*.sdf; do
     fi
     ln -sfn "$world" "$PX4_WORLDS/$name"
     grep -qxF "worlds/$name" "$EXCLUDE" || echo "worlds/$name" >> "$EXCLUDE"
-    echo "bağlandı $name"
+    echo "PX4'e tanıtıldı: $name"
 done
 
 for model in "$OUR_MODELS"/*/; do
@@ -77,7 +77,7 @@ for model in "$OUR_MODELS"/*/; do
     fi
     ln -sfn "${model%/}" "$PX4_MODELS/$name"
     grep -qxF "models/$name" "$EXCLUDE" || echo "models/$name" >> "$EXCLUDE"
-    echo "bağlandı $name"
+    echo "PX4'e tanıtıldı: $name"
 done
 
 # An airframe is needed in two places: next to PX4's own airframes, where the build finds the model names for
@@ -92,7 +92,7 @@ for airframe in "$OUR_AIRFRAMES"/*; do
     grep -qxF "ROMFS/px4fmu_common/init.d-posix/airframes/$name" "$REPO_EXCLUDE" || echo "ROMFS/px4fmu_common/init.d-posix/airframes/$name" >> "$REPO_EXCLUDE"
     if [ -d "$BUILD_AIRFRAMES" ]; then
         ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
-        echo "bağlandı $name"
+        echo "PX4'e tanıtıldı: $name"
     else
         echo "NOT: $name henüz hazır değil: PX4'ü bir kez derleyin (make px4_sitl), sonra bu betiği yeniden çalıştırın"
     fi
