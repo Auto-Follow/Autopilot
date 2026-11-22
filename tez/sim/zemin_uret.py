@@ -274,15 +274,15 @@ def frame_mesh(ax, ay):
     return "vn 0 0 1\n" + "".join(out)
 
 
-def visual(name):
+def visual(name, model_name):
     return f"""      <visual name="{name}">
         <cast_shadows>false</cast_shadows>
-        <geometry><mesh><uri>model://zemin/meshes/{name}.obj</uri></mesh></geometry>
+        <geometry><mesh><uri>model://{model_name}/meshes/{name}.obj</uri></mesh></geometry>
         <material>
           <ambient>1 1 1 1</ambient>
           <diffuse>1 1 1 1</diffuse>
           <specular>0.03 0.03 0.03 1</specular>
-          <pbr><metal><albedo_map>model://zemin/materials/textures/{name}.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+          <pbr><metal><albedo_map>model://{model_name}/materials/textures/{name}.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
         </material>
       </visual>"""
 
@@ -293,6 +293,7 @@ def main():
     source = pathlib.Path(__file__).resolve().parent / "models" / "zemin" / "kaynak"
     if len(sys.argv) > 3:
         source = pathlib.Path(sys.argv[3])
+    model_name = model.resolve().name  # Gazebo finds a model by its folder: model://<folder>/...
     for folder in ("meshes", "materials/textures"):
         (model / folder).mkdir(parents=True, exist_ok=True)
     line = smooth_line(route_points(record))
@@ -325,13 +326,13 @@ def main():
     (model / "meshes" / "zemin_dis.obj").write_text(frame_mesh(ax, ay))
     names.append("zemin_dis")
 
-    visuals = "\n".join(visual(name) for name in names)
+    visuals = "\n".join(visual(name, model_name) for name in names)
     (model / "model.sdf").write_text(f"""<?xml version="1.0"?>
 <sdf version="1.9">
   <!-- Made by tez/sim/zemin_uret.py; do not edit by hand. The picture of the ground of the world duz_alan: grass
        with a dirt path where the person walks on the route takip_testi. Only pictures; the world file holds the
        plane that things stand on. -->
-  <model name="zemin">
+  <model name="{model_name}">
     <static>true</static>
     <link name="zemin">
 {visuals}
@@ -339,9 +340,9 @@ def main():
   </model>
 </sdf>
 """, encoding="utf-8")
-    (model / "model.config").write_text("""<?xml version="1.0"?>
+    (model / "model.config").write_text(f"""<?xml version="1.0"?>
 <model>
-  <name>zemin</name>
+  <name>{model_name}</name>
   <version>1.0</version>
   <sdf version="1.9">model.sdf</sdf>
   <description>The ground of the world duz_alan: grass with a dirt path along the route takip_testi. Made by
