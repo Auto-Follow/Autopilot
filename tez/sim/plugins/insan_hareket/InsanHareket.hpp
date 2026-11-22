@@ -100,7 +100,6 @@ private:
 	gz::sim::Entity _follow_model{gz::sim::kNullEntity};
 
 	// The last command. The mutex keeps the two threads from using it at the same moment.
-	gz::transport::Node _node;
 	std::mutex _command_mutex;
 	double _command_speed{0.0};     // [m/s] forward
 	double _command_turn_rate{0.0}; // [rad/s] to the left (counter-clockwise seen from above)
@@ -136,6 +135,10 @@ private:
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
 	bool _route_arrived{false};  // Go: close enough to the point, now stopping
 	bool _route_new{false};      // just started: the expected times are set in PreUpdate, where the person is known
+
+	// Gazebo's messaging: it calls OnCommand, OnDirection and OnRoute. Declared after everything they use, so that
+	// it is destroyed (and stops calling them) before any of that is.
+	gz::transport::Node _node;
 
 	// Telling where in the route the person is.
 	gz::transport::Node::Publisher _section_publisher;
