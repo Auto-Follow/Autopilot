@@ -29,6 +29,35 @@ if [ ! -f "$REPO/build/px4_sitl_default/CMakeCache.txt" ]; then
     exit 1
 fi
 
+# A link whose file is gone (a world, model, airframe or plugin that was removed from tez/sim or renamed) is
+# removed, with its exclude line. Only broken links that point into tez/sim or build/tez_sim_plugins of this
+# repository are touched: PX4's own files and any other link are left alone.
+remove_broken_links() {  # <folder> [<exclude file> <prefix of the lines in it>]
+    local link line
+    for link in "$1"/*; do
+        if [ ! -L "$link" ] || [ -e "$link" ]; then
+            continue
+        fi
+        case "$(readlink "$link")" in
+        "$REPO/tez/sim/"* | "$REPO/build/tez_sim_plugins/"*) ;;
+        *) continue ;;
+        esac
+        rm "$link"
+        if [ -n "${2:-}" ]; then
+            line="$3$(basename "$link")"
+            grep -vxF -- "$line" "$2" > "$2.kur" || true
+            cat "$2.kur" > "$2"
+            rm -f "$2.kur"
+        fi
+        echo "silindi $(basename "$link"): gösterdiği dosya artık yok"
+    done
+}
+remove_broken_links "$PX4_WORLDS" "$EXCLUDE" worlds/
+remove_broken_links "$PX4_MODELS" "$EXCLUDE" models/
+remove_broken_links "$PX4_AIRFRAMES" "$REPO_EXCLUDE" ROMFS/px4fmu_common/init.d-posix/airframes/
+remove_broken_links "$BUILD_AIRFRAMES"
+remove_broken_links "$PX4_PLUGINS"
+
 for world in "$OUR_WORLDS"/*.sdf; do
     name="$(basename "$world")"
     if [ -e "$PX4_WORLDS/$name" ] && [ ! -L "$PX4_WORLDS/$name" ]; then
