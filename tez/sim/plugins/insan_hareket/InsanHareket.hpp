@@ -81,8 +81,8 @@ private:
 	void RouteCommand(double _dt, double &_speed, double &_turn_rate);
 
 	// Tells on /model/<name of the actor>/bolum which route and which section the person is in (see above).
-	// _now: the time of the simulation [s].
-	void Announce(double _now, const std::string &_route_name, const std::string &_section, double _percent);
+	// _now: the time of the simulation [s]; _route_file: the name of the route file (empty: no route).
+	void Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent);
 
 	// How much of the route is done [%]: the expected time of the jobs done and of the part of the current job that
 	// is done, over the expected time of all jobs of the file. Called with the mutex held.

@@ -469,7 +469,7 @@ double InsanHareket::RoutePercent() const
 	return total > 0.0 ? 100.0 * done / total : 100.0;
 }
 
-void InsanHareket::Announce(double _now, const std::string &_route_name, const std::string &_section, double _percent)
+void InsanHareket::Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent)
 {
 	if (!_section_publisher) {
 		return; // no routes in this world
@@ -478,13 +478,13 @@ void InsanHareket::Announce(double _now, const std::string &_route_name, const s
 	// "model_testi capraz %35" while a route is followed, "rota yok" otherwise.
 	std::string text = "rota yok";
 
-	if (!_route_name.empty()) {
-		text = _route_name + " " + (_section.empty() ? "-" : _section) + " %"
+	if (!_route_file.empty()) {
+		text = _route_file + " " + (_section.empty() ? "-" : _section) + " %"
 		       + std::to_string(static_cast<int>(std::floor(_percent)));
 	}
 
 	// A new section, or a route that began or ended, is told at once.
-	const std::string where = _route_name + " " + _section;
+	const std::string where = _route_file + " " + _section;
 	const bool new_section = where != _announced_where;
 
 	if (!new_section && _now - _announced_at < kAnnouncePeriod) {
