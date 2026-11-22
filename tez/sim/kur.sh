@@ -19,6 +19,16 @@ OUR_PLUGINS="$REPO/tez/sim/plugins"
 PX4_PLUGINS="$REPO/build/px4_sitl_default/src/modules/simulation/gz_plugins"
 EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --path-format=absolute --git-path info/exclude)"
 
+# The airframes and the plugins are linked into PX4's build folder, and the make targets of the worlds appear when
+# that build is configured again (the end of this script): PX4 has to be built first. This is checked before
+# anything is linked, so that a run without a build leaves nothing half done. The file is looked for, not the
+# folder: an older kur.sh made a part of build/px4_sitl_default itself.
+if [ ! -f "$REPO/build/px4_sitl_default/CMakeCache.txt" ]; then
+    echo "HATA: PX4 henüz derlenmemiş ($REPO/build/px4_sitl_default yok ya da eksik)."
+    echo "Önce deponun kökünde make px4_sitl çalıştırın, sonra bu betiği yeniden çalıştırın."
+    exit 1
+fi
+
 for world in "$OUR_WORLDS"/*.sdf; do
     name="$(basename "$world")"
     if [ -e "$PX4_WORLDS/$name" ] && [ ! -L "$PX4_WORLDS/$name" ]; then
