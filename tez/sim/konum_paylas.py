@@ -33,6 +33,7 @@ from pymavlink import mavutil
 from sim_ortak import HIP_HEIGHT, add_sim_arguments, pose_topic, seconds
 
 SEND_PERIOD = 0.25  # [s] QGroundControl sends FOLLOW_TARGET this often
+ON_TIME = 1e-6  # [s] a pose this little before the planned time counts as on time (both are sums of decimals)
 FIX_PERIOD = 1.0  # [s] the GPS of a phone gives a new position this often
 DRIFT_TIME = 60.0  # [s] the error of a GPS wanders slowly: after about this long it is a different error
 SPEED_NOISE = 0.03  # [m/s per metre of position error] the speed a phone reports is much better than its position
@@ -133,7 +134,7 @@ def main() -> None:
     error = [random.gauss(0, each_axis), random.gauss(0, each_axis)]  # east, north [m]
     fix = None  # the last position the "phone" measured: (t, east, north, height, speed east, speed north)
     truth = None  # where the person really was at that time: (t, east, north)
-    sent = shown = -math.inf
+    planned = shown = -math.inf  # [s] when the next message is due; when the last line was printed
 
     try:
         while True:
@@ -151,7 +152,7 @@ def main() -> None:
 
             if fix is not None and t < fix[0]:
                 fix = truth = None  # the simulation was started again
-                sent = shown = -math.inf
+                planned = shown = -math.inf
 
             # A new measurement of the phone, once a second.
             if fix is None or t - fix[0] >= FIX_PERIOD:
@@ -172,9 +173,13 @@ def main() -> None:
                 truth = (t, east, north)
                 fix = (t, east + error[0], north + error[1], height, speed_east, speed_north)
 
-            # The same measurement goes out four times a second, as QGroundControl does.
-            if t - sent >= SEND_PERIOD:
-                sent = t
+            # The same measurement goes out four times a second, as QGroundControl does. The poses come every
+            # 20 ms, so a message goes out at the first pose at or after its planned time; the next one is planned
+            # SEND_PERIOD after the planned time, not after the pose, or every message would be up to 20 ms late
+            # and there would be only 3.85 a second. After a pause of a period or more (no poses came, or this
+            # loop was held up) the plan starts again from now, so the missed messages do not go out in a burst.
+            if t >= planned - ON_TIME:
+                planned = planned + SEND_PERIOD if t - planned < SEND_PERIOD else t + SEND_PERIOD
                 latitude, longitude = latitude_longitude(origin, fix[1], fix[2])
                 moving = fix[4] != 0.0 or fix[5] != 0.0
                 link.mav.follow_target_send(
