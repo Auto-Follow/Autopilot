@@ -16,6 +16,7 @@ import math
 import pathlib
 import signal
 import sys
+import threading
 import time
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
@@ -161,6 +162,7 @@ class Recorder:
         self.links = {}     # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
         self.file = open(arguments.cikti, "w")
+        self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         self.file.write(",".join(COLUMNS) + "\n")
         self.last = None        # (t, person position, drone position) of the line before
         self.lines = 0
@@ -180,6 +182,13 @@ class Recorder:
             self.where = ("", "", "")
 
     def on_poses(self, message):
+        # Gazebo calls this from its own thread, also while close() runs and after it: close() waits for the line
+        # that is being written, and no line is written after it.
+        with self.lock:
+            if not self.file.closed:
+                self.add_line(message)
+
+    def add_line(self, message):
         poses = {pose.name: pose for pose in message.pose if pose.name in (self.drone_name, self.person_name)}
         for pose in message.pose:
             if pose.name in ("base_link", "camera_link"):  # fixed in the model: the same in every message
@@ -238,7 +247,8 @@ class Recorder:
                   f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}", flush=True)
 
     def close(self):
-        self.file.close()
+        with self.lock:
+            self.file.close()
         s = self.summary
         if not self.lines:
             print("Hiç satır yazılmadı: sim çalışıyor mu, dron ve insan adları doğru mu?")
