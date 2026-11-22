@@ -19,11 +19,17 @@ namespace tez
 // down, walks or runs by speed, turns less sharply when fast, steps on the spot to turn while standing, and
 // finishes the step before standing still (and takes more steps if they are too fast to brake in this one).
 //
-// A second kind of command gives a direction instead (a gz.msgs.CmdVel2D message: speed and the heading to go in,
-// in the world). The person turns to face that way and walks there, as characters in games do: a small change of
-// direction is a curve at full speed, a larger one slows them down, and for a reversal they stop, turn on the spot
-// and set off again. They never step sideways or backwards. The command has to be repeated: without a new one for
-// half a second (of real time) the person stops, so a program that dies with a key held down cannot send them away.
+// cmd_vel (/model/<name of the actor>/cmd_vel): the last command holds until a new one comes; it need not be
+// repeated and it does not run out. This is what Gazebo's Teleop panel expects: it sends a message only when
+// something changes (one message for each click of a button, a slider only while it is moved). To stop the person,
+// press Stop in the panel or send a speed of zero.
+//
+// cmd_yon (/model/<name of the actor>/cmd_yon), a second kind of command, gives a direction instead (a
+// gz.msgs.CmdVel2D message: speed and the heading to go in, in the world). The person turns to face that way and
+// walks there, as characters in games do: a small change of direction is a curve at full speed, a larger one slows
+// them down, and for a reversal they stop, turn on the spot and set off again. They never step sideways or
+// backwards. This command has to be repeated: without a new one for half a second (of real time, kDirTimeout) the
+// person stops, so a program that dies with a key held down cannot send them away.
 //
 // The commands come from the keyboard (cmd_vel, or a direction) or from a route file: a text file with one job per line,
 //   git <x> <y> <speed>      walk (or run) to the point x, y of the world [m] at this speed [m/s]. If the next job

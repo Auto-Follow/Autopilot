@@ -91,12 +91,14 @@ void InsanHareket::Configure(const Entity &_entity,
 	}
 
 	_node.Subscribe(topic, &InsanHareket::OnCommand, this);
-	gzmsg << "InsanHareket: komutlar [" << topic << "] konusundan dinleniyor" << std::endl;
+	gzmsg << "InsanHareket: komutlar [" << topic << "] konusundan dinleniyor (son komut yenisi gelene dek "
+	      << "geçerli; durdurmak için Teleop panelinde Stop ya da sıfır hız)" << std::endl;
 
 	// Directions: /model/<name of the actor>/cmd_yon
 	topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/cmd_yon";
 	_node.Subscribe(topic, &InsanHareket::OnDirection, this);
-	gzmsg << "InsanHareket: yön komutları [" << topic << "] konusundan dinleniyor" << std::endl;
+	gzmsg << "InsanHareket: yön komutları [" << topic << "] konusundan dinleniyor (yarım saniye tekrarlanmazsa "
+	      << "insan durur)" << std::endl;
 
 	// Routes: the name of a route file sent to /model/<name of the actor>/rota starts that route.
 	if (_sdf->HasElement("route_folder")) {
