@@ -1,0 +1,218 @@
+"""Stand-ins for Gazebo and PX4, so that the scripts of tez/sim can be tried without a simulation.
+
+SahteSim runs the main() of a script against a scripted simulation: Gazebo's Node is replaced by one that hands
+the messages of the scenario to the callbacks of the script, the MAVLink connection by one that keeps every packed
+message, and time.sleep / time.monotonic by a virtual clock. The messages are the real ones of gz.msgs10, made by
+the functions below. Everything runs in the thread of the test, so a run gives the same result every time.
+"""
+
+import io
+import math
+import signal
+import time
+from collections.abc import Callable
+
+from gz.msgs10.camera_info_pb2 import CameraInfo
+from gz.msgs10.clock_pb2 import Clock
+from gz.msgs10.image_pb2 import Image
+from gz.msgs10.pose_v_pb2 import Pose_V
+from gz.msgs10.stringmsg_pb2 import StringMsg
+from pymavlink import mavutil
+
+import sim_ortak
+
+# The camera of tez/sim/models/x500_kamera_35: 2304 x 1296 pixels, horizontal field of view 1.151917 rad, so
+# fx = fy = 1152 / tan(1.151917 / 2) = 1773.925 (what Gazebo puts into camera_info).
+WIDTH, HEIGHT, F, CX, CY = 2304, 1296, 1773.925, 1152.0, 648.0
+CAMERA = (WIDTH, HEIGHT, F, F, CX, CY)  # as sim_ortak.camera_of() gives it
+TILT = 0.610865  # [rad] the camera looks 35 degrees down
+# Where Gazebo reports the links of the drone model (relative to the model): the body 0.24 m above the foot of the
+# model, the camera 0.09 m in front of it and 0.035 m below it.
+BODY_AT = (0.0, 0.0, 0.24)
+CAMERA_AT = (0.09, 0.0, 0.205)
+
+Event = tuple[float, str, object]  # (real time [s], topic, message)
+
+
+def stamp(field: object, t: float) -> None:
+    """Writes the time t [s] into a gz.msgs.Time."""
+    field.sec = int(math.floor(t))
+    field.nsec = int(round((t - math.floor(t)) * 1e9))
+    if field.nsec >= 1_000_000_000:
+        field.sec += 1
+        field.nsec -= 1_000_000_000
+
+
+def quaternion(roll: float, pitch: float, yaw: float) -> tuple[float, float, float, float]:
+    """(w, x, y, z) of the turn roll about x, then pitch about y, then yaw about z (as Gazebo counts them)."""
+    cr, sr = math.cos(roll / 2), math.sin(roll / 2)
+    cp, sp = math.cos(pitch / 2), math.sin(pitch / 2)
+    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+    return (
+        cr * cp * cy + sr * sp * sy,
+        sr * cp * cy - cr * sp * sy,
+        cr * sp * cy + sr * cp * sy,
+        cr * cp * sy - sr * sp * cy,
+    )
+
+
+def poses(
+    t: float,
+    hip: tuple[float, float, float],
+    drone: tuple[float, float, float] = (0.0, 0.0, 9.0),
+    drone_turn: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.0),
+    person_turn: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.0),
+    drone_name: str = sim_ortak.DRONE,
+    person_name: str = sim_ortak.PERSON,
+) -> Pose_V:
+    """A pose message of Gazebo at the time t: the drone model, the person (at the hip) and the two links."""
+    message = Pose_V()
+    stamp(message.header.stamp, t)
+    for name, place, (w, x, y, z) in (
+        ("ground_plane", (0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)),
+        (drone_name, drone, drone_turn),
+        (person_name, hip, person_turn),
+        (sim_ortak.BODY, BODY_AT, (1.0, 0.0, 0.0, 0.0)),
+        (sim_ortak.CAMERA, CAMERA_AT, quaternion(0.0, TILT, 0.0)),
+    ):
+        pose = message.pose.add()
+        pose.name = name
+        pose.position.x, pose.position.y, pose.position.z = place
+        pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z = w, x, y, z
+    return message
+
+
+def camera_info(t: float = 0.0) -> CameraInfo:
+    """The message Gazebo sends with every frame of the camera."""
+    info = CameraInfo()
+    stamp(info.header.stamp, t)
+    info.width, info.height = WIDTH, HEIGHT
+    info.intrinsics.k.extend([F, 0, CX, 0, F, CY, 0, 0, 1])
+    return info
+
+
+def clock(t: float) -> Clock:
+    """Gazebo's clock at the time t."""
+    message = Clock()
+    stamp(message.sim, t)
+    return message
+
+
+def text(data: str) -> StringMsg:
+    """A gz.msgs.StringMsg, as the plugin of the person sends on /model/insan/bolum."""
+    message = StringMsg()
+    message.data = data
+    return message
+
+
+def image(t: float, width: int = 8, height: int = 4, pixel_format: int = 3) -> Image:
+    """A small picture of the camera at the time t (pixel_format 3 = RGB_INT8), with a known pattern."""
+    message = Image()
+    stamp(message.header.stamp, t)
+    message.width, message.height, message.pixel_format_type = width, height, pixel_format
+    message.data = bytes((7 * u + 13 * v + 50 * c) % 256 for v in range(height) for u in range(width) for c in range(3))
+    return message
+
+
+def scenario(
+    duration: float,
+    hip: Callable[[float], tuple[float, float, float]],
+    rtf: float = 1.0,
+    world: str = sim_ortak.WORLD,
+    drone_name: str = sim_ortak.DRONE,
+) -> list[Event]:
+    """The messages of a simulation that runs for `duration` seconds of its own time, as Gazebo sends them:
+    the clock after every physics step (4 ms), the poses 50 times a second, a frame of the camera 30 times a
+    second. hip(t): where the person is. rtf: how fast the simulation runs compared with real time."""
+    events: list[Event] = []
+    camera = sim_ortak.camera_topic(world, drone_name, "camera_info")
+    frame = -1
+    for step in range(round(duration / 0.004) + 1):
+        t = step * 0.004
+        real = t / rtf
+        events.append((real, sim_ortak.clock_topic(world), clock(t)))
+        if step % 5 == 0:
+            events.append((real, sim_ortak.pose_topic(world), poses(t, hip(t), drone_name=drone_name)))
+        if int(t * 30) != frame:
+            frame = int(t * 30)
+            events.append((real, camera, camera_info(t)))
+    return events
+
+
+class FakeNode:
+    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic."""
+
+    def __init__(self, on_subscribe: Callable[[type, str, Callable], None] | None = None) -> None:
+        self.callbacks: dict[str, list[Callable]] = {}
+        self.on_subscribe = on_subscribe
+
+    def subscribe(self, message_type: type, topic: str, callback: Callable) -> bool:
+        """Keeps the callback; the scenario calls it."""
+        self.callbacks.setdefault(topic, []).append(callback)
+        if self.on_subscribe is not None:
+            self.on_subscribe(message_type, topic, callback)
+        return True
+
+    def deliver(self, topic: str, message: object) -> None:
+        """Hands a message to the callbacks of its topic."""
+        for callback in self.callbacks.get(topic, []):
+            callback(message)
+
+
+class FakeLink:
+    """Takes the place of the MAVLink connection of pymavlink: PX4 answers at once, and every message the script
+    sends is packed by pymavlink itself and kept."""
+
+    def __init__(self, sim: "SahteSim", device: str, source_system: int = 255, source_component: int = 0) -> None:
+        self.sim, self.device = sim, device
+        self.sent = io.BytesIO()
+        self.mav = mavutil.mavlink.MAVLink(self.sent, srcSystem=source_system, srcComponent=source_component)
+
+    def wait_heartbeat(self) -> None:
+        """PX4 is found after one second; the simulation goes on meanwhile."""
+        for _ in range(100):
+            self.sim.sleep(0.01)
+
+    def recv_match(self, blocking: bool = False) -> None:
+        """PX4 sends nothing the scripts need."""
+        return None
+
+    def messages(self) -> list:
+        """The messages the script sent, read back by the MAVLink parser of pymavlink."""
+        return mavutil.mavlink.MAVLink(None).parse_buffer(self.sent.getvalue()) or []
+
+
+class SahteSim:
+    """Runs a script against a scenario (see scenario()). After the last message the script gets a Ctrl+C."""
+
+    def __init__(self, monkeypatch: object, module: object, events: list[Event]) -> None:
+        self.events, self.cursor, self.now = events, 0, 0.0
+        self.end = (events[-1][0] if events else 0.0) + 0.01
+        self.interrupted = False
+        self.node = FakeNode()
+        self.links: list[FakeLink] = []
+        self.handlers: dict[int, Callable] = {}
+        monkeypatch.setattr(module, "Node", lambda: self.node)
+        if hasattr(module, "mavutil"):
+            monkeypatch.setattr(module.mavutil, "mavlink_connection", self.connect)
+        monkeypatch.setattr(time, "sleep", self.sleep)
+        monkeypatch.setattr(time, "monotonic", lambda: 1000.0 + self.now)
+        # the handlers the script sets up for SIGINT / SIGTERM are kept here, not given to the test process
+        monkeypatch.setattr(signal, "signal", lambda number, handler: self.handlers.__setitem__(number, handler))
+
+    def connect(self, device: str, **options: int) -> FakeLink:
+        """What mavutil.mavlink_connection() gives the script."""
+        link = FakeLink(self, device, **options)
+        self.links.append(link)
+        return link
+
+    def sleep(self, seconds: float) -> None:
+        """Lets the virtual time go on and hands over the messages that are due; Ctrl+C after the last one."""
+        self.now += max(seconds, 1e-4)
+        while self.cursor < len(self.events) and self.events[self.cursor][0] <= self.now:
+            _, topic, message = self.events[self.cursor]
+            self.cursor += 1
+            self.node.deliver(topic, message)
+        if self.now >= self.end and not self.interrupted:
+            self.interrupted = True
+            self.handlers.get(signal.SIGINT, signal.default_int_handler)(signal.SIGINT, None)
