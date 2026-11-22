@@ -68,6 +68,10 @@ private:
 	// The command (forward speed, turn rate) that going in the commanded direction asks for right now.
 	void DirectionCommand(double _dt, double &_speed, double &_turn_rate) const;
 
+	// Counts a command that is thrown away because a number in it is not finite (NaN or infinite), and tells about
+	// it now and then. Called with the mutex held.
+	void RejectCommand(const char *_kind);
+
 	// Called by Gazebo's messaging (in another thread) when the name of a route file arrives: reads the file and
 	// starts the route from its first line, or from the section named in the message.
 	void OnRoute(const gz::msgs::StringMsg &_msg);
@@ -100,6 +104,8 @@ private:
 	std::mutex _command_mutex;
 	double _command_speed{0.0};     // [m/s] forward
 	double _command_turn_rate{0.0}; // [rad/s] to the left (counter-clockwise seen from above)
+	std::size_t _rejected{0};       // commands thrown away so far: a number in them was not finite
+	std::size_t _rejected_warn{1};  // ... the message is written when there are this many (1, 10, 100 ...)
 
 	// The direction that is being gone in (none: _direction is false). Guarded by the same mutex.
 	bool _direction{false};

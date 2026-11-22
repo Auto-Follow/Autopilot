@@ -131,6 +131,12 @@ void InsanHareket::Configure(const Entity &_entity,
 void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 {
 	std::lock_guard<std::mutex> lock(_command_mutex);
+
+	if (!std::isfinite(_msg.linear().x()) || !std::isfinite(_msg.angular().z())) {
+		RejectCommand("cmd_vel"); // one such number would make the pose of the person NaN for good
+		return;
+	}
+
 	_command_speed = std::max(0.0, _msg.linear().x()); // no walking backwards
 	_command_turn_rate = _msg.angular().z();
 	_direction = false;
@@ -145,6 +151,11 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 void InsanHareket::OnDirection(const gz::msgs::CmdVel2D &_msg)
 {
 	std::lock_guard<std::mutex> lock(_command_mutex);
+
+	if (!std::isfinite(_msg.velocity()) || !std::isfinite(_msg.theta())) {
+		RejectCommand("cmd_yon"); // as in OnCommand; a NaN speed would also pass the "<= 0.0" below as a speed
+		return;
+	}
 
 	if (_msg.velocity() <= 0.0) {
 		// the key was let go: the person stops (a route that is being followed is not touched)
@@ -166,6 +177,18 @@ void InsanHareket::OnDirection(const gz::msgs::CmdVel2D &_msg)
 	if (!_route.empty()) {
 		_route.clear();
 		gzmsg << "InsanHareket: rota klavye komutuyla durduruldu" << std::endl;
+	}
+}
+
+void InsanHareket::RejectCommand(const char *_kind)
+{
+	// The first one is told, then the 10th, the 100th ...: a program that keeps sending them does not fill the log.
+	// An error, not a warning: it is a mistake of the sender, and PX4 starts Gazebo with GZ_VERBOSE=1, where
+	// warnings are not shown.
+	if (++_rejected == _rejected_warn) {
+		gzerr << "InsanHareket: " << _kind << " komutunda sonlu olmayan bir sayı var (NaN ya da sonsuz), komut yok "
+		      << "sayıldı (şimdiye dek " << _rejected << " komut). Komutu gönderen programın hesabına bakın." << std::endl;
+		_rejected_warn *= 10;
 	}
 }
 
