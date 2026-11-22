@@ -1,0 +1,354 @@
+# Spec: m06 — Simülasyon kamerası ve hareketli insan (sim v2)
+
+Yol haritası maddesi: **m06**. Dal: `ozellik/m06-sim-v2`. Durum: sim kuruldu ve denendi; panel ve gerçekçilik
+(Aşama 3) sürüyor (23.11.2026).
+
+Bu spec geriye dönük yazıldı: sim Adım 1–27'de parça parça kuruldu, kararlar ve ölçümler `tasks.md`'deki adım
+günlüğünde. Bu belge bugünkü simi ve verilmiş kararları kısaca toplar; ayrıntı için ilgili adıma başvurur.
+Kaynaklar: `planning/requirements.md` (Ahmet'in sözleri; bu spec onunla çelişirse o geçerlidir), `tasks.md`,
+`panel.md`.
+
+## Amaç
+
+Gazebo Harmonic + PX4 SITL'de, gerçek drona benzeyen sabit kameralı bir X500 ve yalnız verilen komutlarla hareket
+eden tek bir insan kurmak; böylece ekip algılama (m07–m12) ve takip (m13–m16) kodunu gerçek uçuştan önce simde,
+gerçek değerlerle karşılaştırarak deneyebilsin.
+
+## Kullanıcı hikâyeleri
+
+- Simi kuran kişi (Ahmet) olarak, her parçasını bildiğim ve tek komutla açılan bir sim istiyorum; böylece ekip
+  arkadaşlarım gibi tek tek deneme yapabileyim ve simi anlatabileyim.
+- Algılama kodunu yazan kişi (Yusuf Ortatepe, m10) olarak, dronun kamerasından kare almak ve insanın gerçek yerini,
+  görüntüdeki kutusunu ve gövde eksenindeki yönünü kayıttan okumak istiyorum; böylece kodumun hatasını ölçebileyim.
+- Takip kodunu yazan kişi (Yusuf Kurt, m15) olarak, insanı bilinen bir rotada yürütmek ve PX4'e Pi'nin
+  göndereceği biçimde hatasız bir yön mesajı almak istiyorum; böylece takip modumu görüntü işleme hazır olmadan
+  deneyebileyim.
+
+## Gereksinimler
+
+**1. Kurulum, başlatma ve kodun düzeni**
+- Sim PX4'ün kendi komutuyla açılır: `make px4_sitl gz_x500_kamera_35_duz_alan` (kamerasız: `gz_x500_duz_alan`).
+  Özel başlatıcı yoktur (Adım 1, 8).
+- Bütün sim dosyaları `tez/sim/` altındadır; alt klasör adları PX4'ünkiyle aynıdır (`worlds/`, `models/`,
+  `airframes/`, `plugins/`). PX4'ün kilitli klasörlerine commit edilen dosya yoktur.
+- `tez/sim/kur.sh` dünyaları, modelleri ve airframe'leri PX4'e tanıtır (PX4'ün klasörlerine kısayol koyar ve onları
+  git'in `info/exclude` dosyasına yazar), eklentiyi derler ve PX4 derleme ayarını yeniler. PX4 bir kez derlendikten
+  (`make px4_sitl`) sonra ve her `git pull`'dan sonra çalıştırılır. PX4 derlenmemişse hiçbir şey yapmadan `HATA` yazıp
+  1 ile durur; aynı adlı gerçek PX4 dosyasına dokunmaz (`ATLANDI`); `tez/sim`'i gösteren bozuk kısayolları siler
+  (Adım 26).
+- Simin davranışını değiştiren her ayar git'teki bir dosyadan gelir; kimsenin bilgisayarında farklı yerel ayar
+  olmaz (Adım 9).
+- Betiklerin paylaştığı adlar (dünya, dron, `insan_izle`, actor), insanın ölçüleri, topic adları ve kamera hesabı tek
+  yerdedir: `tez/sim/sim_ortak.py` (Adım 27). Python kodunda tip ipuçları vardır; `ruff` ayarı `tez/sim/ruff.toml`;
+  simsiz testler `tez/sim/testler/` (pytest, 61 test).
+
+**2. Dünya `duz_alan`** (`tez/sim/worlds/duz_alan.sdf`)
+- PX4'ün `default.sdf`'inin kopyası; farklar: dünya adı, açık mavi gökyüzü, `zemin` modeli, `insan` actor'ü (Gazebo'nun
+  hareket eden insan nesnesi) ve `insan_izle` modeli (Adım 1, 2, 3, 5, 24). Fizik 250 Hz, gerçek zaman çarpanı 1.
+- `insan_izle`: görünmez, boş bir model; eklenti onu her adımda insanın yerine taşır. Gazebo penceresinde insanı
+  izlemek için Entity Tree'de `insan_izle` → Follow (Gazebo menüsü actor'lerde Follow sunmaz; Adım 5).
+- Dünyanın sıfır noktası PX4'ün varsayılan konumu (enlem 47.397971, boylam 8.546164); dron (0, 0)'dan kalkar ve
+  başta doğuya bakar.
+
+**3. Zemin** (`tez/sim/models/zemin/`, `tez/sim/zemin_uret.py`)
+- Eski simin zemin tarifi (ağaçsız): dört CC0 fotoğraf (sık çim, açık çim, aşınmış çim, toprak) rastgele
+  desenlerle karıştırılır; `takip_testi` rotasının geçtiği yerde 3,2 m genişliğinde, kenarı düzensiz toprak yol
+  (Adım 24).
+- Rotanın çevresindeki 120 m × 120 m: 25 parça (24 m, 2048 × 2048 piksel); dışı 48 m'de bir tekrarlanan tek resim.
+  Üstünde durulan düzlem PX4'ün `ground_plane`'idir.
+- Üretilen resimler depoda durur (~40 MB); kimse kendi bilgisayarında üretmez. Rota değişirse
+  `python3 tez/sim/zemin_uret.py <gercek_degerler kaydı>` ile yeniden üretilir (~4 dk; NumPy ve Pillow yalnız
+  üreten kişide gerekir, sürümleri `tez/env/VERSIONS.md`'de). Yol yalnız kaydın `takip_testi` satırlarından çizilir;
+  modelin adı çıktı klasörünün adıdır. Adımlar ve kaynaklar `models/zemin/KAYNAK.md`'de.
+
+**4. İnsan** (`tez/sim/models/insan/`, dünyada `<actor name="insan">`)
+- Sahnede **tek bir insan**; kendi başına hareket etmez, yalnız komutları uygular (requirements.md).
+- Eski simdeki insanın aynısı: Gazebo Fuel "actor" (Mingfei, CC BY 4.0), düzeltilmiş hareketler `stand_tez.dae`,
+  `walk_tez.dae`, `run_tez.dae` (ayak kayması ve zemine gömülme giderildi). Boy 1,72 m; Gazebo insanın yerini
+  kalçasından bildirir, kalça ayak tabanından 1,0 m yukarıdadır. Kaynak ve değişiklikler `models/insan/KAYNAK.md`'de
+  (Adım 3, 7).
+
+**5. `InsanHareket` eklentisi** (`tez/sim/plugins/insan_hareket/`, C++)
+- İnsanı her fizik adımında komuta göre ilerletir; bacak hareketini yürünen yola bağlar (basan ayak kaymaz).
+  Hareket gerçek insan gibidir: hızlanma/yavaşlama, 2,1 m/s üstü koşu (1,9 altı yürüme), hızlıyken yumuşak dönüş,
+  yerinde dönüş, adımını bitirip durma; en yüksek hız 6 m/s. Sayıların hepsi `InsanHareket.cpp`'nin başında
+  adlarıyla durur (Adım 4, 6, 7, 20, 21).
+- NaN ya da sonsuz sayı içeren komutlar atılır ve terminale seyrek bir hata satırı yazılır (Adım 26).
+- Topic'ler (Gazebo'da adı olan mesaj kanalları; `<actor adı>` = `insan`):
+
+  | Topic | Mesaj | İçerik |
+  |---|---|---|
+  | `/model/insan/cmd_vel` | `gz.msgs.Twist` (giriş) | `linear.x` ileri hız [m/s] (eksi 0 sayılır), `angular.z` dönüş hızı [rad/s, sola +]. Gazebo'nun standart davranışı: son komut yeni komut gelene dek geçerlidir, zaman aşımı yok (K3). Rotayı keser (Adım 6) |
+  | `/model/insan/cmd_yon` | `gz.msgs.CmdVel2D` (giriş) | `velocity` [m/s], `theta` dünyada gidilecek yön [rad; 0 = doğu, sola +]. Hep yüzü yöne bakarak yürür; 0,5 s (gerçek zaman) yeni komut gelmezse ya da hız 0 ise durur. Rotayı keser (Adım 21) |
+  | `/model/insan/rota` | `gz.msgs.StringMsg` (giriş) | `"<rota>"` ya da `"<rota> <bölüm>"`: rotayı baştan ya da o bölümden başlatır; rota yürürken gelirse o bölüme geçer (Adım 10) |
+  | `/model/insan/bolum` | `gz.msgs.StringMsg` (çıkış) | `"<rota> <bölüm> %<yüzde>"` ya da `"rota yok"`; bölüm değişince hemen, ayrıca sim saatiyle saniyede bir (Adım 17) |
+
+**6. Rota dosyaları** (`tez/sim/models/insan/rotalar/*.txt`)
+- Satırlar (rota komutları): `git <x> <y> <hız>`, `don <derece> [<derece/sn>]` (+ sola, varsayılan 90),
+  `bekle <saniye>`, `bolum <ad>`; `#` ile başlayan satır nottur. x doğu, y kuzey [m]. Ardışık `git` satırlarında insan
+  durmadan kavisle döner (Adım 10). Her satırın eklentinin kurallarına uyduğunu `test_rotalar.py` denetler.
+- Rota komutları sim saatine göre yürür: aynı dosya her denemede aynı yolu verir.
+- `model_testi` (algılama için; dron 9 m'de havada dururken; ~2 dk 11 sn): `yaklas`, `capraz`, `gecisler`,
+  `sinirlar` (kenarlardan kısmen ve tamamen çıkıp girme). Bölümler ve duraklar: Adım 11, 15.
+- `takip_testi` (takip için; ~2 dk 43 sn, 336 m): `yerinde`, `duz`, `dur_kalk`, `donus`, `slalom`, `daire`,
+  `geri`; her bölüm tek bir şeyi dener, durarak başlar ve biter (Adım 12).
+
+**7. Kameralı dron `x500_kamera_35` ve airframe `22001_gz_x500_kamera_35`**
+- requirements.md'deki değişmeyen kararlar: kamera 35° aşağı bakar, uçuş yüksekliği 9 m, dron insanın 12,9 m
+  gerisinde durur. Takip uzaklığı Yusuf Kurt'un m15 tanımıyla ölçülür: hedefte izlenen nokta yerden 1,0 m
+  (`AF_TGT_HGT`), açı 35° → 9 m'de (9 − 1,0) / tan 35° = 11,4 m yatay; 12,9 m görüntünün ortasının yere değdiği yerdir
+  (ayaklar). requirements.md'deki not ve K6.
+- PX4'ün x500'ü + sabit kamera, PX4'ün `x500_mono_cam`'i ile aynı biçimde. Gövde resmi 180° çevrildi (gerçek
+  dronda kamera sarı tutucu tarafında, GPS ve uzun raylar arkada); motorlar, sensörler, kütle aynı (Adım 8).
+- Kamera (Raspberry Pi Camera Module 3, standart lens): 35° aşağı, gimbal (kamerayı dengede tutan döner tutucu) yok;
+  yatay görüş 66° (1.151917 rad); 2304 × 1296, 30 kare/sn; gövde merkezinin 9 cm önü, 3,5 cm altı. Kendi bildirdiği
+  değerler: fx = fy = 1773.925, cx 1152, cy 648, bozulma yok (Adım 8, 16).
+- Görüntü topic'i `/world/duz_alan/model/x500_kamera_35_0/link/camera_link/sensor/imager/image`, yanında
+  `.../camera_info`. PX4'ün `GstCameraSystem` eklentisi aynı görüntüyü H.264 (sıkıştırılmış görüntü yayını) olarak
+  UDP 5600'e (QGC) yollar.
+- Airframe PX4'ün x500 ayarlarını yükler (`4001_gz_x500`, PX4'ün 4010'u gibi) ve şunları ekler:
+  `MIS_TAKEOFF_ALT 9`; Follow Target için `FLW_TGT_HT 9`, `FLW_TGT_DST 11.4` (K6), `FLW_TGT_MAX_VEL 2`;
+  `GST_REGISTRY_FORK=no` (terminaldeki `Interrupted system call` / IMU zaman hatalarını giderir) (Adım 9, 18, 26).
+
+**8. Gerçek değerler kaydı ve kamera karesi**
+- `tez/sim/gercek_degerler.py`: sim açıkken her konum mesajında bir satır (~50 satır/sn) CSV yazar; varsayılan
+  `~/auto_follow_kayitlar/kayit_<tarih>_<saat>.csv` (kayıtlar repoya girmez). Ctrl+C ile durur, özet yazar. Kamera
+  değerlerini ve kameranın yerini simden okur (`camera_info`, `pose/info`) (Adım 14, 17). `--cikti` var olan bir
+  dosyayı silmez (hata ve 1); sim yeniden başlayınca uyarıp özet yazar ve kapanır (Adım 26).
+- 37 sütun: `t` (sim saati); insan `person_x/y/z` (ayak tabanı), `person_yaw`, `person_speed`; dron `drone_x/y/z`
+  (`base_link`), `drone_roll/pitch/yaw`, `drone_qw/qx/qy/qz`, `drone_speed`; `camera_x/y/z`; `ground_distance`,
+  `range`, `bearing`, `elevation`; `los_x/y/z`; `center_u/v`, `box_u_min/v_min/u_max/v_max`; `visible`; `route`,
+  `section`, `progress`. Anlamları betikteki sütun tablosunda (`COLUMNS`) ve Adım 14'teki tabloda.
+- Kameranın insandan ne gördüğünü tek işlev hesaplar: `seen_by_camera` (`tez/sim/sim_ortak.py`);
+  `gercek_degerler.py` ve `yon_paylas.py` onu kullanır (Adım 22, 27).
+- `tez/sim/kamera_karesi.py` (`.venv-tez` Python'u, OpenCV + NumPy): kameradan bir kare alır,
+  `~/auto_follow_kayitlar/kare_<sim saati>.png` yazar (aynı ad varsa `_2`, `_3`; kaydedemezse hata ve 1). Algılama
+  yapmaz; görüntünün koda ulaştığının örneğidir (Adım 16, 26).
+
+**9. PX4'e paylaşan betikler**
+- `tez/sim/konum_paylas.py`: insanın konumunu bir telefonun GPS'i gibi bozup `FOLLOW_TARGET` ile yollar (QGC
+  çalıştıran telefonun konum paylaşmasıyla aynı); PX4'ün Follow Target modu için karşılaştırma ölçütü. 4 mesaj/sn,
+  1 yeni konum/sn, yavaş kayan ~3 m hata (`--hata`, `--tohum`); 0,3 m/s altında hız yollanmaz. Bağlantı
+  `udpin:127.0.0.1:14030`: PX4'ün onboard payload bağlantısı (SITL'in araçtaki ek bir cihaz için açtığı ikinci
+  MAVLink bağlantısı; `-i 1` ile açılan ikinci PX4'te 14031) (Adım 18, 19, 26; K1).
+- `tez/sim/yon_paylas.py`: kameradan insana giden **gerçek** yönü, Pi'nin göndereceği biçimde yollar
+  (hatasız bir görüntü işleme kodunun göndereceği şey). Bağlantı `udpin:127.0.0.1:14540` (ekip standardında Pi
+  kodunun portu, `agent-os/standards/python/companion.md`). Her kamera karesinde bir MAVLink 2 `DEBUG_FLOAT_ARRAY`,
+  adı `AF_LOS` (Adım 22):
+  - `data[0..2]`: kameradan insanın ortasına birim yön, PX4 gövde ekseninde (ileri, sağ, aşağı). Kameranın eğimi
+    içindedir; yön dronun gövdesine göredir: dronun eğimi değişince yön de onunla değişir (yere paralel eksene
+    çevrilmez).
+  - `data[3]` gecikme [ms] (Yusuf Kurt'un kodunda `INPUT_AGE`, mesajın 4. sayısı): yönün doğru olduğu andan
+    gönderime geçen sim süresi; Gazebo'nun sim saatinden (`/world/<dunya>/clock`) hesaplanır (Adım 26). Kurt'un
+    `auto_follow status` çıktısındaki `latency` ayrı bir değerdir: bu gecikme + mesajın PX4'e varma süresi.
+  - `data[4]` sıra numarası (1, 2, 3 …), `data[5]` hedef var 1 / yok 0; kalan 52 alan 0. `time_usec` yönün doğru
+    olduğu sim anıdır (PX4 kullanmaz).
+  - İnsanın yarısından azı görüntüdeyse "hedef yok" ve son geçerli yön gider (hiç görülmediyse 1, 0, 0); NaN
+    gönderilmez.
+  - Seçenekler: `--gecikme <ms>`, `--her <N>`, `--gorunen <oran>`; aralık dışındaki değerde hata verir (Adım 26).
+- İki betik ayrı portlarda olduğu için birlikte ve herhangi bir sırayla başlatılabilir. İkisi de `kill -INT` /
+  `kill -TERM` ile Ctrl+C gibi durur.
+
+**10. Sim paneli** (yalnız tasarım; kod yok)
+- Takibe özel, tek pencereden izleme ve yönetme: kamera, 12 gösterge, üstten görünüm, olaylar, rota (rota, bölüm, hız
+  çarpanı), kalıplar, insanı klavyeyle yönetme (`cmd_yon`), kayıt ve özet. QGC'nin ve Gazebo penceresinin yerini
+  almaz; panel kapalıyken sim aynen çalışır.
+- Yerel pencere (Qt Quick, C++ + QML; Qt 5.15.13, sürümü `VERSIONS.md`'de), tarayıcı sayfası değil; asla kasmaz,
+  hızı ölçülerek kanıtlanır.
+- Yeni hesap getirmez; simde zaten olanı gösterir. Tasarımın tamamı, kabul ölçütleri ve yapım sırası `panel.md`'de;
+  her parça ayrı konuşulup onaylanır.
+
+## Kabul ölçütleri
+
+Ölçülen değerler `tasks.md`'deki adımlardandır; geçerli olan en son adımdaki sayıdır.
+
+| Ölçüt | Değer | Nerede |
+|---|---|---|
+| `kur.sh` sonrası sim açılır; PX4 modeli bulur (`SYS_AUTOSTART=22001`) | tuttu; `kur.sh`'sız açılmaz (`model://zemin`); derlemesiz klonda `kur.sh` `HATA` ve 1 | Adım 8, 24, 26 |
+| Kameralı simde sim hızı (gerçek zamana oranı; 1,00 = gerçek zamanla aynı) ve kare hızı | 1,000 ve 30 kare/sn (zeminli de) | Adım 8, 24 |
+| Kalkış yüksekliği | `MIS_TAKEOFF_ALT` 9; gövde ~9,24 m, kamera ~9,2 m | Adım 9, 15 |
+| İnsanın tamamının göründüğü alan (dron düz) | dronun 6,5–28,2 m önü; 13 m'de ±9,4 m yana | Adım 15 |
+| Kare koda ulaşır | `kamera_karesi.py` 2304 × 1296 RGB kare aldı; 20 alışta çökme 0 | Adım 16, 26 |
+| Rotalar tekrarlanabilir | iki deneme aynı noktada biter (en çok 1 cm); `model_testi` 131,0 sn, `takip_testi` 163,4 sn | Adım 10, 12, 20, 21 |
+| `model_testi` kadraj içi bölümleri | insanın tamamı her an görünür (3413 satırın hepsi) | Adım 15 |
+| Doğal duruş | sert duruş yok (iki örnek arasında ≤ 0,41 m/s kayıp) | Adım 20 |
+| Yön komutuyla dönüş | yürürken 90°: 1,34 sn (insanda 1,46), ters: 2,20 sn (2,22); yana kayma ≤ 0,9° | Adım 21 |
+| `cmd_yon` kesilince durma | 1,2 sn | Adım 21 |
+| Bozuk komut | NaN komutta insan yerinde kalır, hata satırı çıkar, rota sonra normal yürür | Adım 26 |
+| Kayıt | ~50 satır/sn, 37 sütun; kare–satır zaman farkı ≤ 8 ms; kutu gerçek karede insanı sarar; 20 durdurmada hata 0, çıkış 0 | Adım 14, 17, 26 |
+| Bölüm yüzdesi | gerçek süreden en çok 4,9 yüzde puanı sapma | Adım 17 |
+| `AF_LOS` | 30,3 mesaj/sn; sıra numarası hep +1; uzunluk 1,000000; NaN yok; kayıtla fark ≤ 0,000005 | Adım 22 |
+| `AF_LOS` gecikmesi (sim saatiyle; dron havada, `takip_testi`, 5208 mesaj) | ortanca (medyan) 8 ms, en çok 24 ms; PX4'ün aldığı değer aynı. Adım 22'deki 11 / 23 ms bilgisayarın saatiyle tahmindi | Adım 26 |
+| `--gecikme 80` | gerçek zaman hızında da, %70 hızla giden simde de 80,0 ms; sim 5 sn duraklatılınca 300 ms'lik gecikme en çok 304 ms | Adım 26 |
+| m15 ile kare alırken | gecikme yüzünden reddedilen mesaj 0 (düzeltmeden önce 89–90) | Adım 26 |
+| `FOLLOW_TARGET` | PX4 `follow_target` topic'inde konum görünür | Adım 19 |
+| İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
+| Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
+| Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
+| Testler ve stil | `pytest tez/sim/testler`: 61 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı | Adım 27 |
+| Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |
+| Panel | pencere gecikmesi < 20 ms: 11 / 19 ms (deneme programı); tuş → hareket < 100 ms: **ölçülecek**; panel açıkken sim hızı ≥ 0,99: **0,97, tutmuyor** | `panel.md` |
+
+## Kararlaştırılan değişiklikler (uygulandı)
+
+Ahmet'in 22.11.2026 gece verdiği kararlar ve uygulandıkları commit'ler (dal `ozellik/m06-sim-v2`). Ayrıntı
+`tasks.md` Adım 26–27'de.
+
+- **K1 — Ayrı portlar.** `konum_paylas.py` PX4'ün onboard payload bağlantısına geçti (varsayılan
+  `udpin:127.0.0.1:14030`; `-i 1` ile açılan ikinci PX4'te 14031); `yon_paylas.py` 14540'ta kaldı (standartta Pi
+  kodunun portu). Neden: ikisi aynı portu dinleyince aynı anda başlatılırsa biri PX4'ü bulamıyordu. `b2e804f9d7`.
+- **K2 — Kayıt.** Sim yeniden başlayınca (sim saati geri gidince) `gercek_degerler.py` uyarır, özet yazar ve 0 ile
+  kapanır; önce sessizce bekleyip yeni denemeyi aynı dosyaya yazıyordu. `ad7f08b882`.
+- **K3 — `cmd_vel` zaman aşımı: geri alındı** (23.11.2026). Gazebo'nun Teleop paneli (gz-gui 8.4.0) `cmd_vel`'i yalnız
+  bir şey olunca yolluyor (düğme sekmesinde tık başına tek mesaj; kaydırma çubuğunda yalnız oynatılınca; klavye
+  sekmesinde işletim sisteminin tuş tekrarıyla, ilk tekrar ~0,5 sn sonra; kaynak `Teleop.cc`, `Teleop.qml`). 0,5 sn'lik
+  zaman aşımı Teleop'u bozardı. `cmd_vel` Gazebo'nun standart davranışında kalır: son komut yeni komut gelene dek
+  geçerlidir; durdurmak için Teleop'un Stop düğmesi ya da sıfır hız. Zaman aşımı yalnız `cmd_yon`'da (panelin
+  klavyesi) vardır.
+- **K4 — Üzerine yazmama.** `gercek_degerler.py --cikti` var olan dosyayı silmez, hata verir (`7903ee03c0`);
+  `kamera_karesi.py` kare adı çakışırsa `_2`, `_3` ekler (`3e65a49c8b`).
+- **K5 — `kur.sh`.** PX4 derlenmemişse hiçbir şey yapmadan hata koduyla durur (`42a173c2aa`); `tez/sim`'i gösteren
+  bozuk kısayolları ve `exclude` satırlarını siler, ör. silinen `cim_zemin`'inki (`b42d58f0c2`).
+- **K6 — Takip uzaklığı.** Uzaklığın ölçüsü Yusuf Kurt'unki (m15): `FLW_TGT_DST 12 → 11.4` =
+  (9 − `AF_TGT_HGT` 1,0) / tan 35° (`68a6fecf2d`). requirements.md'ye Ahmet'in cümlesi bozulmadan not düşüldü;
+  Follow Target yeniden ölçüldü (Kabul ölçütleri). `AF_LOS`'un noktası insanın ortası (0,86 m) kalır; Kurt'a "simde
+  `AF_TGT_HGT` 0,86 birebir tutar" diye yazılacak.
+- **K7 — Ortak modül.** Betiklerde tekrarlanan adlar, insanın ölçüleri, topic adları ve kamera hesabı
+  `tez/sim/sim_ortak.py`'de (`25608da0c3`); kayıt satırı tek sütun tablosundan (`6ab4cd854f`).
+- **K8 — Standartlar.** Tip ipuçları ve docstring (`a3439a29d7`), `tez/sim/ruff.toml` + `ruff format` /
+  `ruff check` (`da3473757a`), pytest testleri (`2d72c1a994`, `d9f30095e1`, `285cb9b205`, `55bbc7df61`), bu
+  `spec.md`; commit başlığının ilk satırı ≤ 72 karakter (Adım 25'ten beri).
+
+Ayrıca ikinci görüşte bulunan kesin hatalar simde doğrulanıp her biri ayrı commit olarak düzeltildi (Adım 26, 28
+commit). Arayüzü etkileyenler: `AF_LOS` gecikmesi ve `--gecikme` sim saatinden hesaplanır (`241d17a8fd`); NaN /
+sonsuz içeren `cmd_vel` / `cmd_yon` komutları atılır (`1de1e47d1f`); `yon_paylas.py` seçenekleri aralık dışındaysa
+hata verir (`fb9ac2ae21`); paylaşan betikler `kill -INT` / `-TERM` ile düzgün durur (`5eae4f0730`).
+
+## Varsayımlar
+
+Ortak spec'ler (m03 eksenler, m04 haberleşme, m05 ICD) yazılmadı. Aşağıdakiler bu simde kullanılan varsayımlardır,
+kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre güncellenir.
+
+- **Eksenler.** Gazebo dünyası ENU: x doğu, y kuzey, z yukarı [m]; yön 0 = doğu, sola (saat yönünün tersi) +.
+  Rota dosyaları, `cmd_yon` ve kayıttaki yerler bu eksendedir. `los_x/y/z` ve `AF_LOS` `data[0..2]` PX4 gövde
+  ekseni FRD'dedir (ileri, sağ, aşağı), gövdeye bağlıdır (dronun eğimi geri alınmaz). Görüntüde piksel u soldan, v
+  üstten. Gazebo ↔ PX4 NED dönüşümünü PX4'ün kendi köprüsü yapar.
+- **`AF_LOS` mesajı.** Biçim m15'in Pi'den beklediği biçimdir (Pi ↔ Pixhawk ICD'si yazılmadı): `DEBUG_FLOAT_ARRAY`,
+  ad `AF_LOS`, `data[0..5]` yukarıdaki gibi; "hedef var" eşiği insanın %50'si; hedef yokken son geçerli yön. ICD
+  başka bir mesaj, frekans ya da "hedef yok" davranışı seçerse betik değişir.
+- **Hedef noktası.** `AF_LOS` ve `range` insanın ortasına (ayak tabanından 0,86 m) göredir; m15 1,0 m kabul ediyor
+  (K6).
+- **Birimler.** Kayıtta m, m/s, radyan; rota dosyasında derece ve derece/sn; gecikme ms; görüntü piksel.
+- **`FOLLOW_TARGET` telefonu taklit eder.** Hız ve hata modeli bir tahmindir; gerçek telefon GPS'iyle
+  karşılaştırılmadı. Konum, dünyanın sıfır noktasındaki enlem/boylamdan hesaplanır; yükseklik insanın ayak
+  tabanıdır.
+- **Kamera montajı.** 9 cm önde, 3,5 cm altta, 35° aşağı: tahmindir, gerçek dronda ölçülecek. Lens bozulması ve
+  gürültü yok (m09 kalibrasyonundan sonra eklenebilir).
+- **Araç.** Kütle ve atalet standart X500'dür (gerçek kütle m21'de ölçülecek). Simde rüzgâr yok.
+- **İnsan.** Boy 1,72 m, omuz eni 0,5 m, kalça 1,0 m (`sim_ortak.py`); kutu ve `visible` ayakta duran bu ölçülere
+  göredir.
+
+## Görsel tasarım
+
+`planning/visuals/` yok. Panelin görünüşü `panel.md`'de; çalışan tasarım örneği depoda değildir
+(`~/Desktop/Follow/3_m06_Simulasyon/Arayuz_Arastirmasi/tasarim/v10/panel.html`). Sahnenin görünüşü (zemin, yol)
+eski simle yan yana karşılaştırılarak seçildi (Adım 24).
+
+## Yararlanılan hazır kod
+
+**PX4'ün hazır simülasyonu**
+- `Tools/simulation/gz/worlds/default.sdf` `duz_alan`'ın temeli; `x500` modeli ve `4001_gz_x500` airframe'i
+  dronun temeli; `x500_mono_cam` / `4010` kameralı modelin biçimi. Kilitli dosyalar değiştirilmez, yanlarına
+  kısayol konur.
+- PX4'ün Follow Target modu kendi takip kodumuzla karşılaştırma ölçütüdür; `GstCameraSystem` H.264 yayınını verir.
+
+**Gazebo'nun kendi araçları**
+- `<actor>` ve Fuel "actor" modeli; standart mesajlar `Twist` ("cmd_vel"), `CmdVel2D`, `StringMsg`, `Clock`.
+- Pencerenin Teleop (`cmd_vel` ile klavye), Topic Echo (`/model/insan/bolum`) ve Follow araçları; panel gelene
+  kadar sim bunlarla yönetilir.
+
+**Eski sim (`ozellik/m06-sim-ortami`, yalnız başvuru)**
+- İnsanın düzeltilmiş hareket dosyaları oradan alındı; zeminin ve `ruff` ayarının tarifi oradan izlendi. Başka
+  dosya getirilmez.
+
+## Kapsam dışı
+
+- İnsan algılama, modelin seçimi ve laptop'ta Hailo'suz algılama (m07, m08).
+- Pikselden yöne ve gövde eksenine dönüşüm (m10), hedef seçimi ve "hedef yok" kararı (m11), Pi'den PX4'e gönderim
+  (m12): `yon_paylas.py` yalnız simin gerçeğini gönderir.
+- Takip kontrolü ve PX4 takip modu (m13, m15, m16).
+- Ortak eksen, haberleşme ve ICD tanımları (m03, m04, m05).
+- Kalabalık ya da birden çok insan; kendi başına hareket eden insan.
+- Gazebo Classic; PX4'ün kilitli dosyalarında ya da `Tools/simulation/gz`'de değişiklik.
+- Lens bozulması, görüntü gürültüsü, rüzgâr (gerçekçilik Açık konular'da).
+- Panelin "Sonraya bırakılanlar" listesi (`panel.md`).
+
+## Açık konular
+
+**Gerçekçilik (Aşama 3; araştırıldı, Ahmet seçecek).** Kararlar kod yazılmadan bu spec'e yazılır.
+- Çevre: güneşin yüksekliği (bugün PX4'ün 51,3°'si; tezin uçuş yeri ve mevsiminde daha alçak), gökyüzü (gz 8'de
+  sis / bulut yok), yeni ortamlar. Zemin yöntemi dünya başına ~36 MB tutuyor; depo büyümesi 50 MB'ı geçecekse önce
+  Ahmet'e sorulur.
+- İnsan modeli: bugünkü modelin giysi renklerini değiştirmek mi, başka model mi (lisans uygunluğu; ör. Mixamo
+  yasak). Araştırma raporları depoda değil.
+
+**Panel** (`panel.md` Açık konular)
+- Panel açıkken sim hızı 0,97 (hedef ≥ 0,99); görüntüyü H.264 yayınından almak denenecek.
+- Panelin depodaki yeri ve adı; tuş → hareket gecikmesi gerçek panelle ölçülecek.
+- Panel C++ olduğu için `seen_by_camera` hesabı (`sim_ortak.py`, Python) ona nasıl taşınacak; hesap tek yerde
+  kalmalı.
+- Görüntü aboneliği: penceresiz, yalıtılmış simde dizüstünün dış ekran kartı 5 sn çizim olmayınca uyuyor; yeni bir
+  görüntü abonesi gelince sim ve PX4 kartın uyanmasını ~1–1,5 sn bekleyip duruyor (Adım 26). Standart simde kamera
+  sürekli çizildiği için olmaz (koddan; ölçülmedi). Panel aboneliği bırakmamalı, gecikmeyi sim damgasıyla göstermeli.
+
+**Bilinen sınırlar (Adım 26–27)**
+- `InsanHareket`'in yok edilme sırası tam çözüm değil: Gazebo'nun nesnesi o an çalışan bir geri çağrıyı beklemiyor;
+  sim kapanırken çok nadiren silinmiş belleğe dokunabilir.
+- Kayıt yeniden başlamayı ancak dronun ve insanın yeri gelince anlıyor; dron dünyadan silinirse (PX4'süz simde dünyayı
+  sıfırlamak) bir şey yazmadan bekliyor.
+- Dünya sıfırlanınca `insan_izle` (0, 0)'a gidiyor (dünyada 13, 0); rota verilince düzeliyor. Dünya sıfırlanmamalı.
+- `kur.sh`, gösterdiği yer `..` içeren biçimde yazılmış bozuk kısayolu silmiyor (kendi kurduklarında bu olmaz).
+- Aynı anda alınan kareler aynı ada yazıyor (ad önce denetleniyor, sonra yazılıyor); Adım 28'de düzeltiliyor.
+- `cmd_vel`'de zaman aşımı yok (K3): komutu gönderen program kapanırsa insan son komutla yürümeyi sürdürür; Teleop'ta
+  Stop ile ya da sıfır hızla durur.
+- `konum_paylas.py` `FOLLOW_TARGET`'i 0,26 sn'de bir gönderiyor (saniyede ~3,85; ekranı "4" diyor); davranış
+  değişikliği olduğu için Ahmet'e sorulacak.
+- Dünya dosyasındaki kalça yüksekliği ve eklentinin topic adları Python'dan okunamıyor; `test_tek_kaynak.py` onları
+  `sim_ortak.py` ile karşılaştırıyor.
+
+**Standartlarla çözülmemiş gerilimler**
+- `standards/global/error-handling.md` (Python): "'hedef yok' bilgisini gönder, eski veriyi tekrar gönderme";
+  `AF_LOS` hedef yokken son geçerli yönü (`data[5]` 0 ile) gönderir. m15'in beklediği biçim; ICD (m05) karara bağlar.
+- `standards/simulation/gazebo.md`: tez modeli/dünyasının yeri "henüz kesinleşmedi, kullanıcıya sor"; bugün
+  `tez/sim/` + `kur.sh` kısayolları (aşağıda, Hüseyin'e).
+- Rota dosyalarının başlığı "2 m/s üstü koşudur" diyor; eklentide eşik iki yönlü: 2,1 m/s üstü koşu, 1,9 altı yürüme
+  (bu spec kodun sayılarını yazar).
+
+**Hüseyin'e sorulacaklar** (sim bitince)
+- `VERSIONS.md`'ye bu dalda yazılan sürümlerin onayı (Qt 5.15.13, gz geliştirme paketleri, protobuf, NumPy 2.5.3,
+  Pillow 10.2.0, GStreamer 1.24; Adım 25): PR'da istenir. Çatıdaki `docs/02-ortak-yazilim-surumleri.md` ve
+  `tech-stack.md` ayrı PR'da.
+- Zeminin ~40 MB resminin ve insan dosyalarının depoda durması.
+- `kur.sh`'ın PX4'e tanıtma yöntemi (kilitli klasörlere kısayol) ve airframe'in yeri (PX4'ün ayar klasörüne
+  taşınması).
+- m06 şartındaki "kamera görüntüsü Vision kodu tarafından okunur" sözü (bugün kanıt `kamera_karesi.py`,
+  Autopilot'ta); kamera belgesinin (PDF) depoda durup durmayacağı.
+- Yol haritasında m06 "Çatı spec, Autopilot uygulama" diyor; bu spec Autopilot'ta. Ayrıca `tech-stack.md`'de
+  "Simülasyon kamerası" ve "Hareketli insan hedefinin simülasyonu" hâlâ "Karar bekliyor"; merge'den sonra repo
+  sorumlusu günceller.
+- TEZ_README'ye dizinleyici / syslog / uçuş kaydı maddesi; Hawkeye; claude-mem / graphify.
+
+**Yusuf Kurt'a bildirilecekler** (m15; onun kodu, bu dalda değişmez)
+- `AF_TRK_ANG 35`, `AF_VEL_MAX 5`, `AF_K_FF 1` ayarıyla iki denemenin ikisinde de `donus` → `slalom`
+  geçişinde Hold: insan 3,5 m/s ile drona doğru koşunca görüntünün altından çıkıyor (uzaklık 3,6–4,6 m), 1 sn "hedef
+  yok" → Hold.
+- `AF_TGT_HGT`: simde insanın ortası 0,86 m (K6).
+- m15'in `af_los_gonder.py`'si de 14540'ı dinliyor: `yon_paylas.py` ile aynı anda çalıştırılmamalı.
+- m15 dalıyla birleşik ağaçta `verify_pin.sh --worktree` "KILIT BOZULMUS" diyor (m15'in PX4 dosyaları
+  `allowed-paths.txt`'te yok); m15 PR'ı CI'da kırmızı olur.
+
+**Diğer**
+- Rotalardaki koşu hızları (3,5 m/s; `takip_testi`'de bir 6 m/s) Ahmet'e soruldu, dokunulmadı.
+- Yol yalnız `takip_testi`'nde; `model_testi` ve klavyeyle yönetme için yol yok.
+- İnsan hareket dosyalarını üreten araç yalnız yerel `arsiv/m06-hedef-hareketleri-yarim` dalında.
+- `yon_paylas.py` kaynak sistem numarası 1 sabit (PX4 `-i 1` ile açılınca PX4 2'dir; mesaj yine kabul ediliyor).
