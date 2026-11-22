@@ -3,6 +3,7 @@
 # visible to PX4 and builds the Gazebo plugins in tez/sim/plugins/, so that `make px4_sitl gz_<model>_<world>`
 # works. Run after cloning the repository and building PX4 once (make px4_sitl), and after every `git pull`.
 set -e
+shopt -s nullglob  # a folder with nothing to link gives no names, not the pattern itself ("*.sdf")
 
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 OUR_WORLDS="$REPO/tez/sim/worlds"
