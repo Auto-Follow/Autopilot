@@ -10,7 +10,7 @@ Tasarımın çalışan örneği depoda değildir (tarayıcıda açılan tek sayf
 
 - Repo sorumlusu takibe özel bir arayüz istedi; görüntünün sistemdeki yeri ve gecikmesi görülebilmeli.
 - Simi kullanan kişi tek pencerede şunları yapabilmeli: dronun kamerasını izlemek, takibin sayılarını okumak, insanı
-  bir rotada ya da klavyeyle yürütmek, koşuyu kaydedip özetini görmek.
+  bir rotada ya da klavyeyle yürütmek, denemeyi kaydedip özetini görmek.
 - Panel QGroundControl'ün ve Gazebo penceresinin yerini almaz: kalkış ve uçuş modu QGroundControl'de, sahne
   Gazebo'da kalır. Panel kapalıyken simülasyon aynen çalışır.
 
@@ -19,24 +19,25 @@ Tasarımın çalışan örneği depoda değildir (tarayıcıda açılan tek sayf
 Görünüm QGroundControl'ün koyu renklerini kullanır (zemin #222 / #282828 / #333, vurgu #3A9BDC, iyi #00e04b,
 uyarı #de8500, kötü #f32836), yazı tipi Ubuntu. Ekrandaki bütün yazılar Türkçedir.
 
-**Üst şerit** (soldan sağa): simülasyon çalışıyor mu ve hızı · Duraklat · Adım · PX4 bağlı mı · uçuş modu · hedef
+**Üst şerit** (soldan sağa): simülasyon çalışıyor mu ve sim hızı (gerçek zamana oranı; 1,00 = gerçek zamanla aynı) ·
+Duraklat · Adım · PX4 bağlı mı · uçuş modu · hedef
 konumu PX4'e geliyor mu (saniyede kaç kez) · motorlar ve yükseklik · kayıt süresi · Kaydı başlat / durdur · sim saati ·
-Düzen · Gazebo'yu aç · Gazebo penceresinin izlediği (dron / insan / serbest) · Yardım.
+Yerleşim · Gazebo'yu aç · Gazebo penceresinin izlediği (dron / insan / serbest) · Yardım.
 
 **Paneller:**
 
 | Panel | İçinde ne var |
 |---|---|
 | Dronun kamerası | Canlı görüntü. İnsanın çevresine kutu ya da etiket çizilmez. Yardımcı çizgiler (uzaklık yayları, insanın yürüyeceği yol, orta işareti) tek düğmeyle açılır, kapanır. Durum rozeti: KADRAJDA / KISMEN / KAYIP; kayıpta insanın çıktığı kenarda ok. Sağ altta görüntünün gecikmesi ve panelin kare hızı. |
-| Sayılar | 12 gösterge, 2 sütun × 6 satır: yerdeki uzaklık, görüş hattı, yön, aşağı bakış açısı, görünen pay, kenara kalan pay, insanın hızı, dronun hızı, dronun yatışı, dronun yüksekliği, son kayıp, kayıp sayısı. Seçmeli iki gösterge: hedef konumu hatası, simin hızı. "Düzenle" ile göstergeler açılır, kapatılır, sıralanır. |
-| Üstten görünüm | Dron, insan, kameranın yerde gördüğü alan, insanın yürüyeceği ve geçtiği yol (durum renginde), istenen uzaklık, önceki koşu (kesik gri), PX4'e paylaşılan konum (halka), klavyeyle istenen yön (mavi ok). |
-| Olaylar | Bu koşunun olayları, sim saatiyle: rota başladı, insan kısmen görünüyor, kadrajdan çıktı (hangi kenar), yeniden görünüyor, kayıt başladı, işaretler. |
-| Koşu | Rota seçimi, hız, Baştan başlat, Durdur / Sürdür; rotanın bölümleri (tıklanan bölümden başlar); insanın durumunu gösteren şerit; yüzde ve kalan süre; İşaret; Özeti göster. |
-| Kalıplar | 16 hazır şekil: ileri-geri, zikzak, kıvrımlı, daire, kare, sekiz, üçgen, sarmal, dur-kalk, yaklaşma, yandan geçiş, U dönüşü, hızlanma, yerinde dön, rastgele, kadraj kenarı; ve "Boyut". Koşu panelinde sekme olarak durur; "Kalıpları ayır" ile ayrı panel olur, "Birleştir" geri alır. |
-| İnsanı klavyeyle sür | Klavye açık / kapalı anahtarı, basılı tuşların gösterimi, yürüme hızı (başta 1,6 m/s) ve koşu hızı (başta 3,0 m/s). |
+| Sayılar | 12 gösterge, 2 sütun × 6 satır: yerdeki uzaklık, kameraya uzaklık, sağ-sol açısı, aşağı bakış açısı, görünen kısım, kenar boşluğu, insanın hızı, dronun hızı, dronun eğimi, dronun yüksekliği, son kayıp, kayıp sayısı. Seçmeli iki gösterge: hedef konumu hatası, sim hızı. "Göstergeleri seç" ile göstergeler açılır, kapatılır, sıralanır. |
+| Üstten görünüm | Dron, insan, kameranın yerde gördüğü alan, insanın yürüyeceği ve geçtiği yol (durum renginde), istenen uzaklık, önceki deneme (kesik gri), PX4'e paylaşılan konum (halka), klavyeyle istenen yön (mavi ok). |
+| Olaylar | Bu denemenin olayları, sim saatiyle: rota başladı, insan kısmen görünüyor, kadrajdan çıktı (hangi kenar), yeniden görünüyor, kayıt başladı, işaretler. |
+| Rota | Rota seçimi, hız çarpanı, Baştan başlat, Durdur / Sürdür; rotanın bölümleri (tıklanan bölümden başlar); insanın durumunu gösteren şerit; yüzde ve kalan süre; İşaret; Özeti göster. |
+| Kalıplar | 16 hazır şekil: ileri-geri, zikzak, kıvrımlı, daire, kare, sekiz, üçgen, sarmal, dur-kalk, yaklaşma, yandan geçiş, U dönüşü, hızlanma, yerinde dön, rastgele, kadraj kenarı; ve "Boyut". Rota panelinde sekme olarak durur; "Kalıpları ayır" ile ayrı panel olur, "Birleştir" geri alır. |
+| İnsanı klavyeyle yönet | Klavye açık / kapalı anahtarı, basılı tuşların gösterimi, yürüme hızı (başta 1,6 m/s) ve koşu hızı (başta 3,0 m/s). |
 
-**Koşu özeti:** rotanın her bölümü için süre, insanın kadrajda / kısmen / kayıp geçirdiği pay, en uzun kayıp, uzaklık
-hatası, yön hatası, en yakın geçiş; önceki koşuyla fark; bırakılan işaretler ve notları.
+**Deneme özeti:** rotanın her bölümü için süre, insanın kadrajda / kısmen / kayıp geçirdiği pay, en uzun kayıp, uzaklık
+hatası, yön hatası, en yakın geçiş; önceki denemeyle fark; bırakılan işaretler ve notları.
 
 ## Yerleşim
 
@@ -44,13 +45,13 @@ hatası, yön hatası, en yakın geçiş; önceki koşuyla fark; bırakılan iş
 - Her panelin dört kenarı ve dört köşesi her zaman tutulup çekilebilir. Dışarı çekilince yoldaki paneller en küçük
   boylarına kadar sıkışır; içeri çekilince boş yer kalır. Kenar, komşu kenara 8 piksel kala ona yapışır. Çift tık
   kenarı boşluk bitene kadar uzatır.
-- "Düzen" kipinde paneller sürüklenir: bir panelin kenarına bırakılan panel orayı ikiye böler, ortasına bırakılan
+- "Yerleşim" modunda paneller sürüklenir: bir panelin kenarına bırakılan panel orayı ikiye böler, ortasına bırakılan
   onunla yer değiştirir, boş yere bırakılan boşluğu doldurur, pencerenin en kenarına bırakılan o kenar boyunca şerit
   olur. Bırakmadan önce nereye geleceği gösterilir.
 - "Boşlukları doldur" boş kalan yerleri doldurur.
 - Yerleşim kaydedilir; panel yeniden açıldığında aynı gelir.
 
-## Klavyeyle sürüş
+## Klavyeyle yönetme
 
 - W, A, S, D yön verir: görüntüde yukarı (drondan uzağa), sola, aşağı (drona doğru), sağa. İki tuş çapraz gider; zıt
   iki tuş birbirini götürür. Shift basılıyken insan koşar. Tuş bırakılınca insan durur.
@@ -60,17 +61,17 @@ hatası, yön hatası, en yakın geçiş; önceki koşuyla fark; bırakılan iş
   Böylece dron dönerken basılı duran tuş insanın yolunu bükmez.
 - Tuş basılıyken komut saniyede en az 10 kez gönderilir (`/model/insan/cmd_yon`); bırakılınca hızı 0 olan komut
   gönderilir. Pencere odağını kaybederse bütün tuşlar bırakılmış sayılır.
-- Bir rota yürürken tuşa basmak rotayı keser; "Koşuya dön" düğmesi insanı rotaya geri döndürür.
+- Bir rota yürürken tuşa basmak rotayı keser; "Rotaya dön" düğmesi insanı rotaya geri döndürür.
 
 ## Kısayollar
 
 | Tuş | Ne yapar | Tuş | Ne yapar |
 |---|---|---|---|
-| Boşluk | Koşuyu durdur / sürdür | P | Simülasyonu duraklat / sürdür |
-| R | Koşuyu baştan başlat | N | Simülasyonu tek adım ilerlet |
-| + / − | Hızı artır / azalt | Y | Yardımcı çizgiler / yalın görüntü |
-| ← / → | Önceki / sonraki bölüm | E | Sayıları düzenle |
-| O | Koşu özeti | Ctrl+D | Hız katmanı (panelin kendi hız ölçümleri) |
+| Boşluk | Rotayı durdur / sürdür | P | Simülasyonu duraklat / sürdür |
+| R | Rotayı baştan başlat | N | Simülasyonu tek adım ilerlet |
+| + / − | Hız çarpanını artır / azalt | Y | Yardımcı çizgiler / yalın görüntü |
+| ← / → | Önceki / sonraki bölüm | E | Göstergeleri seç |
+| O | Deneme özeti | Ctrl+D | Hız katmanı (panelin kendi hız ölçümleri) |
 | B | Bu ana işaret bırak | F1 ya da ? | Yardım |
 | L | Son işarete not yaz | Esc | Açık pencereyi kapat |
 
@@ -81,11 +82,18 @@ Panel yeni bir hesap getirmez; simde zaten olanı gösterir.
 | Ne | Nereden |
 |---|---|
 | Kamera görüntüsü | Dronun kamerası (Gazebo). Hangi yoldan alınacağı açık konu (aşağıda). |
-| Sayılar, durum, üstten görünüm | Gazebo'nun bildirdiği konumlar; hesap `gercek_degerler.py` ile aynı (`seen_by_camera`). |
+| Sayılar, durum, üstten görünüm | Gazebo'nun bildirdiği konumlar; hesap `tez/sim/sim_ortak.py`'deki `seen_by_camera` (kayıt betiği `gercek_degerler.py` de onu kullanır). |
 | Rotanın adı, bölümü, yüzdesi | `/model/insan/bolum` |
 | İnsana komut | `/model/insan/rota` (rota ve bölüm), `/model/insan/cmd_yon` (klavye) |
 | PX4'ün durumu (bağlantı, uçuş modu, motorlar, hedef konumu, uyarılar) | MAVLink |
 | Kayıt | `gercek_degerler.py`'nin yazdığı dosyayla aynı sütunlar; üstüne işaretler ve olaylar. |
+
+**Görüntü ve zaman.** Panel kameranın görüntüsüne açıldığı andan kapanana kadar abone kalır; sekme ya da görünüm
+değişince aboneliği bırakıp yeniden almaz. Gecikme ya da "kaç sn önce" gibi değerler mesajların sim damgasıyla
+(`header.stamp` ya da `/world/<dunya>/clock`) hesaplanır, bilgisayarın saatinden sim zamanı tahmin edilmez
+(`tasks.md` Adım 26). Penceresiz, yalıtılmış bir simde ilk abonelikte sim ~1–1,5 sn durabilir: dizüstünün dış ekran
+kartı 5 sn çizim olmayınca uyuyor ve Gazebo onun uyanmasını bekliyor. Standart `make px4_sitl gz_...` siminde
+kamera zaten sürekli çizildiği için bu olmaz.
 
 ## Kabul ölçütleri
 
@@ -101,13 +109,13 @@ Panel yeni bir hesap getirmez; simde zaten olanı gösterir.
 
 - **Qt Quick (C++ + QML), Qt 5.15.13.** Aynı ekranda Tkinter ile karşılaştırıldı: Qt Quick 144 yenileme/sn, en çok
   11 ms gecikme, kamera karesi ekrana ortanca 16 ms'de; Tkinter 54 yenileme/sn, 32 ms, sürüklerken 86 ms.
-- Qt paketleri (`qtdeclarative5-dev`, `qtquickcontrols2-5-dev`) Gazebo ile birlikte kuruludur ama
-  `tez/env/VERSIONS.md`'de yoktur: kod yazılmadan önce repo sorumlusuna sorulur ve sürüm oraya yazılır (kural 4).
+- Qt paketleri (`qtdeclarative5-dev`, `qtquickcontrols2-5-dev`) Gazebo ile birlikte kuruludur; sabit sürümleri
+  `tez/env/VERSIONS.md`'ye bu dalda yazıldı (`tasks.md` Adım 25, kural 4). Repo sorumlusunun onayı PR'da istenir.
 - Panel yerel bir penceredir; tarayıcı sayfası değildir.
 
 ## Simde gerekenler (panelden önce ya da onunla birlikte)
 
-- `InsanHareket` eklentisi: rotanın yalnız seçili bölümünü yürütme, hız ölçekleme (koşu şeridindeki "Hız"),
+- `InsanHareket` eklentisi: rotanın yalnız seçili bölümünü yürütme, hız ölçekleme (rota şeridindeki "Hız çarpanı"),
   kalıpları yürütme (kalıbın noktaları panelden mi gelir, eklentide mi üretilir: o adımda kararlaştırılır).
 - Hazır olanlar: yön komutu (Adım 21), rotayı seçili bölümden başlatma ve bölüm / yüzde duyurusu (Adım 10, 17),
   gerçek değer hesabı (Adım 14, 22).
@@ -120,7 +128,7 @@ Her parça ayrı konuşulur ve ayrı onaylanır; sıra değişebilir, parça atl
 2. Kamera.
 3. Sayılar.
 4. Üstten görünüm.
-5. Koşu şeridi (önce eklentide gerekenler).
+5. Rota şeridi (önce eklentide gerekenler).
 6. Klavye.
 7. Kayıt, özet, işaretler.
 8. Uçuş modu ve PX4 uyarıları.
@@ -128,17 +136,18 @@ Her parça ayrı konuşulur ve ayrı onaylanır; sıra değişebilir, parça atl
 ## Açık konular
 
 - **Simin hızı ölçütü tutmuyor (0,97).** Bedel kamera karesini alıp küçültmekte; çizim bedelsiz. Denenecek yol:
-  görüntüyü Gazebo konusundan değil H.264 yayınından almak (kayıttan çözme 0,99–1,00 ölçüldü; canlısı denenmedi,
-  yayının tek alıcısı QGroundControl olduğu için kapı düzeni değişmeli). Çözülene kadar panel kamerasız da
+  görüntüyü Gazebo topic'inden (Gazebo'da adı olan mesaj kanalı) değil H.264 yayınından (PX4'ün QGroundControl'e
+  yolladığı sıkıştırılmış görüntü) almak (kayıttan çözme 0,99–1,00 ölçüldü; canlısı denenmedi, yayının tek alıcısı
+  QGroundControl olduğu için port düzeni değişmeli). Çözülene kadar panel kamerasız da
   çalışabilmelidir.
-- Qt paketlerinin `VERSIONS.md`'ye girmesi (repo sorumlusu).
+- Qt paketlerinin `VERSIONS.md`'deki sürümlerine repo sorumlusunun onayı (PR'da).
 - Panelin depodaki yeri ve adı.
 - Tuş → hareket gecikmesi gerçek panelle ölçülecek.
 
 ## Sonraya bırakılanlar
 
-Kaydı simsiz oynatma, hazır yerleşimler, iz kipleri, komut satırı seçenekleri; hedef tahmini işareti (PX4'ün insanı
-nerede sandığı), senaryo koşucusu, Gazebo sahnesinde izler; farklı zemin ve ışık, uçuş kayıtlarını (`.ulg`) izleme.
+Kaydı simsiz oynatma, hazır yerleşimler, iz türleri, komut satırı seçenekleri; hedef tahmini işareti (PX4'ün insanı
+nerede sandığı), senaryo oynatıcı, Gazebo sahnesinde izler; farklı zemin ve ışık, uçuş kayıtlarını (`.ulg`) izleme.
 
 ## Varsayımlar
 
