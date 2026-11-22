@@ -698,3 +698,56 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Adım 18'deki takip koşuları eski durma koduyla yapıldı; duruş yerleri en çok 0,6 m değiştiği için o sayılar yeni kodla
   birebir karşılaştırılamaz.
 - `sinirlar` durakları Adım 15'te uçuşta denenmişti; yeni duruş yerleriyle uçuş yinelenmedi.
+
+## Adım 21 — İnsan klavyeyle oyunlardaki gibi sürülebiliyor: yön komutu `cmd_yon` (22.11.2026)
+
+**Ne yapıldı**
+- `InsanHareket` eklentisine ikinci bir komut eklendi: yön komutu. `/model/insan/cmd_yon` konusundan
+  `gz.msgs.CmdVel2D` mesajı gelir: hız [m/s] ve gidilecek yön (dünyada, radyan; 0 = doğu, sola doğru artar).
+- İnsan o yöne döner ve yüzü o yöne bakarak yürür; yana ya da geri yürümez.
+  - Yönden 45°'ye kadar sapmışsa hızını korur ve kıvrılarak döner.
+  - Sapma büyüdükçe yavaşlar; 135° ve üstünde durur, yerinde döner (saniyede en çok 120°), sonra yürür.
+  - Dururken yöne bakmıyorsa önce yerinde döner.
+- Komut yinelenmelidir: yarım saniye (gerçek zaman) yeni komut gelmezse insan durur. Hızı 0 olan komut da durdurur.
+- Yön komutu, `cmd_vel` gibi, yürüyen rotayı keser.
+- Eski `cmd_vel` komutu (ileri hız + dönüş hızı) ve rotalar değişmedi. Yeni paket gerekmedi: `CmdVel2D` Gazebo'nun
+  kendi mesajıdır.
+
+**Benim tespitlerim ve kararlar**
+- Klavyede W ile A ya da D'ye birlikte basınca insanın daire çizmesini istemedim: çapraz gitmeli, yalnız A ya da D
+  basılınca o yöne dönüp yürümeli; oyunlardaki gibi. Claude'dan geniş bir araştırma istedim (dört kol: oyun motorları,
+  yön çerçevesi, gerçek insan ölçümleri, simülatörler).
+- Dönüş ve yavaşlama sayıları oyun motorlarından değil gerçek insan ölçümlerinden seçildi (Claude önerdi): oyunlardaki
+  anlık dönüş (saniyede 360–540°) insanın yapamadığı bir şey, sim gerçekçi kalmalı.
+- İlk denemede W'ye A ya da D eklenince insan anlık yavaşlıyordu. Sordum; gerekmediği çıktı, eşik 20°'den 45°'ye
+  çekildi.
+- Tuşların yönü kameraya göre okunacak ve tuşlar değişene kadar sabit kalacak; bu çevirmeyi klavyeyi okuyan program
+  (panel) yapar, eklenti dronu bilmez. Böylece dron dönerken basılı tuş insanın yolunu bükmez. Claude önerdi, ben
+  onayladım.
+- Konu adını Claude'a bıraktım: `cmd_yon` (öbür konularla, `cmd_vel`, `rota`, `bolum`, aynı kalıpta).
+- Koşu bana gereğinden hızlı göründü: tasarım örneğindeki 4 m/s hızlı bir koşuymuş (saatte 14,4 km). Örnekteki koşu
+  ayarı 3 m/s'ye çekildi. Rotalardaki koşu hızlarına (3,5 m/s) dokunulmadı.
+
+**Ne görüldü**
+- Ölçümler Claude'un ayrı açtığı deneme siminde yapıldı (PX4'süz, penceresiz, gerçek zaman hızında, saniyede 20
+  komut; yürüme 1,6 m/s, koşma 4 m/s). "Döndü": yüzü yeni yöne 10°'den yakın.
+  - Yürürken 45° (W'den W+D'ye): 0,66 sn'de döndü, hız düşmedi.
+  - Yürürken 90°: 1,34 sn, en düşük hız 1,13 m/s. Gerçek insanda ölçülen: 1,46 sn ve 1,13 m/s.
+  - Yürürken tersine: 2,20 sn. Gerçek insanda ölçülen: 2,22 sn.
+  - Duruştan 90°: 0,68 sn'de döndü, 1,38 sn'de hızındaydı. Duruştan 180°: 1,44 ve 2,12 sn.
+  - Koşarken 45°: 0,81 sn, hız düşmedi. 90°: 1,72 sn, en düşük 3,0 m/s. Tersine: 2,83 sn, en düşük 1,4 m/s.
+  - Yana kayma yok (hareket yönü ile bakış yönü arası en çok 0,9°).
+  - Hızı 0 olan komutla yürürken 0,8–1,1 sn'de, koşarken 2,1 sn'de durdu. Komut kesilince 1,2 sn'de durdu.
+- Projedeki derlemeyle rotalar eski kodla aynı yürüdü: `model_testi` 131,0 sn (dün 131,0), `takip_testi` 163,4 sn
+  (dün 163,5); ikisi de aynı yerde bitti (en çok 1 cm fark).
+- `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
+- Araştırma raporu, ölçüm tablosu ve yolların resmi: `~/Desktop/Follow/m06_Klavye_Kontrolu.pdf` (depoda değil).
+
+**Bilinen sınırlar**
+- Bu komutu klavyeden gönderecek program (panel) henüz yok; komut yalnız deneme betiğiyle gönderildi. Kendi simimde
+  klavyeyle denemedim; tuşların hissine yalnız tasarım örneğinde (tarayıcıda) baktım.
+- Tuşların yönünü kameraya göre okuma kuralı panelin işi; eklentide yok, simde denenmedi.
+- Koşudaki dönüş ve fren sınırları sporcu ölçümlerinden aşağı çekilerek seçildi; sporcu olmayanlar için ölçüm
+  bulunamadı.
+- Zaman aşımı gerçek zamanla ölçülür: sim gerçek zamandan yavaş koşarsa süre sim saatinde daha kısa olur.
+- Uçuşta (dron havadayken) yön komutuyla deneme yapılmadı.

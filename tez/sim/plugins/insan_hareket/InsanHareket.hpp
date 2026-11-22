@@ -1,10 +1,12 @@
 #pragma once
 
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include <gz/math/Pose3.hh>
+#include <gz/msgs/cmd_vel2d.pb.h>
 #include <gz/msgs/stringmsg.pb.h>
 #include <gz/msgs/twist.pb.h>
 #include <gz/sim/System.hh>
@@ -17,7 +19,13 @@ namespace tez
 // down, walks or runs by speed, turns less sharply when fast, steps on the spot to turn while standing, and
 // finishes the step before standing still (and takes more steps if they are too fast to brake in this one).
 //
-// The commands come from the keyboard (cmd_vel) or from a route file: a text file with one job per line,
+// A second kind of command gives a direction instead (a gz.msgs.CmdVel2D message: speed and the heading to go in,
+// in the world). The person turns to face that way and walks there, as characters in games do: a small change of
+// direction is a curve at full speed, a larger one slows them down, and for a reversal they stop, turn on the spot
+// and set off again. They never step sideways or backwards. The command has to be repeated: without a new one for
+// half a second (of real time) the person stops, so a program that dies with a key held down cannot send them away.
+//
+// The commands come from the keyboard (cmd_vel, or a direction) or from a route file: a text file with one job per line,
 //   git <x> <y> <speed>      walk (or run) to the point x, y of the world [m] at this speed [m/s]. If the next job
 //                            is "git" too, the person does not stop: they round the corner in a curve. Otherwise
 //                            they stop at the point.
@@ -53,6 +61,13 @@ private:
 	// Called by Gazebo's messaging (in another thread) whenever a command arrives.
 	void OnCommand(const gz::msgs::Twist &_msg);
 
+	// Called the same way when a direction command arrives: go this way (heading in the world) at this speed.
+	// A speed of zero ends it.
+	void OnDirection(const gz::msgs::CmdVel2D &_msg);
+
+	// The command (forward speed, turn rate) that going in the commanded direction asks for right now.
+	void DirectionCommand(double _dt, double &_speed, double &_turn_rate) const;
+
 	// Called by Gazebo's messaging (in another thread) when the name of a route file arrives: reads the file and
 	// starts the route from its first line, or from the section named in the message.
 	void OnRoute(const gz::msgs::StringMsg &_msg);
@@ -85,6 +100,12 @@ private:
 	std::mutex _command_mutex;
 	double _command_speed{0.0};     // [m/s] forward
 	double _command_turn_rate{0.0}; // [rad/s] to the left (counter-clockwise seen from above)
+
+	// The direction that is being gone in (none: _direction is false). Guarded by the same mutex.
+	bool _direction{false};
+	double _direction_speed{0.0};   // [m/s]
+	double _direction_heading{0.0}; // [rad] in the world: 0 = east (x), growing to the left
+	std::chrono::steady_clock::time_point _direction_at; // when the last direction command arrived (real time)
 
 	// One line of a route file.
 	struct RouteJob {

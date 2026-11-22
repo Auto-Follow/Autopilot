@@ -42,6 +42,16 @@ const double kRouteReach = 0.3;        // [m] passing a point without stopping: 
 const double kRouteSharpest = 2.6;     // [rad] a sharper corner (150 degrees) is rounded as if it were this sharp
 const double kAnnouncePeriod = 1.0;    // [s] the route and section are told again this often, even if unchanged
 
+// Going in a direction. [rad/s], [1/s], [rad], [s]
+const double kDirTurnRate = 2.1;    // turning on the spot towards the direction (120 degrees per second, as on a route)
+const double kDirSteerGain = 6.0;   // while walking: turn rate per radian of heading error
+const double kDirSteerRate = 2.1;   // ... but not faster than this (the limit of step 3 of PreUpdate is usually lower)
+const double kDirAimError = 0.3;    // standing: facing the direction this well, the person sets off
+const double kDirKeepError = 0.79;  // (45 degrees) up to this far off the direction the person keeps the wanted speed
+const double kDirPivotError = 2.36; // (135 degrees) this far off, or more, they stop and turn on the spot; between
+                                    // the two the wanted speed falls evenly from all of it to none
+const double kDirTimeout = 0.5;     // [s] of real time without a new direction command: the person stops
+
 // The animation files of the person (tez/sim/models/insan/meshes), measured from the files. Each cycle is two
 // steps and begins where the feet pass each other; so do its two halves.
 const double kWalkHipSpeed = 0.2194; // [m/s] hip travel of walk_tez.dae when it plays at its own pace
@@ -83,6 +93,11 @@ void InsanHareket::Configure(const Entity &_entity,
 	_node.Subscribe(topic, &InsanHareket::OnCommand, this);
 	gzmsg << "InsanHareket: komutlar [" << topic << "] konusundan dinleniyor" << std::endl;
 
+	// Directions: /model/<name of the actor>/cmd_yon
+	topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/cmd_yon";
+	_node.Subscribe(topic, &InsanHareket::OnDirection, this);
+	gzmsg << "InsanHareket: yön komutları [" << topic << "] konusundan dinleniyor" << std::endl;
+
 	// Routes: the name of a route file sent to /model/<name of the actor>/rota starts that route.
 	if (_sdf->HasElement("route_folder")) {
 		_route_folder = _sdf->Get<std::string>("route_folder");
@@ -118,12 +133,61 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 	std::lock_guard<std::mutex> lock(_command_mutex);
 	_command_speed = std::max(0.0, _msg.linear().x()); // no walking backwards
 	_command_turn_rate = _msg.angular().z();
+	_direction = false;
 
 	// A command from the keyboard takes over from the route.
 	if (!_route.empty()) {
 		_route.clear();
 		gzmsg << "InsanHareket: rota klavye komutuyla durduruldu" << std::endl;
 	}
+}
+
+void InsanHareket::OnDirection(const gz::msgs::CmdVel2D &_msg)
+{
+	std::lock_guard<std::mutex> lock(_command_mutex);
+
+	if (_msg.velocity() <= 0.0) {
+		// the key was let go: the person stops (a route that is being followed is not touched)
+		if (_direction) {
+			_direction = false;
+			_command_speed = 0.0;
+			_command_turn_rate = 0.0;
+		}
+
+		return;
+	}
+
+	_direction = true;
+	_direction_speed = _msg.velocity();
+	_direction_heading = _msg.theta();
+	_direction_at = std::chrono::steady_clock::now();
+
+	// A command from the keyboard takes over from the route.
+	if (!_route.empty()) {
+		_route.clear();
+		gzmsg << "InsanHareket: rota klavye komutuyla durduruldu" << std::endl;
+	}
+}
+
+void InsanHareket::DirectionCommand(double _dt, double &_speed_out, double &_turn_rate_out) const
+{
+	// how far the person has to turn to face the direction, between -pi and pi
+	const double error = std::remainder(_direction_heading - _pose.Rot().Yaw(), 2 * M_PI);
+	const double off = std::abs(error);
+
+	if (_speed < kStopSpeed && off > kDirAimError) {
+		// standing and not facing the direction: turn on the spot first
+		_speed_out = 0.0;
+		_turn_rate_out = std::copysign(std::min(kDirTurnRate, off / _dt), error);
+		return;
+	}
+
+	// The further off the direction, the slower the person goes while they turn: a slower person can turn more
+	// sharply (step 3 of PreUpdate). Too far off, they stop and turn on the spot.
+	const double share = std::clamp((kDirPivotError - off) / (kDirPivotError - kDirKeepError), 0.0, 1.0);
+
+	_speed_out = _direction_speed * share;
+	_turn_rate_out = std::clamp(kDirSteerGain * error, -kDirSteerRate, kDirSteerRate);
 }
 
 void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
@@ -426,6 +490,7 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	double speed;
 	double turn_rate;
 	bool on_route;
+	bool on_direction;
 	std::string route_name; // where in the route the person is now (both empty with no route)
 	std::string section;
 	double percent = 0.0;
@@ -463,6 +528,22 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 			RouteCommand(dt, _command_speed, _command_turn_rate);
 		}
 
+		on_direction = !on_route && _direction;
+
+		if (on_direction) {
+			// 0. A direction is being gone in: the command comes from how far off it the person faces. A program
+			//    that stopped sending it (closed, or hung with a key down) no longer drives the person.
+			if (std::chrono::steady_clock::now() - _direction_at > Duration(kDirTimeout)) {
+				_direction = false;
+				on_direction = false;
+				_command_speed = 0.0;
+				_command_turn_rate = 0.0;
+
+			} else {
+				DirectionCommand(dt, _command_speed, _command_turn_rate);
+			}
+		}
+
 		if (_route_job < _route.size()) {
 			route_name = _route_name;
 			section = _route[_route_job].section;
@@ -486,8 +567,8 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	const bool turning_on_spot = speed < kStopSpeed && turn_rate != 0.0;
 	const bool stopping = speed < kStopSpeed && !turning_on_spot && !standing;
 
-	if (turning_on_spot && !on_route) {
-		turn_rate *= kStandTurnGain; // only for the keyboard: a route gives the turn rate it wants
+	if (turning_on_spot && !on_route && !on_direction) {
+		turn_rate *= kStandTurnGain; // only for cmd_vel: a route or a direction gives the turn rate it wants
 	}
 
 	// 2. Speed up or slow down towards the wanted speed. A stopping person finishes the step: they brake so that
