@@ -37,15 +37,15 @@ Rota değişirse zemin yeniden üretilir (üretim yaklaşık 4 dakika sürer). K
    dronla (`gz_x500_duz_alan`) kayıt boş kalır: `gercek_degerler.py` dronun kamerasının bilgisi gelmeden satır yazmaz.
 2. İkinci bir terminalde kaydı başlatın: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
 3. Üçüncü bir terminalde rotayı başlatın: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`.
-   Bunu sim açıldıktan sonra, insan başka bir rota yürümeden ya da klavyeyle sürülmeden yapın: rota insanın durduğu
-   yerden başlar.
+   Bunu sim açıldıktan sonra, insan başka bir rota yürümeden ya da klavyeyle yönetilmeden yapın: rota insanın
+   durduğu yerden başlar.
 4. İnsan rotayı bitirince kaydı Ctrl+C ile durdurun. Rota bitince kaydın ekran satırları `rota yok` ile biter
    (`takip_testi` yaklaşık 2 dakika 43 saniye sürer).
-5. Zemini üretin: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`. Resimler ve ağlar bu klasördekilerin üzerine yazılır;
-   yeni zemin, sim yeniden açılınca görünür. Değişen dosyaları commit edin.
+5. Zemini üretin: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`. Resimler ve mesh'ler (3B şekil dosyaları)
+   bu klasördekilerin üzerine yazılır; yeni zemin, sim yeniden açılınca görünür. Değişen dosyaları commit edin.
 
 Betik NumPy ve Pillow kullanır; yalnız zemini yeniden üreten kişide gerekir, simülasyonu çalıştırmak için gerekmez.
 
 Bilinen sınırlar: zemin düzdür (tümsek, çukur, tekerlek izi yok); çimler düz resimdir (yükseklikleri yok); resimler
 pikseli 1,2 cm olacak ayrıntıdadır, yere çok yakından bakınca bulanık görünür; rotanın batı ucunda daire ile geri
-dönüş aynı yerden geçtiği için yol orada genişler; `model_testi` rotası ve klavyeyle sürüş için yol yoktur.
+dönüş aynı yerden geçtiği için yol orada genişler; `model_testi` rotası ve klavyeyle yönetme için yol yoktur.

@@ -9,8 +9,8 @@ ne geldi, ne değişti, ne çıkarıldı, ne gördüm.
 - PX4'ün hazır dünyası `Tools/simulation/gz/worlds/default.sdf`, `tez/sim/worlds/duz_alan.sdf` adıyla kopyalandı.
   İki fark var: dünyanın adı `duz_alan` oldu, en üste nereden geldiğini söyleyen bir yorum satırı eklendi.
   Şu an `make px4_sitl gz_x500` ile aynı şeyi açıyor; farklar ben ekledikçe oluşacak.
-- `tez/sim/kur.sh` yazıldı: `tez/sim/worlds/` içindeki dünyaları PX4'ün klasörüne bağlar ve derleme ayarını yeniler.
-  Depo indirildikten ve her `git pull`'dan sonra bir kez çalıştırılır.
+- `tez/sim/kur.sh` yazıldı: `tez/sim/worlds/` içindeki dünyaları PX4'e tanıtır (PX4'ün klasörüne kısayol koyar) ve
+  derleme ayarını yeniler. Depo indirildikten ve her `git pull`'dan sonra bir kez çalıştırılır.
 
 **Kararlar**
 - Simülasyon PX4'ün kendi komutuyla açılır: `make px4_sitl gz_x500_duz_alan`. Özel başlatıcı yok.
@@ -51,16 +51,17 @@ ne geldi, ne değişti, ne çıkarıldı, ne gördüm.
 ## Adım 3 — Duran insan (16.11.2026)
 
 **Ne yapıldı**
-- Dünyaya `insan` adlı bir kişi eklendi (`duz_alan.sdf`, `<actor>`): dronun 13 m önünde (`13 0`), ayakta duruyor.
+- Dünyaya bir insan eklendi (adı `insan`; `duz_alan.sdf`, `<actor>`): dronun 13 m önünde (`13 0`), ayakta duruyor.
 - İnsan, eski simdeki insanın aynısı: `tez/sim/models/insan/meshes/` içinde dört dosya (9.4 MB). Görünüş `walk.dae`,
   hareketler `stand_tez.dae`, `walk_tez.dae`, `run_tez.dae`. Kaynak, lisans ve dosyalarda neyin değiştirildiği
   `tez/sim/models/insan/KAYNAK.md`'de.
-- `tez/sim/kur.sh` artık modelleri de bağlıyor (`tez/sim/models/` → PX4'ün model klasörü); dünyalar için olan döngünün
-  aynısı.
+- `tez/sim/kur.sh` artık modelleri de PX4'e tanıtıyor (`tez/sim/models/` → PX4'ün model klasörü); dünyalar için
+  olan döngünün aynısı.
 
 **Kararlar**
-- İnsan Gazebo'nun kendi yöntemiyle eklendi (`<actor>`); model Gazebo'nun kütüphanesindeki Mingfei "actor" modeli
-  (Gazebo'nun örneklerindeki model). MakeHuman ile üretilen insan seçilmedi: Blender ve ~400 satır kod gerektiriyor.
+- İnsan Gazebo'nun kendi yöntemiyle eklendi (`<actor>`: Gazebo'nun hareket eden insan nesnesi); model Gazebo'nun
+  kütüphanesindeki Mingfei "actor" modeli (Gazebo'nun örneklerindeki model). MakeHuman ile üretilen insan seçilmedi:
+  Blender ve ~400 satır kod gerektiriyor.
 - Ham model yerine eski simdeki düzeltilmiş dosyalar kullanıldı: hareketleri çok iyiydi, aynısını istedim.
 - Dosyalar git'e girdi: ekip yalnız `git pull` ve `kur.sh` ile birebir aynı insanı görür. Lisans (CC BY 4.0)
   değiştirilmiş kopyaların paylaşılmasına izin veriyor; tezde kaynak gösterilecek.
@@ -79,14 +80,14 @@ onun ilk parçası: henüz komut yok, insan düz yürüyor.
 **Ne yapıldı**
 - `tez/sim/plugins/insan_hareket/`: C++ ile yazılmış Gazebo eklentisi (`CMakeLists.txt`, `InsanHareket.hpp`,
   `InsanHareket.cpp`; 113 satır). İnsanı her fizik adımında baktığı yöne 1.4 m/s ile ilerletir; bacak hareketini
-  yürünen mesafeye bağlar (yol / 0.2194 m/s: `walk_tez.dae`'nin kalça hızı), böylece basan ayak kaymaz.
+  yürünen yola bağlar (yol / 0.2194 m/s: `walk_tez.dae`'nin kalça hızı), böylece basan ayak kaymaz.
 - `duz_alan.sdf`: insanın duruş rotası (`<script>`) çıktı; başlangıç yeri (`13 0 1.0`), yürüme hareketi
   (`walk_tez.dae`) ve eklenti geldi.
 - `tez/sim/kur.sh`: `tez/sim/plugins/` altındaki eklentileri derler ve PX4'ün eklenti klasörüne (`build/` içinde)
-  bağlar.
+  kısayolunu koyar.
 
 **Kararlar**
-- Gazebo'nun hazır "işareti takip eden insan" eklentisi (`FollowActor`) kullanılmadı: insan doğrudan sürülmüyor,
+- Gazebo'nun hazır "işareti takip eden insan" eklentisi (`FollowActor`) kullanılmadı: insan doğrudan yönetilemiyor,
   durunca adımın ortasında donuyor, koşma yok.
 - Eklenti C++ ile yazıldı, Python ile değil: Python arayüzünde değişikliği Gazebo penceresine bildiren çağrı yok;
   eski çalışmada pencere insanı donuk çiziyordu. C++, Gazebo ve PX4 eklentilerinin de dili.
@@ -124,12 +125,13 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 
 **Ne yapıldı**
 - `InsanHareket` artık kendi başına yürümüyor; komut bekliyor. Komut Gazebo'nun standart hız mesajı
-  (`gz.msgs.Twist`, "cmd_vel"), konu `/model/insan/cmd_vel`: ileri hız [m/s] ve dönüş hızı [rad/s, sola artı].
+  (`gz.msgs.Twist`, "cmd_vel"); topic'i (Gazebo'da adı olan mesaj kanalı) `/model/insan/cmd_vel`. İçinde ileri hız
+  [m/s] ve dönüş hızı [rad/s, sola artı].
 - Her adımda önce döner, sonra baktığı yöne ilerler. Hız varsa yürüme, yoksa durma hareketi oynar; hareket
   değişince yenisi baştan başlar. Eksi hız 0 sayılır (geri yürüme yok).
 - `duz_alan.sdf`: `<speed>` satırı çıktı.
 
-**Nasıl sürülür (kod yok, hepsi Gazebo penceresinden)**
+**Klavyeyle nasıl yönetilir (kod yok, hepsi Gazebo penceresinden)**
 1. Entity Tree'de `insan_izle` → sağ tık → Follow.
 2. Sağ üstteki üç nokta menüsü → Teleop.
 3. Topic: `/model/insan/cmd_vel` (Enter). Forward 1.4, Yaw 0.5.
@@ -138,7 +140,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Kararlar**
 - Komut biçimi Gazebo'nun standart `cmd_vel` mesajı: robotların sürüldüğü mesaj ve Gazebo'nun hazır Teleop paneli
   bunu gönderiyor; klavye için ayrı program yazılmadı.
-- Sürüş oyunlardaki gibi: ileri tuşu insanın baktığı yöne yürütür.
+- Klavyeyle yönetme oyunlardaki gibi: ileri tuşu insanın baktığı yöne yürütür.
 
 **Henüz yok (sıradaki parça: doğal hareket):** hızlanma ve yavaşlama (komut gelince hız anında değişir), koşma
 (hız ne olursa olsun yürüme hareketi), durduğu yerde dönerken adım atma.
@@ -180,7 +182,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   ayrı bir dönme hareketi üretmek gerekir.
 - Gazebo iki hareketi karıştıramaz; geçişte kollarda küçük bir sıçrama kalabilir.
 - Aynı çim fotoğrafı tekrarlandığı için yukarıdan düzenli bir desen sezilebilir.
-- Her seferinde Teleop açıp konu yazmak uğraştırıcı; ileride ana arayüze kolay bir insan yönlendirme eklenecek.
+- Her seferinde Teleop açıp topic yazmak uğraştırıcı; ileride ana arayüze kolay bir insan yönlendirme eklenecek.
 
 **Ne gördüm:** dönüş anlaşılıyor; yürüme, durma ve koşmada ayak kayması görmedim. Son renk ayarına (1.55) bakmadım.
 
@@ -191,15 +193,15 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   (`x500_mono_cam`) aynı biçimde: "x500'ü al, kamerayı tak".
 - `tez/sim/airframes/22001_gz_x500_kamera_35`: PX4'ün bu model için ayar dosyası (hazır `4010_gz_x500_mono_cam`
   ile aynı; x500'ün ayarlarını yükler). 22000–22999 arası PX4'te özel modellere ayrılmış.
-- `tez/sim/kur.sh`: ayar dosyalarını PX4'ün ayar klasörüne ve derleme klasörüne bağlar.
+- `tez/sim/kur.sh`: ayar dosyalarını PX4'e tanıtır (PX4'ün ayar klasörüne ve derleme klasörüne kısayol koyar).
 - Komut: `make px4_sitl gz_x500_kamera_35_duz_alan`.
 
 **Kameranın değerleri**
 
 | Değer | Seçim | Neden |
 |---|---|---|
-| Eğim | 35° aşağı, sabit (gimbal yok) | Değişmeyen kararım |
-| Yatay görüş açısı | 66° | Raspberry Pi Camera Module 3, standart mercek |
+| Eğim | 35° aşağı, sabit (gimbal, yani kamerayı dengede tutan döner tutucu yok) | Değişmeyen kararım |
+| Yatay görüş açısı | 66° | Raspberry Pi Camera Module 3, standart lens |
 | Çözünürlük | 2304 × 1296, 30 kare/sn | Gerçek kameranın bir çalışma modu |
 | Yer | Gövde merkezinin 9 cm önü, 3.5 cm altı | Sarı tutucunun hemen önü (tahmin; gerçek dronda ölçülecek) |
 
@@ -209,9 +211,9 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   resmi 180° çevrildi (SDF'in `experimental:params` özelliğiyle, 5 satır); motorlar, sensörler ve uçuş aynı.
 - Gerçek dronda ön taraftaki ray kısa; bu yüzden kamera 15.1 cm'de değil 9 cm'de.
 - Hüseyin'e sim tamamen bitince soracağım. O zamana kadar ayar dosyası `tez/sim/airframes/` altında durur ve
-  `kur.sh` bağlar; PX4'ün kilitli klasörlerine commit edilen bir şey yok. İzin gelirse dosya PX4'ün kendi ayar
-  klasörüne taşınır; komut değişmez.
-- Çözünürlük gerçek kameradaki gibi tutuldu; sim hızını düşürmedi.
+  `kur.sh` PX4'e tanıtır; PX4'ün kilitli klasörlerine commit edilen bir şey yok. İzin gelirse dosya PX4'ün kendi
+  ayar klasörüne taşınır; komut değişmez.
+- Çözünürlük gerçek kameradaki gibi tutuldu; sim hızını (gerçek zamana oranı; 1,00 = gerçek zamanla aynı) düşürmedi.
 
 **Ne görüldü**
 - 9 m yükseklikten: 13 m öndeki insan görüntünün ortasında, yaklaşık 175 piksel boyunda; önünü kapatan bir şey yok.
@@ -220,10 +222,10 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Pencerede baktım: sarı tutucu ve kamera dronun önünde; iyi.
 
 **Bilinen sınırlar**
-- Mercek bozulması ve görüntü gürültüsü yok (gerçek kamera kalibre edilince eklenir).
+- Lens bozulması ve görüntü gürültüsü yok (gerçek kamera kalibre edilince eklenir).
 - İnsanın yeşil üstü çimin üstünde az seçiliyor (algılama adımında konuşulacak).
 - Kamerasız ve kameralı model arasında her geçişte PX4 ayarlarını sıfırlayıp yeniden yükler (PX4'ün normal davranışı).
-- PX4 yeniden derlenirse derleme klasöründeki bağlantı silinebilir; `kur.sh` yeniden çalıştırılır.
+- PX4 yeniden derlenirse derleme klasöründeki kısayol silinebilir; `kur.sh` yeniden çalıştırılır.
 - `experimental:params` adında "deneysel" geçen bir SDF özelliği; kurulu Gazebo sürümünde çalışıyor.
 
 ## Adım 9 — Kalkış yüksekliği 9 m ve kameranın yerde gördüğü alan (17.11.2026)
@@ -251,7 +253,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   | 27.3 m (en uzak; daha uzakta baş kesilir) | 115 piksel | ±17.1 m |
 
   Zemin 33.7 m'ye kadar görünür. Yakın kenarda bel 5.8 m'de, baş 5.2 m'de; uzak kenarda bel 30.5 m'de kesilir.
-- Dron PX4 ile 9 m'de 95 saniye havada dururken: yeri ±5 cm, eğilmesi ±0.45°, burun yönü yaklaşık 1° oynadı. Bu
+- Dron PX4 ile 9 m'de 95 saniye havada dururken: yeri ±5 cm, eğimi ±0.45°, burun yönü yaklaşık 1° oynadı. Bu
   yüzden yakın sınır 6.25–6.50 m, uzak sınır 26.5–28.1 m arasında gezdi; yan sınır 13 m ileride ±0.26 m oynadı.
 
 **Bilinen sınırlar**
@@ -261,8 +263,8 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 ## Adım 10 — İnsan dosyadaki rotayı yürüyor; `model_testi` rotasının ilk dört bölümü (17–18.11.2026)
 
 **Ne yapıldı**
-- `InsanHareket`: `/model/insan/rota` konusuna bir rota dosyasının adı yollanınca insan o dosyadaki işleri sırayla
-  yapar. Dosyalar `tez/sim/models/insan/rotalar/` altında durur (`duz_alan.sdf`'te `<route_folder>`).
+- `InsanHareket`: `/model/insan/rota` topic'ine bir rota dosyasının adı yollanınca insan o dosyadaki rota komutlarını
+  sırayla yapar. Dosyalar `tez/sim/models/insan/rotalar/` altında durur (`duz_alan.sdf`'te `<route_folder>`).
 - Dosyadaki satırlar: `git <x> <y> <hız>`, `don <derece> [<hız>]`, `bekle <saniye>`, `bolum <ad>`.
 - `git`'ten sonraki satır da `git` ise insan durmaz; köşeyi yürürken kavis çizerek döner. Değilse o noktada durur.
 - Komutta dosya adından sonra bölüm adı yazılırsa (`model_testi sekiz`) rota o bölümden başlar; rota yürürken
@@ -284,11 +286,11 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Aynı şekli hem yürüyerek hem koşarak tekrarlamak gereksiz; her şekil bir kez, yarısı yürüyerek yarısı koşarak.
   Rota 4 dk 53 sn'den 1 dk 31 sn'ye indi.
 - Rotanın istenen yerine atlanabilmeli; bu yüzden bölümler var. Kaydırma çubuğu arayüz işi, sonraya kaldı.
-- Kenar payları: yakın kenara 0.5 m, yan kenarlara 0.75 m, uzak kenara 1.5 m.
+- Kenar boşlukları: yakın kenara 0.5 m, yan kenarlara 0.75 m, uzak kenara 1.5 m.
 
 **Ne görüldü**
-- Penceresiz simde bütün yol boyunca insanın tamamı kadrajda; kenar payı en çok 4 cm aşıldı.
-- Aynı rota iki ayrı koşuda santimetresine aynı noktada bitti.
+- Penceresiz simde bütün yol boyunca insanın tamamı kadrajda; kenar boşluğu en çok 4 cm aşıldı.
+- Aynı rota iki ayrı denemede santimetresine aynı noktada bitti.
 - Bölümden başlatma, yürürken bölüme atlama ve olmayan bölüm adı (hata verir, rota başlamaz) denendi.
 
 **Bilinen sınırlar**
@@ -331,10 +333,10 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Penceresiz simde dört geçişin her birinde insan 3.5–4 sn hiç görünmedi; sondaki boş kadraj 8.6 sn sürdü.
 - Kenarda durduğunda görünen kısım (dron tam düz dururken): sağda %57, solda %41, yakında %48, uzakta %52.
   Bir bölümden başlatınca %43–52 arasında kaldı.
-- Aynı rota iki koşuda aynı noktada bitti; her bölümden doğrudan başlatma çalıştı.
+- Aynı rota iki denemede aynı noktada bitti; her bölümden doğrudan başlatma çalıştı.
 
 **Bilinen sınırlar**
-- Kenarda görünen oran dronun havadaki oynamasıyla değişir (yan ve yakın kenarda görünür bant yalnız 1.1–1.2 m).
+- Kenarda görünen kısım dronun havadaki oynamasıyla değişir (yan ve yakın kenarda görünür bant yalnız 1.1–1.2 m).
   Kesin oran ve yeniden bulma süresi için insanın ve dronun gerçek konumları kaydedilmeli (sıradaki iş).
 - İnsan adımını bitirip durduğu için durak yeri adım boyuyla (64 cm) oynar. Yan kenarlarda geçiş hattı bu yüzden
   13 m yerine 12.6 ve 12.35 m'de; rota değişirse duraklar yeniden ölçülmeli.
@@ -364,7 +366,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   3 dk 19 sn'den 2 dk 43 sn'ye indi. Kalan duruşlar ve tekrarlar ölçüm için gerekli.
 
 **Ne görüldü**
-- Penceresiz simde rota baştan sona yürüdü; iki koşu aynı noktada bitti; bölümden başlatma çalıştı.
+- Penceresiz simde rota baştan sona yürüdü; iki deneme aynı noktada bitti; bölümden başlatma çalıştı.
 - Koşan insan durma komutunda 3.5 m/s'den sıfıra 0.1 saniyede iniyor (Adım 7'deki duruş kodunun sonucu). Gerçek
   dışı olduğu için bu rotada koşudan duruşlar iki satırla yazıldı: insan önce yürüyüşe düşer, sonra durur.
 
@@ -407,13 +409,13 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   |---|---|
   | `t` | Simin saati [s]; kamera kareleri de aynı saati taşır |
   | `person_x/y/z`, `person_yaw`, `person_speed` | İnsanın ayak tabanının yeri, baktığı yön, hızı |
-  | `drone_x/y/z`, `drone_roll/pitch/yaw`, `drone_qw/qx/qy/qz`, `drone_speed` | Dron gövdesinin (`base_link`) yeri; yönü hem üç açı hem kuaterniyon olarak; hızı |
+  | `drone_x/y/z`, `drone_roll/pitch/yaw`, `drone_qw/qx/qy/qz`, `drone_speed` | Dron gövdesinin (`base_link`) yeri; yönü hem üç açı hem kuaterniyon (dönüşü 4 sayıyla yazan biçim) olarak; hızı |
   | `camera_x/y/z` | Kameranın yeri |
-  | `ground_distance`, `range` | Dron–insan arası yerdeki mesafe; kameradan insanın ortasına uzaklık |
+  | `ground_distance`, `range` | Dron–insan arası yerdeki uzaklık; kameradan insanın ortasına uzaklık |
   | `bearing`, `elevation` | İnsan dronun burnunun ne kadar sağında (+), ne kadar aşağısında (−) |
   | `los_x/y/z` | Kameradan insanın ortasına yön, uzunluğu 1, PX4 gövde ekseninde (ileri, sağ, aşağı) |
   | `center_u/v`, `box_u_min/v_min/u_max/v_max` | İnsanın görüntüdeki ortası ve çevresindeki kutu [piksel; soldan, üstten] |
-  | `visible` | İnsanın görüntünün içinde kalan payı (0–1) |
+  | `visible` | İnsanın görüntünün içinde kalan kısmı (0–1) |
 
   Yerler Gazebo'nun dünyasında (x doğu, y kuzey, z yukarı, metre); açılar radyan. Sütunların anlamı betikte adlarının
   yanında da yazılı.
@@ -421,11 +423,11 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Benim tespitlerim ve kararlar**
 - Kayıt kapsamlı olmalı; neyin nasıl kaydedileceğine Claude depoları inceleyerek karar verdi, ben onayladım.
   İncelemede görülen: Yusuf Ortatepe'nin m10 gereksinim belgesi (`Vision`, `ozellik/m10-piksel-body-frame`) kodunun
-  çıktısını "gövde ekseninde birim yön" olarak tanımlıyor ve doğrusunu Gazebo'daki gerçek dron ve hedef konumlarından
+  çıktısını "gövde ekseninde birim yön" olarak tanımlıyor ve doğrusunu Gazebo'daki gerçek dron ve insan konumlarından
   hesaplayıp açı hatasını ölçecek; `los_x/y/z` tam bu değer. Yusuf Kurt'un henüz dalı yok; yol haritasına göre önce
-  sentetik hedef vektörüyle deneyecek, mesafe ve yön sütunları bunun için.
+  sentetik hedef vektörüyle deneyecek, uzaklık ve yön sütunları bunun için.
 - Kamera değerleri ve kameranın dron üzerindeki yeri dosyadan değil simden okunur (`camera_info` ve `pose/info`
-  konuları); böylece betik simle çelişemez.
+  topic'leri); böylece betik simle çelişemez.
 - Sütun adları İngilizce (kodun okuduğu adlar); ekrana yazılanlar ve seçenek adları (`--cikti`, `--dron`) Türkçe.
 
 **Ne görüldü**
@@ -435,13 +437,13 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - **Adım 9'daki görüş alanı tablosu hatalı çıktı.** Gazebo dronun yerini modelin tabanından bildiriyor; gövde bunun
   0.24 m üstünde. Adım 9 kamerayı yerden 8.97 m'de saymıştı; kalkıştan sonra kamera gerçekte yaklaşık 9.18 m'de.
   İnsanın tamamının göründüğü aralık 6.35–27.26 m değil, 6.50–28.06 m; alan %2 kadar daha büyük.
-- `model_testi` `sinirlar` duraklarında insanın gerçekte görünen payı: sağda %85, solda %34, yakında %30, uzakta %67
+- `model_testi` `sinirlar` duraklarında insanın gerçekte görünen kısmı: sağda %85, solda %34, yakında %30, uzakta %67
   (Adım 11'de %57 / %41 / %48 / %52 yazılmıştı). Farkın bir kısmı yukarıdaki hatadan, bir kısmı dronun havada
-  oynamasından: bu koşuda gövde yüksekliği 8.98–9.32 m arasında gezdi, burun yönü −0.5°'den −1.1°'ye kaydı.
+  oynamasından: bu denemede gövde yüksekliği 8.98–9.32 m arasında gezdi, burun yönü −0.5°'den −1.1°'ye kaydı.
 
 **Bilinen sınırlar**
 - Adım 9'daki tablo ve Adım 11'deki durak yerleri henüz düzeltilmedi (sıradaki iş). `model_testi`'nin kadraj içi
-  bölümleri etkilenmez: alan büyüdüğü için kenar payları artmış olur.
+  bölümleri etkilenmez: alan büyüdüğü için kenar boşlukları artmış olur.
 - Kutu, ayakta duran 1.72 m boyunda ve 0.5 m enindeki insana göredir; koşarken uzanan kol ve bacak biraz taşar.
 - Rotanın hangi bölümünde olunduğu kayıtta yok (eklentinin bunu bildirmesi gerekir).
 - PX4'ün uçuş kaydıyla (ULog) saat eşleştirmesi yok; yol haritası madde 17'nin işi.
@@ -474,12 +476,12 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Ne görüldü**
 - Rotanın tamamı dron PX4 ile havadayken yürütüldü ve kaydedildi (140 s). Kadraj içi üç bölümde insanın tamamı her
   an görünüyor (3413 satırın hepsinde).
-- Duraklarda gerçekte görünen pay: yakında %44, uzakta %48, sağda %84, solda %14. Dron tam düz dursa sağ %50,
-  sol %53 olurdu; bu koşuda burnu 1.1° sağa dönüktü.
+- Duraklarda gerçekte görünen kısım: yakında %44, uzakta %48, sağda %84, solda %14. Dron tam düz dursa sağ %50,
+  sol %53 olurdu; bu denemede burnu 1.1° sağa dönüktü.
 
 **Bilinen sınırlar**
-- Yan kenarlarda görünen pay dronun burun yönüne çok duyarlı: 1° yaklaşık 22 cm eder, görünür bant 1.2 m'dir.
-  Gerçek pay her koşuda kayıttan (`visible`) okunmalı.
+- Yan kenarlarda görünen kısım dronun burun yönüne çok duyarlı: 1° yaklaşık 22 cm eder, görünür bant 1.2 m'dir.
+  Gerçek görünen kısım her denemede kayıttan (`visible`) okunmalı.
 - Adım 9 ve Adım 11 notlarındaki eski sayılar yerinde bırakıldı; geçerli olan bu adımdakilerdir.
 
 ## Adım 16 — Görüntünün koda ulaştığının örneği ve ekip için kamera belgesi (19.11.2026)
@@ -522,22 +524,22 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 ## Adım 17 — Rotanın bölümü ve yüzdesi duyuruluyor, kayda üç sütun (20.11.2026)
 
 **Ne yapıldı**
-- `InsanHareket` eklentisi, rota yürürken insanın rotanın neresinde olduğunu `/model/insan/bolum` konusunda duyurur:
+- `InsanHareket` eklentisi, rota yürürken insanın rotanın neresinde olduğunu `/model/insan/bolum` topic'inde duyurur:
   `model_testi capraz %35` (rota, bölüm, rotanın yüzde kaçı bitti).
   - Bölüm değişince hemen, ayrıca sim saatine göre saniyede bir duyurur.
   - Rota yokken (başlamadı, bitti ya da klavyeyle kesildi) `rota yok` der.
-  - İlk `bolum` satırından önceki işlerde bölüm `-` olarak yazılır.
-- Yüzde şöyle hesaplanır: her işin beklenen süresi toplanır (git: yol / hız, don: açı / dönüş hızı, bekle: süre).
-  Biten işler ve o anki işin biten kısmı bu toplamın yüzde kaçıysa duyurulan odur. Rota bir bölümden başlatılsa da
-  yüzde rotanın tamamına göre verilir.
+  - İlk `bolum` satırından önceki rota komutlarında bölüm `-` olarak yazılır.
+- Yüzde şöyle hesaplanır: her rota komutunun beklenen süresi toplanır (git: yol / hız, don: açı / dönüş hızı,
+  bekle: süre). Biten rota komutları ve o anki komutun biten kısmı bu toplamın yüzde kaçıysa duyurulan odur. Rota
+  bir bölümden başlatılsa da yüzde rotanın tamamına göre verilir.
 - `gercek_degerler.py` bu duyuruyu dinler ve kayda üç sütun ekler: `route`, `section`, `progress` (toplam 37). Ekrana
   yazdığı satırın sonunda da rota, bölüm ve yüzde görünür.
 - Belge (PDF) güncellendi: Topic Echo ile izleme (1. bölüm), yeni sütunlar (5. bölüm, Ek B), sınırlar.
 
 **Benim tespitlerim ve kararlar**
-- Claude önerdi, ben onayladım: konu adı `/model/insan/bolum`; içerik rota + bölüm + yüzde; saniyede bir tekrar; rota
+- Claude önerdi, ben onayladım: topic adı `/model/insan/bolum`; içerik rota + bölüm + yüzde; saniyede bir tekrar; rota
   yokken `rota yok`. Önce boş metindi, ama terminalde boş satır göründüğü için değiştirildi.
-- Yüzdeyi ben istedim: koşunun genel olarak yüzde kaçta olduğunu o an görebilmek için. İlk hâlinde sayı yalnızdı
+- Yüzdeyi ben istedim: rotanın genel olarak yüzde kaçta olduğunu o an görebilmek için. İlk hâlinde sayı yalnızdı
   (`capraz 35`) ve anlaşılmıyordu; önüne `%` kondu. Kayıttaki `progress` sütunu hesap kolay olsun diye sade sayıdır.
 - Bunu görmek için ayrı terminal yerine Gazebo penceresinin Topic Echo aracı kullanılır: üç nokta → Topic Echo →
   `/model/insan/bolum`.
@@ -545,11 +547,11 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   ilk seferde anahtarı kapatıp açmak gerekiyor; bu yüzden belgeye konmadı.
 
 **Ne görüldü**
-- Proje dışında, dronsuz, 8 kat hızlı bir simde `model_testi` koşuldu.
+- Proje dışında, dronsuz, 8 kat hızlı bir simde `model_testi` denendi.
   - Bölümler beklenen sürelerle geldi: `yaklas` 28 sn, `capraz` 16 sn, `gecisler` 21 sn, `sinirlar` 65 sn; toplam
     130 sn.
-  - Duyurulan yüzde, gerçek geçen süreden en çok 4.9 puan saptı. `gecisler` başında 35'ten 39'a sıçradı, çünkü köşe
-    kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/m06_bolum_yuzde_deneme.png`.
+  - Duyurulan yüzde, gerçek geçen süreden en çok 4.9 yüzde puanı saptı. `gecisler` başında 35'ten 39'a sıçradı, çünkü
+    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/m06_bolum_yuzde_deneme.png`.
   - `sinirlar`'dan başlatınca yüzde %54'ten başladı; klavye komutuyla duyuru `rota yok`'a döndü.
 - Kendi simimde Topic Echo'da önce `rota yok` göründü. Rota başlayınca `model_testi yaklas %0, %1, %2…` geldi, bölüm
   geçişinde `capraz %22`. Değiştirilmiş kayıt betiği simime bağlanınca 37 sütun yazdı; bölüm geçişi kayıtta da aynı anda
@@ -572,22 +574,22 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Aynı dosyaya `export GST_REGISTRY_FORK=no` eklendi. Sim terminalinde arada çıkan
   `NodeShared::Publish() Error: Interrupted system call` ve `ERROR [vehicle_imu] ... timestamp error` satırlarını
   giderir.
-- Follow Target modu, kendi takip kodumuzla karşılaştırılacak taban olarak denendi. Bunun için insanın konumunu PX4'e
+- Follow Target modu, kendi takip kodumuzla karşılaştırma ölçütü olarak denendi. Bunun için insanın konumunu PX4'e
   telefon gibi paylaşan bir betik yazıldı (`konum_paylas.py`). Betik henüz proje dışında
   (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/follow_me/`); projeye eklenmedi.
 
 **Benim tespitlerim ve kararlar**
-- Hedef bize konum paylaşıyormuş gibi bir takip istedim; konum telefon gibi paylaşılsın dedim (seyrek ve hatalı).
+- İnsan bize konum paylaşıyormuş gibi bir takip istedim; konum telefon gibi paylaşılsın dedim (seyrek ve hatalı).
   Sayıları Claude önerdi: saniyede 4 mesaj, saniyede 1 yeni konum, yavaş kayan yaklaşık 3 m hata.
 - QGC'de modun adı Follow Me değil Follow Target; ad PX4'ten geliyor.
-- İlk koşunun ortasında insanın kadrajda kalmadığını görüp takip yüksekliğini QGC'den 9 m yaptım. Sonra Claude ayarları
-  tek tek değiştirip aynı rotayı yeniden koşturdu. En iyi sonucu veren değerlerin dosyaya yazılmasını Claude önerdi,
-  ben onayladım.
+- İlk denemenin ortasında insanın kadrajda kalmadığını görüp takip yüksekliğini QGC'den 9 m yaptım. Sonra Claude
+  ayarları tek tek değiştirip aynı rotayı yeniden denedi. En iyi sonucu veren değerlerin dosyaya yazılmasını Claude
+  önerdi, ben onayladım.
 - Terminalin temiz görünmesini istedim. Nedenini Claude buldu:
   - Gazebo açılırken PX4'ün kamera yayını eklentisi (GStreamer) kısa ömürlü bir yardımcı program başlatıyor.
   - O program kapanınca Gazebo'yu çalıştıran Ruby bir zamanlayıcı kuruyor ve Gazebo'yu saniyede 10 kez kesiyor.
-  - Kesinti arada bir saat mesajının gönderimine denk geliyor, mesaj atılıyor; PX4 art arda iki IMU ölçümüne aynı zamanı
-    veriyor.
+  - Kesinti arada bir saat mesajının gönderimine denk geliyor, mesaj atılıyor; PX4 art arda iki IMU (ivme ve dönüş
+    ölçen sensör) ölçümüne aynı zamanı veriyor.
 
   `GST_REGISTRY_FORK=no` GStreamer'ın belgeli ayarı: aynı işi yardımcı program açmadan yaptırıyor. Claude önerdi, ben
   onayladım.
@@ -595,14 +597,14 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   dosyaları kilitli. Böylece komut değişmiyor, ayar herkese git'ten geliyor.
 
 **Ne görüldü**
-- Takip koşuları (`takip_testi`, `duz`…`geri` bölümleri, 156 sn; konum hatası yaklaşık 3 m). İnsanın tamamı kadrajda /
+- Takip denemeleri (`takip_testi`, `duz`…`geri` bölümleri, 156 sn; konum hatası yaklaşık 3 m). İnsanın tamamı kadrajda /
   hiç görünmüyor / drona en yakın olduğu an:
   - `FLW_TGT_DST 8`, `MAX_VEL 5` (ilk 72 sn yükseklik 8 m, sonra 9 m): %50 / %36 / 0,1 m
   - `HT 9`, `DST 12`, `MAX_VEL 5`: %62 / %26 / 0,7 m
   - `HT 9`, `DST 12`, `MAX_VEL 10`: %62 / %26 / 0,7 m
   - `HT 9`, `DST 12`, `MAX_VEL 2`: %68 / %21 / 1,8 m (dosyaya yazılan)
   - `HT 9`, `DST 12`, `MAX_VEL 2`, `FLW_TGT_RS 0,5`: %66 / %24 / 0,7 m
-- Dosyaya yazılan ayarlarda kadrajın kaybedildiği %32'nin dağılımı: dron 8°'den fazla yatık %16, insan yanda %9, insan
+- Dosyaya yazılan ayarlarda kadrajın kaybedildiği %32'nin dağılımı: dronun eğimi 8°'den fazla %16, insan yanda %9, insan
   çok yakın %6, diğer %1. En zayıf bölümler `dur_kalk` (%42) ve `daire` (%49).
 - Hata satırları: kendi simimin çıktısında 35 `Interrupted system call` ve 33 IMU hatası vardı, hep yan yana.
 - Ölçüm (Claude'un ayrı klasörde açtığı deneme simleri):
@@ -611,14 +613,16 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   - Kamera yayını (UDP 5600) ayarlı ve ayarsız aynı: 75 sn'de yaklaşık 29 400 paket, 32,9 MB.
 
 **Bilinen sınırlar**
-- Her ayar tek koşuyla ölçüldü. İlk koşunun koşulları karışık (yükseklik ortasında değişti, konum hatası dizisi farklı).
+- Her ayar tek denemeyle ölçüldü. İlk denemenin koşulları karışık (yükseklik ortasında değişti, konum hatası dizisi
+  farklı).
 - Kamera sabit olduğu için takip ayarlarıyla insan ancak yaklaşık üçte iki oranında tam kadrajda kalıyor.
-- İlk koşuda hata satırlarının 56 sn'de 27 kez çıkmasının nedeni bulunamadı; deneme simlerinde satırlar çok seyrek çıktı.
+- İlk denemede hata satırlarının 56 sn'de 27 kez çıkmasının nedeni bulunamadı; deneme simlerinde satırlar çok seyrek
+  çıktı.
 - Düzeltme yalnız bu dron dosyasıyla açılan simde geçerli.
 - Bir bilgisayarda bozuk bir GStreamer eklentisi varsa, eskiden yardımcı program çökerdi; bu ayarla Gazebo açılışta
   çökebilir.
 - QGC'de kamera görüntüsünün açıldığına gözle bakılmadı.
-- `px4-listener <konu> -n <sayı>` komutu sayı 1'den büyükken simin terminaline her mesajda "ekranı temizle" kodu
+- `px4-listener <topic> -n <sayı>` komutu sayı 1'den büyükken simin terminaline her mesajda "ekranı temizle" kodu
   yolluyor (PX4'ün kendi davranışı); terminalde yüzlerce boş satır birikiyor.
 - `konum_paylas.py` projede değil; adı ve projeye eklenmesi konuşulacak.
 
@@ -640,7 +644,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Yeni paket gerekmedi: `pymavlink 2.4.50` ve Gazebo Python bağları `tez/env/VERSIONS.md`'de zaten sabit.
 
 **Ne görüldü**
-- Projeye eklenen dosya, Adım 18'deki koşularda kullanılan dosyayla birebir aynı.
+- Projeye eklenen dosya, Adım 18'deki denemelerde kullanılan dosyayla birebir aynı.
 - Claude'un ayrı klasörde açtığı penceresiz deneme siminde (dron yerde) betik projedeki yerinden çalıştırıldı
   (`--hata 3 --tohum 1`):
   - Betik PX4'ü buldu ve saniyede bir durum satırı yazdı. İnsan 13 m doğuda duruyordu; paylaşılan konum 4,5 m hatalıydı,
@@ -651,7 +655,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Bilinen sınırlar**
 - Projedeki kopyayla yalnız yerde, duran insanla deneme yapıldı; Follow Target uçuşu bu kopyayla yinelenmedi.
 - Hata modeli bir tahmin; gerçek bir telefonun GPS'iyle karşılaştırılmadı.
-- Betik PX4'ün 14540 kapısını dinler. Aynı kapıyı kullanan başka bir programla birlikte çalışması denenmedi.
+- Betik PX4'ün 14540 portunu dinler. Aynı portu kullanan başka bir programla birlikte çalışması denenmedi.
 - Betik ekip kılavuzunda (PDF) henüz anlatılmıyor.
 
 ## Adım 20 — İnsan durmadan önce yavaşlıyor: durma kodunun düzeltmesi (21.11.2026)
@@ -662,9 +666,9 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Yeni kural: insan, freninin sığdığı ilk adımın sonunda durur; gerekirse birkaç adım daha atar. Ayakta durma
   animasyonuna ancak hızı çok düşünce (kalan fren yolu 5 cm'den az) geçer.
 - Rota kodu durma emrini aynı hesapla verir (`StopDistance()`), böylece insan durak noktasında durur.
-- Rota koduna bir kural eklendi: iş yürüyüş hızı isterken insan hâlâ koşu animasyonundaysa (koşudan yavaşlıyorsa) durma
-  emri ancak duruş noktaya yakın (±0,32 m) bitecekse ya da insan noktaya vardıysa verilir. Yoksa insan yürüyüşe geçene
-  kadar beklenir, çünkü koşu adımı uzun (2,1 m), yürüyüş adımı kısadır (0,64 m).
+- Rota koduna bir kural eklendi: rota komutu yürüyüş hızı isterken insan hâlâ koşu animasyonundaysa (koşudan
+  yavaşlıyorsa) durma emri ancak duruş noktaya yakın (±0,32 m) bitecekse ya da insan noktaya vardıysa verilir. Yoksa
+  insan yürüyüşe geçene kadar beklenir, çünkü koşu adımı uzun (2,1 m), yürüyüş adımı kısadır (0,64 m).
 
 **Benim tespitlerim ve kararlar**
 - Tutarsızlığı Claude buldu ve düzeltmeyi önerdi; kod değişmeden önce bana gösterildi, ben onayladım.
@@ -684,8 +688,8 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Rotalar (`model_testi` 13 duruş, `takip_testi` 10 duruş):
   - Eski kodda 4 sert duruş: `model_testi`'de 3,5 m/s ile varılan üç durak (2,5–2,6 m/s kayıp) ve `takip_testi`'de `duz`
     bölümünün sonu (1,6 m/s). Yeni kodda sert duruş yok; en büyük kayıp 0,40 m/s.
-  - Duruş yerleri eskiye göre en çok 0,61 m değişti (`sinirlar`'da (12,3, −9,9) ve `duz` sonu (82, 0)); ortanca fark
-    `model_testi`'de 0,19 m, `takip_testi`'de 0,09 m.
+  - Duruş yerleri eskiye göre en çok 0,61 m değişti (`sinirlar`'da (12,3, −9,9) ve `duz` sonu (82, 0)); ortanca
+    (medyan: değerlerin yarısı bundan küçük) fark `model_testi`'de 0,19 m, `takip_testi`'de 0,09 m.
   - Durak noktasına en uzak duruş: `model_testi`'de 1,18 m (eskiden 0,99 m; ikisi de 3,5 m/s ile varılan (36,2, 2,0)
     durağı), `takip_testi`'de 0,71 m (eskiden 0,24 m).
   - Rota süreleri: `model_testi` 130,2 → 131,0 sn, `takip_testi` 163,2 → 163,4 sn.
@@ -695,14 +699,14 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Bilinen sınırlar**
 - Koşarak durakta duran insanın son adımı koşu animasyonuyla, yavaşlayarak biter.
 - Koşu hızıyla varılan duraklarda duruş yeri bir koşu adımı kadar (2,1 m) oynayabilir; bu eski kodda da böyleydi.
-- Adım 18'deki takip koşuları eski durma koduyla yapıldı; duruş yerleri en çok 0,6 m değiştiği için o sayılar yeni kodla
-  birebir karşılaştırılamaz.
+- Adım 18'deki takip denemeleri eski durma koduyla yapıldı; duruş yerleri en çok 0,6 m değiştiği için o sayılar yeni
+  kodla birebir karşılaştırılamaz.
 - `sinirlar` durakları Adım 15'te uçuşta denenmişti; yeni duruş yerleriyle uçuş yinelenmedi.
 
-## Adım 21 — İnsan klavyeyle oyunlardaki gibi sürülebiliyor: yön komutu `cmd_yon` (22.11.2026)
+## Adım 21 — İnsan klavyeyle oyunlardaki gibi yönetilebiliyor: yön komutu `cmd_yon` (22.11.2026)
 
 **Ne yapıldı**
-- `InsanHareket` eklentisine ikinci bir komut eklendi: yön komutu. `/model/insan/cmd_yon` konusundan
+- `InsanHareket` eklentisine ikinci bir komut eklendi: yön komutu. `/model/insan/cmd_yon` topic'inden
   `gz.msgs.CmdVel2D` mesajı gelir: hız [m/s] ve gidilecek yön (dünyada, radyan; 0 = doğu, sola doğru artar).
 - İnsan o yöne döner ve yüzü o yöne bakarak yürür; yana ya da geri yürümez.
   - Yönden 45°'ye kadar sapmışsa hızını korur ve kıvrılarak döner.
@@ -716,7 +720,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Benim tespitlerim ve kararlar**
 - Klavyede W ile A ya da D'ye birlikte basınca insanın daire çizmesini istemedim: çapraz gitmeli, yalnız A ya da D
   basılınca o yöne dönüp yürümeli; oyunlardaki gibi. Claude'dan geniş bir araştırma istedim (dört kol: oyun motorları,
-  yön çerçevesi, gerçek insan ölçümleri, simülatörler).
+  yönün hangi eksene göre verileceği, gerçek insan ölçümleri, simülatörler).
 - Dönüş ve yavaşlama sayıları oyun motorlarından değil gerçek insan ölçümlerinden seçildi (Claude önerdi): oyunlardaki
   anlık dönüş (saniyede 360–540°) insanın yapamadığı bir şey, sim gerçekçi kalmalı.
 - İlk denemede W'ye A ya da D eklenince insan anlık yavaşlıyordu. Sordum; gerekmediği çıktı, eşik 20°'den 45°'ye
@@ -724,7 +728,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Tuşların yönü kameraya göre okunacak ve tuşlar değişene kadar sabit kalacak; bu çevirmeyi klavyeyi okuyan program
   (panel) yapar, eklenti dronu bilmez. Böylece dron dönerken basılı tuş insanın yolunu bükmez. Claude önerdi, ben
   onayladım.
-- Konu adını Claude'a bıraktım: `cmd_yon` (öbür konularla, `cmd_vel`, `rota`, `bolum`, aynı kalıpta).
+- Topic adını Claude'a bıraktım: `cmd_yon` (öbür topic'lerle, `cmd_vel`, `rota`, `bolum`, aynı kalıpta).
 - Koşu bana gereğinden hızlı göründü: tasarım örneğindeki 4 m/s hızlı bir koşuymuş (saatte 14,4 km). Örnekteki koşu
   ayarı 3 m/s'ye çekildi. Rotalardaki koşu hızlarına (3,5 m/s) dokunulmadı.
 
@@ -758,9 +762,12 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Yeni betik `tez/sim/yon_paylas.py`: sim açıkken kameradan insana giden yönü PX4'e gönderir. Mesaj, Yusuf Kurt'un
   takip modunun (m15) Pi'den beklediği biçimdedir: MAVLink 2 `DEBUG_FLOAT_ARRAY`, adı `AF_LOS`.
   - `data[0..2]`: kameradan insanın ortasına yön, uzunluğu 1, gövde eksenlerinde (ileri, sağ, aşağı). Kameranın
-    eğimi içindedir, dronun yatıklığı uygulanmaz.
-  - `data[3]`: yaş [ms]; yönün doğru olduğu andan gönderime kadar geçen sim süresi.
-  - `data[4]`: sıra no (1, 2, 3 ...). `data[5]`: hedef var 1 / yok 0.
+    eğimi içindedir. Yön dronun gövdesine göredir: dronun eğimi değişince yön de onunla değişir (yere paralel
+    eksene çevrilmez).
+  - `data[3]`: gecikme [ms] (Yusuf Kurt'un kodunda `INPUT_AGE`, AF_LOS mesajının 4. sayısı); yönün doğru olduğu
+    andan gönderime kadar geçen sim süresi. Kurt'un `auto_follow status` çıktısındaki `latency` ayrı bir şeydir: bu
+    gecikme + mesajın PX4'e varma süresi.
+  - `data[4]`: sıra numarası (1, 2, 3 ...). `data[5]`: hedef var 1 / yok 0.
 - Kameranın her karesinde bir mesaj gider (saniyede 30). Görüntünün kendisi alınmaz; yön Gazebo'nun bildirdiği
   konumlardan hesaplanır.
 - İnsanın yarısından azı görüntüdeyse "hedef yok" denir ve son geçerli yön gönderilir (hiç görülmediyse 1, 0, 0);
@@ -783,12 +790,13 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 **Ne görüldü**
 - Ölçümler Claude'un ayrı açtığı penceresiz deneme siminde yapıldı (9 m'de eğik duran sabit bir dron, insan
   `model_testi`'nin `sinirlar` bölümünü yürürken, 60 sn).
-  - Saniyede 30,3 mesaj; sıra hep 1 arttı; vektör uzunluğu 1,000000; NaN yok.
+  - Saniyede 30,3 mesaj; sıra numarası hep 1 arttı; vektör uzunluğu 1,000000; NaN yok.
   - Yön, aynı anda tutulan `gercek_degerler.py` kaydıyla aynı (bileşen başına fark en çok 0,000005: kaydın
     yuvarlaması).
-  - Yaş: ortanca 11 ms, en çok 23 ms (açılışın ilk saniyesinde bir kez 83 ms).
-  - İnsan görüntüye 5 kez girip çıktı; bayrak her seferinde kuralla uyuştu, hedef yokken son geçerli yön gitti.
-  - `--gecikme 80 --her 2`: yaş 80–84 ms, saniyede 15,2 mesaj.
+  - Gecikme: ortanca 11 ms, en çok 23 ms (açılışın ilk saniyesinde bir kez 83 ms).
+  - İnsan görüntüye 5 kez girip çıktı; `data[5]` (hedef var / yok) her seferinde kuralla uyuştu, hedef yokken son
+    geçerli yön gitti.
+  - `--gecikme 80 --her 2`: gecikme 80–84 ms, saniyede 15,2 mesaj.
   - `konum_paylas.py` ile birlikte, iki başlatma sırasında da ikisi birden çalıştı.
   - Sim hızı değişmedi (1,000).
 - Eski ve yeni `gercek_degerler.py` aynı simi aynı anda kaydetti: 3211 ortak satırın hepsi aynı.
@@ -798,14 +806,14 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Yusuf Kurt'un moduyla uçtan uca denenmedi: modu kendi dalında (`ozellik/m15-takip-kodu`), bu dalda yok.
 - Mesajın biçimi ortak arayüz belgesi (yol haritası 3–5) yazılana kadar m15'in kullandığı biçimdir; o belgeyle
   değişirse betik de değişir.
-- Simde insanın ortası yerden 0,86 m'dir; m15 bu noktayı 1,0 m kabul ediyor (`AF_TGT_HGT`): mesafede ~0,2 m fark.
+- Simde insanın ortası yerden 0,86 m'dir; m15 bu noktayı 1,0 m kabul ediyor (`AF_TGT_HGT`): uzaklıkta ~0,2 m fark.
 - İnsan görüntüdeyse ne kadar uzakta olursa olsun "hedef var" denir; gerçek algılama uzakta insanı kaçırabilir.
-- Konumlar saniyede 50 kez geldiği için yön kareden en çok 16 ms eski olabilir; yaş bunu sayar.
+- Konumlar saniyede 50 kez geldiği için yön kareden en çok 16 ms eski olabilir; gecikme bunu sayar.
 
 ## Adım 23 — Panelin tasarımı spec'e yazıldı: `panel.md` (22.11.2026)
 
 **Ne yapıldı**
-- `panel.md` eklendi: panelin ekranı, yerleşim davranışı, klavyeyle sürüş kuralları, kısayollar, kullandığı veri,
+- `panel.md` eklendi: panelin ekranı, yerleşim davranışı, klavyeyle yönetme kuralları, kısayollar, kullandığı veri,
   kabul ölçütleri, teknoloji, simde gerekenler, yapım sırası ve açık konular.
 - `planning/requirements.md`'ye panel için iki satır eklendi.
 - Kod yok.
@@ -845,8 +853,8 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Kendi simimde dronu kaldırıp insanı `takip_testi`'nde yürüttüm; zemin ve yol güzel görünüyor.
 
 **Ne görüldü**
-- Zemin projede `python3 tez/sim/zemin_uret.py <kayıt>` ile üretildi (yaklaşık 4 dakika); 26 resim ve 26 ağ,
-  beğendiğim deneme üretimiyle bayt bayt aynı çıktı.
+- Zemin projede `python3 tez/sim/zemin_uret.py <kayıt>` ile üretildi (yaklaşık 4 dakika); 26 resim ve 26 mesh (3B
+  şekil dosyası), beğendiğim deneme üretimiyle bayt bayt aynı çıktı.
 - Projedeki dünya penceresiz açıldı: `zemin` yüklendi, hata yok; insan `takip_testi`'nde yolun üstünde yürüdü.
 - Kamera görüntüsü alınırken sim hızı 1,000 ve saniyede 30 kare; düz çimdekiyle aynı. Simin belleği 551 MB'tan
   589 MB'a çıktı.
@@ -859,7 +867,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Bu dalı alan herkes bir kez `tez/sim/kur.sh` çalıştırmalıdır; yoksa sim zemini bulamaz ve açılmaz. `kur.sh`
   silinen `cim_zemin` modelinin eski bağlantısını kaldırmaz (zararsız, boşta kalır).
 - Resimler pikseli 1,2 cm olacak ayrıntıdadır; yere çok yakından bakınca bulanık görünür.
-- `model_testi` ve klavyeyle sürüş için yol yoktur; yol sahnede hep durur.
+- `model_testi` ve klavyeyle yönetme için yol yoktur; yol sahnede hep durur.
 - Rotanın batı ucunda daire ile geri dönüş aynı yerden geçtiği için yol orada genişler.
 - Eski simdeki ağaçlar alınmadı.
 - Kılavuzdaki kamera resimleri bu zeminden önce çekildi.
