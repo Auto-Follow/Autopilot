@@ -22,6 +22,31 @@ from gz.transport13 import Node
 from sim_ortak import add_sim_arguments, camera_topic, seconds
 
 
+def save_new(folder: pathlib.Path, stem: str, data: bytes) -> pathlib.Path:
+    """Writes data into a new file <stem>.png in folder, or <stem>_2.png, <stem>_3.png ... if that name is taken,
+    and returns its path. A file that is there already is never written into. Raises OSError (with the path of the
+    file as its filename) if the file cannot be made or written; a file left half written is removed."""
+    number = 1
+    while True:
+        path = folder / (f"{stem}.png" if number == 1 else f"{stem}_{number}.png")
+        # "x" makes the file only if the name is free, in one step. A look first (path.exists()) and a write after
+        # it let two copies of this script that got the same frame at the same moment both find the name free, and
+        # the second one wrote over the first.
+        try:
+            file = open(path, "xb")
+        except FileExistsError:  # a frame of the same time: from an earlier run of the simulation, or just now
+            number += 1
+            continue
+        try:
+            with file:
+                file.write(data)
+        except OSError as error:
+            path.unlink(missing_ok=True)
+            error.filename = str(path)
+            raise
+        return path
+
+
 def main() -> int:
     """Takes one frame and saves it; 0 if it was saved, 1 if not."""
     parser = argparse.ArgumentParser(description="Dronun kamerasından bir kare alır ve PNG olarak kaydeder.")
@@ -59,15 +84,16 @@ def main() -> int:
 
     folder = pathlib.Path(arguments.klasor)
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"kare_{t:.3f}.png"
-    number = 1
-    while path.exists():  # a frame of the same time is there already (from an earlier run of the simulation)
-        number += 1
-        path = folder / f"kare_{t:.3f}_{number}.png"
-    # OpenCV keeps the colours as blue, green, red. imwrite does not raise when it cannot write: it returns False.
-    if not cv2.imwrite(str(path), cv2.cvtColor(picture, cv2.COLOR_RGB2BGR)):
+    # OpenCV keeps the colours as blue, green, red. The PNG is made in memory, then written into a file of its own.
+    encoded, png = cv2.imencode(".png", cv2.cvtColor(picture, cv2.COLOR_RGB2BGR))
+    if not encoded:
+        print("Kare PNG biçimine çevrilemedi.")
+        return 1
+    try:
+        path = save_new(folder, f"kare_{t:.3f}", png.tobytes())
+    except OSError as error:
         print(
-            f"Kare kaydedilemedi: {path}\nKlasör yazılabilir mi, diskte yer var mı? "
+            f"Kare kaydedilemedi: {error.filename}\nKlasör yazılabilir mi, diskte yer var mı? "
             "Başka bir klasör için --klasor seçeneğini kullanın."
         )
         return 1
