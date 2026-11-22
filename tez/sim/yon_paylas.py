@@ -26,6 +26,7 @@ import argparse
 import collections
 import math
 import os
+import signal
 import threading
 import time
 
@@ -120,6 +121,10 @@ def main():
     parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
     arguments = parser.parse_args()
+    # Ctrl+C stops the script also when a shell script started it in the background (which makes Python ignore
+    # SIGINT), and kill (SIGTERM) stops it the same way.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
 
     simulation = Simulation(arguments.dron, arguments.insan)
     node = Node()
@@ -133,7 +138,11 @@ def main():
     print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
     link = mavutil.mavlink_connection(arguments.baglanti, source_system=1,
                                       source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER)
-    link.wait_heartbeat()
+    try:
+        link.wait_heartbeat()
+    except KeyboardInterrupt:
+        print("\nYön paylaşımı durdu: 0 mesaj gönderildi.")
+        return
     simulation.new_frames()  # the frames taken while waiting are old by now: forget them
     print(f"PX4 bulundu. İnsanın yönü AF_LOS adıyla paylaşılıyor ({arguments.her} karede bir, "
           f"{arguments.gecikme:g} ms gecikmeyle). Durdurmak için Ctrl+C.", flush=True)

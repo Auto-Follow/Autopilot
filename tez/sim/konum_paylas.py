@@ -14,6 +14,7 @@ import argparse
 import math
 import pathlib
 import random
+import signal
 import threading
 import time
 import xml.etree.ElementTree
@@ -80,6 +81,10 @@ def main():
     parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
     arguments = parser.parse_args()
+    # Ctrl+C stops the script also when a shell script started it in the background (which makes Python ignore
+    # SIGINT), and kill (SIGTERM) stops it the same way.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     random.seed(arguments.tohum)
 
     origin = origin_of(arguments.dunya)
@@ -91,7 +96,11 @@ def main():
     print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
     link = mavutil.mavlink_connection(arguments.baglanti, source_system=254,
                                       source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER)
-    link.wait_heartbeat()
+    try:
+        link.wait_heartbeat()
+    except KeyboardInterrupt:
+        print("\nKonum paylaşımı durdu.")
+        return
     print(f"PX4 bulundu. İnsanın konumu saniyede {1 / SEND_PERIOD:.0f} kez paylaşılıyor "
           f"(hata yaklaşık {arguments.hata:g} m).\n"
           "Şimdi QGroundControl'den Follow Target moduna geçebilirsiniz. Durdurmak için Ctrl+C.", flush=True)
