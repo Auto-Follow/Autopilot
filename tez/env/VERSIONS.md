@@ -12,7 +12,9 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 | QGroundControl | **v5.1.4 (Stable_V5.1)** (x86_64 AppImage, sha256 `1c4ac089abfaac6c6fcd75c7b477ea18da1bc3592cddca5ab1a19c1a13410e65`) | Sürüm adıyla indirilir, otomatik güncelleme yok |
 | Gazebo | **Harmonic** — gz-sim 8.15.0, gz-transport 13.6.0, sdformat 14.9.0 | `apt-mark hold` (aşağıda) |
 | Gazebo Classic | **kullanılmıyor** (Ubuntu 24.04'te yok) | — |
-| Gazebo Python bağları | python3-gz-transport13 13.6.0, python3-gz-msgs10 10.4.0, python3-gz-sim8 8.15.0 | `apt-mark hold` |
+| Gazebo Python bağları | python3-gz-transport13 13.6.0, python3-gz-msgs10 10.4.0, python3-gz-sim8 8.15.0 (protobuf: python3-protobuf 3.21.12) | `apt-mark hold` |
+| Gazebo geliştirme paketleri (simin eklentisi `tez/sim/plugins/` derlenir) | libgz-sim8-dev 8.15.0, libgz-transport13-dev 13.6.0, libgz-msgs10-dev 10.4.0, libgz-plugin2-dev 2.0.4, libgz-common5-dev 5.9.0, libgz-math7-dev 7.7.0 | `apt-mark hold` (aşağıdaki komut bunları da kapsar) |
+| Qt (simin paneli) | **5.15.13** — qtbase5-dev 5.15.13+dfsg-1ubuntu1; qtdeclarative5-dev, qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtquick-layouts 5.15.13+dfsg-1ubuntu0.1; qtquickcontrols2-5-dev, qml-module-qtquick-controls2, qml-module-qtquick-templates2 5.15.13+dfsg-1 | Ubuntu 24.04 paketi (Gazebo ile gelir); `apt-mark hold` (aşağıda) |
 | ARM toolchain (Pixhawk firmware) | arm-none-eabi-gcc 13.2.1 (Ubuntu paketi) | `Tools/setup/ubuntu.sh` |
 | Python (laptop) | 3.12.3 + `requirements-lock.txt` (PX4 derleme paketleri: empy 3.3.4, pymavlink 2.4.50…) | `pip install --user --break-system-packages -r tez/env/requirements-lock.txt` |
 | Raspberry Pi 5 işletim sistemi | **Raspberry Pi OS (64-bit) masaüstlü**, Debian 13 Trixie — imaj `2026-09-15-raspios-trixie-arm64.img.xz` (sha256 `61d95799550aac32788bb3cacc3d471dcc860f8053ce989dec4aecc388b799dd`), Python 3.13.5 | İmaj dosyası Imager'da "Use custom" ile yazılır (listeden seçilmez) |
@@ -27,6 +29,8 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 | PlotJuggler | **3.17.2** (x86_64 AppImage, sha256 `6d427ca15f2d937699587eec668d1583e2468bc27bab8aaaee81276ad85941df`) — 4.0 kullanılmıyor | Sürüm adıyla indirilir |
 | Laptop analiz/araç Python | `analiz-requirements.txt` (pyulog 1.2.4, MAVProxy 1.8.75, pandas, matplotlib, SciPy…) | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
 | Git | 2.43.0 | Ubuntu paketi |
+| Zemin üretimi Python (`tez/sim/zemin_uret.py`; simi çalıştırmak için gerekmez) | NumPy 2.5.3 (`requirements-lock.txt`), Pillow 10.2.0 (python3-pil 10.2.0-1ubuntu1.5) | Sistem `python3` ile |
+| GStreamer (PX4'ün kamera görüntüsünü QGroundControl'e yollaması) | 1.24.2 (gstreamer1.0-tools, -plugins-good, -plugins-bad), gstreamer1.0-libav 1.24.1 | Ubuntu 24.04 paketi |
 
 ## 3. Kişiden kişiye farklı olabilir (proje sonucunu etkilemez)
 
@@ -40,6 +44,12 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 ```bash
 sudo apt-mark hold $(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' \
   | awk '$1=="ii" && $2 ~ /^(gz-|libgz-|libsdformat14|python3-gz|python3-sdformat)/{print $2}')
+```
+
+## Qt paketlerini dondurmak (simin paneli)
+```bash
+sudo apt-mark hold $(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' \
+  | awk '$1=="ii" && $2 ~ /^(libqt5|qtbase5|qtdeclarative5|qtquickcontrols2-5|qml-module-qt)/{print $2}')
 ```
 
 ## QGroundControl
@@ -94,6 +104,8 @@ tez/pin/verify_pin.sh --worktree                       # KILIT SAGLAM (v1.17.0)
 gz sim --versions                                      # 8.15.0
 arm-none-eabi-gcc --version | head -1                  # 13.2.1
 python3 -V                                             # 3.12.3
+dpkg-query -W -f='${Version}\n' qtbase5-dev            # 5.15.13+dfsg-1ubuntu1
+python3 -c "import numpy, PIL; print(numpy.__version__, PIL.__version__)"   # 2.5.3 10.2.0
 ls ~/Applications/                                     # QGroundControl-v5.1.4..., PlotJuggler-3.17.2...
 grep ^version ~/agent-os/config.yml                    # 2.1.1
 ```

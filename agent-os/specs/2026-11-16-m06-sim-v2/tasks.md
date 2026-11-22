@@ -863,3 +863,23 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Rotanın batı ucunda daire ile geri dönüş aynı yerden geçtiği için yol orada genişler.
 - Eski simdeki ağaçlar alınmadı.
 - Kılavuzdaki kamera resimleri bu zeminden önce çekildi.
+
+## Adım 25 — Simin kullandığı paketler sabit sürümleriyle `VERSIONS.md`'de (23.11.2026)
+
+**Ne yapıldı**
+- `tez/env/VERSIONS.md`'ye simin kullandığı ama yazılı olmayan paketler, bu bilgisayarda kurulu sabit sürümleriyle
+  eklendi: Gazebo geliştirme paketleri (eklenti `InsanHareket` bunlarla derlenir), panel için Qt 5.15.13 paketleri,
+  Gazebo Python bağlarının kullandığı protobuf 3.21.12, zemin üretimi için NumPy 2.5.3 ve Pillow 10.2.0, PX4'ün
+  kamera görüntüsünü QGroundControl'e yollayan GStreamer 1.24.
+- Qt paketlerini dondurma komutu ve sürüm kontrolüne iki satır eklendi.
+
+**Benim tespitlerim ve kararlar**
+- Kural 4: sabit sürümüyle yazılmayan araç kullanılmaz. `zemin_uret.py` (Adım 24) NumPy ve Pillow'u bu kayıt olmadan
+  kullanıyordu; panel de Qt kullanacak. Kaydı panel kodundan önce bu dalda yaptım.
+- Hüseyin'in onayını PR'da isteyeceğim. Çatıdaki `docs/02-ortak-yazilim-surumleri.md` ve `tech-stack.md`'ye
+  yazmadım (tech-stack'i Hüseyin günceller; çatıya yazmak ayrı PR); PR açıklamasında belirtilecek.
+- Qt paketleri bende elle değil Gazebo'yla birlikte kurulmuş ve dondurulmamış; dondurma komutunu ekledim, kendi
+  makinemde çalıştırmadım (sistem ayarı).
+
+**Ne görüldü**
+- Yazılan sürümler `dpkg-query` ve `python3 -c "import numpy, PIL; ..."` ile bu bilgisayarda doğrulandı.
