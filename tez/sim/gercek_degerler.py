@@ -11,6 +11,7 @@ The vision code and the follow controller are judged against this file: it is wh
 Stop it with Ctrl+C. The columns are explained next to their names below.
 """
 import argparse
+import csv
 import datetime
 import math
 import pathlib
@@ -161,9 +162,11 @@ class Recorder:
         self.camera = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
         self.links = {}     # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
-        self.file = open(arguments.cikti, "w")
+        self.file = open(arguments.cikti, "w", newline="")
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
-        self.file.write(",".join(COLUMNS) + "\n")
+        # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
+        self.writer = csv.writer(self.file, lineterminator="\n")
+        self.writer.writerow(COLUMNS)
         self.last = None        # (t, person position, drone position) of the line before
         self.lines = 0
         self.shown = -1.0       # sim time of the last line printed on the screen
@@ -230,7 +233,7 @@ class Recorder:
                   f"{camera_position[0]:.3f}", f"{camera_position[1]:.3f}", f"{camera_position[2]:.3f}",
                   f"{ground_distance:.3f}", f"{distance:.3f}", f"{bearing:.4f}", f"{elevation:.4f}",
                   f"{los[0]:.5f}", f"{los[1]:.5f}", f"{los[2]:.5f}"] + picture + [f"{visible:.3f}"] + list(self.where)
-        self.file.write(",".join(values) + "\n")
+        self.writer.writerow(values)
         self.lines += 1
 
         s = self.summary
