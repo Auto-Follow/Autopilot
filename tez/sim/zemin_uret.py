@@ -2,7 +2,10 @@
 """Makes the ground of the world duz_alan (tez/sim/models/zemin): grass with a dirt path where the person walks on
 the route takip_testi.
 
-    python3 tez/sim/zemin_uret.py <record of the walked route .csv> [<folder of the model>]
+    python3 tez/sim/zemin_uret.py <record of the walked route .csv> [<folder of the model> [<folder of the photos>]]
+
+The folder of the model is tez/sim/models/zemin if none is given; the model is named after it (model://<folder>).
+The photos are read from tez/sim/models/zemin/kaynak if no folder is given for them.
 
 A real field is not one photo repeated every 1.4 m, and a trodden path is not a strip with a clean edge. The ground
 is therefore painted into pictures, one for every 24 m x 24 m piece of the 120 m x 120 m around the route:
