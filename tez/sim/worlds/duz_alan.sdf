@@ -1,5 +1,8 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<!-- Copied from PX4 v1.17.0 Tools/simulation/gz/worlds/default.sdf; only the world name was changed. -->
+<!-- Started as a copy of PX4 v1.17.0 Tools/simulation/gz/worlds/default.sdf. Changed since: the world name, the
+     colour of the sky (background), the look of the ground (the grey picture of the plane gave way to the model
+     zemin; the plane that things stand on is the same) and the person (the actor insan with its plugin, and the
+     model insan_izle). -->
 <sdf version="1.9">
   <world name="duz_alan">
     <physics type="ode">
