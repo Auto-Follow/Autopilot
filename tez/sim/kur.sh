@@ -67,7 +67,14 @@ for plugin in "$OUR_PLUGINS"/*/; do
         exit 1
     fi
     mkdir -p "$PX4_PLUGINS"
-    ln -sfn "$out"/lib*.so "$PX4_PLUGINS/"
+    for library in "$out"/lib*.so; do
+        library_name="$(basename "$library")"
+        if [ -e "$PX4_PLUGINS/$library_name" ] && [ ! -L "$PX4_PLUGINS/$library_name" ]; then
+            echo "ATLANDI $library_name: PX4'te bu adla bir eklenti zaten var"
+            continue
+        fi
+        ln -sfn "$library" "$PX4_PLUGINS/$library_name"
+    done
     echo "derlendi $name"
 done
 
