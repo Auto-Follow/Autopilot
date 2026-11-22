@@ -91,13 +91,13 @@ void InsanHareket::Configure(const Entity &_entity,
 	}
 
 	_node.Subscribe(topic, &InsanHareket::OnCommand, this);
-	gzmsg << "InsanHareket: komutlar [" << topic << "] konusundan dinleniyor (son komut yenisi gelene dek "
+	gzmsg << "InsanHareket: komutlar [" << topic << "] topic'inden dinleniyor (son komut yenisi gelene dek "
 	      << "geçerli; durdurmak için Teleop panelinde Stop ya da sıfır hız)" << std::endl;
 
 	// Directions: /model/<name of the actor>/cmd_yon
 	topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/cmd_yon";
 	_node.Subscribe(topic, &InsanHareket::OnDirection, this);
-	gzmsg << "InsanHareket: yön komutları [" << topic << "] konusundan dinleniyor (yarım saniye tekrarlanmazsa "
+	gzmsg << "InsanHareket: yön komutları [" << topic << "] topic'inden dinleniyor (yarım saniye tekrarlanmazsa "
 	      << "insan durur)" << std::endl;
 
 	// Routes: the name of a route file sent to /model/<name of the actor>/rota starts that route.
@@ -105,12 +105,12 @@ void InsanHareket::Configure(const Entity &_entity,
 		_route_folder = _sdf->Get<std::string>("route_folder");
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/rota";
 		_node.Subscribe(topic, &InsanHareket::OnRoute, this);
-		gzmsg << "InsanHareket: rotalar [" << topic << "] konusundan dinleniyor" << std::endl;
+		gzmsg << "InsanHareket: rotalar [" << topic << "] topic'inden dinleniyor" << std::endl;
 
 		// Where in the route the person is: told on /model/<name of the actor>/bolum.
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/bolum";
 		_section_publisher = _node.Advertise<gz::msgs::StringMsg>(topic);
-		gzmsg << "InsanHareket: rotanın bölümü [" << topic << "] konusunda duyuruluyor" << std::endl;
+		gzmsg << "InsanHareket: rotanın bölümü [" << topic << "] topic'inde duyuruluyor" << std::endl;
 	}
 
 	// Start where the world file puts the actor (<pose>). From now on the plugin gives the whole pose as the
@@ -316,8 +316,8 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	_route_job = first_job;
 	_route_progress = 0.0;
 	_route_arrived = false;
-	gzmsg << "InsanHareket: rota [" << path << "] başladı: " << route.size() << " işin " << first_job + 1
-	      << ". işinden" << std::endl;
+	gzmsg << "InsanHareket: rota [" << path << "] başladı: " << route.size() << " rota komutunun "
+	      << first_job + 1 << ".'sinden" << std::endl;
 }
 
 double InsanHareket::StopDistance() const
