@@ -751,3 +751,53 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   bulunamadı.
 - Zaman aşımı gerçek zamanla ölçülür: sim gerçek zamandan yavaş koşarsa süre sim saatinde daha kısa olur.
 - Uçuşta (dron havadayken) yön komutuyla deneme yapılmadı.
+
+## Adım 22 — İnsanın yönünü PX4'e Raspberry Pi gibi paylaşan betik: `yon_paylas.py` (22.11.2026)
+
+**Ne yapıldı**
+- Yeni betik `tez/sim/yon_paylas.py`: sim açıkken kameradan insana giden yönü PX4'e gönderir. Mesaj, Yusuf Kurt'un
+  takip modunun (m15) Pi'den beklediği biçimdedir: MAVLink 2 `DEBUG_FLOAT_ARRAY`, adı `AF_LOS`.
+  - `data[0..2]`: kameradan insanın ortasına yön, uzunluğu 1, gövde eksenlerinde (ileri, sağ, aşağı). Kameranın
+    eğimi içindedir, dronun yatıklığı uygulanmaz.
+  - `data[3]`: yaş [ms]; yönün doğru olduğu andan gönderime kadar geçen sim süresi.
+  - `data[4]`: sıra no (1, 2, 3 ...). `data[5]`: hedef var 1 / yok 0.
+- Kameranın her karesinde bir mesaj gider (saniyede 30). Görüntünün kendisi alınmaz; yön Gazebo'nun bildirdiği
+  konumlardan hesaplanır.
+- İnsanın yarısından azı görüntüdeyse "hedef yok" denir ve son geçerli yön gönderilir (hiç görülmediyse 1, 0, 0);
+  NaN gönderilmez.
+- Seçenekler: `--gecikme <ms>` her mesajı o kadar geç yollar (Pi'nin bir kareyi işleme süresi yerine),
+  `--her <N>` N karede bir mesaj yollar, `--gorunen <oran>` "hedef var" eşiğini değiştirir.
+- `gercek_degerler.py`: kameranın insandan ne gördüğünü bulan hesap tek bir işleve (`seen_by_camera`) taşındı; kayıt
+  betiği de yeni betik de onu kullanır. Yazdığı dosya değişmedi. Açıklamadaki "saniyede yaklaşık 60 satır" 50 oldu.
+
+**Benim tespitlerim ve kararlar**
+- Yusuf Kurt 20.11'de simin `AF_LOS` gönderebilmesini istedi; eski `TEZ_LOS` (`DEBUG_VECT`) zaman bilgisini
+  taşımıyordu.
+- Betik simin bildiği doğru yönü gönderir: hatasız bir görüntü işleme kodunun göndereceği şeydir. Yönü görüntüden
+  bulmak Yusuf Ortatepe'nin işi (m10–m12).
+- Adı, "hedef var" kuralını (insanın en az yarısı görüntüde) ve hesabın tek işlevde toplanmasını Claude'a bıraktım.
+- `--gecikme` ve `--her` seçeneklerini Claude önerdi: gerçek Pi 11 ms'de ve her karede yanıt vermeyecek; Yusuf
+  modunu geç ve seyrek gelen bilgiyle de deneyebilsin.
+- Betiği kendi simimde dron havadayken çalıştırdım: PX4'te `listener debug_array` mesajı `AF_LOS` adıyla gösterdi.
+
+**Ne görüldü**
+- Ölçümler Claude'un ayrı açtığı penceresiz deneme siminde yapıldı (9 m'de eğik duran sabit bir dron, insan
+  `model_testi`'nin `sinirlar` bölümünü yürürken, 60 sn).
+  - Saniyede 30,3 mesaj; sıra hep 1 arttı; vektör uzunluğu 1,000000; NaN yok.
+  - Yön, aynı anda tutulan `gercek_degerler.py` kaydıyla aynı (bileşen başına fark en çok 0,000005: kaydın
+    yuvarlaması).
+  - Yaş: ortanca 11 ms, en çok 23 ms (açılışın ilk saniyesinde bir kez 83 ms).
+  - İnsan görüntüye 5 kez girip çıktı; bayrak her seferinde kuralla uyuştu, hedef yokken son geçerli yön gitti.
+  - `--gecikme 80 --her 2`: yaş 80–84 ms, saniyede 15,2 mesaj.
+  - `konum_paylas.py` ile birlikte, iki başlatma sırasında da ikisi birden çalıştı.
+  - Sim hızı değişmedi (1,000).
+- Eski ve yeni `gercek_degerler.py` aynı simi aynı anda kaydetti: 3211 ortak satırın hepsi aynı.
+- `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
+
+**Bilinen sınırlar**
+- Yusuf Kurt'un moduyla uçtan uca denenmedi: modu kendi dalında (`ozellik/m15-takip-kodu`), bu dalda yok.
+- Mesajın biçimi ortak arayüz belgesi (yol haritası 3–5) yazılana kadar m15'in kullandığı biçimdir; o belgeyle
+  değişirse betik de değişir.
+- Simde insanın ortası yerden 0,86 m'dir; m15 bu noktayı 1,0 m kabul ediyor (`AF_TGT_HGT`): mesafede ~0,2 m fark.
+- İnsan görüntüdeyse ne kadar uzakta olursa olsun "hedef var" denir; gerçek algılama uzakta insanı kaçırabilir.
+- Konumlar saniyede 50 kez geldiği için yön kareden en çok 16 ms eski olabilir; yaş bunu sayar.

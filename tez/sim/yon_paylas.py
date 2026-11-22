@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Shares the direction from the drone's camera to the person in the simulation with PX4, the way the Raspberry Pi
+will share the direction it finds in the picture: the MAVLink 2 message DEBUG_FLOAT_ARRAY named "AF_LOS", one
+message for every frame of the camera (30 a second).
+
+    data[0], data[1], data[2]   the direction camera -> middle of the person, length 1, in the body axes of PX4:
+                                forward, right, down (the tilt of the camera is in it, the tilt of the drone is not)
+    data[3]                     age [ms]: how old the direction is at the moment the message is sent
+    data[4]                     counter: 1, 2, 3 ...
+    data[5]                     1 = the person is in the picture, 0 = they are not (the direction is then the last
+                                one that was sent with 1; never NaN)
+
+The direction is the truth of the simulation (from the places Gazebo reports), not something found in the picture:
+it is what a vision code without any error would send (the same calculation as in gercek_degerler.py). The follow
+mode in PX4 can be tried with it before the vision code exists.
+
+Start it while the simulation runs:
+
+    python3 yon_paylas.py                  # every frame, sent at once
+    python3 yon_paylas.py --gecikme 80     # every message 80 ms late, as if the Pi needed that long for a frame
+    python3 yon_paylas.py --her 2          # every second frame only (15 a second)
+
+Stop it with Ctrl+C.
+"""
+import argparse
+import collections
+import math
+import os
+import threading
+import time
+
+os.environ["MAVLINK20"] = "1"  # data[] exists only in MAVLink 2; pymavlink reads this when it is imported
+
+from gz.msgs10.camera_info_pb2 import CameraInfo
+from gz.msgs10.pose_v_pb2 import Pose_V
+from gz.transport13 import Node
+from pymavlink import mavutil
+
+from gercek_degerler import rotation_of, seen_by_camera
+
+NAME = b"AF_LOS"
+DATA_SIZE = 58  # how many numbers a DEBUG_FLOAT_ARRAY carries; the follow mode reads the first six
+
+
+def seconds(stamp):
+    return stamp.sec + stamp.nsec * 1e-9
+
+
+class Simulation:
+    """Keeps what Gazebo reports: where the drone and the person are, and when the camera takes a frame."""
+
+    def __init__(self, drone_name, person_name):
+        self.drone_name, self.person_name = drone_name, person_name
+        self.lock = threading.Lock()
+        self.camera = None   # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
+        self.links = {}      # where the body ("base_link") and the camera ("camera_link") sit in the drone model
+        self.newest = None   # (time of the simulation [s], place and turn of the drone model, hip of the person)
+        self.frames = collections.deque()           # frames taken since the last look: the places at that moment
+        self.behind = collections.deque(maxlen=50)  # clock of this computer - time of the simulation, last second
+
+    def on_poses(self, message):
+        arrived = time.monotonic()
+        t = seconds(message.header.stamp)
+        found = {}
+        for pose in message.pose:
+            if pose.name in (self.drone_name, self.person_name):
+                found[pose.name] = pose
+            elif pose.name in ("base_link", "camera_link"):  # fixed in the model: the same in every message
+                self.links[pose.name] = ((pose.position.x, pose.position.y, pose.position.z),
+                                         rotation_of(pose.orientation))
+        if len(found) < 2 or len(self.links) < 2:
+            return
+        with self.lock:
+            if self.newest is not None and t < self.newest[0]:  # the simulation was started again
+                self.frames.clear()
+                self.behind.clear()
+            # plain numbers: Gazebo's message itself must not be kept after this function returns
+            drone, person = found[self.drone_name], found[self.person_name]
+            self.newest = (t, (drone.position.x, drone.position.y, drone.position.z), rotation_of(drone.orientation),
+                           (person.position.x, person.position.y, person.position.z))
+            self.behind.append(arrived - t)
+
+    def on_camera(self, message):
+        # Gazebo sends this small message with every frame the camera takes; the picture itself is not needed.
+        k = message.intrinsics.k
+        with self.lock:
+            self.camera = (message.width, message.height, k[0], k[4], k[2], k[5])
+            if self.newest is not None:
+                self.frames.append(self.newest)
+
+    def new_frames(self):
+        with self.lock:
+            frames = list(self.frames)
+            self.frames.clear()
+        return frames
+
+    def now(self):
+        """The time of the simulation at this moment [s]: Gazebo reports it 50 times a second with the places, the
+        clock of this computer fills in between. A message that arrived late does not disturb it."""
+        with self.lock:
+            return time.monotonic() - min(self.behind) if self.behind else -math.inf
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Simülasyondaki insanın yönünü PX4'e Raspberry Pi gibi paylaşır "
+                                                 "(AF_LOS).")
+    parser.add_argument("--gecikme", type=float, default=0.0,
+                        help="her mesaj bu kadar geç gönderilir [ms]; Pi'nin bir kareyi işleme süresi yerine")
+    parser.add_argument("--her", type=int, default=1, help="kaç karede bir mesaj: 1 = her kare (saniyede 30), 2 = 15")
+    parser.add_argument("--gorunen", type=float, default=0.5,
+                        help="insanın en az bu kadarı (0 ... 1) görüntüdeyse 'hedef var' denir")
+    parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
+    parser.add_argument("--dron", default="x500_kamera_35_0", help="dron modelinin Gazebo'daki adı")
+    parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
+    parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
+    arguments = parser.parse_args()
+
+    simulation = Simulation(arguments.dron, arguments.insan)
+    node = Node()
+    node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", simulation.on_poses)
+    node.subscribe(CameraInfo, f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/"
+                               "camera_info", simulation.on_camera)
+
+    # PX4 sends its own messages to this port; the first one tells where to send ours. The Pi is a part of the
+    # drone: the same system number as PX4 (1), as the component "onboard computer".
+    print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
+    link = mavutil.mavlink_connection(arguments.baglanti, source_system=1,
+                                      source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER)
+    link.wait_heartbeat()
+    simulation.new_frames()  # the frames taken while waiting are old by now: forget them
+    print(f"PX4 bulundu. İnsanın yönü AF_LOS adıyla paylaşılıyor ({arguments.her} karede bir, "
+          f"{arguments.gecikme:g} ms gecikmeyle). Durdurmak için Ctrl+C.", flush=True)
+
+    waiting = collections.deque()  # messages that are not due yet: (when to send, time of the places, what is seen)
+    direction = (1.0, 0.0, 0.0)    # sent with "not in the picture" until the person has been in the picture once
+    counter = frame = count_shown = 0
+    shown = time.monotonic()
+    started = shown
+    last = None                    # what the last message said, for the line on the screen
+
+    try:
+        while True:
+            while link.recv_match(blocking=False) is not None:
+                pass  # nothing is needed from PX4; reading keeps the connection alive
+
+            for t, *places in simulation.new_frames():
+                frame += 1
+                if waiting and t < waiting[-1][1]:
+                    waiting.clear()  # the simulation was started again
+                if frame % arguments.her == 0:
+                    waiting.append((t + arguments.gecikme / 1000, t,
+                                    seen_by_camera(simulation.camera, simulation.links, *places)))
+
+            while waiting and waiting[0][0] <= simulation.now():
+                _, t, seen = waiting.popleft()
+                share = seen["visible"]
+                present = share >= arguments.gorunen
+                if present:
+                    direction = seen["los"]
+                counter += 1
+                age = 1000 * (simulation.now() - t)  # [ms]
+                link.mav.debug_float_array_send(
+                    int(t * 1e6),  # [us] when the direction was true; PX4 does not use this field
+                    NAME, 0,
+                    list(direction) + [age, counter, 1.0 if present else 0.0] + [0.0] * (DATA_SIZE - 6))
+                last = (t, present, share, age)
+
+            if time.monotonic() - shown >= 1.0:
+                if last is None:
+                    if time.monotonic() - started > 5:
+                        print(f"Henüz gönderilecek bir şey yok: '{arguments.dron}' ve '{arguments.insan}' "
+                              "simülasyonda var mı, kamera çalışıyor mu?", flush=True)
+                else:
+                    t, present, share, age = last
+                    right = math.degrees(math.atan2(direction[1], direction[0]))
+                    down = math.degrees(math.atan2(direction[2], math.hypot(direction[0], direction[1])))
+                    print(f"t = {t:7.1f} s   yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
+                          f"{abs(down):4.1f}° {'aşağıda' if down >= 0 else 'yukarıda'}   "
+                          f"{'hedef var' if present else 'hedef YOK'} (insanın %{100 * share:3.0f}'i görüntüde)   "
+                          f"yaş {age:3.0f} ms   saniyede {counter - count_shown} mesaj   sıra {counter}", flush=True)
+                shown = time.monotonic()
+                count_shown = counter
+
+            time.sleep(0.002)
+
+    except KeyboardInterrupt:
+        print(f"\nYön paylaşımı durdu: {counter} mesaj gönderildi.")
+
+
+if __name__ == "__main__":
+    main()
