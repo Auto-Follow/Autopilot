@@ -56,6 +56,10 @@ def main():
     folder = pathlib.Path(arguments.klasor)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"kare_{t:.3f}.png"
+    number = 1
+    while path.exists():  # a frame of the same time is there already (from an earlier run of the simulation)
+        number += 1
+        path = folder / f"kare_{t:.3f}_{number}.png"
     # OpenCV keeps the colours as blue, green, red. imwrite does not raise when it cannot write: it returns False.
     if not cv2.imwrite(str(path), cv2.cvtColor(picture, cv2.COLOR_RGB2BGR)):
         print(f"Kare kaydedilemedi: {path}\nKlasör yazılabilir mi, diskte yer var mı? "
