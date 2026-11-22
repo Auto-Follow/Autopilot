@@ -34,7 +34,7 @@ namespace tez
 //   bolum <name>             not a job: the name of the section that begins here
 // The person does the jobs one after the other, timed by the clock of the simulation: the same file gives the
 // same path in every run. A route is started by sending its file name to /model/<name of the actor>/rota; with
-// the name of a section after it ("model_testi hareket") the route starts from that section. Sent while a route
+// the name of a section after it ("takip_testi donus") the route starts from that section. Sent while a route
 // is being followed, it takes over: this is how to jump back or ahead to a section.
 //
 // While a route is followed, /model/<name of the actor>/bolum tells where in it the person is: the name of the route
