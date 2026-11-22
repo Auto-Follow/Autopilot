@@ -57,7 +57,9 @@ class Simulation:
         self.camera = None   # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
         self.links = {}      # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.newest = None   # (time of the simulation [s], place and turn of the drone model, hip of the person)
-        self.frames = collections.deque()           # frames taken since the last look: the places at that moment
+        # frames taken since the last look: the places at that moment. At most 10 s of them: while PX4 is awaited
+        # nobody looks, and those frames are thrown away anyway when it is found.
+        self.frames = collections.deque(maxlen=300)
         self.clock = None                           # [s] time of the simulation: Gazebo's clock, every physics step
 
     def on_poses(self, message):
