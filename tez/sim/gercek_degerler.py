@@ -14,6 +14,7 @@ import argparse
 import csv
 import datetime
 import math
+import os
 import pathlib
 import signal
 import sys
@@ -303,4 +304,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main() or 0
+    # Leave without shutting Python down: the thread of gz-transport may be inside on_poses with a later message,
+    # and Python ends such a thread in a way that makes C++ call std::terminate (exit code 134), as in
+    # kamera_karesi.py. The record is closed and the summary printed by now; only the screen has to be written out.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
