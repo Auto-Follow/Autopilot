@@ -801,3 +801,20 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Simde insanın ortası yerden 0,86 m'dir; m15 bu noktayı 1,0 m kabul ediyor (`AF_TGT_HGT`): mesafede ~0,2 m fark.
 - İnsan görüntüdeyse ne kadar uzakta olursa olsun "hedef var" denir; gerçek algılama uzakta insanı kaçırabilir.
 - Konumlar saniyede 50 kez geldiği için yön kareden en çok 16 ms eski olabilir; yaş bunu sayar.
+
+## Adım 23 — Panelin tasarımı spec'e yazıldı: `panel.md` (22.11.2026)
+
+**Ne yapıldı**
+- `panel.md` eklendi: panelin ekranı, yerleşim davranışı, klavyeyle sürüş kuralları, kısayollar, kullandığı veri,
+  kabul ölçütleri, teknoloji, simde gerekenler, yapım sırası ve açık konular.
+- `planning/requirements.md`'ye panel için iki satır eklendi.
+- Kod yok.
+
+**Benim tespitlerim ve kararlar**
+- Tasarım, tarayıcıda açılan örnek üzerinde on sürümde olgunlaştı; onayladığım sürüm v10 (depoda değil).
+- Panel parça parça yapılacak; her parça ayrı konuşulup ayrı onaylanacak.
+
+**Bilinen sınırlar**
+- "Panel açıkken simin hızı ≥ 0,99" ölçütü bugün tutmuyor (0,97); çözüm yolu `panel.md`'nin açık konularında.
+- Qt paketleri `tez/env/VERSIONS.md`'de yok; kod yazılmadan önce repo sorumlusuna sorulacak.
+- Panelin depodaki yeri ve adı belli değil.
