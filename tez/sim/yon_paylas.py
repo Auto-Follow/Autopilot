@@ -32,6 +32,7 @@ import time
 os.environ["MAVLINK20"] = "1"  # data[] exists only in MAVLink 2; pymavlink reads this when it is imported
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
+from gz.msgs10.clock_pb2 import Clock
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
@@ -56,10 +57,9 @@ class Simulation:
         self.links = {}      # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.newest = None   # (time of the simulation [s], place and turn of the drone model, hip of the person)
         self.frames = collections.deque()           # frames taken since the last look: the places at that moment
-        self.behind = collections.deque(maxlen=50)  # clock of this computer - time of the simulation, last second
+        self.clock = None                           # [s] time of the simulation: Gazebo's clock, every physics step
 
     def on_poses(self, message):
-        arrived = time.monotonic()
         t = seconds(message.header.stamp)
         found = {}
         for pose in message.pose:
@@ -73,12 +73,14 @@ class Simulation:
         with self.lock:
             if self.newest is not None and t < self.newest[0]:  # the simulation was started again
                 self.frames.clear()
-                self.behind.clear()
             # plain numbers: Gazebo's message itself must not be kept after this function returns
             drone, person = found[self.drone_name], found[self.person_name]
             self.newest = (t, (drone.position.x, drone.position.y, drone.position.z), rotation_of(drone.orientation),
                            (person.position.x, person.position.y, person.position.z))
-            self.behind.append(arrived - t)
+
+    def on_clock(self, message):
+        with self.lock:
+            self.clock = seconds(message.sim)
 
     def on_camera(self, message):
         # Gazebo sends this small message with every frame the camera takes; the picture itself is not needed.
@@ -95,10 +97,14 @@ class Simulation:
         return frames
 
     def now(self):
-        """The time of the simulation at this moment [s]: Gazebo reports it 50 times a second with the places, the
-        clock of this computer fills in between. A message that arrived late does not disturb it."""
+        """The time of the simulation at this moment [s], as Gazebo's clock last told it (every physics step, 4 ms).
+        It is not worked out from the clock of this computer: the simulation may run slower than real time, and a
+        paused simulation stands still. Until the clock has come: the time of the newest places (50 times a second),
+        which is behind by at most one of their intervals, never ahead."""
         with self.lock:
-            return time.monotonic() - min(self.behind) if self.behind else -math.inf
+            if self.clock is not None:
+                return self.clock
+            return self.newest[0] if self.newest is not None else -math.inf
 
 
 def main():
@@ -118,6 +124,7 @@ def main():
     simulation = Simulation(arguments.dron, arguments.insan)
     node = Node()
     node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", simulation.on_poses)
+    node.subscribe(Clock, f"/world/{arguments.dunya}/clock", simulation.on_clock)
     node.subscribe(CameraInfo, f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/"
                                "camera_info", simulation.on_camera)
 
