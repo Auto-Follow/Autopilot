@@ -1104,3 +1104,42 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - `ruff format`'ın uygulandığı commit büyük (313 satır eklendi, 140 çıktı); anlam değişikliği yukarıdaki bayt bayt
   karşılaştırmayla dışlandı.
 - Testler çalışınca `tez/sim` altında `.pytest_cache` ve `__pycache__` oluşur; git'te görünmez.
+
+## Adım 28 — Anlaşılır Türkçe kelimeler; son iki küçük düzeltme; `cmd_vel` olduğu gibi kaldı (23.11.2026)
+
+**Ne yapıldı**
+- `kamera_karesi.py`: aynı sim anında birden çok kare alınınca biri ötekinin üstüne yazılıyordu (iki program aynı
+  anda "bu ad boş mu" diye bakıp ikisi de "boş" buluyordu). Artık kare dosyası yalnız ad boşsa açılıyor; doluysa
+  `_2`, `_3`… ekleniyor.
+- `konum_paylas.py`: konum saniyede 4 değil 3,85 kez gidiyordu (her aralık 0,26 s oluyordu). Bir sonraki gönderme
+  artık planlanan zamandan 0,25 s sonra; ortalama saniyede 4,0.
+- Koddaki Türkçe metinler (terminal çıktıları, yardım metinleri, eklentinin mesajları, `kur.sh`, model açıklamaları)
+  ve spec dosyaları anlaşılır kelimelerle yazıldı: gecikme (eskiden "yaş"), port ("kapı"), topic ("konu"),
+  deneme ("koşu", bir deneme anlamında), karşılaştırma ölçütü ("taban"), kısayol / "PX4'e tanıtıldı" ("bağ"),
+  rota komutu ("iş"), sağ-sol açısı ("yön", kayıttaki açı), sıra numarası, lens, eğim, insan, uzaklık, klavyeyle
+  yönetmek. Panelin tasarımındaki yazılar: Rotayı baştan başlat, Rotaya dön, Hız çarpanı, Yerleşim, Kameraya
+  uzaklık, Kenar boşluğu (ve Rota şeridi, Deneme özeti). Komut, seçenek, topic, dosya ve CSV adları değişmedi.
+- `InsanHareket.hpp` ve eklentinin açılış mesajları iki komutun farkını söylüyor: `cmd_vel` son komut yenisi
+  gelene dek geçerli; `cmd_yon` yarım saniye tekrarlanmazsa insan durur.
+
+**Benim tespitlerim ve kararlar**
+- "Yaş" bana bir şey çağrıştırmadı, kafa karıştırdı; "gecikme" dedim. Bu süreyi ayarlayan seçenek zaten
+  `--gecikme`. Kodda Yusuf Kurt'un adı kalır: AF_LOS mesajının 4. sayısı onun kodunda `INPUT_AGE`.
+- Şimdiye kadarki bütün Türkçe metinlerin aynı gözle taranmasını istedim; Claude'un tablosunu onayladım. "Sim hızı"
+  kaldı (benim kelimem); insan için "klavyeyle sürmek" yerine "klavyeyle yönetmek".
+- Adım 26'da önerilen `cmd_vel` zaman aşımını geri aldım: Gazebo'nun Teleop paneli (gz-gui 8.4.0) `cmd_vel`'i
+  yalnız tıklayınca ya da tuşa basınca bir kez yolluyor (Claude kaynak kodundan gösterdi); zaman aşımı paneli
+  bozardı. Zaman aşımı yalnız `cmd_yon`'da var.
+
+**Ne görüldü**
+- Testler 61'den 65'e çıktı, hepsi geçiyor; `ruff check` ve `ruff format --check` temiz; eklenti uyarısız derleniyor.
+- Aynı anda üç kare alan deneyde: eskisinde çoğunlukla tek dosya kalıyordu, yenisinde 5 denemenin 5'inde üç dosya.
+- Konum paylaşımı: önce saniyede 3,846, sonra 4,000 mesaj (sahte ve gerçek gz-transport ile).
+- `kur.sh` projede çalıştı: "PX4'e tanıtıldı: …" satırları, eklenti derlendi.
+- `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
+
+**Bilinen sınırlar**
+- Konum artık biraz daha sık gittiği için Follow Target denemeleri Adım 26'daki sayılarla birebir aynı çıkmayabilir;
+  Aşama 2 denemelerinde yeniden ölçülecek.
+- Eski adımlardaki terminal çıktısı alıntıları (ör. `bağlandı`, "59 işin 51. işinden") o günün kaydı olarak kaldı.
+- Kılavuz ve Yusuf Kurt'un belgesindeki ekran satırları ("yaş", "sıra", "yön") belgeler yenilenirken değişecek.
