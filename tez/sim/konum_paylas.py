@@ -96,7 +96,7 @@ def main() -> None:
         "--baglanti",
         default="udpin:127.0.0.1:14030",
         help="PX4'ün MAVLink bağlantısı (%(default)s: SITL'in yük (onboard payload) "
-        "bağlantısı); 14540 ekipte Pi kodunundur (yon_paylas.py), ikisi aynı kapıyı "
+        "bağlantısı); 14540 ekipte Pi kodunundur (yon_paylas.py), ikisi aynı portu "
         "paylaşmasın. PX4 -i 1 ile açıldıysa udpin:127.0.0.1:14031",
     )
     arguments = parser.parse_args()

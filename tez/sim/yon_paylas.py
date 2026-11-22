@@ -235,7 +235,7 @@ def main() -> None:
                         f"t = {t:7.1f} s   yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
                         f"{abs(down):4.1f}° {'aşağıda' if down >= 0 else 'yukarıda'}   "
                         f"{'hedef var' if present else 'hedef YOK'} (insanın %{100 * share:3.0f}'i görüntüde)   "
-                        f"yaş {age:3.0f} ms   saniyede {counter - count_shown} mesaj   sıra {counter}",
+                        f"gecikme {age:3.0f} ms   saniyede {counter - count_shown} mesaj   sıra no {counter}",
                         flush=True,
                     )
                 shown = time.monotonic()
