@@ -1,0 +1,271 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <!-- Made by tez/sim/zemin_uret.py; do not edit by hand. The picture of the ground of the world duz_alan: grass
+       with a dirt path where the person walks on the route takip_testi. Only pictures; the world file holds the
+       plane that things stand on. -->
+  <model name="zemin">
+    <static>true</static>
+    <link name="zemin">
+      <visual name="zemin_0_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_0_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_0_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_1_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_1_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_1_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_2_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_2_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_2_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_3_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_3_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_3_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_4_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_4_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_4_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_0_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_0_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_0_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_1_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_1_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_1_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_2_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_2_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_2_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_3_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_3_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_3_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_4_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_4_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_4_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_0_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_0_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_0_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_1_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_1_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_1_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_2_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_2_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_2_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_3_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_3_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_3_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_4_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_4_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_4_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_0_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_0_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_0_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_1_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_1_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_1_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_2_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_2_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_2_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_3_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_3_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_3_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_4_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_4_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_4_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_0_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_0_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_0_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_1_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_1_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_1_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_2_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_2_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_2_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_3_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_3_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_3_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_4_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_4_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_4_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_dis">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_dis.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_dis.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

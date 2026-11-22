@@ -1,0 +1,45 @@
+# Zemin: kaynak ve lisans
+
+`duz_alan` dünyasının zemini: çim ve `takip_testi` rotasının geçtiği yerde toprak yol. Bu klasördeki `model.sdf`,
+`meshes/` ve `materials/textures/` dosyaları `tez/sim/zemin_uret.py` ile üretilir; elle düzenlenmez.
+
+| Dosya | Ne | Kaynak |
+|---|---|---|
+| `kaynak/Grass001_1K-JPG_Color.jpg` | Sık yeşil çim fotoğrafı (gerçek boyutu 1,4 m) | ambientCG **Grass001**: https://ambientcg.com/view?id=Grass001 |
+| `kaynak/Grass004_1K-JPG_Color.jpg` | Açık, kuru çim (1,4 m) | ambientCG **Grass004**: https://ambientcg.com/view?id=Grass004 |
+| `kaynak/Ground037_1K-JPG_Color.jpg` | Aşınmış çim ve toprak (2,1 m) | ambientCG **Ground037**: https://ambientcg.com/view?id=Ground037 |
+| `kaynak/dry_mud_field_001_diff_1k.jpg` | Kurumuş toprak yol (3 m) | Poly Haven **dry_mud_field_001** (Rob Tuytel, Rico Cilliers): https://polyhaven.com/a/dry_mud_field_001 |
+| `materials/textures/zemin_<i>_<j>.jpg` | Rotanın çevresindeki 120 m × 120 m'lik alanın 25 parçası (her biri 24 m, 2048 × 2048) | `zemin_uret.py` |
+| `materials/textures/zemin_dis.jpg` | Bu alanın dışındaki zemin: 48 m'de bir tekrarlanan tek resim | `zemin_uret.py` |
+| `meshes/*.obj` | Her resmin serildiği düz kare | `zemin_uret.py` |
+
+Lisans: dört fotoğraf da **CC0 1.0 (kamu malı)**: kullanım serbest, kaynak gösterme zorunlu değil (tezde yine de
+gösterilir).
+
+## Zemin nasıl üretildi
+
+Tarif, bu projenin önceki simülasyonundaki (`cayir` dünyası) zeminin tarifidir; ağaçlar alınmadı.
+
+- Dört fotoğraf karıştırılır: sık çim, açık çim, aşınmış çim, toprak. Hangisinin nerede görüneceğini düzgün rastgele
+  desenler belirler: geniş açık çim bölgeleri, aşınmış yamalar ve yol.
+- Yol, insanın `takip_testi` rotasında gerçekten yürüdüğü yerden geçer ve 3,2 m genişliğindedir. Üstünde toprak
+  vardır; iki yanında 1,2 m'ye kadar aşınmış çim şeridine karışır; kenarı çeyrek metre kadar içeri dışarı oynar.
+- Her fotoğraf küçük hücreler hâlinde, her hücrede rastgele döndürülüp kaydırılarak döşenir; böylece fotoğrafın
+  kendi tekrarı yukarıdan bakınca ızgara gibi görünmez.
+- Renkler önceki simülasyondakinin 1,37 katı aydınlıktır (bu simülasyonda çim, koyu renkli dron zeminde seçilsin
+  diye açılmıştı).
+- Aynı girdiler her bilgisayarda aynı resimleri verir.
+
+Rota değişirse zemin yeniden üretilir (yaklaşık 4 dakika sürer):
+
+1. Simülasyonu açın ve dronu kaldırın.
+2. Kaydı başlatın: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
+3. Rotayı başlatın: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`
+4. İnsan rotayı bitirince kaydı Ctrl+C ile durdurun.
+5. Zemini üretin: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`
+
+Betik NumPy ve Pillow kullanır; yalnız zemini yeniden üreten kişide gerekir, simülasyonu çalıştırmak için gerekmez.
+
+Bilinen sınırlar: zemin düzdür (tümsek, çukur, tekerlek izi yok); çimler düz resimdir (yükseklikleri yok); resimler
+pikseli 1,2 cm olacak ayrıntıdadır, yere çok yakından bakınca bulanık görünür; rotanın batı ucunda daire ile geri
+dönüş aynı yerden geçtiği için yol orada genişler; `model_testi` rotası ve klavyeyle sürüş için yol yoktur.

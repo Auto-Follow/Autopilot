@@ -818,3 +818,48 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - "Panel açıkken simin hızı ≥ 0,99" ölçütü bugün tutmuyor (0,97); çözüm yolu `panel.md`'nin açık konularında.
 - Qt paketleri `tez/env/VERSIONS.md`'de yok; kod yazılmadan önce repo sorumlusuna sorulacak.
 - Panelin depodaki yeri ve adı belli değil.
+
+## Adım 24 — Zemin eski simdeki gibi; `takip_testi` rotasının geçtiği yerde toprak yol (22.11.2026)
+
+**Ne yapıldı**
+- Yeni model `tez/sim/models/zemin/`: `duz_alan` dünyasının zemini. Rotanın çevresindeki 120 m × 120 m'lik alan
+  25 parçadan oluşur (her biri 24 m, kendi resmiyle); dışı 48 m'de bir tekrarlanan tek resimdir.
+- Zeminde iki tür çim (koyu ve açık bölgeler), yer yer aşınmış yamalar ve toprak yol vardır. Yol, insanın
+  `takip_testi` rotasında yürüdüğü yerden geçer; 3,2 m genişliğindedir; kenarı düzensizdir ve iki yanında aşınmış
+  çim şeridine karışır.
+- Yeni betik `tez/sim/zemin_uret.py` zemini üretir: dört kamu malı fotoğrafı (sık çim, açık çim, aşınmış çim,
+  toprak) rastgele desenlerle karıştırır. Yolun yerini, insan rotayı yürürken tutulan gerçek değer kaydından alır.
+- `duz_alan.sdf`: zeminin eski çim resmi çıktı, yerine `zemin` modeli eklendi. Üstünde durulan düzlem değişmedi.
+- `tez/sim/models/cim_zemin/` silindi (Adım 7'deki tek çim fotoğrafı; artık kullanılmıyor).
+- Kaynaklar ve yeniden üretme adımları `models/zemin/KAYNAK.md`'de. Üretilen resimler depoda durur; kimsenin
+  kendi bilgisayarında üretmesi gerekmez.
+
+**Benim tespitlerim ve kararlar**
+- Yolu ben istedim: insanın nereye doğru yürüyeceği görülebilsin.
+- Önce çimin üstüne ayrı bir şerit olarak denendi (tek doku, sonra üç katman); ikisi de yapıştırma gibi durdu.
+  Eski simdeki yol çok daha gerçekçiydi: orada yol zeminin resmine boyanmıştı.
+- Bu yüzden eski simin zemin tarifi aynen alındı (ağaçlar hariç). Tarifi değiştiren denemeleri beğenmedim.
+- Yol yalnız `takip_testi`'nde olsun dedim. Genişliği eski simdekinin iki katı yaptırdım (3,2 m).
+- Renkler eski simdekinin 1,37 katı aydınlık: bu simde çimi açmıştım (Adım 7), palet öyle kaldı.
+- Üretilen resimlerin depoda durmasını Claude önerdi, kabul ettim: herkeste aynı olur, kimseye paket kurdurmaz.
+- Kendi simimde dronu kaldırıp insanı `takip_testi`'nde yürüttüm; zemin ve yol güzel görünüyor.
+
+**Ne görüldü**
+- Zemin projede `python3 tez/sim/zemin_uret.py <kayıt>` ile üretildi (yaklaşık 4 dakika); 26 resim ve 26 ağ,
+  beğendiğim deneme üretimiyle bayt bayt aynı çıktı.
+- Projedeki dünya penceresiz açıldı: `zemin` yüklendi, hata yok; insan `takip_testi`'nde yolun üstünde yürüdü.
+- Kamera görüntüsü alınırken sim hızı 1,000 ve saniyede 30 kare; düz çimdekiyle aynı. Simin belleği 551 MB'tan
+  589 MB'a çıktı.
+- `tez/sim/kur.sh` çalıştırılmadan sim açılmadı (`Unable to find uri[model://zemin]`); `kur.sh`'tan sonra açıldı.
+- `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
+
+**Bilinen sınırlar**
+- Rota dosyası değişirse zemin yeniden üretilmelidir; betik NumPy ve Pillow ister (yalnız üreten kişide).
+- Depo yaklaşık 40 MB büyüdü; rota her değiştiğinde yeniden büyür.
+- Bu dalı alan herkes bir kez `tez/sim/kur.sh` çalıştırmalıdır; yoksa sim zemini bulamaz ve açılmaz. `kur.sh`
+  silinen `cim_zemin` modelinin eski bağlantısını kaldırmaz (zararsız, boşta kalır).
+- Resimler pikseli 1,2 cm olacak ayrıntıdadır; yere çok yakından bakınca bulanık görünür.
+- `model_testi` ve klavyeyle sürüş için yol yoktur; yol sahnede hep durur.
+- Rotanın batı ucunda daire ile geri dönüş aynı yerden geçtiği için yol orada genişler.
+- Eski simdeki ağaçlar alınmadı.
+- Kılavuzdaki kamera resimleri bu zeminden önce çekildi.

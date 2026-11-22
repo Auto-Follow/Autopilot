@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Makes the ground of the world duz_alan (tez/sim/models/zemin): grass with a dirt path where the person walks on
+the route takip_testi.
+
+    python3 tez/sim/zemin_uret.py <record of the walked route .csv> [<folder of the model>]
+
+A real field is not one photo repeated every 1.4 m, and a trodden path is not a strip with a clean edge. The ground
+is therefore painted into pictures, one for every 24 m x 24 m piece of the 120 m x 120 m around the route:
+
+    - four photos of ground are mixed: dense grass, lighter and drier grass, worn grass, bare earth;
+    - where each one shows is decided by smooth random patterns ("noise"): broad areas of lighter grass, worn
+      patches, and the path: bare earth on the path, fading into a strip of worn grass on both sides, with an edge
+      that wanders in and out;
+    - every photo is laid in small cells, each turned and shifted at random and blended with its neighbours, so
+      that the photo's own repeat does not show from above.
+
+Outside the 120 m x 120 m the ground is one picture of 48 m that repeats (seen from far away only). The recorded
+route is a file written by gercek_degerler.py while the person walked the route once (columns person_x, person_y,
+route). The same numbers always give the same pictures. The steps are in tez/sim/models/zemin/KAYNAK.md.
+
+The recipe is the one of the earlier simulation of this project (its world "cayir"), without the trees.
+"""
+import csv
+import math
+import pathlib
+import sys
+
+import numpy as np
+from PIL import Image
+
+SEED = 3                # the random patterns; another number gives another field
+CENTRE = (30.0, 18.0)   # [m] middle of the detailed area: the middle of the route takip_testi
+SIZE = 120.0            # [m] side of the detailed area
+WHOLE = 500.0           # [m] side of the whole ground
+PATH_WIDTH = 3.2        # [m]
+PIECE = 24.0            # [m] side of one piece of the detailed area
+PIECE_PIXELS = 2048     # one picture: 1.19 cm for every pixel, about what the camera of the drone resolves from 10 m
+MARGIN = 16             # [pixels] every picture also holds this much of its neighbours, or thin seams show between them
+FAR = 48.0              # [m] side of the repeating picture of the ground outside the detailed area
+FAR_PIXELS = 1680
+SEAM = 0.15             # how wide neighbouring cells of a photo blend into each other (share of a cell)
+COARSE = 8              # [pixels] the noise is worked out this coarsely and filled in between
+JPEG_QUALITY = 90
+
+# The photos: file, its real size [m], the mean colour it is brought to, and a number that sets its random pattern.
+# The mean colours are those of the earlier simulation times 1.37: the grass of this simulation is that much lighter.
+PHOTOS = {
+    "grass": ("Grass001_1K-JPG_Color.jpg", 1.4, (0.411, 0.548, 0.247), 0),
+    "light_grass": ("Grass004_1K-JPG_Color.jpg", 1.4, (0.548, 0.617, 0.274), 1),
+    "worn": ("Ground037_1K-JPG_Color.jpg", 2.1, (0.493, 0.493, 0.301), 2),
+    "earth": ("dry_mud_field_001_diff_1k.jpg", 3.0, (0.548, 0.466, 0.356), 4),
+}
+
+
+# --- the path ------------------------------------------------------------------------------------------------------
+
+def route_points(record):
+    """The walked route as points about one metre apart, from the record of gercek_degerler.py."""
+    rows = [r for r in csv.DictReader(open(record)) if r["route"]]
+    points = [(float(r["person_x"]), float(r["person_y"])) for r in rows]
+    kept = [points[0]]
+    for p in points[1:]:
+        if math.dist(kept[-1], p) >= 1.0:
+            kept.append(p)
+    kept.append(points[-1])
+    return np.array([[float(f"{x:.2f}"), float(f"{y:.2f}")] for x, y in kept])  # to the centimetre
+
+
+def smooth_line(pts, step=0.25):
+    """A smooth curve through the points (Catmull-Rom), as points about every `step` metres."""
+    p = np.vstack([2 * pts[0] - pts[1], pts, 2 * pts[-1] - pts[-2]])
+    out = []
+    for i in range(1, len(p) - 2):
+        n = max(2, int(np.hypot(*(p[i + 1] - p[i])) / step))
+        s = np.linspace(0, 1, n, endpoint=False)[:, None]
+        p0, p1, p2, p3 = p[i - 1], p[i], p[i + 1], p[i + 2]
+        out.append(
+            0.5
+            * (2 * p1 + (-p0 + p2) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s**2 + (-p0 + 3 * p1 - 3 * p2 + p3) * s**3)
+        )
+    out.append(pts[-1:])
+    return np.vstack(out)
+
+
+def path_distance(line, x, y):
+    """Distance [m] from each point to the edge of the path: negative on the path, positive on the grass."""
+    q = np.stack([x.ravel(), y.ravel()], axis=1)
+    a, b = line[:-1], line[1:]
+    ab = b - a
+    ab2 = np.maximum((ab**2).sum(axis=1), 1e-12)
+    d = np.full(len(q), np.inf)
+    for k in range(0, len(a), 256):  # in portions, to keep the arrays small
+        s = slice(k, k + 256)
+        t = np.clip(((q[:, None, :] - a[None, s]) * ab[None, s]).sum(axis=2) / ab2[None, s], 0, 1)
+        nearest = a[None, s] + t[..., None] * ab[None, s]
+        d = np.minimum(d, np.sqrt(((q[:, None, :] - nearest) ** 2).sum(axis=2)).min(axis=1))
+    return d.reshape(x.shape) - PATH_WIDTH / 2
+
+
+# --- noise: smooth random patterns ------------------------------------------------------------------------------------
+
+def scramble(ix, iy, seed):
+    """A number between 0 and 1 for every pair of whole numbers; always the same for the same pair and seed."""
+    m = np.uint64(0xFFFFFFFF)
+    h = (ix.astype(np.int64).astype(np.uint64) * np.uint64(0x27D4EB2D)) & m
+    h = (h ^ (iy.astype(np.int64).astype(np.uint64) * np.uint64(0x165667B1))) & m
+    h = (h + np.uint64((seed * 0x9E3779B9) & 0xFFFFFFFF)) & m
+    for mult in (0x2C1B3C6D, 0x297A2D39):
+        h = (h ^ (h >> np.uint64(15))) & m
+        h = (h * np.uint64(mult)) & m
+    h = h ^ (h >> np.uint64(15))
+    return h.astype(np.float64) / 4294967296.0
+
+
+def bumps(x, y, size, seed, period=None):
+    """Smooth noise between -1 and 1 with bumps about `size` metres apart; repeats every `period` metres if given."""
+    n = max(1, round(period / size)) if period else None
+    if n:
+        size = period / n  # a whole number of bumps in one period
+    gx, gy = x / size, y / size
+    ix, iy = np.floor(gx), np.floor(gy)
+    fx, fy = gx - ix, gy - iy
+    ux, uy = fx * fx * fx * (fx * (fx * 6 - 15) + 10), fy * fy * fy * (fy * (fy * 6 - 15) + 10)
+
+    def corner(dx, dy):
+        cx, cy = ix + dx, iy + dy
+        if n:
+            cx, cy = np.mod(cx, n), np.mod(cy, n)
+        return scramble(cx, cy, seed)
+
+    top = corner(0, 0) * (1 - ux) + corner(1, 0) * ux
+    bottom = corner(0, 1) * (1 - ux) + corner(1, 1) * ux
+    return 2 * (top * (1 - uy) + bottom * uy) - 1
+
+
+def noise(x, y, size, seed, layers=3, period=None):
+    """Bumps of several sizes on top of each other (each layer half as large and half as strong)."""
+    total, strength, norm = np.zeros_like(x), 1.0, 0.0
+    for k in range(layers):
+        total += strength * bumps(x, y, size / 2**k, seed + 1013 * k, period)
+        norm += strength * strength
+        strength *= 0.5
+    return total / math.sqrt(norm) * 1.7
+
+
+def ramp(start, end, v):
+    """0 at `start`, 1 at `end`, smooth in between."""
+    t = np.clip((v - start) / (end - start), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+# --- the photos -----------------------------------------------------------------------------------------------------
+
+class Photo:
+    """One photo of ground at the size it has in the pictures, turned four ways.
+
+    A photo is a little darker in one corner than in another; repeated, that shows as a grid from above. These
+    broad differences are taken out, and the photo is brought to its mean colour."""
+
+    def __init__(self, file, size, mean, metres_per_pixel, pixels=None):
+        n = pixels or max(8, round(size / metres_per_pixel))
+        a = np.asarray(Image.open(file).convert("RGB").resize((n, n), Image.LANCZOS), dtype=np.float64) / 255.0
+        f = np.fft.fftfreq(n)
+        low = np.exp(-2 * (np.pi * n / 4) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+        blurred = np.real(np.fft.ifft2(np.fft.fft2(a, axes=(0, 1)) * low[..., None], axes=(0, 1)))
+        a = (a - blurred) + a.mean(axis=(0, 1))
+        a = a * (np.array(mean) / a.mean(axis=(0, 1)))
+        self.n = n
+        self.turned = np.stack([np.rot90(a, k) for k in range(4)]).astype(np.float32)
+
+    def laid(self, gx, gy, seed, period=None):
+        """The colour at the pixels (gx to the east, gy to the north). The ground is cut into cells about 0.7 photos
+        wide; each cell shows the photo turned by a random quarter turn and shifted at random, and neighbouring
+        cells blend over a narrow seam."""
+        m = max(1, round(period / (0.7 * self.n))) if period else None
+        cell = period / m if m else 0.7 * self.n
+        out = 0.0
+        cols, rows = gx / cell, gy / cell
+        i0, j0 = np.floor(cols).astype(np.int64), np.floor(rows).astype(np.int64)
+        sx, sy = ramp(0.5 - SEAM, 0.5 + SEAM, cols - i0), ramp(0.5 - SEAM, 0.5 + SEAM, rows - j0)
+        ci = np.arange(i0.min(), i0.max() + 2)
+        cj = np.arange(j0.min(), j0.max() + 2)
+        ci_grid, cj_grid = np.meshgrid(np.mod(ci, m) if m else ci, np.mod(cj, m) if m else cj)
+        turn = (scramble(ci_grid, cj_grid, seed) * 4).astype(np.int64)
+        shift_x = (scramble(ci_grid, cj_grid, seed + 1) * self.n).astype(np.int64)
+        shift_y = (scramble(ci_grid, cj_grid, seed + 2) * self.n).astype(np.int64)
+        for di, wx in ((0, 1 - sx), (1, sx)):
+            for dj, wy in ((0, 1 - sy), (1, sy)):
+                a = (i0 + di - ci[0])[None, :]
+                b = (j0 + dj - cj[0])[:, None]
+                r = np.mod(-gy[:, None] + shift_y[b, a], self.n)
+                c = np.mod(gx[None, :] + shift_x[b, a], self.n)
+                out = out + self.turned[turn[b, a], r, c] * (wy[:, None] * wx[None, :])[..., None]
+        return out
+
+
+def fill_in(coarse, step, size):
+    """A field worked out every `step` pixels, filled in to size x size pixels."""
+    m = coarse.shape[0]
+    pos = (np.arange(size) + 0.5) / step
+    i0 = np.clip(np.floor(pos).astype(int), 0, m - 2)
+    f = (pos - i0)[:, None]
+    w = np.zeros((size, m))
+    w[np.arange(size), i0] = 1 - f[:, 0]
+    w[np.arange(size), i0 + 1] = f[:, 0]
+    return w @ coarse @ w.T
+
+
+# --- painting ---------------------------------------------------------------------------------------------------------
+
+def paint(photos, line, x0, y0, size, pixels, detailed=True):
+    """The picture (pixels x pixels) of the square of ground [x0, x0 + size] x [y0, y0 + size]; the first row is
+    its north edge. Outside the detailed area (detailed = False) there is only grass, and the picture repeats."""
+    count = pixels // COARSE + 1
+    cx = x0 + np.arange(count) * COARSE * size / pixels
+    cy = y0 + size - np.arange(count) * COARSE * size / pixels
+    x, y = np.meshgrid(cx, cy)
+    period = None if detailed else size
+
+    # how much of each kind of ground shows where
+    light = ramp(-0.6, 0.9, noise(x, y, 18.0, SEED + 101, 3, period))            # broad areas of lighter grass
+    worn = 0.7 * ramp(0.9, 1.7, noise(x, y, 7.0, SEED + 202, 4, period))          # worn patches
+    tone = 0.09 * noise(x, y, 30.0, SEED + 303, 3, period) + 0.04 * noise(x, y, 4.0, SEED + 404, 2, period)
+    if detailed:
+        edge = path_distance(line, x, y) + 0.25 * noise(x, y, 1.5, SEED + 505, 2)  # the edge wanders in and out
+        earth = ramp(0.15, -0.25, edge)                                           # bare earth on the path
+        beside = ramp(1.2, 0.0, edge) * (1 - earth)                               # the worn strip along the path
+
+    def full(field):
+        return fill_in(field, COARSE, pixels).astype(np.float32)
+
+    metres_per_pixel = size / pixels
+    gx = round(x0 / metres_per_pixel) + np.arange(pixels)
+    gy = round((y0 + size) / metres_per_pixel) - np.arange(pixels)
+    repeat = None if detailed else pixels
+
+    def laid(name):
+        return photos[name].laid(gx, gy, SEED + 7919 * PHOTOS[name][3], repeat)
+
+    picture = laid("grass")
+    layers = [("light_grass", 0.85 * full(light))]
+    if detailed:
+        layers += [("worn", full(worn)), ("worn", 0.8 * full(beside)), ("earth", full(earth))]
+    for name, share in layers:
+        if share.max() > 0.002:  # most pieces have no path
+            picture = picture + (laid(name) - picture) * share[..., None]
+    picture = picture * (1 + full(tone))[..., None]
+    return (np.clip(picture, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+# --- the model ----------------------------------------------------------------------------------------------------------
+
+def square_mesh(x0, y0, x1, y1, uv0=0.0, uv1=1.0):
+    return (
+        f"v {x0:.3f} {y0:.3f} 0\nv {x1:.3f} {y0:.3f} 0\nv {x1:.3f} {y1:.3f} 0\nv {x0:.3f} {y1:.3f} 0\n"
+        f"vt {uv0:.6f} {uv0:.6f}\nvt {uv1:.6f} {uv0:.6f}\nvt {uv1:.6f} {uv1:.6f}\nvt {uv0:.6f} {uv1:.6f}\nvn 0 0 1\n"
+        "f 1/1/1 2/2/1 3/3/1\nf 1/1/1 3/3/1 4/4/1\n"
+    )
+
+
+def frame_mesh(ax, ay):
+    """The ground between the detailed area and the outer edge: four rectangles; the picture repeats every FAR m."""
+    bx, by = ax + SIZE, ay + SIZE
+    h = WHOLE / 2
+    out, k = [], 0
+    for x0, y0, x1, y1 in ((-h, -h, h, ay), (-h, by, h, h), (-h, ay, ax, by), (bx, ay, h, by)):
+        for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+            out.append(f"v {x:.3f} {y:.3f} 0\nvt {x / FAR:.4f} {y / FAR:.4f}\n")
+        out.append(
+            f"f {k + 1}/{k + 1}/1 {k + 2}/{k + 2}/1 {k + 3}/{k + 3}/1\n"
+            f"f {k + 1}/{k + 1}/1 {k + 3}/{k + 3}/1 {k + 4}/{k + 4}/1\n"
+        )
+        k += 4
+    return "vn 0 0 1\n" + "".join(out)
+
+
+def visual(name):
+    return f"""      <visual name="{name}">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/{name}.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/{name}.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>"""
+
+
+def main():
+    record = sys.argv[1]
+    model = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent / "models" / "zemin"
+    source = pathlib.Path(__file__).resolve().parent / "models" / "zemin" / "kaynak"
+    if len(sys.argv) > 3:
+        source = pathlib.Path(sys.argv[3])
+    for folder in ("meshes", "materials/textures"):
+        (model / folder).mkdir(parents=True, exist_ok=True)
+    line = smooth_line(route_points(record))
+
+    metres_per_pixel = PIECE / (PIECE_PIXELS - 2 * MARGIN)
+    photos = {name: Photo(source / file, size, mean, metres_per_pixel) for name, (file, size, mean, _) in PHOTOS.items()}
+    ax, ay = CENTRE[0] - SIZE / 2, CENTRE[1] - SIZE / 2  # the south-west corner of the detailed area
+    n = round(SIZE / PIECE)
+    names = []
+    for j in range(n):
+        for i in range(n):
+            x0, y0 = ax + i * PIECE, ay + j * PIECE
+            name = f"zemin_{i}_{j}"
+            print(f"  zemin parçası {j * n + i + 1}/{n * n}", flush=True)
+            m = MARGIN * metres_per_pixel
+            picture = paint(photos, line, x0 - m, y0 - m, PIECE + 2 * m, PIECE_PIXELS)
+            Image.fromarray(picture).save(model / "materials" / "textures" / f"{name}.jpg", quality=JPEG_QUALITY)
+            uv = MARGIN / PIECE_PIXELS
+            (model / "meshes" / f"{name}.obj").write_text(square_mesh(x0, y0, x0 + PIECE, y0 + PIECE, uv, 1 - uv))
+            names.append(name)
+
+    print("  dış zemin", flush=True)
+    # outside, every photo is made to fit a whole number of times into the repeating picture
+    fits = [d for d in range(1, FAR_PIXELS + 1) if FAR_PIXELS % d == 0]
+    far = {name: Photo(source / file, size, mean, FAR / FAR_PIXELS,
+                       pixels=FAR_PIXELS // min(fits, key=lambda d: abs(d - FAR / size)))
+           for name, (file, size, mean, _) in PHOTOS.items()}
+    Image.fromarray(paint(far, line, 0.0, 0.0, FAR, FAR_PIXELS, detailed=False)).save(
+        model / "materials" / "textures" / "zemin_dis.jpg", quality=JPEG_QUALITY)
+    (model / "meshes" / "zemin_dis.obj").write_text(frame_mesh(ax, ay))
+    names.append("zemin_dis")
+
+    visuals = "\n".join(visual(name) for name in names)
+    (model / "model.sdf").write_text(f"""<?xml version="1.0"?>
+<sdf version="1.9">
+  <!-- Made by tez/sim/zemin_uret.py; do not edit by hand. The picture of the ground of the world duz_alan: grass
+       with a dirt path where the person walks on the route takip_testi. Only pictures; the world file holds the
+       plane that things stand on. -->
+  <model name="zemin">
+    <static>true</static>
+    <link name="zemin">
+{visuals}
+    </link>
+  </model>
+</sdf>
+""", encoding="utf-8")
+    (model / "model.config").write_text("""<?xml version="1.0"?>
+<model>
+  <name>zemin</name>
+  <version>1.0</version>
+  <sdf version="1.9">model.sdf</sdf>
+  <description>The ground of the world duz_alan: grass with a dirt path along the route takip_testi. Made by
+    tez/sim/zemin_uret.py from photos of ambientCG and Poly Haven (CC0); see KAYNAK.md.</description>
+</model>
+""", encoding="utf-8")
+    print(f"zemin üretildi: {model} ({n * n} parça + dış zemin)")
+
+
+if __name__ == "__main__":
+    main()

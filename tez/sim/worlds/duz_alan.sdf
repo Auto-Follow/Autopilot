@@ -34,25 +34,6 @@
             <contact/>
           </surface>
         </collision>
-        <visual name="visual">
-          <geometry>
-            <mesh>
-              <uri>model://cim_zemin/meshes/zemin.obj</uri>
-            </mesh>
-          </geometry>
-          <material>
-            <ambient>1 1 1 1</ambient>
-            <diffuse>1 1 1 1</diffuse>
-            <specular>0.05 0.05 0.05 1</specular>
-            <pbr>
-              <metal>
-                <albedo_map>model://cim_zemin/materials/textures/cim.jpg</albedo_map>
-                <metalness>0</metalness>
-                <roughness>1</roughness>
-              </metal>
-            </pbr>
-          </material>
-        </visual>
         <pose>0 0 0 0 -0 0</pose>
         <inertial>
           <pose>0 0 0 0 -0 0</pose>
@@ -71,6 +52,11 @@
       <pose>0 0 0 0 -0 0</pose>
       <self_collide>false</self_collide>
     </model>
+    <!-- What the ground looks like: grass with a dirt path where the person walks on the route takip_testi
+         (tez/sim/models/zemin, made by tez/sim/zemin_uret.py). The plane above is what things stand on. -->
+    <include>
+      <uri>model://zemin</uri>
+    </include>
     <actor name="insan">
       <pose>13 0 1.0 0 0 0</pose>
       <skin>

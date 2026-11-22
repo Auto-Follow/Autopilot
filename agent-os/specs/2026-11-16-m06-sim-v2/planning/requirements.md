@@ -15,6 +15,7 @@ Bu dosya Ahmet'in sözleriyle yazılır. Yeni bir karar verdikçe buraya eklenir
 - Sahnede **tek bir insan** olacak. Kalabalık olmayacak.
 - İnsan **kendi başına hareket etmeyecek**; yalnız benim verdiğim komutları uygulayacak.
 - İnsan, eski simdeki insanımın aynısı olacak; hareketleri çok iyiydi.
+- `takip_testi` rotasının geçtiği yerde toprak yol olacak; insanın nereye yürüyeceği görülsün.
 - Simi tek pencereden izleyip yönetebileceğim, takibe özel bir panel olacak; tasarımı `panel.md`'de.
 - Panel asla kasmayacak; hızı ölçülerek kanıtlanır. Tarayıcı sayfası değil, yerel pencere olacak.
 
