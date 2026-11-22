@@ -168,6 +168,7 @@ class Recorder:
         self.writer = csv.writer(self.file, lineterminator="\n")
         self.writer.writerow(COLUMNS)
         self.last = None        # (t, person position, drone position) of the line before
+        self.restarted = False  # the time of the simulation went back: it was started again, the record ends
         self.lines = 0
         self.shown = -1.0       # sim time of the last line printed on the screen
         self.summary = {"first": None, "last": None, "whole": 0, "part": 0, "none": 0, "near": math.inf, "far": 0.0}
@@ -201,7 +202,12 @@ class Recorder:
         if len(poses) < 2 or len(self.links) < 2 or self.camera is None:
             return
         t = message.header.stamp.sec + message.header.stamp.nsec * 1e-9
+        if self.restarted:
+            return
         if self.last is not None and t <= self.last[0]:
+            # the same moment again (paused simulation), or earlier: the simulation was started again, and a record
+            # of two runs would not make sense; main() ends this one
+            self.restarted = t < self.last[0]
             return
         person, drone = poses[self.person_name], poses[self.drone_name]
         seen = seen_by_camera(self.camera, self.links,
@@ -284,8 +290,11 @@ def main():
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(True))
     signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
-    while not stop:
+    while not stop and not recorder.restarted:
         time.sleep(0.2)
+    if recorder.restarted:
+        print("\nSimülasyon yeniden başladı; kayıt durdu. Yeni kayıt için betiği yeniden başlatın.",
+              flush=True)
     recorder.close()
 
 
