@@ -23,6 +23,7 @@ import signal
 import threading
 import time
 import xml.etree.ElementTree
+from collections.abc import Sequence
 
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
@@ -43,7 +44,7 @@ EQUATOR_RADIUS = 6378137.0
 FLATTENING = 1 / 298.257223563
 
 
-def origin_of(world):
+def origin_of(world: str) -> tuple[float, float, float]:
     """Latitude [deg], longitude [deg] and height [m] of the point (0, 0, 0) of the world, from its world file."""
     file = pathlib.Path(__file__).resolve().parent / "worlds" / f"{world}.sdf"
     place = xml.etree.ElementTree.parse(file).getroot().find("world/spherical_coordinates")
@@ -51,7 +52,7 @@ def origin_of(world):
             float(place.findtext("elevation")))
 
 
-def latitude_longitude(origin, east, north):
+def latitude_longitude(origin: Sequence[float], east: float, north: float) -> tuple[float, float]:
     """Latitude and longitude [deg] of the point this many metres east and north of the origin of the world."""
     latitude = math.radians(origin[0])
     squashed = FLATTENING * (2 - FLATTENING) * math.sin(latitude) ** 2
@@ -65,12 +66,14 @@ def latitude_longitude(origin, east, north):
 class Person:
     """Keeps the newest place of the person that Gazebo reports."""
 
-    def __init__(self, name):
+    def __init__(self, name: str) -> None:
         self.name = name
         self.lock = threading.Lock()
-        self.newest = None  # (time of the simulation [s], east [m], north [m], height of the soles [m])
+        # (time of the simulation [s], east [m], north [m], height of the soles [m])
+        self.newest: tuple[float, float, float, float] | None = None
 
-    def on_poses(self, message):
+    def on_poses(self, message: Pose_V) -> None:
+        """Keeps where the person is (Gazebo calls this 50 times a second)."""
         for pose in message.pose:
             if pose.name == self.name:
                 t = seconds(message.header.stamp)
@@ -79,7 +82,8 @@ class Person:
                 return
 
 
-def main():
+def main() -> None:
+    """Shares the position until Ctrl+C."""
     parser = argparse.ArgumentParser(description="Simülasyondaki insanın konumunu PX4'e telefon gibi paylaşır.")
     parser.add_argument("--hata", type=float, default=3.0, help="paylaşılan konumun hatası [m]; 0 = hatasız")
     parser.add_argument("--tohum", type=int, help="aynı sayı her seferinde aynı hata dizisini verir")

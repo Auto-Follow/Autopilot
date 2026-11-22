@@ -38,28 +38,33 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
 
-from sim_ortak import (BODY, CAMERA, add_sim_arguments, camera_of, camera_topic, clock_topic, link_of, pose_topic,
-                       position_of, rotation_of, seconds, seen_by_camera)
+from sim_ortak import (BODY, CAMERA, Camera, Link, Matrix, Vector, add_sim_arguments, camera_of, camera_topic,
+                       clock_topic, link_of, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
 
 NAME = b"AF_LOS"
 DATA_SIZE = 58  # how many numbers a DEBUG_FLOAT_ARRAY carries; the follow mode reads the first six
+
+# The places at one moment: time of the simulation [s], place and rotation of the drone model, hip of the person.
+Places = tuple[float, Vector, Matrix, Vector]
 
 
 class Simulation:
     """Keeps what Gazebo reports: where the drone and the person are, and when the camera takes a frame."""
 
-    def __init__(self, drone_name, person_name):
+    def __init__(self, drone_name: str, person_name: str) -> None:
         self.drone_name, self.person_name = drone_name, person_name
         self.lock = threading.Lock()
-        self.camera = None   # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
-        self.links = {}      # where the body ("base_link") and the camera ("camera_link") sit in the drone model
-        self.newest = None   # (time of the simulation [s], place and turn of the drone model, hip of the person)
+        self.camera: Camera | None = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
+        self.links: dict[str, Link] = {}   # where the body ("base_link") and the camera ("camera_link") sit in the
+                                           # drone model
+        self.newest: Places | None = None  # the places in the newest pose message
         # frames taken since the last look: the places at that moment. At most 10 s of them: while PX4 is awaited
         # nobody looks, and those frames are thrown away anyway when it is found.
-        self.frames = collections.deque(maxlen=300)
-        self.clock = None                           # [s] time of the simulation: Gazebo's clock, every physics step
+        self.frames: collections.deque[Places] = collections.deque(maxlen=300)
+        self.clock: float | None = None    # [s] time of the simulation: Gazebo's clock, every physics step
 
-    def on_poses(self, message):
+    def on_poses(self, message: Pose_V) -> None:
+        """Keeps where the drone and the person are (Gazebo calls this 50 times a second)."""
         t = seconds(message.header.stamp)
         found = {}
         for pose in message.pose:
@@ -76,24 +81,27 @@ class Simulation:
             drone, person = found[self.drone_name], found[self.person_name]
             self.newest = (t, position_of(drone), rotation_of(drone.orientation), position_of(person))
 
-    def on_clock(self, message):
+    def on_clock(self, message: Clock) -> None:
+        """Keeps the time of the simulation (Gazebo calls this after every physics step)."""
         with self.lock:
             self.clock = seconds(message.sim)
 
-    def on_camera(self, message):
+    def on_camera(self, message: CameraInfo) -> None:
+        """Notes a frame of the camera with the places at that moment."""
         # Gazebo sends this small message with every frame the camera takes; the picture itself is not needed.
         with self.lock:
             self.camera = camera_of(message)
             if self.newest is not None:
                 self.frames.append(self.newest)
 
-    def new_frames(self):
+    def new_frames(self) -> list[Places]:
+        """The frames taken since the last call, oldest first."""
         with self.lock:
             frames = list(self.frames)
             self.frames.clear()
         return frames
 
-    def now(self):
+    def now(self) -> float:
         """The time of the simulation at this moment [s], as Gazebo's clock last told it (every physics step, 4 ms).
         It is not worked out from the clock of this computer: the simulation may run slower than real time, and a
         paused simulation stands still. Until the clock has come: the time of the newest places (50 times a second),
@@ -104,7 +112,8 @@ class Simulation:
             return self.newest[0] if self.newest is not None else -math.inf
 
 
-def main():
+def main() -> None:
+    """Shares the direction until Ctrl+C."""
     parser = argparse.ArgumentParser(description="Simülasyondaki insanın yönünü PX4'e Raspberry Pi gibi paylaşır "
                                                  "(AF_LOS).")
     parser.add_argument("--gecikme", type=float, default=0.0,

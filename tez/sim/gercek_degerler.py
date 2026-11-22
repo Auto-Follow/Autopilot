@@ -26,8 +26,8 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.transport13 import Node
 
-from sim_ortak import (BODY, CAMERA, add_sim_arguments, angles_of, camera_of, camera_topic, link_of, multiply,
-                       person_topic, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
+from sim_ortak import (BODY, CAMERA, Camera, Link, Vector, add_sim_arguments, angles_of, camera_of, camera_topic,
+                       link_of, multiply, person_topic, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
 
 # The columns of the file, in their order, each with how its value is written: a number with this many decimals,
 # or "" for a text. Places are in the world of Gazebo: x east, y north, z up, in metres. Angles in radians.
@@ -60,34 +60,41 @@ COLUMNS = {
 # fmt: on
 
 
-def cell(value, form):
+def cell(value: float | str | None, form: str) -> str:
     """One value as it is written in the file: a number with the decimals of its column, a text as it is, and
     nothing for no value."""
     return "" if value is None else format(value, form)
 
 
 class Recorder:
-    def __init__(self, arguments):
+    """Writes the record: a line of COLUMNS for every pose message of Gazebo, once the camera and the links of the
+    drone are known, and a summary on the screen at the end. arguments: the options of main() (cikti, dron, insan)."""
+
+    def __init__(self, arguments: argparse.Namespace) -> None:
         self.drone_name, self.person_name = arguments.dron, arguments.insan
         # Told by Gazebo itself, so this script cannot disagree with the simulation:
-        self.camera = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
-        self.links = {}     # where the body ("base_link") and the camera ("camera_link") sit in the drone model
+        self.camera: Camera | None = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
+        self.links: dict[str, Link] = {}   # where the body ("base_link") and the camera ("camera_link") sit in the
+                                           # drone model
         self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
         self.file = open(arguments.cikti, "x", newline="")  # "x": a file that is already there is not overwritten
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
         self.writer = csv.writer(self.file, lineterminator="\n")
         self.writer.writerow(list(COLUMNS))
-        self.last = None        # (t, person position, drone position) of the line before
+        self.last: tuple[float, Vector, Vector] | None = None  # (t, person position, drone position) of the line
+                                                              # before
         self.restarted = False  # the time of the simulation went back: it was started again, the record ends
         self.lines = 0
         self.shown = -1.0       # sim time of the last line printed on the screen
         self.summary = {"first": None, "last": None, "whole": 0, "part": 0, "none": 0, "near": math.inf, "far": 0.0}
 
-    def on_camera(self, message):
+    def on_camera(self, message: CameraInfo) -> None:
+        """Keeps what the camera is (Gazebo sends it with every frame)."""
         self.camera = camera_of(message)
 
-    def on_route_state(self, message):
+    def on_route_state(self, message: StringMsg) -> None:
+        """Keeps where the person is in their route, as the plugin of the person tells it once a second."""
         # "model_testi capraz %35" while a route is followed, "rota yok" otherwise; "-": before the first section.
         # The plugin of the person writes it (InsanHareket::Announce in InsanHareket.cpp): the two have to agree.
         words = message.data.split()
@@ -96,14 +103,16 @@ class Recorder:
         else:
             self.where = ("", "", "")
 
-    def on_poses(self, message):
+    def on_poses(self, message: Pose_V) -> None:
+        """Writes the line of a pose message (Gazebo calls this 50 times a second)."""
         # Gazebo calls this from its own thread, also while close() runs and after it: close() waits for the line
         # that is being written, and no line is written after it.
         with self.lock:
             if not self.file.closed:
                 self.add_line(message)
 
-    def add_line(self, message):
+    def add_line(self, message: Pose_V) -> None:
+        """Works out and writes the line of one pose message; called with the lock held."""
         poses = {pose.name: pose for pose in message.pose if pose.name in (self.drone_name, self.person_name)}
         for pose in message.pose:
             if pose.name in (BODY, CAMERA):  # fixed in the model: the same in every message
@@ -175,7 +184,8 @@ class Recorder:
             print(f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   yön {math.degrees(bearing):+6.1f}°   "
                   f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}", flush=True)
 
-    def close(self):
+    def close(self) -> None:
+        """Closes the file and prints the summary."""
         with self.lock:
             self.file.close()
         s = self.summary
@@ -190,7 +200,8 @@ class Recorder:
               f"%{100 * s['part'] / self.lines:.0f}   hiç: %{100 * s['none'] / self.lines:.0f}")
 
 
-def main():
+def main() -> int | None:
+    """Records until Ctrl+C (or until the simulation starts again); 1 if the file is there already."""
     default = pathlib.Path.home() / "auto_follow_kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
     parser = argparse.ArgumentParser(description="Simülasyondaki gerçek değerleri (insan, dron, kamera) kaydeder.")
     parser.add_argument("--cikti", default=str(default), help="yazılacak CSV dosyası")

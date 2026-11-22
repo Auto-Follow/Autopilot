@@ -58,7 +58,7 @@ PHOTOS = {
 
 # --- the path ------------------------------------------------------------------------------------------------------
 
-def route_points(record):
+def route_points(record: str) -> np.ndarray:
     """The walked route ROUTE as points about one metre apart, from the record of gercek_degerler.py."""
     rows = [r for r in csv.DictReader(open(record)) if r["route"] == ROUTE]
     if not rows:
@@ -73,7 +73,7 @@ def route_points(record):
     return np.array([[float(f"{x:.2f}"), float(f"{y:.2f}")] for x, y in kept])  # to the centimetre
 
 
-def smooth_line(pts, step=0.25):
+def smooth_line(pts: np.ndarray, step: float = 0.25) -> np.ndarray:
     """A smooth curve through the points (Catmull-Rom), as points about every `step` metres."""
     p = np.vstack([2 * pts[0] - pts[1], pts, 2 * pts[-1] - pts[-2]])
     out = []
@@ -89,7 +89,7 @@ def smooth_line(pts, step=0.25):
     return np.vstack(out)
 
 
-def path_distance(line, x, y):
+def path_distance(line: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Distance [m] from each point to the edge of the path: negative on the path, positive on the grass."""
     q = np.stack([x.ravel(), y.ravel()], axis=1)
     a, b = line[:-1], line[1:]
@@ -106,7 +106,7 @@ def path_distance(line, x, y):
 
 # --- noise: smooth random patterns ------------------------------------------------------------------------------------
 
-def scramble(ix, iy, seed):
+def scramble(ix: np.ndarray, iy: np.ndarray, seed: int) -> np.ndarray:
     """A number between 0 and 1 for every pair of whole numbers; always the same for the same pair and seed."""
     m = np.uint64(0xFFFFFFFF)
     h = (ix.astype(np.int64).astype(np.uint64) * np.uint64(0x27D4EB2D)) & m
@@ -119,7 +119,7 @@ def scramble(ix, iy, seed):
     return h.astype(np.float64) / 4294967296.0
 
 
-def bumps(x, y, size, seed, period=None):
+def bumps(x: np.ndarray, y: np.ndarray, size: float, seed: int, period: float | None = None) -> np.ndarray:
     """Smooth noise between -1 and 1 with bumps about `size` metres apart; repeats every `period` metres if given."""
     n = max(1, round(period / size)) if period else None
     if n:
@@ -129,7 +129,7 @@ def bumps(x, y, size, seed, period=None):
     fx, fy = gx - ix, gy - iy
     ux, uy = fx * fx * fx * (fx * (fx * 6 - 15) + 10), fy * fy * fy * (fy * (fy * 6 - 15) + 10)
 
-    def corner(dx, dy):
+    def corner(dx: int, dy: int) -> np.ndarray:
         cx, cy = ix + dx, iy + dy
         if n:
             cx, cy = np.mod(cx, n), np.mod(cy, n)
@@ -140,7 +140,7 @@ def bumps(x, y, size, seed, period=None):
     return 2 * (top * (1 - uy) + bottom * uy) - 1
 
 
-def noise(x, y, size, seed, layers=3, period=None):
+def noise(x: np.ndarray, y: np.ndarray, size: float, seed: int, layers: int = 3, period: float | None = None) -> np.ndarray:
     """Bumps of several sizes on top of each other (each layer half as large and half as strong)."""
     total, strength, norm = np.zeros_like(x), 1.0, 0.0
     for k in range(layers):
@@ -150,7 +150,7 @@ def noise(x, y, size, seed, layers=3, period=None):
     return total / math.sqrt(norm) * 1.7
 
 
-def ramp(start, end, v):
+def ramp(start: float, end: float, v: np.ndarray) -> np.ndarray:
     """0 at `start`, 1 at `end`, smooth in between."""
     t = np.clip((v - start) / (end - start), 0, 1)
     return t * t * (3 - 2 * t)
@@ -164,7 +164,8 @@ class Photo:
     A photo is a little darker in one corner than in another; repeated, that shows as a grid from above. These
     broad differences are taken out, and the photo is brought to its mean colour."""
 
-    def __init__(self, file, size, mean, metres_per_pixel, pixels=None):
+    def __init__(self, file: pathlib.Path, size: float, mean: tuple[float, float, float], metres_per_pixel: float,
+                 pixels: int | None = None) -> None:
         n = pixels or max(8, round(size / metres_per_pixel))
         a = np.asarray(Image.open(file).convert("RGB").resize((n, n), Image.LANCZOS), dtype=np.float64) / 255.0
         f = np.fft.fftfreq(n)
@@ -175,7 +176,7 @@ class Photo:
         self.n = n
         self.turned = np.stack([np.rot90(a, k) for k in range(4)]).astype(np.float32)
 
-    def laid(self, gx, gy, seed, period=None):
+    def laid(self, gx: np.ndarray, gy: np.ndarray, seed: int, period: int | None = None) -> np.ndarray:
         """The colour at the pixels (gx to the east, gy to the north). The ground is cut into cells about 0.7 photos
         wide; each cell shows the photo turned by a random quarter turn and shifted at random, and neighbouring
         cells blend over a narrow seam."""
@@ -201,7 +202,7 @@ class Photo:
         return out
 
 
-def fill_in(coarse, step, size):
+def fill_in(coarse: np.ndarray, step: int, size: int) -> np.ndarray:
     """A field worked out every `step` pixels, filled in to size x size pixels."""
     m = coarse.shape[0]
     pos = (np.arange(size) + 0.5) / step
@@ -215,7 +216,8 @@ def fill_in(coarse, step, size):
 
 # --- painting ---------------------------------------------------------------------------------------------------------
 
-def paint(photos, line, x0, y0, size, pixels, detailed=True):
+def paint(photos: dict[str, Photo], line: np.ndarray, x0: float, y0: float, size: float, pixels: int,
+          detailed: bool = True) -> np.ndarray:
     """The picture (pixels x pixels) of the square of ground [x0, x0 + size] x [y0, y0 + size]; the first row is
     its north edge. Outside the detailed area (detailed = False) there is only grass, and the picture repeats."""
     count = pixels // COARSE + 1
@@ -233,7 +235,7 @@ def paint(photos, line, x0, y0, size, pixels, detailed=True):
         earth = ramp(0.15, -0.25, edge)                                           # bare earth on the path
         beside = ramp(1.2, 0.0, edge) * (1 - earth)                               # the worn strip along the path
 
-    def full(field):
+    def full(field: np.ndarray) -> np.ndarray:
         return fill_in(field, COARSE, pixels).astype(np.float32)
 
     metres_per_pixel = size / pixels
@@ -241,7 +243,7 @@ def paint(photos, line, x0, y0, size, pixels, detailed=True):
     gy = round((y0 + size) / metres_per_pixel) - np.arange(pixels)
     repeat = None if detailed else pixels
 
-    def laid(name):
+    def laid(name: str) -> np.ndarray:
         return photos[name].laid(gx, gy, SEED + 7919 * PHOTOS[name][3], repeat)
 
     picture = laid("grass")
@@ -257,7 +259,8 @@ def paint(photos, line, x0, y0, size, pixels, detailed=True):
 
 # --- the model ----------------------------------------------------------------------------------------------------------
 
-def square_mesh(x0, y0, x1, y1, uv0=0.0, uv1=1.0):
+def square_mesh(x0: float, y0: float, x1: float, y1: float, uv0: float = 0.0, uv1: float = 1.0) -> str:
+    """An OBJ mesh of the square [x0, x1] x [y0, y1] at height 0, facing up; the picture spans uv0 ... uv1."""
     return (
         f"v {x0:.3f} {y0:.3f} 0\nv {x1:.3f} {y0:.3f} 0\nv {x1:.3f} {y1:.3f} 0\nv {x0:.3f} {y1:.3f} 0\n"
         f"vt {uv0:.6f} {uv0:.6f}\nvt {uv1:.6f} {uv0:.6f}\nvt {uv1:.6f} {uv1:.6f}\nvt {uv0:.6f} {uv1:.6f}\nvn 0 0 1\n"
@@ -265,7 +268,7 @@ def square_mesh(x0, y0, x1, y1, uv0=0.0, uv1=1.0):
     )
 
 
-def frame_mesh(ax, ay):
+def frame_mesh(ax: float, ay: float) -> str:
     """The ground between the detailed area and the outer edge: four rectangles; the picture repeats every FAR m."""
     bx, by = ax + SIZE, ay + SIZE
     h = WHOLE / 2
@@ -281,7 +284,8 @@ def frame_mesh(ax, ay):
     return "vn 0 0 1\n" + "".join(out)
 
 
-def visual(name, model_name):
+def visual(name: str, model_name: str) -> str:
+    """The <visual> of one piece of the ground in model.sdf: its mesh and its picture."""
     return f"""      <visual name="{name}">
         <cast_shadows>false</cast_shadows>
         <geometry><mesh><uri>model://{model_name}/meshes/{name}.obj</uri></mesh></geometry>
@@ -294,7 +298,8 @@ def visual(name, model_name):
       </visual>"""
 
 
-def main():
+def main() -> None:
+    """Makes the pictures, meshes, model.sdf and model.config of the ground (see the top of this file)."""
     record = sys.argv[1]
     model = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent / "models" / "zemin"
     source = pathlib.Path(__file__).resolve().parent / "models" / "zemin" / "kaynak"

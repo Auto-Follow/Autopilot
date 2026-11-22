@@ -21,7 +21,8 @@ from gz.transport13 import Node
 from sim_ortak import add_sim_arguments, camera_topic, seconds
 
 
-def main():
+def main() -> int:
+    """Takes one frame and saves it; 0 if it was saved, 1 if not."""
     parser = argparse.ArgumentParser(description="Dronun kamerasından bir kare alır ve PNG olarak kaydeder.")
     parser.add_argument("--klasor", default=str(pathlib.Path.home() / "auto_follow_kayitlar"),
                         help="karenin kaydedileceği klasör")
@@ -30,10 +31,10 @@ def main():
     topic = camera_topic(arguments.dunya, arguments.dron, "image")
 
     # Gazebo calls on_image from its own thread for every frame (30 per second); the first one is kept.
-    frames = []
+    frames: list[Image] = []
     arrived = threading.Event()
 
-    def on_image(message):
+    def on_image(message: Image) -> None:
         if not arrived.is_set():
             frames.append(message)
             arrived.set()
