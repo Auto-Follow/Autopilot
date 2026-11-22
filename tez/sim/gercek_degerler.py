@@ -162,7 +162,7 @@ class Recorder:
         self.camera = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
         self.links = {}     # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
-        self.file = open(arguments.cikti, "w", newline="")
+        self.file = open(arguments.cikti, "x", newline="")  # "x": a file that is already there is not overwritten
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
         self.writer = csv.writer(self.file, lineterminator="\n")
@@ -280,7 +280,11 @@ def main():
     arguments = parser.parse_args()
     pathlib.Path(arguments.cikti).parent.mkdir(parents=True, exist_ok=True)
 
-    recorder = Recorder(arguments)
+    try:
+        recorder = Recorder(arguments)
+    except FileExistsError:
+        print(f"Bu dosya zaten var: {arguments.cikti}. Başka bir ad verin (--cikti).")
+        return 1
     node = Node()
     node.subscribe(CameraInfo, f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/camera_info",
                    recorder.on_camera)
