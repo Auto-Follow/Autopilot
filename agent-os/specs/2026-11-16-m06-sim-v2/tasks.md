@@ -883,3 +883,133 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 
 **Ne görüldü**
 - Yazılan sürümler `dpkg-query` ve `python3 -c "import numpy, PIL; ..."` ile bu bilgisayarda doğrulandı.
+
+## Adım 26 — İkinci görüşte bulunan hatalar düzeltildi (23.11.2026)
+
+**Ne yapıldı**
+- Sim, Claude'un ayrı klasörlerde çalışan ajanlarına baştan sona inceletildi: temiz bir klonda kılavuzu izleme, hata ve
+  güvenlik, bakım ve sadelik, kurallara uyum. Bulunan kesin hatalar tek tek düzeltildi; her biri ayrı commit (28
+  commit, yalnız `tez/sim/` altında 11 dosya). Her satır: dosya, ne değişti, neden.
+- `yon_paylas.py`:
+  - Sim saati artık Gazebo'nun saatinden (`/world/<dunya>/clock` topic'i, her fizik adımında gelir) okunuyor. Önce
+    bilgisayarın saatinden tahmin ediliyordu: sim gerçek zamandan yavaşken ya da bir an durunca `data[3]`'e (gecikme)
+    fazla yazılıyor, `--gecikme` kısa uygulanıyordu.
+  - `--her 0`, `--gecikme nan`, `--gorunen 2` gibi yanlış değerlerde Türkçe hata verip duruyor; önce ya çöküyor ya da
+    sessizce yanlış çalışıyordu.
+  - PX4 beklenirken tuttuğu kareler en çok 300 (10 sn); önce bellek saatte ~90 MB büyüyordu.
+- `yon_paylas.py`, `konum_paylas.py`: `kill -INT` ve `kill -TERM` ile Ctrl+C gibi duruyorlar (son satırı yazıp 0 ile).
+  Önce bir betikten arka plana atılınca `kill -INT` onları hiç durdurmuyordu; PX4 beklenirken Ctrl+C hata izi basıyordu.
+- `konum_paylas.py`: varsayılan bağlantı `udpin:127.0.0.1:14030` (K1, aşağıda).
+- `gercek_degerler.py`:
+  - Dosya kapandıktan sonra satır yazılmıyor (yazma ve kapatma tek kilit altında). Önce Ctrl+C anında gelen bir konum
+    mesajı `ValueError` basıyordu.
+  - Satırlar Python'un `csv` modülüyle yazılıyor: adında virgül olan bir rota ya da bölüm sütunları kaydırmıyor. Normal
+    kayıtlar bayt bayt aynı.
+  - Sim yeniden başlayınca (sim saati geri gidince) uyarı ve özet yazıp 0 ile çıkıyor (K2). Önce sessizce bekliyor,
+    sonra yeni denemeyi aynı dosyaya yazmayı sürdürüyordu.
+  - `--cikti` var olan bir dosyayı silmiyor: Türkçe hata ve 1 (K4).
+  - Çıkışta seyrek görülen çökme ("terminate called", çıkış 134) yok: kayıt kapanıp özet yazılınca süreç doğrudan
+    bitiriliyor (`os._exit`). Nedeni: Python kapanırken Gazebo'nun iş parçacığı hâlâ bir mesajı işliyordu.
+- `kamera_karesi.py`:
+  - Aynı nedenle çıkıştaki "terminate called without an active exception" çökmesi yok (aynı yöntem).
+  - Kare kaydedilemezse (klasör yazılamıyor, disk dolu) Türkçe hata ve 1; önce "Kaydedildi" deyip 0 ile çıkıyordu.
+  - Aynı adlı kare varsa adın sonuna `_2`, `_3` ekliyor (K4).
+- `InsanHareket` eklentisi (C++):
+  - NaN ya da sonsuz sayı içeren `cmd_vel` / `cmd_yon` komutları atılıyor, sayılıyor ve terminale seyrek bir Türkçe
+    hata satırı yazılıyor. Önce tek bir bozuk mesaj insanın yerini kalıcı olarak NaN yapıyordu.
+  - Gazebo'yla haberleşen nesne (`_node`) artık geri çağrıların kullandığı üyelerden önce yok ediliyor (C++ üyeleri
+    tanım sırasının tersiyle yok eder). Sim kapanırken yeni bir komutun silinmiş belleğe dokunabildiği an kapandı.
+  - `Announce` işlevinin, aynı adlı üyeyi gölgeleyen parametresi `_route_file` oldu; derleme uyarısız.
+  - Başlıktaki örnek bölüm `takip_testi donus` (önceki örnek `model_testi hareket` diye bir bölüm yoktu).
+- `kur.sh`:
+  - Git'in `exclude` dosyalarının yeri `git rev-parse --git-path` ile bulunuyor; önce git worktree'de (aynı deponun
+    ikinci çalışma klasörü) yarıda duruyordu.
+  - PX4'te aynı adlı gerçek bir eklenti dosyası varsa ona dokunmuyor (`ATLANDI`); önce sessizce kısayolla değiştirirdi.
+  - Boş bir klasörde `*` adlı bozuk kısayol üretmiyor (`nullglob`).
+  - PX4 derlenmemişse hiçbir şey yapmadan `HATA` yazıp 1 ile duruyor (K5); önce "bitti" deyip 0 ile çıkıyordu.
+  - `tez/sim`'i gösteren bozuk kısayolları ve onların `exclude` satırlarını siliyor (K5). Adım 24'te silinen
+    `cim_zemin` modelinin eski kısayolunu artık kaldırıyor.
+- `zemin_uret.py`:
+  - Modelin adı ve `model://` adresleri çıktı klasörünün adından; önce hep `zemin` yazıyordu (başka klasöre üretilen
+    zemin sessizce `zemin`'in resimlerini gösterirdi).
+  - Toprak yol yalnız kaydın `takip_testi` satırlarından çiziliyor; kayıtta başka rota da varsa yol yanlış çıkıyordu.
+    Bugünkü zemin bayt bayt aynı üretiliyor.
+  - Kullanım satırı üç argümanı da anlatıyor.
+- `worlds/duz_alan.sdf`: ilk yorum, PX4'ün `default.sdf`'inden neyin değiştiğini doğru sayıyor (önce "yalnız dünyanın
+  adı değişti" diyordu).
+- `models/zemin/KAYNAK.md`: zemini yeniden üretme tarifi tam: hangi komut hangi terminalde, kameralı dron neden
+  gerekli, kalkış gerekmez, rotanın bittiği nasıl anlaşılır.
+- `airframes/22001_gz_x500_kamera_35`: `FLW_TGT_DST 12` → `11.4` (K6) ve üstündeki yorum.
+
+**Benim tespitlerim ve kararlar**
+- İncelemeyi, bulguları ve düzeltmeleri Claude önerdi. Kesin hatalar simde doğrulandıktan sonra sorulmadan düzeltildi;
+  davranışı değiştirenlerde karar benim (K1–K6, 22.11.2026 gece).
+- **K1:** `konum_paylas.py` PX4'ün onboard payload bağlantısına (SITL'in araçtaki ek bir cihaz için açtığı ikinci
+  MAVLink bağlantısı: UDP 14030; `-i 1` ile açılan ikinci PX4'te 14031) geçti; `yon_paylas.py` 14540'ta kaldı. Neden:
+  iki betik aynı portu dinleyince, aynı anda başlatılırsa biri PX4'ü hiç bulmuyordu. Ekip standardında
+  (`agent-os/standards/python/companion.md`) 14540 Pi kodunundur; `yon_paylas.py` Pi gibi davrandığı için orada kalır.
+  Claude'un ilk önerisi tersiydi (`yon_paylas.py`'yi taşımak); standardı atlamıştı, düzeltildi.
+- **K2:** kayıt, sim yeniden başlayınca uyarıp düzgün kapanır.
+- **K3:** `cmd_vel`'de de 0,5 sn yeni komut gelmezse insan dursun dedim; sonra **geri aldım**. Neden: Gazebo'nun
+  Teleop paneli (gz-gui 8.4.0) `cmd_vel`'i yalnız bir şey olunca yolluyor: düğme sekmesinde tık başına tek mesaj,
+  kaydırma çubuğunda yalnız oynatılınca, klavye sekmesinde işletim sisteminin tuş tekrarıyla (ilk tekrar ~0,5 sn
+  sonra). 0,5 sn'lik zaman aşımı Teleop'u bozardı (kaynak: gz-gui 8.4.0'ın `Teleop.cc`, `Teleop.qml` dosyaları).
+  `cmd_vel` Gazebo'nun standart davranışında kalır: son komut yeni komut gelene dek geçerlidir; durdurmak için
+  Teleop'un Stop düğmesi ya da sıfır hız. Zaman aşımı yalnız `cmd_yon`'da (panelin klavyesi) var.
+- **K4:** `--cikti` var olan dosyayı silmez, hata verir; aynı adlı kareye `_2` eklenir.
+- **K5:** `kur.sh` PX4 derlenmemişse hata koduyla durur; `tez/sim`'i gösteren bozuk kısayolları temizler.
+- **K6:** takip uzaklığının ölçüsü Yusuf Kurt'unki (m15): hedefte izlenen nokta yerden 1,0 m (`AF_TGT_HGT`), açı 35°
+  → (9 − 1,0) / tan 35° = 11,4 m. PX4'ün Follow Target'ı da 11,4 m'ye ayarlandı; ikisi aynı uzaklıkta karşılaştırılır.
+  `planning/requirements.md`'deki 12,9 m cümlesinin altına not düştüm. `AF_LOS`'un gösterdiği nokta insanın ortası
+  (0,86 m) kalır; Kurt'a "simde `AF_TGT_HGT` 0,86 birebir tutar" diye yazılacak.
+- `data[3]` için Türkçe metinlerde "yaş" yerine "gecikme" denir (Kurt'un kodunda `INPUT_AGE`, AF_LOS mesajının 4.
+  sayısı). Kurt'un `auto_follow status` çıktısındaki `latency` ayrı bir şeydir: bu gecikme + mesajın PX4'e varma süresi.
+
+**Ne görüldü**
+- Düzeltmeler Claude'un ayrı klasörde açtığı penceresiz deneme simlerinde denendi (PX4'lü ve PX4'süz; kameraya sürekli
+  bir abone açıktı, standart simdeki gibi). Kesin hataların hepsi geçti:
+  - Gecikme sim saatiyle doğru: `--gecikme 80` gerçek zaman hızındaki simde de, %70 hızla giden simde de 80,0 ms
+    (önce %70 hızda gerçekte 8 ms iken 433 ms yazılıyordu). Sim 5 sn duraklatılınca 300 ms'lik gecikme en çok 304 ms.
+  - NaN komutta insan yerinde kaldı, terminalde hata satırı çıktı, ardından rota normal yürüdü.
+  - `kamera_karesi.py` 20 kez: çökme 0. Yazılamayan klasörde hata ve 1. `gercek_degerler.py` 20 durdurmada
+    `ValueError` 0, 20'sinde de çıkış 0; bütün kayıtlarda 37 sütun.
+  - `kill -INT` / `-TERM` altı durumda da 0 ve son satır. Yanlış seçeneklerde hata ve 2. PX4 bulunamazken bellek 3
+    dakikada büyümedi. Sim 8 kez açılıp kapandı, çökme yok.
+  - İki paylaşan betik PX4'ten önce ve aynı anda başlatıldı: ikisi de PX4'ü buldu (K1). Var olan kayıt dosyası korundu.
+    Derlenmemiş bir klonda `kur.sh` `HATA` ve 1. Bozuk kısayol silindi. PX4'te `FLW_TGT_DST` 11.4.
+- `AF_LOS` gecikmesi sim saatiyle (dron havada, insan `takip_testi`'nde, 5208 mesaj): ortanca 8 ms, en çok 24 ms. PX4'ün
+  aldığı değer de aynı. Adım 22'deki 11 / 23 ms bilgisayarın saatiyle yapılmış bir tahmindi. Kurt'un `latency`'si
+  ortanca 12–20 ms, en çok 40 ms.
+- Follow Target, `FLW_TGT_DST 11.4` ile (`takip_testi`'nin `duz`…`geri` bölümleri, ~3 m konum hatası, aynı tohumla iki
+  deneme): insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. 12 m'nin
+  Adım 18'deki kaydı aynı hesapla: %67,8 / %21,4, ortanca 12,1 m. "Tamamı" aynı kaldı, "hiç" ~2 yüzde puanı arttı. En
+  zayıf bölümler yine `daire` (%44–46) ve `dur_kalk` (%50–51).
+- Kurt'un modu (m15; `AF_TRK_ANG 35`, `AF_VEL_MAX 5`, `AF_K_FF 1`) rotada üç kare alınırken: gecikme yüzünden reddedilen
+  mesaj 0 (düzeltmeden önce 89–90).
+- **Kare alınınca simin bir an durmasının kökü bulundu.** Dizüstünün dış ekran kartı (AMD RX 6600M) 5 sn hiçbir şey
+  çizmeyince güç tasarrufu için uykuya geçiyor. Penceresiz deneme siminde kameraya kimse abone değilken kamera
+  çizilmiyor. Yeni bir görüntü abonesi gelince (`kamera_karesi.py`, `gz topic -e`) Gazebo kartın uyanmasını ~1 sn (ilk
+  seferde 1,2–1,5 sn) bekliyor; bu sürede sim de, onunla adım adım ilerleyen PX4 de (lockstep: ikisi birbirini
+  bekleyerek ilerler) duruyor. Eski `yon_paylas.py` gecikmeyi bilgisayarın saatiyle hesapladığı için durmadan sonraki
+  1 sn'deki 30 mesaja 1–1,4 sn gecikme yazıyordu, m15 de onları reddediyordu. Sim saatiyle ret 0. Standart
+  `make px4_sitl gz_...` siminde PX4'ün kamera yayını eklentisi kameraya sürekli abone olduğu için bu durma olmaz
+  (koddan; ölçülmedi). Yeni zemin suçsuz: eski çimli ve zeminsiz dünyada da aynısı oldu.
+
+**Bilinen sınırlar**
+- Eklentinin yok edilme sırası (yukarıda `_node`) tam çözüm değil: Gazebo'nun nesnesi o an çalışmakta olan bir geri
+  çağrının bitmesini beklemiyor; sim kapanırken çok nadiren o çağrı silinmiş belleğe dokunabilir.
+- Kayıt (K2) yeniden başlamayı ancak dronun ve insanın yeri gelince anlıyor. Dron dünyadan silinirse (PX4'süz simde
+  dünyayı sıfırlamak gibi) betik bir şey yazmadan bekliyor. Gerçek kullanımda (sim kapatılıp açılır, PX4 dronu ekler)
+  çalışıyor: 0,59 sn'de kapandı.
+- Dünya sıfırlanınca `insan_izle` (0, 0)'a gidiyor (dünya dosyasında 13, 0); rota verilince düzeliyor. Sıfırlama PX4'lü
+  simi zaten bozuyor: dünya sıfırlanmamalı.
+- `kur.sh`, gösterdiği yer `..` içeren biçimde (kısaltılmamış yolla) yazılmış bozuk bir kısayolu silmiyor. Kendi
+  kurduğu kısayollar böyle olmadığı için önemi düşük.
+- Aynı anda alınan kareler (`kamera_karesi.py` üç kez birden) aynı ada yazıyor: ad önce denetleniyor, sonra yazılıyor.
+  Sırayla alınınca `_2`, `_3` çalışıyor. Adım 28'de düzeltiliyor.
+- `cmd_vel`'de zaman aşımı yok (K3 geri alındı): komutu gönderen program kapanırsa insan son komutla yürümeyi
+  sürdürür; Teleop'ta Stop ile ya da sıfır hızla durur.
+- Kurt'un modu bu ayarlarla iki denemenin ikisinde de `donus` → `slalom` geçişinde Hold'a düştü: insan 3,5 m/s ile
+  drona doğru koşunca görüntünün altından çıkıyor (uzaklık 3,6–4,6 m), 1 sn "hedef yok" → Hold. Bu m06'dan değil;
+  Kurt'a bildirilecek.
+- Penceresiz denenemeyenler: Teleop paneli, QGC'de mod seçimi, pencereli standart sim.
