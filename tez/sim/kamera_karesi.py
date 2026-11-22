@@ -8,6 +8,7 @@ Run it while the simulation is running, with the Python of .venv-tez (OpenCV and
     ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python kamera_karesi.py   # writes ~/auto_follow_kayitlar/kare_<t>.png
 """
 import argparse
+import os
 import pathlib
 import sys
 import threading
@@ -62,4 +63,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    # Leave without shutting Python down: the thread of gz-transport may be inside on_image with a later frame, and
+    # Python ends such a thread in a way that makes C++ call std::terminate ("terminate called without an active
+    # exception", exit code 134). The frame is on the disk already; only what was printed has to be written out.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
