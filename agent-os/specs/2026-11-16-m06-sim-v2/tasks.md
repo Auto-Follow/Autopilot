@@ -1013,3 +1013,86 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   drona doğru koşunca görüntünün altından çıkıyor (uzaklık 3,6–4,6 m), 1 sn "hedef yok" → Hold. Bu m06'dan değil;
   Kurt'a bildirilecek.
 - Penceresiz denenemeyenler: Teleop paneli, QGC'de mod seçimi, pencereli standart sim.
+
+## Adım 27 — Ortak modül `sim_ortak.py`, tip ipuçları, ruff ve testler (23.11.2026)
+
+**Ne yapıldı**
+- Yeni dosya `tez/sim/sim_ortak.py`: betiklerin paylaştığı değerler ve hesaplar tek yerde (K7). İçinde:
+  - Simdeki adlar: dünya `duz_alan`, dron `x500_kamera_35_0`, `insan_izle`, actor `insan`, dronun `base_link`'i,
+    kameranın `camera_link`'i ve sensörü `imager`. `--dunya`, `--dron`, `--insan` seçenekleri her betikte aynı
+    varsayılan ve aynı yardım metniyle buradan gelir.
+  - İnsanın ölçüleri: kalça yerden 1,0 m (Gazebo insanın yerini kalçasından bildirir), boy 1,72 m, omuz eninin yarısı
+    0,25 m.
+  - Topic adları (konum, sim saati, kamera, insanın komutları), sim zamanını saniyeye çevirme, `camera_info`'yu ve
+    dronun parçalarının (link) yerini okuma.
+  - Kameranın insandan ne gördüğünü bulan hesap (`seen_by_camera` ve dönüş hesapları); `gercek_degerler.py`'den aynen
+    taşındı.
+  - Yalnız Python'un kendi kütüphanesini kullanır, Gazebo'yu içe aktarmaz: testler simsiz çalışır.
+
+  Önce aynı değer betiklerde ayrı ayrı yazılıydı (`duz_alan` 4, `x500_kamera_35_0` 3 kez, kalça 1,0 iki betikte); biri
+  değişip öbürü unutulursa betik hiçbir uyarı vermeden yanlış çalışırdı. Yalnız bir betiğin kullandığı değerler
+  (portlar, `AF_LOS` adı, telefonun hata sayıları) kendi betiğinde kaldı.
+- `gercek_degerler.py`: kayıt satırı tek tablodan yazılıyor (`COLUMNS`: her sütunun adı, nasıl yazılacağı ve anlamı,
+  dosyadaki sırasıyla). Önce sütun adları ve değerleri, elle aynı sırada tutulan iki ayrı listeydi; biri kayarsa bütün
+  sütunlar sessizce kayardı. Artık değeri unutulan bir sütun hata verip durur.
+- Tip ipuçları (her argümanın ve dönen değerin türü kodda yazılı): beş betiğin bütün işlevlerinde. Herkese açık her
+  işlev ve sınıfa kısa bir açıklama (docstring). Standart (`agent-os/standards/global/coding-style.md`) ikisini de
+  istiyor.
+- ruff (Python kodunu biçimleyen ve hata arayan araç; 0.16.9, `tez/env/analiz-requirements.txt`'te sabit): ayarı
+  `tez/sim/ruff.toml`, eski simin ve Vision'ın tarifiyle (satır en çok 120 karakter, Python 3.12; kurallar E, F, W, I,
+  B, UP, N, ANN). Ayar çatının kökünde değil (kural 8). Bütün betiklere `ruff format` uygulandı; `ruff check` temiz.
+- Testler `tez/sim/testler/` altında (pytest; 61 test). Sim, PX4 ve donanım gerekmez: Gazebo'nun ve PX4'ün yerine
+  `sahte.py` geçer (gerçek Gazebo mesajlarını kurar, MAVLink baytlarını pymavlink'le paketler, sanal bir saat yürütür).
+  - `test_sim_ortak.py` (14): kamera hesabı elle hesaplanan değerlerle: kameranın ekseni üstündeki insan görüntünün tam
+    ortasında; bilinen bir yerin pikseli ve yönü; kenardaki insan kısmen görünür; kameranın arkasındaki görünmez; yön
+    hep 1 uzunlukta ve PX4 gövde ekseninde (ileri, sağ, aşağı).
+  - `test_tek_kaynak.py` (4): `sim_ortak.py`'deki adlar ve kalça yüksekliği dünya dosyası, kamera modeli, airframe ve
+    eklentideki değerlerle aynı.
+  - `test_yon_paylas.py` (10): gönderilen baytlar pymavlink'le geri okunur: `AF_LOS` biçimi, yön, gecikme (sim %70
+    hızla giderken de 80 ms), sıra numarası, hedef var / yok; yanlış seçeneklerde hata.
+  - `test_konum_paylas.py` (2): `FOLLOW_TARGET`'teki konum, yükseklik, hız ve hata; aynı `--tohum` aynı hata dizisi.
+  - `test_rotalar.py` (22): iki rota dosyasının her satırı eklentinin okuma kurallarına uyuyor; hiçbir hız eklentinin
+    sınırını (6 m/s) aşmıyor; her bölümün adı tek.
+  - `test_gercek_degerler.py` (6), `test_kamera_karesi.py` (3): kayıt tablosu, virgüllü adlar, sim yeniden başlayınca
+    kaydın bitmesi, var olan dosya; karenin kaydı, `_2`.
+- Çalıştırma, deponun kökünden:
+
+      /home/ahmet/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m pytest tez/sim/testler
+      /home/ahmet/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff check --config tez/sim/ruff.toml tez/sim
+
+**Benim tespitlerim ve kararlar**
+- **K7:** ortak modül, gerçekçilik işinden (Aşama 3: başka insan modeli, başka dünya) önce yapılır; o işte değişecek
+  değerler tek yerde olsun. İçeriğini Claude önerdi.
+- **K8:** standartlara uyum: spec.md, küçük pytest testleri (standart: "yeni özellik testsiz birleştirilmez"), tip
+  ipuçları ve ruff, kısa commit başlığı (Adım 25'ten beri ilk satır en çok 72 karakter, ayrıntı gövdede). Hepsini Claude
+  önerdi; "ne öneriyorsan yapabilirsin" dedim.
+- Yeni paket gerekmedi: pytest 9.1.1, ruff 0.16.9 ve OpenCV `tez/env/analiz-requirements.txt`'te, pymavlink
+  `.venv-tez`'te.
+
+**Ne görüldü**
+- Davranışın aynı kaldığı, her alt adımdan sonra betikleri değişiklikten önceki hâlleriyle aynı mesajlarla çalıştırıp
+  çıktıları karşılaştırarak gösterildi (Claude'un ayrı klasöründe):
+  - Sahte Gazebo ve PX4'le 20 senaryo (dron dönüp eğiliyor, insan uzaklaşıp dronun altından geçiyor, sim yeniden
+    başlıyor, sim %70 hızla gidiyor, PX4 yok): ekran, CSV, MAVLink baytları ve PNG'lerden oluşan 77 dosyanın 77'si bayt
+    bayt aynı.
+  - Gerçek Gazebo haberleşmesi ve UDP ile: 300 satırlık kayıt, PX4'e giden 300 `AF_LOS` ve 100 `FOLLOW_TARGET` bayt bayt
+    aynı; betikler deponun kökünden de `tez/sim` içinden de çalışıyor.
+  - `--help` ve hata mesajları aynı (20 dosyanın 19'u; tek fark `zemin_uret.py`'nin argümansız çalıştırılınca verdiği
+    hatadaki satır numaraları).
+  - Zemin baştan üretildi: 54 dosya depodaki zeminle bayt bayt aynı.
+- Testlerin hatayı gerçekten yakaladığı denendi: Adım 26'daki düzeltmeler tek tek geri alınınca her biri en az bir
+  testi kırdı (ör. sim saati kullanılmayınca 2, kalça 0,95 m yapılınca 6 test).
+- `ruff format --check`: 17 dosya biçimli; `ruff check`: temiz; `pytest`: 61 testin hepsi geçti (0,7 sn).
+- Her commit kendi başına çalışıyor: ruff ayarından sonra ruff temiz, testler eklendikçe 18 → 30 → 52 → 61 geçiyor.
+
+**Bilinen sınırlar**
+- Dünya dosyasındaki kalça yüksekliği ve eklentinin topic adları Python'dan okunamıyor (o dosyalara bu adımda
+  dokunulmadı). Tek kaynak yerine `test_tek_kaynak.py` onları her test çalışmasında `sim_ortak.py` ile karşılaştırıyor.
+- Testler Gazebo'nun ve PX4'ün yerine sahte düzenek kullanır; simin kendisini sınamaz (sim denemeleri Adım 26'daki gibi
+  ayrıca yapılır).
+- Yan bulgu, düzeltilmedi: `konum_paylas.py` `FOLLOW_TARGET`'i 0,25 sn'de değil 0,26 sn'de bir gönderiyor (saniyede
+  ~3,85; ekranı "4" diyor), çünkü zamanı 20 ms'de bir gelen konum mesajlarıyla denetliyor. Davranış değişikliği olduğu
+  için bana sorulacak.
+- `ruff format`'ın uygulandığı commit büyük (313 satır eklendi, 140 çıktı); anlam değişikliği yukarıdaki bayt bayt
+  karşılaştırmayla dışlandı.
+- Testler çalışınca `tez/sim` altında `.pytest_cache` ve `__pycache__` oluşur; git'te görünmez.
