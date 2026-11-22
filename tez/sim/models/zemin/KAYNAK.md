@@ -30,13 +30,19 @@ Tarif, bu projenin önceki simülasyonundaki (`cayir` dünyası) zeminin tarifid
   diye açılmıştı).
 - Aynı girdiler her bilgisayarda aynı resimleri verir.
 
-Rota değişirse zemin yeniden üretilir (yaklaşık 4 dakika sürer):
+Rota değişirse zemin yeniden üretilir (üretim yaklaşık 4 dakika sürer). Komutlar deponun kökünden (`Autopilot/`)
+çalıştırılır; `tez/sim/kur.sh` daha önce bir kez çalıştırılmış olmalıdır.
 
-1. Simülasyonu açın ve dronu kaldırın.
-2. Kaydı başlatın: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
-3. Rotayı başlatın: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`
-4. İnsan rotayı bitirince kaydı Ctrl+C ile durdurun.
-5. Zemini üretin: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`
+1. Simülasyonu kameralı dronla açın: `make px4_sitl gz_x500_kamera_35_duz_alan`. Dronu kaldırmak gerekmez. Kamerasız
+   dronla (`gz_x500_duz_alan`) kayıt boş kalır: `gercek_degerler.py` dronun kamerasının bilgisi gelmeden satır yazmaz.
+2. İkinci bir terminalde kaydı başlatın: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
+3. Üçüncü bir terminalde rotayı başlatın: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`.
+   Bunu sim açıldıktan sonra, insan başka bir rota yürümeden ya da klavyeyle sürülmeden yapın: rota insanın durduğu
+   yerden başlar.
+4. İnsan rotayı bitirince kaydı Ctrl+C ile durdurun. Rota bitince kaydın ekran satırları `rota yok` ile biter
+   (`takip_testi` yaklaşık 2 dakika 43 saniye sürer).
+5. Zemini üretin: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`. Resimler ve ağlar bu klasördekilerin üzerine yazılır;
+   yeni zemin, sim yeniden açılınca görünür. Değişen dosyaları commit edin.
 
 Betik NumPy ve Pillow kullanır; yalnız zemini yeniden üreten kişide gerekir, simülasyonu çalıştırmak için gerekmez.
 
