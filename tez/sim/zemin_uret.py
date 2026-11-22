@@ -29,6 +29,7 @@ import numpy as np
 from PIL import Image
 
 SEED = 3                # the random patterns; another number gives another field
+ROUTE = "takip_testi"   # the route whose walked way becomes the dirt path (other rows of the record are left out)
 CENTRE = (30.0, 18.0)   # [m] middle of the detailed area: the middle of the route takip_testi
 SIZE = 120.0            # [m] side of the detailed area
 WHOLE = 500.0           # [m] side of the whole ground
@@ -55,8 +56,11 @@ PHOTOS = {
 # --- the path ------------------------------------------------------------------------------------------------------
 
 def route_points(record):
-    """The walked route as points about one metre apart, from the record of gercek_degerler.py."""
-    rows = [r for r in csv.DictReader(open(record)) if r["route"]]
+    """The walked route ROUTE as points about one metre apart, from the record of gercek_degerler.py."""
+    rows = [r for r in csv.DictReader(open(record)) if r["route"] == ROUTE]
+    if not rows:
+        sys.exit(f"Kayıtta {ROUTE} rotasının satırı yok: {record}\nKaydı insan {ROUTE} rotasını yürürken "
+                 "alın (tez/sim/models/zemin/KAYNAK.md, yeniden üretme adımları).")
     points = [(float(r["person_x"]), float(r["person_y"])) for r in rows]
     kept = [points[0]]
     for p in points[1:]:
