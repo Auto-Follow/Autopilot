@@ -29,27 +29,41 @@ from gz.transport13 import Node
 from sim_ortak import (BODY, CAMERA, add_sim_arguments, angles_of, camera_of, camera_topic, link_of, multiply,
                        person_topic, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
 
-# The columns of the file. Places are in the world of Gazebo: x east, y north, z up, in metres. Angles in radians.
-COLUMNS = [
-    "t",                                                 # [s] time of the simulation
-    "person_x", "person_y", "person_z",                  # the soles of the person
-    "person_yaw", "person_speed",                        # the way they face (0 = east, + = to the left); [m/s]
-    "drone_x", "drone_y", "drone_z",                     # the body of the drone (base_link)
-    "drone_roll", "drone_pitch", "drone_yaw",            # as Gazebo counts: yaw 0 = east, + = left; pitch + = nose down
-    "drone_qw", "drone_qx", "drone_qy", "drone_qz",      # the same turn as a quaternion: body (x forward, y left,
-                                                         # z up) -> world
-    "drone_speed",                                       # [m/s]
-    "camera_x", "camera_y", "camera_z",                  # the camera
-    "ground_distance", "range",                          # drone to person along the ground; camera to their middle
-    "bearing", "elevation",                              # the person seen from the drone: + = right of the nose; - = below
-    "los_x", "los_y", "los_z",                           # direction camera -> middle of the person, length 1, in the
-                                                         # body axes of PX4: forward, right, down
-    "center_u", "center_v",                              # [pixels] their middle in the picture: from the left, from the top
-    "box_u_min", "box_v_min", "box_u_max", "box_v_max",  # [pixels] box around them; may reach outside the picture
-    "visible",                                           # 0 ... 1: the share of the person that is inside the picture
-    "route", "section", "progress",                      # where the person is in their route: the route file, the
-                                                         # section, [%] of the route done (all empty with no route)
-]
+# The columns of the file, in their order, each with how its value is written: a number with this many decimals,
+# or "" for a text. Places are in the world of Gazebo: x east, y north, z up, in metres. Angles in radians.
+# fmt: off
+COLUMNS = {
+    "t": ".3f",                                               # [s] time of the simulation
+    "person_x": ".3f", "person_y": ".3f", "person_z": ".3f",  # the soles of the person
+    "person_yaw": ".4f", "person_speed": ".3f",               # the way they face (0 = east, + = to the left); [m/s]
+    "drone_x": ".3f", "drone_y": ".3f", "drone_z": ".3f",     # the body of the drone (base_link)
+    "drone_roll": ".4f", "drone_pitch": ".4f",                # as Gazebo counts: yaw 0 = east, + = left;
+    "drone_yaw": ".4f",                                       # pitch + = nose down
+    "drone_qw": ".6f", "drone_qx": ".6f",                     # the same turn as a quaternion: body (x forward,
+    "drone_qy": ".6f", "drone_qz": ".6f",                     # y left, z up) -> world
+    "drone_speed": ".3f",                                     # [m/s]
+    "camera_x": ".3f", "camera_y": ".3f", "camera_z": ".3f",  # the camera
+    "ground_distance": ".3f", "range": ".3f",                 # drone to person along the ground; camera to their middle
+    "bearing": ".4f", "elevation": ".4f",                     # the person seen from the drone: + = right of the nose;
+                                                              # - = below
+    "los_x": ".5f", "los_y": ".5f", "los_z": ".5f",           # direction camera -> middle of the person, length 1, in
+                                                              # the body axes of PX4: forward, right, down
+    "center_u": ".1f", "center_v": ".1f",                     # [pixels] their middle in the picture: from the left,
+                                                              # from the top (empty: a part of them is behind the camera)
+    "box_u_min": ".1f", "box_v_min": ".1f",                   # [pixels] box around them; may reach outside the
+    "box_u_max": ".1f", "box_v_max": ".1f",                   # picture (empty as center_u)
+    "visible": ".3f",                                         # 0 ... 1: the share of the person inside the picture
+    "route": "", "section": "", "progress": "",               # where the person is in their route: the route file,
+                                                              # the section, [%] of the route done (all empty with no
+                                                              # route)
+}
+# fmt: on
+
+
+def cell(value, form):
+    """One value as it is written in the file: a number with the decimals of its column, a text as it is, and
+    nothing for no value."""
+    return "" if value is None else format(value, form)
 
 
 class Recorder:
@@ -63,7 +77,7 @@ class Recorder:
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
         self.writer = csv.writer(self.file, lineterminator="\n")
-        self.writer.writerow(COLUMNS)
+        self.writer.writerow(list(COLUMNS))
         self.last = None        # (t, person position, drone position) of the line before
         self.restarted = False  # the time of the simulation went back: it was started again, the record ends
         self.lines = 0
@@ -123,17 +137,30 @@ class Recorder:
         ground_distance = math.hypot(feet[0] - drone_position[0], feet[1] - drone_position[1])
         bearing = math.atan2(los[1], los[0])                         # [rad] + : the person is to the right
         elevation = math.atan2(-los[2], math.hypot(los[0], los[1]))  # [rad] - : the person is below
-        picture = ["", "", "", "", "", ""] if seen["picture"] is None else [f"{value:.1f}" for value in seen["picture"]]
+        u, v, u_min, v_min, u_max, v_max = seen["picture"] or (None,) * 6  # None: a part of them is behind the camera
+        route, section, progress = self.where
 
-        values = [f"{t:.3f}", f"{feet[0]:.3f}", f"{feet[1]:.3f}", f"{feet[2]:.3f}", f"{person_yaw:.4f}",
-                  f"{person_speed:.3f}", f"{drone_position[0]:.3f}", f"{drone_position[1]:.3f}",
-                  f"{drone_position[2]:.3f}", f"{roll:.4f}", f"{pitch:.4f}", f"{yaw:.4f}",
-                  f"{quaternion[0]:.6f}", f"{quaternion[1]:.6f}", f"{quaternion[2]:.6f}", f"{quaternion[3]:.6f}",
-                  f"{drone_speed:.3f}",
-                  f"{camera_position[0]:.3f}", f"{camera_position[1]:.3f}", f"{camera_position[2]:.3f}",
-                  f"{ground_distance:.3f}", f"{distance:.3f}", f"{bearing:.4f}", f"{elevation:.4f}",
-                  f"{los[0]:.5f}", f"{los[1]:.5f}", f"{los[2]:.5f}"] + picture + [f"{visible:.3f}"] + list(self.where)
-        self.writer.writerow(values)
+        # One value for every column, by its name; a column without a value would stop here (KeyError), not shift
+        # the columns after it.
+        row = {
+            "t": t,
+            "person_x": feet[0], "person_y": feet[1], "person_z": feet[2],
+            "person_yaw": person_yaw, "person_speed": person_speed,
+            "drone_x": drone_position[0], "drone_y": drone_position[1], "drone_z": drone_position[2],
+            "drone_roll": roll, "drone_pitch": pitch, "drone_yaw": yaw,
+            "drone_qw": quaternion[0], "drone_qx": quaternion[1], "drone_qy": quaternion[2], "drone_qz": quaternion[3],
+            "drone_speed": drone_speed,
+            "camera_x": camera_position[0], "camera_y": camera_position[1], "camera_z": camera_position[2],
+            "ground_distance": ground_distance, "range": distance,
+            "bearing": bearing, "elevation": elevation,
+            "los_x": los[0], "los_y": los[1], "los_z": los[2],
+            "center_u": u, "center_v": v,
+            "box_u_min": u_min, "box_v_min": v_min, "box_u_max": u_max, "box_v_max": v_max,
+            "visible": visible,
+            "route": route, "section": section, "progress": progress,
+        }
+        cells = {name: cell(row[name], form) for name, form in COLUMNS.items()}
+        self.writer.writerow(cells.values())
         self.lines += 1
 
         s = self.summary
@@ -143,8 +170,7 @@ class Recorder:
         s["near"], s["far"] = min(s["near"], ground_distance), max(s["far"], ground_distance)
         if t - self.shown >= 1.0:
             self.shown = t
-            where = f"görüntüde ({picture[0]}, {picture[1]})" if picture[0] else "kameranın arkasında"
-            route, section, progress = self.where
+            where = f"görüntüde ({cells['center_u']}, {cells['center_v']})" if u is not None else "kameranın arkasında"
             on_route = f"   {route} {section or '-'} %{progress}" if route else "   rota yok"
             print(f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   yön {math.degrees(bearing):+6.1f}°   "
                   f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}", flush=True)
