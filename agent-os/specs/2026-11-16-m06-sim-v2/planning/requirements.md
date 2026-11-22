@@ -34,9 +34,12 @@ Bu dosya Ahmet'in sözleriyle yazılır. Yeni bir karar verdikçe buraya eklenir
 
 - Kamera 35° aşağı bakar.
 - Uçuş yüksekliği 9 m.
-- Dron kişinin 12.9 m gerisinde durur.
+- Dron insanın 12.9 m gerisinde durur.
+  Not (23.11.2026): Takip uzaklığı Yusuf Kurt'un m15 tanımıyla ölçülür: hedefte izlenen nokta yerden 1,0 m
+  (AF_TGT_HGT), açı 35° (AF_TRK_ANG = kamera açısı) → 9 m'de (9 − 1,0) / tan 35° = 11,4 m yatay. 12,9 m görüntünün
+  ortasının yere değdiği yerdir (ayaklar). PX4'ün Follow Target'ı da 11,4 m'ye ayarlandı (FLW_TGT_DST).
 
 ## Varsayımlar
 
-- Ortak spec'ler (m03, m04, m05) henüz yazılmadı. Frame, eksen, birim ve mesaj tanımları ilgili adımda bu başlık
+- Ortak spec'ler (m03, m04, m05) henüz yazılmadı. Eksen, birim ve mesaj tanımları ilgili adımda bu başlık
   altına varsayım olarak yazılır; ortak spec yazılınca ona göre güncellenir.
