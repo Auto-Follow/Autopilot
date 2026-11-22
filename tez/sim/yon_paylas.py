@@ -121,6 +121,12 @@ def main():
     parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
     arguments = parser.parse_args()
+    if arguments.her < 1:
+        parser.error("--her en az 1 olmalı: 1 = her kare, 2 = iki karede bir")
+    if not 0 <= arguments.gecikme < math.inf:  # also not NaN
+        parser.error("--gecikme 0 ya da daha büyük bir sayı olmalı [ms]: 0 = hemen gönder")
+    if not 0 <= arguments.gorunen <= 1:
+        parser.error("--gorunen 0 ile 1 arasında olmalı: 0.5 = insanın en az yarısı görüntüde")
     # Ctrl+C stops the script also when a shell script started it in the background (which makes Python ignore
     # SIGINT), and kill (SIGTERM) stops it the same way.
     signal.signal(signal.SIGINT, signal.default_int_handler)
