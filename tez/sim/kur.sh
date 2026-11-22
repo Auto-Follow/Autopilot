@@ -12,10 +12,11 @@ PX4_MODELS="$REPO/Tools/simulation/gz/models"
 OUR_AIRFRAMES="$REPO/tez/sim/airframes"
 PX4_AIRFRAMES="$REPO/ROMFS/px4fmu_common/init.d-posix/airframes"
 BUILD_AIRFRAMES="$REPO/build/px4_sitl_default/etc/init.d-posix/airframes"
-REPO_EXCLUDE="$(git -C "$REPO" rev-parse --absolute-git-dir)/info/exclude"
+# --git-path finds the exclude file git really reads, also in a git worktree (whose own git folder has none)
+REPO_EXCLUDE="$(git -C "$REPO" rev-parse --path-format=absolute --git-path info/exclude)"
 OUR_PLUGINS="$REPO/tez/sim/plugins"
 PX4_PLUGINS="$REPO/build/px4_sitl_default/src/modules/simulation/gz_plugins"
-EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --absolute-git-dir)/info/exclude"
+EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --path-format=absolute --git-path info/exclude)"
 
 for world in "$OUR_WORLDS"/*.sdf; do
     name="$(basename "$world")"
