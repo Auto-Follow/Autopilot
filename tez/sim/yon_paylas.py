@@ -11,8 +11,8 @@ message for every frame of the camera (30 a second).
                                 one that was sent with 1; never NaN)
 
 The direction is the truth of the simulation (from the places Gazebo reports), not something found in the picture:
-it is what a vision code without any error would send (the same calculation as in gercek_degerler.py). The follow
-mode in PX4 can be tried with it before the vision code exists.
+it is what a vision code without any error would send (the same calculation as in gercek_degerler.py:
+seen_by_camera in sim_ortak.py). The follow mode in PX4 can be tried with it before the vision code exists.
 
 Start it while the simulation runs:
 
@@ -38,14 +38,11 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
 
-from gercek_degerler import rotation_of, seen_by_camera
+from sim_ortak import (BODY, CAMERA, add_sim_arguments, camera_of, camera_topic, clock_topic, link_of, pose_topic,
+                       position_of, rotation_of, seconds, seen_by_camera)
 
 NAME = b"AF_LOS"
 DATA_SIZE = 58  # how many numbers a DEBUG_FLOAT_ARRAY carries; the follow mode reads the first six
-
-
-def seconds(stamp):
-    return stamp.sec + stamp.nsec * 1e-9
 
 
 class Simulation:
@@ -68,9 +65,8 @@ class Simulation:
         for pose in message.pose:
             if pose.name in (self.drone_name, self.person_name):
                 found[pose.name] = pose
-            elif pose.name in ("base_link", "camera_link"):  # fixed in the model: the same in every message
-                self.links[pose.name] = ((pose.position.x, pose.position.y, pose.position.z),
-                                         rotation_of(pose.orientation))
+            elif pose.name in (BODY, CAMERA):  # fixed in the model: the same in every message
+                self.links[pose.name] = link_of(pose)
         if len(found) < 2 or len(self.links) < 2:
             return
         with self.lock:
@@ -78,8 +74,7 @@ class Simulation:
                 self.frames.clear()
             # plain numbers: Gazebo's message itself must not be kept after this function returns
             drone, person = found[self.drone_name], found[self.person_name]
-            self.newest = (t, (drone.position.x, drone.position.y, drone.position.z), rotation_of(drone.orientation),
-                           (person.position.x, person.position.y, person.position.z))
+            self.newest = (t, position_of(drone), rotation_of(drone.orientation), position_of(person))
 
     def on_clock(self, message):
         with self.lock:
@@ -87,9 +82,8 @@ class Simulation:
 
     def on_camera(self, message):
         # Gazebo sends this small message with every frame the camera takes; the picture itself is not needed.
-        k = message.intrinsics.k
         with self.lock:
-            self.camera = (message.width, message.height, k[0], k[4], k[2], k[5])
+            self.camera = camera_of(message)
             if self.newest is not None:
                 self.frames.append(self.newest)
 
@@ -118,9 +112,7 @@ def main():
     parser.add_argument("--her", type=int, default=1, help="kaç karede bir mesaj: 1 = her kare (saniyede 30), 2 = 15")
     parser.add_argument("--gorunen", type=float, default=0.5,
                         help="insanın en az bu kadarı (0 ... 1) görüntüdeyse 'hedef var' denir")
-    parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
-    parser.add_argument("--dron", default="x500_kamera_35_0", help="dron modelinin Gazebo'daki adı")
-    parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
+    add_sim_arguments(parser)
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
     arguments = parser.parse_args()
     if arguments.her < 1:
@@ -136,10 +128,9 @@ def main():
 
     simulation = Simulation(arguments.dron, arguments.insan)
     node = Node()
-    node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", simulation.on_poses)
-    node.subscribe(Clock, f"/world/{arguments.dunya}/clock", simulation.on_clock)
-    node.subscribe(CameraInfo, f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/"
-                               "camera_info", simulation.on_camera)
+    node.subscribe(Pose_V, pose_topic(arguments.dunya), simulation.on_poses)
+    node.subscribe(Clock, clock_topic(arguments.dunya), simulation.on_clock)
+    node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), simulation.on_camera)
 
     # PX4 sends its own messages to this port; the first one tells where to send ours. The Pi is a part of the
     # drone: the same system number as PX4 (1), as the component "onboard computer".

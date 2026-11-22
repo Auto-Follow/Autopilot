@@ -28,7 +28,8 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
 
-HIP_HEIGHT = 1.0     # [m] the pose that Gazebo reports for the person is the hip, this high above the soles
+from sim_ortak import HIP_HEIGHT, add_sim_arguments, pose_topic, seconds
+
 SEND_PERIOD = 0.25   # [s] QGroundControl sends FOLLOW_TARGET this often
 FIX_PERIOD = 1.0     # [s] the GPS of a phone gives a new position this often
 DRIFT_TIME = 60.0    # [s] the error of a GPS wanders slowly: after about this long it is a different error
@@ -72,7 +73,7 @@ class Person:
     def on_poses(self, message):
         for pose in message.pose:
             if pose.name == self.name:
-                t = message.header.stamp.sec + message.header.stamp.nsec * 1e-9
+                t = seconds(message.header.stamp)
                 with self.lock:
                     self.newest = (t, pose.position.x, pose.position.y, pose.position.z - HIP_HEIGHT)
                 return
@@ -82,8 +83,7 @@ def main():
     parser = argparse.ArgumentParser(description="Simülasyondaki insanın konumunu PX4'e telefon gibi paylaşır.")
     parser.add_argument("--hata", type=float, default=3.0, help="paylaşılan konumun hatası [m]; 0 = hatasız")
     parser.add_argument("--tohum", type=int, help="aynı sayı her seferinde aynı hata dizisini verir")
-    parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
-    parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
+    add_sim_arguments(parser, drone=False)
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14030",
                         help="PX4'ün MAVLink bağlantısı (%(default)s: SITL'in yük (onboard payload) "
                              "bağlantısı); 14540 ekipte Pi kodunundur (yon_paylas.py), ikisi aynı kapıyı "
@@ -98,7 +98,7 @@ def main():
     origin = origin_of(arguments.dunya)
     person = Person(arguments.insan)
     node = Node()
-    node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", person.on_poses)
+    node.subscribe(Pose_V, pose_topic(arguments.dunya), person.on_poses)
 
     # PX4 sends its own messages to this port; the first one tells where to send ours.
     print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)

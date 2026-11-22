@@ -26,10 +26,8 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.transport13 import Node
 
-# The person (tez/sim/models/insan): the pose that Gazebo reports is the hip, this high above the soles.
-HIP_HEIGHT = 1.0      # [m]
-PERSON_HEIGHT = 1.72  # [m]
-HALF_WIDTH = 0.25     # [m] half the width of the shoulders
+from sim_ortak import (BODY, CAMERA, add_sim_arguments, angles_of, camera_of, camera_topic, link_of, multiply,
+                       person_topic, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
 
 # The columns of the file. Places are in the world of Gazebo: x east, y north, z up, in metres. Angles in radians.
 COLUMNS = [
@@ -54,108 +52,6 @@ COLUMNS = [
 ]
 
 
-def rotation_of(q):
-    """Rotation matrix (rows) from the quaternion that Gazebo reports: turns a vector of the frame into its parent."""
-    w, x, y, z = q.w, q.x, q.y, q.z
-    return ((1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
-            (2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)),
-            (2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)))
-
-
-def multiply(a, b):
-    """The quaternion (w, x, y, z) of turn b followed by turn a."""
-    return (a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-            a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-            a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-            a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0])
-
-
-def angles_of(m):
-    """Roll, pitch and yaw [rad] of a rotation matrix."""
-    return math.atan2(m[2][1], m[2][2]), -math.asin(max(-1.0, min(1.0, m[2][0]))), math.atan2(m[1][0], m[0][0])
-
-
-def apply(m, v):
-    return tuple(sum(m[i][k] * v[k] for k in range(3)) for i in range(3))
-
-
-def apply_inverse(m, v):
-    return tuple(sum(m[k][i] * v[k] for k in range(3)) for i in range(3))
-
-
-def times(a, b):
-    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
-
-
-def pixel(camera, camera_position, camera_rotation, point):
-    """Where the camera sees a point of the world: (u from the left edge, v from the top edge), or None if the
-    point is behind the camera. The camera of Gazebo looks along its x axis; y is left, z is up."""
-    width, height, fx, fy, cx, cy = camera
-    d = apply_inverse(camera_rotation, tuple(point[i] - camera_position[i] for i in range(3)))
-    if d[0] <= 0.05:
-        return None
-    return cx - fx * d[1] / d[0], cy - fy * d[2] / d[0]
-
-
-def seen_by_camera(camera, links, model_position, model, hip):
-    """What the camera of the drone sees of the person at one moment. Used by this script and by yon_paylas.py, so
-    that both always agree.
-
-    camera: width, height, fx, fy, cx, cy;  links: where "base_link" and "camera_link" sit in the drone model;
-    model_position, model: the place and the rotation matrix of the drone model;  hip: the place of the person,
-    all as Gazebo reports them.
-
-    Returns a dictionary:
-        feet             the soles of the person
-        body             rotation matrix: body of the drone (x forward, y left, z up) -> world (east, north, up)
-        drone_position   the body of the drone (base_link)
-        camera_position  the camera
-        range            [m] camera to the middle of the person
-        los              direction camera -> middle of the person, length 1, in the body axes of PX4: forward,
-                         right, down
-        picture          [pixels] the middle of the person (u, v) and the box around them (u_min, v_min, u_max,
-                         v_max); None if a part of them is behind the camera
-        visible          0 ... 1: the share of the person that is inside the picture
-    """
-    width, height = camera[0], camera[1]
-    feet = (hip[0], hip[1], hip[2] - HIP_HEIGHT)
-    # Gazebo reports the pose of the drone model (its foot); the body and the camera sit above it.
-    body = times(model, links["base_link"][1])
-    drone_position = tuple(model_position[i] + apply(model, links["base_link"][0])[i] for i in range(3))
-    camera_position = tuple(model_position[i] + apply(model, links["camera_link"][0])[i] for i in range(3))
-    camera_rotation = times(model, links["camera_link"][1])
-
-    # The direction from the camera to the middle of the person, as the drone sees it.
-    center = (feet[0], feet[1], feet[2] + PERSON_HEIGHT / 2)
-    to_person = tuple(center[i] - camera_position[i] for i in range(3))
-    distance = math.hypot(*to_person)
-    forward, left, up = apply_inverse(body, to_person)
-    los = (forward / distance, -left / distance, -up / distance)
-
-    # The person in the picture: a box around the body, and the share of the body that is inside the picture.
-    # The body is taken as 1.72 m high and 0.5 m wide, seen from the side of the camera.
-    across = (-(feet[1] - camera_position[1]), feet[0] - camera_position[0])
-    norm = math.hypot(*across) or 1.0
-    across = (across[0] / norm, across[1] / norm)
-    us, vs, inside, total, behind = [], [], 0, 0, False
-    for k in range(21):
-        for j in range(-5, 6):
-            side = HALF_WIDTH * j / 5
-            point = (feet[0] + side * across[0], feet[1] + side * across[1], feet[2] + PERSON_HEIGHT * k / 20)
-            p = pixel(camera, camera_position, camera_rotation, point)
-            total += 1
-            if p is None:
-                behind = True
-                continue
-            us.append(p[0])
-            vs.append(p[1])
-            inside += 0 <= p[0] <= width and 0 <= p[1] <= height
-    middle = pixel(camera, camera_position, camera_rotation, center)
-    picture = None if behind or middle is None else (middle[0], middle[1], min(us), min(vs), max(us), max(vs))
-    return {"feet": feet, "body": body, "drone_position": drone_position, "camera_position": camera_position,
-            "range": distance, "los": los, "picture": picture, "visible": inside / total}
-
-
 class Recorder:
     def __init__(self, arguments):
         self.drone_name, self.person_name = arguments.dron, arguments.insan
@@ -175,11 +71,11 @@ class Recorder:
         self.summary = {"first": None, "last": None, "whole": 0, "part": 0, "none": 0, "near": math.inf, "far": 0.0}
 
     def on_camera(self, message):
-        k = message.intrinsics.k
-        self.camera = (message.width, message.height, k[0], k[4], k[2], k[5])
+        self.camera = camera_of(message)
 
     def on_route_state(self, message):
-        # "model_testi capraz %35" while a route is followed, "rota yok" otherwise; "-": before the first section
+        # "model_testi capraz %35" while a route is followed, "rota yok" otherwise; "-": before the first section.
+        # The plugin of the person writes it (InsanHareket::Announce in InsanHareket.cpp): the two have to agree.
         words = message.data.split()
         if len(words) == 3:
             self.where = (words[0], "" if words[1] == "-" else words[1], words[2].lstrip("%"))
@@ -196,13 +92,11 @@ class Recorder:
     def add_line(self, message):
         poses = {pose.name: pose for pose in message.pose if pose.name in (self.drone_name, self.person_name)}
         for pose in message.pose:
-            if pose.name in ("base_link", "camera_link"):  # fixed in the model: the same in every message
-                q = pose.orientation
-                self.links[pose.name] = ((pose.position.x, pose.position.y, pose.position.z),
-                                         rotation_of(q), (q.w, q.x, q.y, q.z))
+            if pose.name in (BODY, CAMERA):  # fixed in the model: the same in every message
+                self.links[pose.name] = link_of(pose)
         if len(poses) < 2 or len(self.links) < 2 or self.camera is None:
             return
-        t = message.header.stamp.sec + message.header.stamp.nsec * 1e-9
+        t = seconds(message.header.stamp)
         if self.restarted:
             return
         if self.last is not None and t <= self.last[0]:
@@ -211,15 +105,14 @@ class Recorder:
             self.restarted = t < self.last[0]
             return
         person, drone = poses[self.person_name], poses[self.drone_name]
-        seen = seen_by_camera(self.camera, self.links,
-                              (drone.position.x, drone.position.y, drone.position.z), rotation_of(drone.orientation),
-                              (person.position.x, person.position.y, person.position.z))
+        seen = seen_by_camera(self.camera, self.links, position_of(drone), rotation_of(drone.orientation),
+                              position_of(person))
         feet, drone_position, camera_position = seen["feet"], seen["drone_position"], seen["camera_position"]
         distance, los, visible = seen["range"], seen["los"], seen["visible"]
         person_yaw = angles_of(rotation_of(person.orientation))[2]
         roll, pitch, yaw = angles_of(seen["body"])
         q = drone.orientation
-        quaternion = multiply((q.w, q.x, q.y, q.z), self.links["base_link"][2])
+        quaternion = multiply((q.w, q.x, q.y, q.z), self.links[BODY].quaternion)
         person_speed = drone_speed = 0.0
         if self.last is not None:
             dt = t - self.last[0]
@@ -275,9 +168,7 @@ def main():
     default = pathlib.Path.home() / "auto_follow_kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
     parser = argparse.ArgumentParser(description="Simülasyondaki gerçek değerleri (insan, dron, kamera) kaydeder.")
     parser.add_argument("--cikti", default=str(default), help="yazılacak CSV dosyası")
-    parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
-    parser.add_argument("--dron", default="x500_kamera_35_0", help="dron modelinin Gazebo'daki adı")
-    parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
+    add_sim_arguments(parser)
     arguments = parser.parse_args()
     pathlib.Path(arguments.cikti).parent.mkdir(parents=True, exist_ok=True)
 
@@ -287,10 +178,10 @@ def main():
         print(f"Bu dosya zaten var: {arguments.cikti}. Başka bir ad verin (--cikti).")
         return 1
     node = Node()
-    node.subscribe(CameraInfo, f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/camera_info",
-                   recorder.on_camera)
-    node.subscribe(Pose_V, f"/world/{arguments.dunya}/pose/info", recorder.on_poses)
-    node.subscribe(StringMsg, "/model/insan/bolum", recorder.on_route_state)
+    node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), recorder.on_camera)
+    node.subscribe(Pose_V, pose_topic(arguments.dunya), recorder.on_poses)
+    # always the actor insan of the world, whatever --insan says (that names the model carried along with it)
+    node.subscribe(StringMsg, person_topic("bolum"), recorder.on_route_state)
     print(f"Kayıt: {arguments.cikti}\nDurdurmak için Ctrl+C.", flush=True)
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(True))

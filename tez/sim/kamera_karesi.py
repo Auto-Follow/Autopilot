@@ -18,15 +18,16 @@ import numpy
 from gz.msgs10.image_pb2 import Image, RGB_INT8
 from gz.transport13 import Node
 
+from sim_ortak import add_sim_arguments, camera_topic, seconds
+
 
 def main():
     parser = argparse.ArgumentParser(description="Dronun kamerasından bir kare alır ve PNG olarak kaydeder.")
     parser.add_argument("--klasor", default=str(pathlib.Path.home() / "auto_follow_kayitlar"),
                         help="karenin kaydedileceği klasör")
-    parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
-    parser.add_argument("--dron", default="x500_kamera_35_0", help="dron modelinin Gazebo'daki adı")
+    add_sim_arguments(parser, person=False)
     arguments = parser.parse_args()
-    topic = f"/world/{arguments.dunya}/model/{arguments.dron}/link/camera_link/sensor/imager/image"
+    topic = camera_topic(arguments.dunya, arguments.dron, "image")
 
     # Gazebo calls on_image from its own thread for every frame (30 per second); the first one is kept.
     frames = []
@@ -51,7 +52,7 @@ def main():
     # The frame: rows from the top edge down, in each row the pixels from the left edge, three bytes each
     # (red, green, blue). As an array: picture[v, u] is the pixel u from the left and v from the top.
     picture = numpy.frombuffer(message.data, dtype=numpy.uint8).reshape(message.height, message.width, 3)
-    t = message.header.stamp.sec + message.header.stamp.nsec * 1e-9  # [s] time of the simulation
+    t = seconds(message.header.stamp)  # [s] time of the simulation
 
     folder = pathlib.Path(arguments.klasor)
     folder.mkdir(parents=True, exist_ok=True)
