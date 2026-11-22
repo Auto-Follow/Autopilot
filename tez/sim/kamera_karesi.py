@@ -7,6 +7,7 @@ Run it while the simulation is running, with the Python of .venv-tez (OpenCV and
 
     ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python kamera_karesi.py   # writes ~/auto_follow_kayitlar/kare_<t>.png
 """
+
 import argparse
 import os
 import pathlib
@@ -15,7 +16,7 @@ import threading
 
 import cv2
 import numpy
-from gz.msgs10.image_pb2 import Image, RGB_INT8
+from gz.msgs10.image_pb2 import RGB_INT8, Image
 from gz.transport13 import Node
 
 from sim_ortak import add_sim_arguments, camera_topic, seconds
@@ -24,8 +25,9 @@ from sim_ortak import add_sim_arguments, camera_topic, seconds
 def main() -> int:
     """Takes one frame and saves it; 0 if it was saved, 1 if not."""
     parser = argparse.ArgumentParser(description="Dronun kamerasından bir kare alır ve PNG olarak kaydeder.")
-    parser.add_argument("--klasor", default=str(pathlib.Path.home() / "auto_follow_kayitlar"),
-                        help="karenin kaydedileceği klasör")
+    parser.add_argument(
+        "--klasor", default=str(pathlib.Path.home() / "auto_follow_kayitlar"), help="karenin kaydedileceği klasör"
+    )
     add_sim_arguments(parser, person=False)
     arguments = parser.parse_args()
     topic = camera_topic(arguments.dunya, arguments.dron, "image")
@@ -64,8 +66,10 @@ def main() -> int:
         path = folder / f"kare_{t:.3f}_{number}.png"
     # OpenCV keeps the colours as blue, green, red. imwrite does not raise when it cannot write: it returns False.
     if not cv2.imwrite(str(path), cv2.cvtColor(picture, cv2.COLOR_RGB2BGR)):
-        print(f"Kare kaydedilemedi: {path}\nKlasör yazılabilir mi, diskte yer var mı? "
-              "Başka bir klasör için --klasor seçeneğini kullanın.")
+        print(
+            f"Kare kaydedilemedi: {path}\nKlasör yazılabilir mi, diskte yer var mı? "
+            "Başka bir klasör için --klasor seçeneğini kullanın."
+        )
         return 1
     print(f"Kare alındı: {message.width} × {message.height} piksel, sim saati {t:.3f} s")
     print(f"Kaydedildi: {path}")

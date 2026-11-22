@@ -173,17 +173,21 @@ def link_of(pose: Pose) -> Link:
 def rotation_of(q: Quaternion) -> Matrix:
     """Rotation matrix (rows) from the quaternion that Gazebo reports: turns a vector of the frame into its parent."""
     w, x, y, z = q.w, q.x, q.y, q.z
-    return ((1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
-            (2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)),
-            (2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)))
+    return (
+        (1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
+        (2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)),
+        (2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)),
+    )
 
 
 def multiply(a: Sequence[float], b: Sequence[float]) -> tuple[float, float, float, float]:
     """The quaternion (w, x, y, z) of turn b followed by turn a."""
-    return (a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-            a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-            a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-            a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0])
+    return (
+        a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+    )
 
 
 def angles_of(m: Matrix) -> Vector:
@@ -206,7 +210,9 @@ def times(a: Matrix, b: Matrix) -> Matrix:
     return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
 
 
-def pixel(camera: Camera, camera_position: Vector, camera_rotation: Matrix, point: Vector) -> tuple[float, float] | None:
+def pixel(
+    camera: Camera, camera_position: Vector, camera_rotation: Matrix, point: Vector
+) -> tuple[float, float] | None:
     """Where the camera sees a point of the world: (u from the left edge, v from the top edge), or None if the
     point is behind the camera. The camera of Gazebo looks along its x axis; y is left, z is up."""
     width, height, fx, fy, cx, cy = camera
@@ -216,8 +222,9 @@ def pixel(camera: Camera, camera_position: Vector, camera_rotation: Matrix, poin
     return cx - fx * d[1] / d[0], cy - fy * d[2] / d[0]
 
 
-def seen_by_camera(camera: Camera, links: Mapping[str, Link], model_position: Vector, model: Matrix,
-                   hip: Vector) -> Seen:
+def seen_by_camera(
+    camera: Camera, links: Mapping[str, Link], model_position: Vector, model: Matrix, hip: Vector
+) -> Seen:
     """What the camera of the drone sees of the person at one moment. Used by gercek_degerler.py and by
     yon_paylas.py, so that both always agree.
 
@@ -272,5 +279,13 @@ def seen_by_camera(camera: Camera, links: Mapping[str, Link], model_position: Ve
             inside += 0 <= p[0] <= width and 0 <= p[1] <= height
     middle = pixel(camera, camera_position, camera_rotation, center)
     picture = None if behind or middle is None else (middle[0], middle[1], min(us), min(vs), max(us), max(vs))
-    return {"feet": feet, "body": body, "drone_position": drone_position, "camera_position": camera_position,
-            "range": distance, "los": los, "picture": picture, "visible": inside / total}
+    return {
+        "feet": feet,
+        "body": body,
+        "drone_position": drone_position,
+        "camera_position": camera_position,
+        "range": distance,
+        "los": los,
+        "picture": picture,
+        "visible": inside / total,
+    }

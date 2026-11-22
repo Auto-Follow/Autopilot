@@ -1,0 +1,20 @@
+# Same rules as Vision/pyproject.toml and the earlier simulation of this project; longer lines because the scripts
+# print Turkish report lines. From the root of the repository:
+#   ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff format --config tez/sim/ruff.toml tez/sim
+#   ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff check --config tez/sim/ruff.toml tez/sim
+# The tests (no simulation needed; see tez/sim/testler/conftest.py):
+#   ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m pytest tez/sim/testler
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "ANN"]
+ignore = ["ANN401"]
+
+[lint.per-file-ignores]
+# the tests are small functions whose arguments are pytest fixtures
+"**/testler/**" = ["ANN"]
+
+[lint.isort]
+# the scripts import each other by plain name (Python finds them in the folder of the script that runs)
+known-first-party = ["gercek_degerler", "kamera_karesi", "konum_paylas", "sim_ortak", "yon_paylas", "zemin_uret"]

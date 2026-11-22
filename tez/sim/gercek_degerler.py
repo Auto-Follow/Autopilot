@@ -10,6 +10,7 @@ The vision code and the follow controller are judged against this file: it is wh
 
 Stop it with Ctrl+C. The columns are explained next to their names below.
 """
+
 import argparse
 import csv
 import datetime
@@ -26,8 +27,25 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.transport13 import Node
 
-from sim_ortak import (BODY, CAMERA, Camera, Link, Vector, add_sim_arguments, angles_of, camera_of, camera_topic,
-                       link_of, multiply, person_topic, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
+from sim_ortak import (
+    BODY,
+    CAMERA,
+    Camera,
+    Link,
+    Vector,
+    add_sim_arguments,
+    angles_of,
+    camera_of,
+    camera_topic,
+    link_of,
+    multiply,
+    person_topic,
+    pose_topic,
+    position_of,
+    rotation_of,
+    seconds,
+    seen_by_camera,
+)
 
 # The columns of the file, in their order, each with how its value is written: a number with this many decimals,
 # or "" for a text. Places are in the world of Gazebo: x east, y north, z up, in metres. Angles in radians.
@@ -49,7 +67,7 @@ COLUMNS = {
     "los_x": ".5f", "los_y": ".5f", "los_z": ".5f",           # direction camera -> middle of the person, length 1, in
                                                               # the body axes of PX4: forward, right, down
     "center_u": ".1f", "center_v": ".1f",                     # [pixels] their middle in the picture: from the left,
-                                                              # from the top (empty: a part of them is behind the camera)
+                                                              # from the top (empty: part of them is behind the camera)
     "box_u_min": ".1f", "box_v_min": ".1f",                   # [pixels] box around them; may reach outside the
     "box_u_max": ".1f", "box_v_max": ".1f",                   # picture (empty as center_u)
     "visible": ".3f",                                         # 0 ... 1: the share of the person inside the picture
@@ -74,19 +92,18 @@ class Recorder:
         self.drone_name, self.person_name = arguments.dron, arguments.insan
         # Told by Gazebo itself, so this script cannot disagree with the simulation:
         self.camera: Camera | None = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
-        self.links: dict[str, Link] = {}   # where the body ("base_link") and the camera ("camera_link") sit in the
-                                           # drone model
+        # where the body ("base_link") and the camera ("camera_link") sit in the drone model
+        self.links: dict[str, Link] = {}
         self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
         self.file = open(arguments.cikti, "x", newline="")  # "x": a file that is already there is not overwritten
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
         self.writer = csv.writer(self.file, lineterminator="\n")
         self.writer.writerow(list(COLUMNS))
-        self.last: tuple[float, Vector, Vector] | None = None  # (t, person position, drone position) of the line
-                                                              # before
+        self.last: tuple[float, Vector, Vector] | None = None  # (t, person position, drone position): line before
         self.restarted = False  # the time of the simulation went back: it was started again, the record ends
         self.lines = 0
-        self.shown = -1.0       # sim time of the last line printed on the screen
+        self.shown = -1.0  # sim time of the last line printed on the screen
         self.summary = {"first": None, "last": None, "whole": 0, "part": 0, "none": 0, "near": math.inf, "far": 0.0}
 
     def on_camera(self, message: CameraInfo) -> None:
@@ -128,8 +145,9 @@ class Recorder:
             self.restarted = t < self.last[0]
             return
         person, drone = poses[self.person_name], poses[self.drone_name]
-        seen = seen_by_camera(self.camera, self.links, position_of(drone), rotation_of(drone.orientation),
-                              position_of(person))
+        seen = seen_by_camera(
+            self.camera, self.links, position_of(drone), rotation_of(drone.orientation), position_of(person)
+        )
         feet, drone_position, camera_position = seen["feet"], seen["drone_position"], seen["camera_position"]
         distance, los, visible = seen["range"], seen["los"], seen["visible"]
         person_yaw = angles_of(rotation_of(person.orientation))[2]
@@ -144,7 +162,7 @@ class Recorder:
         self.last = (t, feet, drone_position)
 
         ground_distance = math.hypot(feet[0] - drone_position[0], feet[1] - drone_position[1])
-        bearing = math.atan2(los[1], los[0])                         # [rad] + : the person is to the right
+        bearing = math.atan2(los[1], los[0])  # [rad] + : the person is to the right
         elevation = math.atan2(-los[2], math.hypot(los[0], los[1]))  # [rad] - : the person is below
         u, v, u_min, v_min, u_max, v_max = seen["picture"] or (None,) * 6  # None: a part of them is behind the camera
         route, section, progress = self.where
@@ -153,20 +171,42 @@ class Recorder:
         # the columns after it.
         row = {
             "t": t,
-            "person_x": feet[0], "person_y": feet[1], "person_z": feet[2],
-            "person_yaw": person_yaw, "person_speed": person_speed,
-            "drone_x": drone_position[0], "drone_y": drone_position[1], "drone_z": drone_position[2],
-            "drone_roll": roll, "drone_pitch": pitch, "drone_yaw": yaw,
-            "drone_qw": quaternion[0], "drone_qx": quaternion[1], "drone_qy": quaternion[2], "drone_qz": quaternion[3],
+            "person_x": feet[0],
+            "person_y": feet[1],
+            "person_z": feet[2],
+            "person_yaw": person_yaw,
+            "person_speed": person_speed,
+            "drone_x": drone_position[0],
+            "drone_y": drone_position[1],
+            "drone_z": drone_position[2],
+            "drone_roll": roll,
+            "drone_pitch": pitch,
+            "drone_yaw": yaw,
+            "drone_qw": quaternion[0],
+            "drone_qx": quaternion[1],
+            "drone_qy": quaternion[2],
+            "drone_qz": quaternion[3],
             "drone_speed": drone_speed,
-            "camera_x": camera_position[0], "camera_y": camera_position[1], "camera_z": camera_position[2],
-            "ground_distance": ground_distance, "range": distance,
-            "bearing": bearing, "elevation": elevation,
-            "los_x": los[0], "los_y": los[1], "los_z": los[2],
-            "center_u": u, "center_v": v,
-            "box_u_min": u_min, "box_v_min": v_min, "box_u_max": u_max, "box_v_max": v_max,
+            "camera_x": camera_position[0],
+            "camera_y": camera_position[1],
+            "camera_z": camera_position[2],
+            "ground_distance": ground_distance,
+            "range": distance,
+            "bearing": bearing,
+            "elevation": elevation,
+            "los_x": los[0],
+            "los_y": los[1],
+            "los_z": los[2],
+            "center_u": u,
+            "center_v": v,
+            "box_u_min": u_min,
+            "box_v_min": v_min,
+            "box_u_max": u_max,
+            "box_v_max": v_max,
             "visible": visible,
-            "route": route, "section": section, "progress": progress,
+            "route": route,
+            "section": section,
+            "progress": progress,
         }
         cells = {name: cell(row[name], form) for name, form in COLUMNS.items()}
         self.writer.writerow(cells.values())
@@ -181,8 +221,11 @@ class Recorder:
             self.shown = t
             where = f"görüntüde ({cells['center_u']}, {cells['center_v']})" if u is not None else "kameranın arkasında"
             on_route = f"   {route} {section or '-'} %{progress}" if route else "   rota yok"
-            print(f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   yön {math.degrees(bearing):+6.1f}°   "
-                  f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}", flush=True)
+            print(
+                f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   yön {math.degrees(bearing):+6.1f}°   "
+                f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}",
+                flush=True,
+            )
 
     def close(self) -> None:
         """Closes the file and prints the summary."""
@@ -191,13 +234,17 @@ class Recorder:
         s = self.summary
         if not self.lines:
             print("Hiç satır yazılmadı: sim çalışıyor mu, dron ve insan adları doğru mu?")
-            print(f"  kamera bilgisi geldi mi: {'evet' if self.camera else 'hayır'}   "
-                  f"gövde ve kamera bulundu mu: {'evet' if len(self.links) == 2 else 'hayır'}")
+            print(
+                f"  kamera bilgisi geldi mi: {'evet' if self.camera else 'hayır'}   "
+                f"gövde ve kamera bulundu mu: {'evet' if len(self.links) == 2 else 'hayır'}"
+            )
             return
         print(f"\n{self.lines} satır yazıldı, {s['last'] - s['first']:.1f} saniye.")
         print(f"Dron-insan arası: en az {s['near']:.1f} m, en çok {s['far']:.1f} m.")
-        print(f"İnsanın tamamı görünüyor: %{100 * s['whole'] / self.lines:.0f}   bir kısmı: "
-              f"%{100 * s['part'] / self.lines:.0f}   hiç: %{100 * s['none'] / self.lines:.0f}")
+        print(
+            f"İnsanın tamamı görünüyor: %{100 * s['whole'] / self.lines:.0f}   bir kısmı: "
+            f"%{100 * s['part'] / self.lines:.0f}   hiç: %{100 * s['none'] / self.lines:.0f}"
+        )
 
 
 def main() -> int | None:
@@ -226,8 +273,7 @@ def main() -> int | None:
     while not stop and not recorder.restarted:
         time.sleep(0.2)
     if recorder.restarted:
-        print("\nSimülasyon yeniden başladı; kayıt durdu. Yeni kayıt için betiği yeniden başlatın.",
-              flush=True)
+        print("\nSimülasyon yeniden başladı; kayıt durdu. Yeni kayıt için betiği yeniden başlatın.", flush=True)
     recorder.close()
 
 

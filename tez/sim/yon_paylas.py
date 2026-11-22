@@ -22,6 +22,7 @@ Start it while the simulation runs:
 
 Stop it with Ctrl+C.
 """
+
 import argparse
 import collections
 import math
@@ -38,8 +39,24 @@ from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
 
-from sim_ortak import (BODY, CAMERA, Camera, Link, Matrix, Vector, add_sim_arguments, camera_of, camera_topic,
-                       clock_topic, link_of, pose_topic, position_of, rotation_of, seconds, seen_by_camera)
+from sim_ortak import (
+    BODY,
+    CAMERA,
+    Camera,
+    Link,
+    Matrix,
+    Vector,
+    add_sim_arguments,
+    camera_of,
+    camera_topic,
+    clock_topic,
+    link_of,
+    pose_topic,
+    position_of,
+    rotation_of,
+    seconds,
+    seen_by_camera,
+)
 
 NAME = b"AF_LOS"
 DATA_SIZE = 58  # how many numbers a DEBUG_FLOAT_ARRAY carries; the follow mode reads the first six
@@ -55,13 +72,13 @@ class Simulation:
         self.drone_name, self.person_name = drone_name, person_name
         self.lock = threading.Lock()
         self.camera: Camera | None = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
-        self.links: dict[str, Link] = {}   # where the body ("base_link") and the camera ("camera_link") sit in the
-                                           # drone model
+        # where the body ("base_link") and the camera ("camera_link") sit in the drone model
+        self.links: dict[str, Link] = {}
         self.newest: Places | None = None  # the places in the newest pose message
         # frames taken since the last look: the places at that moment. At most 10 s of them: while PX4 is awaited
         # nobody looks, and those frames are thrown away anyway when it is found.
         self.frames: collections.deque[Places] = collections.deque(maxlen=300)
-        self.clock: float | None = None    # [s] time of the simulation: Gazebo's clock, every physics step
+        self.clock: float | None = None  # [s] time of the simulation: Gazebo's clock, every physics step
 
     def on_poses(self, message: Pose_V) -> None:
         """Keeps where the drone and the person are (Gazebo calls this 50 times a second)."""
@@ -114,13 +131,19 @@ class Simulation:
 
 def main() -> None:
     """Shares the direction until Ctrl+C."""
-    parser = argparse.ArgumentParser(description="Simülasyondaki insanın yönünü PX4'e Raspberry Pi gibi paylaşır "
-                                                 "(AF_LOS).")
-    parser.add_argument("--gecikme", type=float, default=0.0,
-                        help="her mesaj bu kadar geç gönderilir [ms]; Pi'nin bir kareyi işleme süresi yerine")
+    parser = argparse.ArgumentParser(
+        description="Simülasyondaki insanın yönünü PX4'e Raspberry Pi gibi paylaşır (AF_LOS)."
+    )
+    parser.add_argument(
+        "--gecikme",
+        type=float,
+        default=0.0,
+        help="her mesaj bu kadar geç gönderilir [ms]; Pi'nin bir kareyi işleme süresi yerine",
+    )
     parser.add_argument("--her", type=int, default=1, help="kaç karede bir mesaj: 1 = her kare (saniyede 30), 2 = 15")
-    parser.add_argument("--gorunen", type=float, default=0.5,
-                        help="insanın en az bu kadarı (0 ... 1) görüntüdeyse 'hedef var' denir")
+    parser.add_argument(
+        "--gorunen", type=float, default=0.5, help="insanın en az bu kadarı (0 ... 1) görüntüdeyse 'hedef var' denir"
+    )
     add_sim_arguments(parser)
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
     arguments = parser.parse_args()
@@ -144,23 +167,27 @@ def main() -> None:
     # PX4 sends its own messages to this port; the first one tells where to send ours. The Pi is a part of the
     # drone: the same system number as PX4 (1), as the component "onboard computer".
     print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
-    link = mavutil.mavlink_connection(arguments.baglanti, source_system=1,
-                                      source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER)
+    link = mavutil.mavlink_connection(
+        arguments.baglanti, source_system=1, source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER
+    )
     try:
         link.wait_heartbeat()
     except KeyboardInterrupt:
         print("\nYön paylaşımı durdu: 0 mesaj gönderildi.")
         return
     simulation.new_frames()  # the frames taken while waiting are old by now: forget them
-    print(f"PX4 bulundu. İnsanın yönü AF_LOS adıyla paylaşılıyor ({arguments.her} karede bir, "
-          f"{arguments.gecikme:g} ms gecikmeyle). Durdurmak için Ctrl+C.", flush=True)
+    print(
+        f"PX4 bulundu. İnsanın yönü AF_LOS adıyla paylaşılıyor ({arguments.her} karede bir, "
+        f"{arguments.gecikme:g} ms gecikmeyle). Durdurmak için Ctrl+C.",
+        flush=True,
+    )
 
     waiting = collections.deque()  # messages that are not due yet: (when to send, time of the places, what is seen)
-    direction = (1.0, 0.0, 0.0)    # sent with "not in the picture" until the person has been in the picture once
+    direction = (1.0, 0.0, 0.0)  # sent with "not in the picture" until the person has been in the picture once
     counter = frame = count_shown = 0
     shown = time.monotonic()
     started = shown
-    last = None                    # what the last message said, for the line on the screen
+    last = None  # what the last message said, for the line on the screen
 
     try:
         while True:
@@ -172,8 +199,9 @@ def main() -> None:
                 if waiting and t < waiting[-1][1]:
                     waiting.clear()  # the simulation was started again
                 if frame % arguments.her == 0:
-                    waiting.append((t + arguments.gecikme / 1000, t,
-                                    seen_by_camera(simulation.camera, simulation.links, *places)))
+                    waiting.append(
+                        (t + arguments.gecikme / 1000, t, seen_by_camera(simulation.camera, simulation.links, *places))
+                    )
 
             while waiting and waiting[0][0] <= simulation.now():
                 _, t, seen = waiting.popleft()
@@ -185,23 +213,31 @@ def main() -> None:
                 age = 1000 * (simulation.now() - t)  # [ms]
                 link.mav.debug_float_array_send(
                     int(t * 1e6),  # [us] when the direction was true; PX4 does not use this field
-                    NAME, 0,
-                    list(direction) + [age, counter, 1.0 if present else 0.0] + [0.0] * (DATA_SIZE - 6))
+                    NAME,
+                    0,
+                    list(direction) + [age, counter, 1.0 if present else 0.0] + [0.0] * (DATA_SIZE - 6),
+                )
                 last = (t, present, share, age)
 
             if time.monotonic() - shown >= 1.0:
                 if last is None:
                     if time.monotonic() - started > 5:
-                        print(f"Henüz gönderilecek bir şey yok: '{arguments.dron}' ve '{arguments.insan}' "
-                              "simülasyonda var mı, kamera çalışıyor mu?", flush=True)
+                        print(
+                            f"Henüz gönderilecek bir şey yok: '{arguments.dron}' ve '{arguments.insan}' "
+                            "simülasyonda var mı, kamera çalışıyor mu?",
+                            flush=True,
+                        )
                 else:
                     t, present, share, age = last
                     right = math.degrees(math.atan2(direction[1], direction[0]))
                     down = math.degrees(math.atan2(direction[2], math.hypot(direction[0], direction[1])))
-                    print(f"t = {t:7.1f} s   yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
-                          f"{abs(down):4.1f}° {'aşağıda' if down >= 0 else 'yukarıda'}   "
-                          f"{'hedef var' if present else 'hedef YOK'} (insanın %{100 * share:3.0f}'i görüntüde)   "
-                          f"yaş {age:3.0f} ms   saniyede {counter - count_shown} mesaj   sıra {counter}", flush=True)
+                    print(
+                        f"t = {t:7.1f} s   yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
+                        f"{abs(down):4.1f}° {'aşağıda' if down >= 0 else 'yukarıda'}   "
+                        f"{'hedef var' if present else 'hedef YOK'} (insanın %{100 * share:3.0f}'i görüntüde)   "
+                        f"yaş {age:3.0f} ms   saniyede {counter - count_shown} mesaj   sıra {counter}",
+                        flush=True,
+                    )
                 shown = time.monotonic()
                 count_shown = counter
 
