@@ -8,6 +8,11 @@ Start it while the simulation runs, then choose the mode in QGroundControl (PX4 
     python3 konum_paylas.py              # the shared position is about 3 m off
     python3 konum_paylas.py --hata 0     # the shared position is exact
 
+It talks to PX4 over the MAVLink link that PX4 SITL keeps for a payload on board (UDP 14030; 14031 for a PX4
+started with -i 1), not over 14540: in the team's standard 14540 is the link of the code of the Raspberry Pi
+(yon_paylas.py plays it here), and two programs listening on one port take each other's messages. So this
+script and yon_paylas.py can run together, started in any order.
+
 Stop it with Ctrl+C.
 """
 import argparse
@@ -79,7 +84,10 @@ def main():
     parser.add_argument("--tohum", type=int, help="aynı sayı her seferinde aynı hata dizisini verir")
     parser.add_argument("--dunya", default="duz_alan", help="Gazebo dünyasının adı")
     parser.add_argument("--insan", default="insan_izle", help="insanla birlikte taşınan modelin adı")
-    parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
+    parser.add_argument("--baglanti", default="udpin:127.0.0.1:14030",
+                        help="PX4'ün MAVLink bağlantısı (%(default)s: SITL'in yük (onboard payload) "
+                             "bağlantısı); 14540 ekipte Pi kodunundur (yon_paylas.py), ikisi aynı kapıyı "
+                             "paylaşmasın. PX4 -i 1 ile açıldıysa udpin:127.0.0.1:14031")
     arguments = parser.parse_args()
     # Ctrl+C stops the script also when a shell script started it in the background (which makes Python ignore
     # SIGINT), and kill (SIGTERM) stops it the same way.
