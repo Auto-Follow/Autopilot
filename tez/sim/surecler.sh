@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The processes of the sim, read from /proc. sim-ac, sim-kapat and pencere.sh read this file (source) for its functions.
+# The processes of the sim, read from /proc. sim-ac reads this file (source) for its functions.
 #
 # Gazebo: PX4 starts it in the background (px4-rc.gzsim: "gz sim ... -s <world> &", and "gz sim -g &" for its window)
 # and leaves it when PX4 ends. Gazebo ends on Ctrl+C (SIGINT) and SIGTERM, but not on SIGHUP, which is what the
@@ -19,7 +19,7 @@ proc_stat() {
     echo "${stat##*) }"
 }
 
-# Field <n> of /proc/<pid>/stat: 5 process group, 6 session, 8 foreground group of its terminal, 22 start time
+# Field <n> of /proc/<pid>/stat (22: when the process started)
 stat_field() {
     local fields
     read -r -a fields <<< "$(proc_stat "$1")"
@@ -41,10 +41,10 @@ say() {
     echo "$@" 2> /dev/null || true
 }
 
-# Sets GAZEBO_ROLE if process <pid> is Gazebo of the world <world> (the real path of a .sdf file, or of a folder: any
-# world in it): "sunucu" for gz sim ... -s <world>, "arayuz" for gz sim -g (PX4 gives the window no world). gz writes
-# its command line as its title, "gz sim ...", all in one word (/usr/bin/gz: Process.setproctitle); a stand-in of the
-# tests keeps its words apart: both are read as words.
+# Sets GAZEBO_ROLE if process <pid> is Gazebo of the world <world> (the real path of its .sdf file): "sunucu" for
+# gz sim ... -s <world>, "arayuz" for gz sim -g (PX4 gives the window no world). gz writes its command line as its
+# title, "gz sim ...", all in one word (/usr/bin/gz: Process.setproctitle); a stand-in of the tests keeps its words
+# apart: both are read as words.
 gazebo_role() {
     local pid="$1" world="$2" part parts=() line="" words=() i path
     GAZEBO_ROLE=""
@@ -65,11 +65,7 @@ gazebo_role() {
         path="${line##* -s }"  # PX4 gives the world last: gz sim ... -s <world>
         [[ $path == /* ]] || path="/proc/$pid/cwd/$path"
         path="$(readlink -f -- "$path")" || return 1
-        if [ -d "$world" ]; then
-            [[ $path == "$world"/*.sdf ]] || return 1
-        else
-            [ "$path" = "$world" ] || return 1
-        fi
+        [ "$path" = "$world" ] || return 1
         GAZEBO_ROLE=sunucu
     elif [[ "$line " == *" -g "* ]]; then
         GAZEBO_ROLE=arayuz
@@ -78,9 +74,9 @@ gazebo_role() {
     fi
 }
 
-# Whether the environment of process <pid> holds <mark> ("NAME=value"). A program that sets it (sim-ac, sim-baslat)
-# hands it down to all it starts: make, PX4, the shell PX4 starts Gazebo with, Gazebo. gz's title does not reach it:
-# the title is shorter than the words it replaces ("ruby /usr/bin/gz sim ..."), and Ruby writes it over them only.
+# Whether the environment of process <pid> holds <mark> ("NAME=value"). A program that sets it (sim-ac) hands it
+# down to all it starts: make, PX4, the shell PX4 starts Gazebo with, Gazebo. gz's title does not reach it: the title
+# is shorter than the words it replaces ("ruby /usr/bin/gz sim ..."), and Ruby writes it over them only.
 has_mark() {
     local variable variables=()
     mapfile -d '' -t variables 2> /dev/null < "/proc/$1/environ" || return 1

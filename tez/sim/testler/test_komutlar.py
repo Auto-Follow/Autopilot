@@ -318,9 +318,9 @@ class SimAc:
         pid, mark = self.make_log.read_text().split()
         return int(pid), mark
 
-    def other(self, *args: str, env: Mapping[str, str] | None = None) -> int:
-        """A Gazebo of another sim (start_gazebo); its pid."""
-        process = start_gazebo(self.gz, self.gz_log, args, env)
+    def other(self, *args: str, env: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
+        """A Gazebo sim-ac did not start (start_gazebo), stopped at the end of the test; its pid."""
+        process = start_gazebo(self.gz, self.gz_log, args, env, cwd)
         self.others.append(process)
         return process.pid
 
@@ -403,6 +403,19 @@ def test_sim_ac_leaves_the_gazebo_of_others_alone(sim_ac):
     assert said_pids(sim_ac.output(), "Gazebo hâlâ açık") == set(gazebo)
     events = gazebo_events(sim_ac.gz_log)
     assert all(runs(pid) and len(events[pid]) == 1 for pid in others)
+
+
+def test_sim_ac_finds_its_world_also_when_gazebo_was_given_it_from_its_folder(sim_ac):
+    """gz sim ... -s <world> with the world named from Gazebo's own folder (read through /proc/<pid>/cwd) is a Gazebo of
+    that world all the same."""
+    gazebo = sim_ac.start()
+    _, mark = sim_ac.make()
+    from_folder = sim_ac.other("sim", "-r", "-s", "duz_alan.sdf", env={"SIM_AC_KIMLIGI": mark}, cwd=sim_ac.world.parent)
+    os.killpg(sim_ac.process.pid, signal.SIGHUP)
+    assert sim_ac.end() == -signal.SIGHUP
+    assert said_pids(sim_ac.output(), "Gazebo hâlâ açık") == {*gazebo, from_folder}
+    assert not any(runs(pid) for pid in (*gazebo, from_folder))
+    assert gazebo_events(sim_ac.gz_log)[from_folder][1:] == ["INT"]
 
 
 def test_sim_ac_kills_a_gazebo_that_does_not_end_on_ctrl_c(sim_ac):
