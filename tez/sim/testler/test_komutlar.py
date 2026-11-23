@@ -21,7 +21,8 @@ import sim_ortak
 SIM = Path(sim_ortak.__file__).resolve().parent
 COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
-OWN_HELP = ["sim-ac", "sim-kalk", "sim-rota", "sim-test"]  # the others pass --help on to their Python script
+# The commands with a help of their own; the others pass --help on to their Python script
+OWN_HELP = ["sim-ac", "sim-kalk", "sim-kur", "sim-rota", "sim-test"]
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {"sim-kayit": "gercek_degerler.py", "sim-konum": "konum_paylas.py", "sim-yon": "yon_paylas.py"}
 
@@ -84,7 +85,7 @@ def test_every_command_is_a_small_bash_script_that_says_what_it_does(name):
     assert os.access(path, os.X_OK)
     assert lines[0] == "#!/usr/bin/env bash"
     assert "set -e" in lines
-    assert lines[1].startswith(f"# {name} ")  # one Turkish line: how it is called and what it does
+    assert re.match(rf"# {name}[ :]", lines[1])  # one Turkish line: how it is called and what it does
     assert 'REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"' in lines
 
 
@@ -380,6 +381,24 @@ def test_sim_test_passes_its_arguments_to_the_test_script(tmp_path):
     assert calls(tmp_path / "calistir.log")[2:] == ["-k", "rota"]
     assert run(command_of(repo, "sim-test"), "--help", home=tmp_path / "home").returncode == 0
     assert calls(tmp_path / "calistir.log")[2:] == ["-k", "rota"]  # the help is its own, the tests do not run
+
+
+# --- sim-kur --------------------------------------------------------------------------------------------------------
+
+
+def test_sim_kur_runs_kur_sh_of_its_repository(tmp_path):
+    repo = made_up_repo(tmp_path / "repo", "sim-kur")
+    kur_sh = recorder(repo / "tez" / "sim" / "kur.sh", tmp_path / "kur.log")
+    bin_folder = tmp_path / "home" / ".local" / "bin"
+    bin_folder.mkdir(parents=True)
+    (bin_folder / "sim-kur").symlink_to(command_of(repo, "sim-kur"))
+    assert run(bin_folder / "sim-kur", "a b", home=tmp_path / "home").returncode == 0
+    assert calls(tmp_path / "kur.log")[1:] == [str(kur_sh.resolve()), "a b"]
+    # its help tells how the first set-up goes, when sim-kur is not there yet; kur.sh does not run
+    (tmp_path / "kur.log").unlink()
+    result = run(bin_folder / "sim-kur", "--help", home=tmp_path / "home")
+    assert f"\n  bash {repo.resolve()}/tez/sim/kur.sh\n" in result.stdout
+    assert calls(tmp_path / "kur.log") == []
 
 
 # --- kur.sh ---------------------------------------------------------------------------------------------------------
