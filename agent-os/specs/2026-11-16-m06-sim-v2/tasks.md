@@ -1143,3 +1143,96 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   Aşama 2 denemelerinde yeniden ölçülecek.
 - Eski adımlardaki terminal çıktısı alıntıları (ör. `bağlandı`, "59 işin 51. işinden") o günün kaydı olarak kaldı.
 - Kılavuz ve Yusuf Kurt'un belgesindeki ekran satırları ("yaş", "sıra", "yön") belgeler yenilenirken değişecek.
+
+## Adım 30 — Kısa komutlar: `sim-ac`, `sim-kalk`, `sim-rota` … (23.11.2026)
+
+**Ne yapıldı**
+- Yeni klasör `tez/sim/komutlar/`: simi kullanmak için sekiz kısa komut. Her biri birkaç satırlık bir bash betiği.
+  `kur.sh` onları `~/.local/bin`'e kısayol olarak koyar; her terminalde, her klasörden çalışırlar. `--help` (ya da
+  `-h`) her birinin ne yaptığını Türkçe söyler.
+
+  | Kısa komut | Ne yapar | Yerine geçtiği uzun komut |
+  |---|---|---|
+  | `sim-ac [dünya]` | simi kameralı dronla açar; dünya verilmezse `duz_alan` | deponun kökünde `make px4_sitl gz_x500_kamera_35_duz_alan` |
+  | `sim-kalk` | dronu 9 m'ye kaldırır (airframe'deki `MIS_TAKEOFF_ALT`) | PX4 terminalinde `commander takeoff` |
+  | `sim-rota <rota> [bölüm]` | insanı rotada yürütür (ör. `sim-rota takip_testi donus`) | `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi donus"'` |
+  | `sim-kayit` | gerçek değerleri CSV'ye kaydeder | `python3 tez/sim/gercek_degerler.py` |
+  | `sim-kare` | kameradan bir kare alır | `~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python tez/sim/kamera_karesi.py` |
+  | `sim-konum` | insanın konumunu PX4'e telefon gibi paylaşır (Follow Target) | `python3 tez/sim/konum_paylas.py` |
+  | `sim-yon` | kameradan insana giden yönü PX4'e paylaşır (`AF_LOS`) | `python3 tez/sim/yon_paylas.py` |
+  | `sim-test` | simsiz testleri çalıştırır | `tez/sim/testler/calistir.sh` |
+
+  Seçenekler aynen geçer: `sim-yon --gecikme 80`, `sim-kayit --cikti deneme.csv`, `sim-test -k rota`,
+  `sim-kalk --instance 1` (`-i 1` ile açılan ikinci PX4).
+- Yanlış bir girdide ya da sim kapalıyken her komut ne yapılacağını Türkçe söyler ve 1 ile çıkar:
+  - `sim-ac`: olmayan dünyada var olan dünyaların listesi; PX4'e henüz tanıtılmamış dünyada çalıştırılacak `kur.sh`
+    komutu (tam yoluyla).
+  - `sim-kalk`: PX4 derlenmemişse ya da PX4'e ulaşılamazsa (sim kapalı) ne yapılacağı. PX4'ün kendi satırı da görünür
+    ("PX4 server not running").
+  - `sim-rota`: rota adı yoksa, rota ya da bölüm yanlışsa rotaların ve bölümlerinin listesi. Bölümler rota
+    dosyalarındaki `bolum` satırlarından, eklentinin okuduğu kuralla okunur. Sim kapalıysa uyarır: `gz topic -p`
+    kimse dinlemezken de hatasız biter, insan kıpırdamaz ve nedeni görünmez. Bu yüzden önce eklentinin topic'i
+    (`/model/insan/rota`) `gz topic -l`'de aranır.
+  - `sim-kare`: `.venv-tez` yoksa (OpenCV orada) onu kurma adımları.
+- `kur.sh`:
+  - `tez/sim/komutlar/`'daki her dosyayı `~/.local/bin`'e kısayol olarak koyar; klasör yoksa açar.
+  - `~/.local/bin`'de aynı adlı bir dosya ya da başka bir yeri gösteren kısayol varsa (başka bir klon, kullanıcının
+    kendi programı) ona dokunmaz: `ATLANDI` der, nereyi gösterdiğini ve nasıl değiştirileceğini yazar.
+  - Gösterdiği dosya artık olmayan ve bir `tez/sim/komutlar` klasörünü gösteren kısayolları siler (silinmiş ya da adı
+    değişmiş komut, taşınmış ya da silinmiş klon). `~/.local/bin`'deki başka hiçbir şeye dokunmaz.
+  - Sonunda kısa komutları tek satırda sayar; `~/.local/bin` PATH'te değilse "oturumu kapatıp açın" der.
+- Testler: `tez/sim/testler/test_komutlar.py` (52 test). Komutlar ve `kur.sh` program olarak çalıştırılır; make, gz,
+  px4-commander, python3 ve cmake yerine, nasıl çağrıldıklarını yazan küçük sahte programlar geçer. Her çalıştırmada
+  `HOME` geçici bir klasördür: gerçek `~/.local/bin`'e yazılmaz, sim ve PX4 açılmaz.
+
+**Benim tespitlerim ve kararlar**
+- Uzun komutları kopyalarken karıştırıyorum (Adım 29'da testlerin komutu 140 karakterdi, sonu kesildi). "Komutların
+  hepsi kısa olsun, uzun komut yazmak istemiyorum hiçbir zaman … nasıl öneriyorsan öyle kısalt" dedim. Komutları,
+  adlarını ve `~/.local/bin` yöntemini Claude önerdi.
+- QGroundControl'ün Takeoff kaydırıcısıyla kaldırınca dron ~3 m'de kaldı (kayıtta en yüksek 3,08 m); kamera insanı
+  göremedi. Airframe'deki 9 m (`MIS_TAKEOFF_ALT`) `commander takeoff` ile kullanılıyor. Kalkış artık `sim-kalk` ile.
+- Neden `~/.local/bin`: kullanıcının kendi programları için Ubuntu'nun standart yeri; `~/.profile` oturum açılırken
+  o klasörü PATH'e ekler (bu bilgisayarda zaten PATH'te). Kısayol depodaki dosyayı gösterdiği için `git pull` komutları
+  hemen günceller ve herkeste aynıdır (Adım 9).
+- Kısa komutlar `kur.sh`'ta PX4 derlemesi denetiminden **sonra**, öbür kısayollarla birlikte tanıtılır. Neden: derleme
+  yokken `kur.sh` hiçbir şey yapmadan `HATA` ve 1 ile durur (Adım 26, K5); komutlar önce tanıtılsaydı yarım iş kalırdı.
+  Derleme olmadan komutlar zaten işe yaramaz: `sim-ac` `kur.sh`'ın kısayollarını, `sim-kalk` PX4'ün derlemesini ister.
+- `sim-ac` PX4'ün kendi komutunu çalıştırır; özel bir başlatıcı değildir (spec: "Özel başlatıcı yoktur").
+
+**Ne görüldü**
+- Claude'un ayrı klasöründe, geçici bir `HOME` ile (gerçek `~/.local/bin`'e dokunulmadı; sim ve PX4 açılmadı):
+  - `sim-ac`, `sim-kalk`, `sim-rota`, `sim-test`: `--help` Türkçe, 0. `sim-kayit`, `sim-konum`, `sim-yon`, `sim-kare`:
+    `--help` betiklerin kendi yardımı, 0.
+  - `sim-ac yok_dunya`: `HATA: "yok_dunya" adında bir dünya yok` ve `Var olan dünyalar: duz_alan`, 1.
+  - `sim-rota yok` ve `sim-rota takip_testi yok`: rotaların ve bölümlerin listesi, 1. Sim kapalıyken
+    `sim-rota takip_testi donus`: `HATA: sim açık değil (/model/insan/rota topic'i yok)`, 1 (2,1 sn). Yalnız
+    `/model/insan/rota`'yı dinleyen küçük bir Python programına karşı (ayrı bir gz bölmesinde, `GZ_PARTITION`): mesaj
+    `takip_testi donus` olarak ulaştı, 0 (3,0 sn). gz-transport 13.6.0'da `gz topic -l` yalnız dinlenen topic'leri de
+    listeliyor; eklentinin `rota` topic'i böyledir.
+  - `sim-kalk` derlemesiz klonda: `HATA: PX4 derlenmemiş (… yok). Önce simi açın: sim-ac`, 1.
+  - `sim-kare` OpenCV'siz: `.venv-tez`'i kurma adımları, 1.
+  - `kur.sh` sahte bir depoda (PX4 derlemesi yalnız `CMakeCache.txt`, cmake sahte): 8 kısayol kuruldu; ikinci
+    çalıştırmada aynı; başka yeri gösteren `sim-kalk` ve aynı adlı dosya `sim-test` `ATLANDI`; silinmiş bir komutun ve
+    taşınmış bir klonun kırık kısayolu silindi (ikincisi yeniden kuruldu); kullanıcının kırık başka kısayolu kaldı.
+    PATH'te değilken `NOT` satırı çıktı. Derlemesiz klonda: `HATA`, 1, `HOME`'da hiçbir şey yok.
+- Testler: 117 testin hepsi geçti (65 + 52; 1,5 sn). Yeni testlerin her biri, denetlediği davranış bilerek bozulunca
+  kırıldı (12 değişiklik; ör. `"$@"`'ın unutulması, `readlink -f`'in unutulması, kısayolların derleme denetiminden
+  önce kurulması). `ruff check` ve `ruff format --check` temiz; shellcheck 0.9.0: komutlarda ve `kur.sh`'ta bulgu yok.
+- **Gerçek simde henüz denenmedi:** `sim-ac`, `sim-kalk` ve `sim-rota` simde ana oturumda denenecek.
+
+**Bilinen sınırlar**
+- `sim-kalk` kalkışın olup olmadığını bilmez: PX4'ün `commander takeoff`'u kalkış reddedilince de 0 ile biter; ret
+  nedeni ("Preflight Fail: No connection to the GCS" gibi) sim terminalinde ve QGC'de yazar. Bu yüzden komut her
+  seferinde QGC'yi bir satırla hatırlatır.
+- `sim-kalk`'ın söylediği 9 m airframe'in varsayılanıdır (`param set-default`). QGC'de `MIS_TAKEOFF_ALT` değiştirilirse
+  PX4 o değeri kullanır, komut yine "9 m" der. Bir test, komuttaki 9'un airframe'deki değerle aynı olduğunu denetler.
+- QGC'nin kaydırıcısının neden ~3 m önerdiği incelenmedi.
+- `sim-rota` simi bulmak için ~2 sn bekler (`gz topic -l`, gz'nin keşif süresi kadar bekliyor).
+- `kur.sh`'ın kendisi kısa komut değildir: ilk kurulumda (kısa komutlar henüz yokken) ve her `git pull`'dan sonra yine
+  `bash ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/kur.sh`. İstenirse bunun için de bir kısa komut eklenebilir.
+- `~/.local/bin` ilk kez `kur.sh` ile açıldıysa kısa komutlar oturum kapatılıp açılana dek bulunmaz (Ubuntu'nun
+  `~/.profile`'ı klasörü yalnız varsa ekler); `kur.sh` bunu söyler.
+- `~/.local/bin`'de başka bir klonun kısayolları varsa (`ATLANDI`) komutlar o klonu çalıştırır; `kur.sh` bunu söyler,
+  değiştirmez.
+- Belgelerdeki öteki uzun komutlar (`models/zemin/KAYNAK.md`'deki `gz topic …`, betiklerin başındaki kullanım
+  satırları, kılavuz) bu adımda değişmedi.
