@@ -67,6 +67,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | Simülasyon (standart X500, Gazebo Harmonic) | `make px4_sitl gz_x500` |
 | Simülasyon (tezin düz alan dünyası) | Önce `bash ./tez/sim/kur.sh` (PX4 bir kez derlendikten sonra: `make px4_sitl`; ardından her `git pull`'dan sonra bir kez), sonra `make px4_sitl gz_x500_duz_alan` |
 | Simülasyon (35° aşağı bakan kameralı dron) | `make px4_sitl gz_x500_kamera_35_duz_alan` (önce `kur.sh`, üstteki satırdaki gibi) |
+| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | `sim-ac` (simi açar), `sim-kalk` (9 m'ye kalkış), `sim-rota <rota> [bölüm]`, `sim-kayit`, `sim-kare`, `sim-konum`, `sim-yon`, `sim-test` |
 | Pixhawk 6C firmware | `make px4_fmu-v6c_default` |
 | Gerçek araç airframe | `SYS_AUTOSTART = 4019` (Holybro X500 V2) |
 
