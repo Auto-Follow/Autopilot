@@ -42,6 +42,16 @@ const double kRouteReach = 0.3;        // [m] passing a point without stopping: 
 const double kRouteSharpest = 2.6;     // [rad] a sharper corner (150 degrees) is rounded as if it were this sharp
 const double kAnnouncePeriod = 1.0;    // [s] the route and section are told again this often, even if unchanged
 
+// The approach: before a route or a section begins, the person runs to where it begins. [m/s], [m]
+const double kApproachSpeed = 3.5;     // the run of the route files
+const double kApproachWalk = 3.0;      // the last part of the way is walked, so that the person stops at the point: a
+                                       // running stop can end up to a running step (2.1 m) past it, a walking one
+                                       // within half a walking step (0.32 m). The route files end a run the same way
+                                       // (takip_testi, dur_kalk: 3 m of walking).
+const double kApproachWalkSpeed = 1.6; // ... at the walk of the route files
+const double kApproachSkip = 0.5;      // closer than this, the person is there already: no approach. More than half a
+                                       // walking step (where a walking stop can end), less than a whole one (0.64 m)
+
 // Going in a direction. [rad/s], [1/s], [rad], [s]
 const double kDirTurnRate = 2.1;    // turning on the spot towards the direction (120 degrees per second, as on a route)
 const double kDirSteerGain = 6.0;   // while walking: turn rate per radian of heading error
@@ -308,7 +318,8 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 		return;
 	}
 
-	// Start it. If a route is being followed, this one takes its place: the person goes on from where they are.
+	// Start it. If a route is being followed, this one takes its place: the person goes on from where they are, to
+	// where this one begins (BeginRoute).
 	std::lock_guard<std::mutex> lock(_command_mutex);
 	_route = route;
 	_route_name = name;
@@ -318,6 +329,101 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	_route_arrived = false;
 	gzmsg << "InsanHareket: rota [" << path << "] başladı: " << route.size() << " rota komutunun "
 	      << first_job + 1 << ".'sinden" << std::endl;
+}
+
+void InsanHareket::BeginRoute()
+{
+	// The route begins where its first "git" goes, so it is the same, and so is its percent, wherever the person
+	// stands when it is started. (A file without "git" is done where the person is: no approach.)
+	bool has_start = false;
+	double x = _pose.Pos().X();
+	double y = _pose.Pos().Y();
+
+	for (const RouteJob &job : _route) {
+		if (job.kind == RouteJob::Kind::Go) {
+			has_start = true;
+			x = job.x;
+			y = job.y;
+			break;
+		}
+	}
+
+	double start_x = x; // where the job to start from begins: where the person would stand then, had they followed
+	double start_y = y; // the route from its start
+
+	for (std::size_t i = 0; i < _route.size(); ++i) {
+		RouteJob &job = _route[i];
+
+		if (i == _route_job) {
+			start_x = x;
+			start_y = y;
+		}
+
+		if (job.kind == RouteJob::Kind::Go) {
+			job.from_x = x;
+			job.from_y = y;
+			job.expected = std::hypot(job.x - x, job.y - y) / job.speed;
+			x = job.x;
+			y = job.y;
+
+		} else if (job.kind == RouteJob::Kind::Turn) {
+			job.expected = std::abs(job.angle) / job.rate;
+
+		} else {
+			job.expected = job.duration;
+		}
+	}
+
+	if (!has_start || _route_job >= _route.size()) {
+		return;
+	}
+
+	const std::string section = _route[_route_job].section; // the section that is started
+
+	// A first job that only goes to where it begins (each section of takip_testi begins so) has been done by the
+	// approach, or there is nothing to do. Left in, it would make a person who stops a little off the point turn
+	// towards it and take one more step.
+	const RouteJob &first = _route[_route_job];
+
+	if (first.kind == RouteJob::Kind::Go && std::hypot(first.x - first.from_x, first.y - first.from_y) < kApproachSkip) {
+		++_route_job;
+	}
+
+	const double dx = start_x - _pose.Pos().X();
+	const double dy = start_y - _pose.Pos().Y();
+	const double distance = std::hypot(dx, dy);
+
+	if (distance < kApproachSkip) {
+		return; // there already
+	}
+
+	// Run there and walk the last part, as the route files do; a short way is only walked. The jobs of the approach
+	// are expected to take no time: the percent of the route stays where the section begins while they last.
+	RouteJob walk;
+	walk.kind = RouteJob::Kind::Go;
+	walk.x = start_x;
+	walk.y = start_y;
+	walk.speed = kApproachWalkSpeed;
+	walk.section = section;
+	walk.from_x = _pose.Pos().X();
+	walk.from_y = _pose.Pos().Y();
+	walk.approach = true;
+	std::vector<RouteJob> approach;
+
+	if (distance > kApproachWalk) {
+		RouteJob run = walk;
+		run.x = start_x - dx / distance * kApproachWalk;
+		run.y = start_y - dy / distance * kApproachWalk;
+		run.speed = kApproachSpeed;
+		walk.from_x = run.x;
+		walk.from_y = run.y;
+		approach.push_back(run);
+	}
+
+	approach.push_back(walk);
+	_route.insert(_route.begin() + static_cast<std::ptrdiff_t>(_route_job), approach.begin(), approach.end());
+	gzmsg << "InsanHareket: insan [" << (section.empty() ? "-" : section) << "] bölümünün başına gidiyor ("
+	      << std::lround(distance) << " m)" << std::endl;
 }
 
 double InsanHareket::StopDistance() const
@@ -386,8 +492,10 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 			// The job after this one is "git" too: the person does not stop at this point. They begin to turn
 			// towards the next point before they reach this one, so that the curve rounds the corner on its inside:
 			// as far before the point as a curve of the tightest radius they can turn at the speed of this job
-			// needs to touch both legs of the corner.
-			const bool passing = _route_job + 1 < _route.size() && _route[_route_job + 1].kind == RouteJob::Kind::Go;
+			// needs to touch both legs of the corner. The approach always ends standing: the route begins from
+			// standing.
+			const bool passing = _route_job + 1 < _route.size() && _route[_route_job + 1].kind == RouteJob::Kind::Go
+					     && _route[_route_job + 1].approach == job.approach;
 			double room = 0.0;
 
 			if (passing) {
@@ -471,29 +579,33 @@ double InsanHareket::RoutePercent() const
 	return total > 0.0 ? 100.0 * done / total : 100.0;
 }
 
-void InsanHareket::Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent)
+void InsanHareket::Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent,
+			    bool _approach)
 {
 	if (!_section_publisher) {
 		return; // no routes in this world
 	}
 
-	// "model_testi capraz %35" while a route is followed, "rota yok" otherwise.
+	// "model_testi capraz %35" while a route is followed, "model_testi capraz başına gidiyor" during the approach to
+	// the section, "rota yok" otherwise. Four words in the approach: a reader that takes three words as route,
+	// section and percent (gercek_degerler.py before the approach) counts it as no route, not as the section.
 	std::string text = "rota yok";
 
 	if (!_route_file.empty()) {
-		text = _route_file + " " + (_section.empty() ? "-" : _section) + " %"
-		       + std::to_string(static_cast<int>(std::floor(_percent)));
+		text = _route_file + " " + (_section.empty() ? "-" : _section)
+		       + (_approach ? std::string(" başına gidiyor")
+			  : " %" + std::to_string(static_cast<int>(std::floor(_percent))));
 	}
 
-	// A new section, or a route that began or ended, is told at once.
-	const std::string where = _route_file + " " + _section;
+	// A new section, or a route that began or ended, or the end of the approach is told at once.
+	const std::string where = _route_file + " " + _section + (_approach ? " >" : "");
 	const bool new_section = where != _announced_where;
 
 	if (!new_section && _now - _announced_at < kAnnouncePeriod) {
 		return;
 	}
 
-	if (new_section && !_section.empty()) {
+	if (new_section && !_section.empty() && !_approach) {
 		gzmsg << "InsanHareket: bölüm [" << _section << "] başladı (rotanın %"
 		      << static_cast<int>(std::floor(_percent)) << "'i bitti)" << std::endl;
 	}
@@ -519,32 +631,13 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	std::string route_name; // where in the route the person is now (both empty with no route)
 	std::string section;
 	double percent = 0.0;
+	bool approach = false;
 	{
 		std::lock_guard<std::mutex> lock(_command_mutex);
 		on_route = !_route.empty();
 
 		if (on_route && _route_new) {
-			// A new route: where each way begins and how long each job is expected to take. The first way begins
-			// where the person is now.
-			double x = _pose.Pos().X();
-			double y = _pose.Pos().Y();
-
-			for (RouteJob &job : _route) {
-				if (job.kind == RouteJob::Kind::Go) {
-					job.from_x = x;
-					job.from_y = y;
-					job.expected = std::hypot(job.x - x, job.y - y) / job.speed;
-					x = job.x;
-					y = job.y;
-
-				} else if (job.kind == RouteJob::Kind::Turn) {
-					job.expected = std::abs(job.angle) / job.rate;
-
-				} else {
-					job.expected = job.duration;
-				}
-			}
-
+			BeginRoute();
 			_route_new = false;
 		}
 
@@ -573,12 +666,13 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 			route_name = _route_name;
 			section = _route[_route_job].section;
 			percent = RoutePercent();
+			approach = _route[_route_job].approach;
 		}
 
 		speed = _command_speed;
 		turn_rate = _command_turn_rate;
 	}
-	Announce(std::chrono::duration<double>(_info.simTime).count(), route_name, section, percent);
+	Announce(std::chrono::duration<double>(_info.simTime).count(), route_name, section, percent, approach);
 
 	const bool standing = _animation == "stand";
 	const bool running = _animation == "run";

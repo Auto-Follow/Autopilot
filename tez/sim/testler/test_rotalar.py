@@ -33,6 +33,8 @@ def constant(name: str) -> float:
 
 MAX_SPEED = constant("kMaxSpeed")  # [m/s] a faster "git" would be cut to this without a word
 DEFAULT_TURN = constant("kRouteDefaultTurn")  # [deg/s] "don" without a rate
+RUN_ABOVE = constant("kRunSpeed") + constant("kRunBand")  # [m/s] the person runs above this ...
+WALK_BELOW = constant("kRunSpeed") - constant("kRunBand")  # ... and walks below this
 
 
 def number(word: str) -> float:
@@ -132,11 +134,24 @@ def test_every_line_of_a_route_file_can_be_read(route: Path) -> None:
             assert values[2] <= MAX_SPEED, values
 
 
+def test_the_approach_runs_and_walks_as_the_route_files_do() -> None:
+    """K10: the person runs to where a route or a section begins at the run of the route files, and walks the last
+    part at their walk (InsanHareket.cpp, kApproachSpeed and kApproachWalkSpeed)."""
+    speeds = {
+        values[2] for route in ROUTES for word, values in read_route(route.read_text().splitlines()) if word == "git"
+    }
+    run, walk = constant("kApproachSpeed"), constant("kApproachWalkSpeed")
+    assert (run, walk) == (3.5, 1.6)
+    assert run in speeds and run > RUN_ABOVE  # a run, the one of the files
+    assert walk in speeds and walk < WALK_BELOW  # a walk, the one of the files
+
+
 @pytest.mark.parametrize("route", ROUTES, ids=[route.stem for route in ROUTES])
 def test_every_section_has_its_own_name_and_begins_by_going_to_a_point(route: Path) -> None:
-    # A route can be started from any section ("takip_testi donus"): the person goes to the point of the first
-    # line of the section from wherever they are (the header of the files says so), which needs a "git" there.
-    # The plugin starts from the last section of a name, so two sections must not share one.
+    # A route can be started from any section ("takip_testi donus"). The plugin starts from the last section of a
+    # name, so two sections must not share one. The route begins at the point of its first line (the person first
+    # runs there from wherever they are: the header of the files says so), which needs a "git" there. The files
+    # begin every other section with a "git" too (takip_testi: to where the section before it ended).
     jobs = read_route(route.read_text(encoding="utf-8").splitlines())
     names = [values[0] for word, values in jobs if word == "bolum"]
     assert names and len(names) == len(set(names))

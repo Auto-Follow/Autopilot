@@ -50,6 +50,10 @@ def test_the_plugin_makes_the_same_topics() -> None:
         # "/model/" + <name of the actor> + "/<what>"
         assert re.search(rf'"/model/" \+ .*\+ "/{what}"', plugin), what
         assert sim_ortak.person_topic(what) == f"/model/{sim_ortak.ACTOR}/{what}"
-    # gercek_degerler.py reads "<route> <section or -> %<percent>" and "rota yok" from /model/insan/bolum
+    # gercek_degerler.py reads "<route> <section or -> %<percent>" and "rota yok" from /model/insan/bolum; while the
+    # person goes to where the route begins, the plugin tells "<route> <section or -> başına gidiyor" (four words: no
+    # route for that reader)
     assert 'std::string text = "rota yok";' in plugin
-    assert '_route_file + " " + (_section.empty() ? "-" : _section) + " %"' in plugin
+    assert 'text = _route_file + " " + (_section.empty() ? "-" : _section)' in plugin
+    assert '(_approach ? std::string(" başına gidiyor")' in plugin
+    assert ': " %" + std::to_string(' in plugin

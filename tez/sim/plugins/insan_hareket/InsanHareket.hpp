@@ -43,9 +43,17 @@ namespace tez
 // the name of a section after it ("takip_testi donus") the route starts from that section. Sent while a route
 // is being followed, it takes over: this is how to jump back or ahead to a section.
 //
+// A route, or a section, begins where the person would stand at that moment had they followed the route from its
+// start: at the point of the last "git" before it, or of the first "git" of the file if there is none before. First
+// the person runs there (the approach: kApproachSpeed, the last part walked so that they stop at the point), stops,
+// and only then does the jobs of the route. The approach is not part of the route: its percent does not count it. A
+// person who is there already (closer than kApproachSkip) starts at once. They are never moved there in one jump: a
+// drone that follows them would lose them in a way no real person can cause.
+//
 // While a route is followed, /model/<name of the actor>/bolum tells where in it the person is: the name of the route
 // file, the name of the section ("-" before the first section) and how much of the route is done, in percent of its
-// expected time ("model_testi capraz %35"). It is told at once when the section changes and again once a second. With
+// expected time ("model_testi capraz %35"). During the approach it tells the section the person is going to instead
+// ("model_testi capraz başına gidiyor"). It is told at once when the section changes and again once a second. With
 // no route (not started, finished, or stopped by the keyboard) the message is "rota yok".
 class InsanHareket:
 	public gz::sim::System,
@@ -82,13 +90,19 @@ private:
 	// starts the route from its first line, or from the section named in the message.
 	void OnRoute(const gz::msgs::StringMsg &_msg);
 
+	// Readies a route that has just been started, now that it is known where the person is: where each way begins,
+	// how long each job is expected to take, and the approach (see above). Called in PreUpdate with the mutex held.
+	void BeginRoute();
+
 	// The command (forward speed, turn rate) that the current job of the route asks for right now. Moves on to
 	// the next job when the current one is done.
 	void RouteCommand(double _dt, double &_speed, double &_turn_rate);
 
 	// Tells on /model/<name of the actor>/bolum which route and which section the person is in (see above).
-	// _now: the time of the simulation [s]; _route_file: the name of the route file (empty: no route).
-	void Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent);
+	// _now: the time of the simulation [s]; _route_file: the name of the route file (empty: no route); _approach:
+	// the person is running to where the section begins.
+	void Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent,
+		      bool _approach);
 
 	// How much of the route is done [%]: the expected time of the jobs done and of the part of the current job that
 	// is done, over the expected time of all jobs of the file. Called with the mutex held.
@@ -128,9 +142,10 @@ private:
 		double rate{0.0};     // Turn: how fast [rad/s]
 		double duration{0.0}; // Wait: how long [s]
 		std::string section;  // the section the job belongs to (empty before the first "bolum" line)
-		double from_x{0.0};   // Go: where the way to the point begins (the point before, or where the person is)
+		double from_x{0.0};   // Go: where the way to the point begins (the point before; the first: its own point)
 		double from_y{0.0};
 		double expected{0.0}; // [s] how long the job is expected to take: way / speed, angle / rate, or duration
+		bool approach{false}; // Go: not a line of the file but the run to where the route begins (expected 0)
 	};
 
 	// The route that is being followed (empty: none). Guarded by the same mutex as the last command.
@@ -140,7 +155,7 @@ private:
 	std::size_t _route_job{0};   // the job that is being done
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
 	bool _route_arrived{false};  // Go: close enough to the point, now stopping
-	bool _route_new{false};      // just started: the expected times are set in PreUpdate, where the person is known
+	bool _route_new{false};      // just started: BeginRoute is called in PreUpdate, where the person is known
 
 	// Gazebo's messaging: it calls OnCommand, OnDirection and OnRoute. Declared after everything they use, so that
 	// it is destroyed (and stops calling them) before any of that is.
