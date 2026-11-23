@@ -1845,3 +1845,32 @@ ve PX4 açılmadı)
   göre yazılmalı.
 - Kurt'un modunu simde denemek için yerel deneme dalı `deney/m06-m15-birlesik` (push yok), ayrı çalışma klasörü
   `~/Desktop/Projects/Autopilot-m15-deneme` (git worktree; kendi derlemesi var, bu dala dokunmaz).
+
+## Adım 42 — Kurt'un modu (AUTO FOLLOW) simde uçtan uca, yerel deneme dalında (24.11.2026)
+
+**Ne yapıldı**
+- Yerel deneme dalı `deney/m06-m15-birlesik` (push yok) = bu dal + `origin/ozellik/m15-takip-kodu` (çakışmasız);
+  ayrı çalışma klasörü `~/Desktop/Projects/Autopilot-m15-deneme` (git worktree; alt modüller asıl klasörün
+  kopyalarından, PX4 kendi derlemesi). `kur.sh` orada da çalıştı.
+- Yalıtılmış, penceresiz iki koşu (`takip_testi`, yön kaynağı sim-yon; PX4 instance 1, ayrı Gazebo bölümü). Betikler
+  ve kayıtlar repo dışında: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/m15_birlesik/`.
+
+**Ne görüldü**
+- Açılışta `mode 'AUTO FOLLOW' registered: nav_state 23`; Adım 41'in iki değeri okundu (`AF_TRK_ANG` 35,
+  `AF_TGT_HGT` 0,86).
+
+| | Kurt'un varsayılanları | `AF_VEL_MAX` 5, `AF_K_FF` 1 |
+|---|---|---|
+| Hold'a düşüş | 85,8 s (insan koşunca geride kaldı) | rota boyunca yok |
+| İnsanın en az yarısı / tamamı görüntüde | %17,1 / %16,3 | %98,7 / %95,0 |
+| Dron–insan yatay uzaklık, ortanca (en az–en çok) | 49,3 m (12,0–62,6) | 12,2 m (6,8–20,3) |
+| İnsanın burna göre yönü, mutlak ortalama | 82,6° | 3,5° |
+| Yarısından azının göründüğü en uzun süre | 135,0 s | 0,2 s |
+
+- Entegrasyon çalışıyor. Varsayılan 2 m/s hız sınırı koşan insanı (3,5–6 m/s) izlemeye yetmiyor: Kurt'un ayar
+  seçimi; 22.11'deki proje dışı denemeyle aynı.
+
+**Kararlar ve sınırlar**
+- Kalıcı birleşme Hüseyin'in kararı: Kurt'un dalı kilitli 5 PX4 dosyasını değiştiriyor ve 2 yeni yol ekliyor;
+  seçenekler (izin listesi / `EXTERNAL_MODULES_LOCATION` / ayrı kart dosyası) tasarım belgesinde.
+- Ahmet'in QGC ile deneme adımları: `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/bolum6_kurt.md`.
