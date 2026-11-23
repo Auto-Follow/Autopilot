@@ -60,8 +60,8 @@ make px4_sitl && make px4_fmu-v6c_default
 | Açılışta `Unknown model gz_x500_kamera_35` | PX4 yeniden derlenince olur: `bash ./tez/sim/kur.sh` çalıştırın |
 | `commander takeoff` → `Arming denied`, `Preflight Fail: No connection to the GCS` | QGroundControl'ü açın; x500 ayarı yer istasyonu bağlantısı ister |
 | Gazebo çok yavaş / Intel GPU kullanıyor | `tez/env/VERSIONS.md` → NVIDIA PRIME offload bölümü |
-| Sim terminali kapandı ya da çöktü, Gazebo açık kaldı (dron otopilotsuz, motorlar dönüyor) | `sim-ac` kapanırken (Ctrl+C, terminal kapandı ya da çöktü, hata) Gazebo'yu kendisi kapatır (Adım 34); kalan Gazebo yalnız `sim-ac` öldürülürse (`kill -9`) olur. O zaman: `pkill -INT -f "gz sim"` (bilgisayardaki bütün Gazebo'ları kapatır) |
-| PX4 `gazebo already running world` diyor, sonra `Waiting for Gazebo world...` ve `Timed out waiting for Gazebo world`; Gazebo penceresi açılmıyor | Gazebo'nun saat topic'ini (`/world/<dünya>/clock`) dinleyen bir program açık (ör. `gz topic -e -t /world/duz_alan/clock`): PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor. O programı Ctrl+C ile durdurun, simi yeniden açın (`sim-ac`). `sim-yon` saati yalnız dünya açıkken dinler (Adım 33); Gazebo çöktüyse (düzgün kapanmadıysa) `sim-ac`'tan önce 4 sn bekleyin |
+| Sim terminali kapandı ya da çöktü, Gazebo açık kaldı (dron otopilotsuz, motorlar dönüyor); yeniden açınca PX4 `gazebo already running world` deyip eski dünyaya bağlanıyor | PX4 başlattığı Gazebo'yu yalnız Ctrl+C ile birlikte kapatır; terminal kapanınca Gazebo açık kalır. Simi hep Ctrl+C ile kapatın. Kaldıysa: `pkill -INT -f "gz sim"` (bilgisayardaki bütün Gazebo'ları kapatır), sonra simi yeniden açın |
+| PX4 `gazebo already running world` diyor, sonra `Waiting for Gazebo world...` ve `Timed out waiting for Gazebo world`; Gazebo penceresi açılmıyor | Gazebo'nun saat topic'ini (`/world/<dünya>/clock`) dinleyen bir program açık (ör. `gz topic -e -t /world/duz_alan/clock`): PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor. O programı Ctrl+C ile durdurun, simi yeniden açın. `sim-yon` saati yalnız dünya açıkken dinler (Adım 33); Gazebo çöktüyse (düzgün kapanmadıysa) simi yeniden açmadan önce 4 sn bekleyin |
 
 ## Sık kullanılan komutlar
 | Amaç | Komut |
@@ -69,7 +69,8 @@ make px4_sitl && make px4_fmu-v6c_default
 | Simülasyon (standart X500, Gazebo Harmonic) | `make px4_sitl gz_x500` |
 | Simülasyon (tezin düz alan dünyası) | Önce `bash ./tez/sim/kur.sh` (PX4 bir kez derlendikten sonra: `make px4_sitl`; ardından her `git pull`'dan sonra bir kez, kısaca `sim-kur`), sonra `make px4_sitl gz_x500_duz_alan` |
 | Simülasyon (35° aşağı bakan kameralı dron) | `make px4_sitl gz_x500_kamera_35_duz_alan` (önce `kur.sh`, üstteki satırdaki gibi) |
-| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | Her biri ayrı bir terminalde: `sim-ac` (simi açar; kapanınca Gazebo'yu da kapatır), `sim-yon` ve `sim-konum` (ikisi PX4'ü kendisi bekler). Bir başka terminalde: `sim-kalk` (9 m'ye kalkış), `sim-in` (bulunduğu yere iniş), `sim-rota <rota> [bölüm]`, `sim-dur` (insanı durdurur, rotayı keser), `sim-kare`, `sim-kayit`, `sim-test`, `sim-kur` (`kur.sh`) |
+| Kalkış, iniş, kapatma (simin terminalindeki `pxh>` satırında) | `commander takeoff` (9 m'ye, `MIS_TAKEOFF_ALT`), `commander land` (bulunduğu yere); simi kapatmak: Ctrl+C (Gazebo da kapanır) |
+| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | Ayrı terminallerde `sim-yon` ve `sim-konum` (ikisi PX4'ü kendisi bekler). Bir başka terminalde: `sim-rota <rota> [bölüm]`, `sim-dur` (insanı durdurur, rotayı keser), `sim-kare`, `sim-kayit`, `sim-test`, `sim-kur` (`kur.sh`) |
 | Pixhawk 6C firmware | `make px4_fmu-v6c_default` |
 | Gerçek araç airframe | `SYS_AUTOSTART = 4019` (Holybro X500 V2) |
 

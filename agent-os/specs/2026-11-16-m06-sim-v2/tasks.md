@@ -1795,3 +1795,36 @@ ve PX4 açılmadı)
 **Bilinen sınırlar**
 - Dış resim 48 m'de bir tekrarlanan tek resim; şeridin ötesinde zemin daha düz, yukarıdan bakınca ayrıntılı alan
   çizgisiz da olsa seçilir.
+
+## Adım 40 — `sim-ac`, `sim-kalk`, `sim-in` kalktı: PX4'ün kendi komutları (24.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/komutlar/sim-ac`, `sim-kalk`, `sim-in` ve yalnız `sim-ac`'ın kullandığı `tez/sim/surecler.sh` silindi;
+  testleri (31 test) çıktı. Kalan 8 kısa komut: `sim-rota`, `sim-dur`, `sim-kayit`, `sim-kare`, `sim-konum`,
+  `sim-yon`, `sim-test`, `sim-kur`.
+- Sim artık yalnız PX4'ün kendi yoluyla açılır, kaldırılır ve indirilir: deponun kökünde
+  `make px4_sitl gz_x500_kamera_35_duz_alan`; o terminalin `pxh>` satırında `commander takeoff` ve `commander land`;
+  kapatmak Ctrl+C.
+- `sim-rota` ve `sim-dur` sim kapalıyken artık "sim-ac çalıştırın" değil, açmak için gereken iki satırı yazıyor
+  (`cd <depo>`, `make px4_sitl gz_x500_kamera_35_duz_alan`).
+- `kur.sh` bir sonraki çalıştırmada üç komutun `~/.local/bin`'de kalan kırık kısayollarını siliyor (testi var).
+- spec.md (Gereksinimler 1, kısa komut tablosu, kabul ölçütleri) ve TEZ_README (sorun giderme, sık kullanılan
+  komutlar) güncellendi.
+
+**Benim tespitlerim ve kararlar**
+- 23.11 Hüseyin toplantısından sonra: "px4_sitl üzerinden commander takeoff, commander land gibi kısa komutlarla
+  istediğimi yapabiliyorken neden ayrı bir terminalde sim-in, sim-kalk diyeyim"; "Yusuf Kurt'un make komutu varken
+  neden sim-ac". Doğru: `sim-kalk` içeride tam olarak `commander takeoff`, `sim-in` `commander land`, `sim-ac`
+  `make px4_sitl gz_x500_kamera_35_<dünya>` çalıştırıyordu. Kurt'un `make px4_sitl gz_x500`'ü ile bizimki aynı komut;
+  sondaki ad yalnız dronu ve dünyayı seçer, derlenen kod bulunulan dalınkidir.
+- Kısa komut yalnız standart yolu gerçekten uzun olan işe yazılır (ör. `sim-rota`'nın standart hâli
+  `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`).
+- `sim-ac`'ın tek fazlası (terminal kapanınca PX4'ün başlattığı Gazebo'yu da kapatmak, Adım 34) bırakıldı. Claude
+  seçenekleri tarttı: (a) bırakmak, (b) korumayı airframe'in açılış betiğine taşımak, (c) `sim-ac`'ı tutmak.
+  (b) PX4'ün açılışına alışılmamış bir süreç ekler, (c) Ahmet'in kararına aykırı. (a) seçildi: PX4'ün standart
+  davranışı (Ctrl+C Gazebo'yu da kapatır; terminal kapanırsa `pkill -INT -f "gz sim"`); koruma, simi açıp kapatacak
+  arayüzde yeniden kurulacak.
+
+**Ne görüldü**
+- 122 test geçer; `ruff check`, `ruff format --check`, `shellcheck`: temiz. Depoda eski adlar yalnız bu dosyanın
+  geçmiş adımlarında.
