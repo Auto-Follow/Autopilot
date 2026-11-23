@@ -1652,3 +1652,52 @@ ve PX4 açılmadı)
 - Sahte terminal gerçeğinin yalnız `sim-baslat`'ın kullandığı kısmını taklit eder; öbür seçeneklerde (`--wait` …)
   "taklit edilmiyor" deyip durur. İlklenmemiş tek bir `--wait`'te gerçek istemcinin ne yapacağı belirsiz (sekmenin
   kapanmasını bekleyebilir); sahte terminal orada da durur.
+
+## Adım 36 — Tek pencere bırakıldı: `sim-baslat` ve `sim-kapat` kalktı, sim ayrı terminallerde (23.11.2026)
+
+**Ne yapıldı**
+- `tez/sim/komutlar/sim-baslat`, `tez/sim/komutlar/sim-kapat`, `tez/sim/pencere.sh`, `tez/sim/pencere.bashrc` ve
+  sahte GNOME Terminal (`tez/sim/testler/sahte_terminal.py`) kalktı; yalnız bunları sınayan testler de. Kalan 11 kısa
+  komut aynı: `sim-ac`, `sim-yon`, `sim-konum`, `sim-kalk`, `sim-in`, `sim-rota`, `sim-dur`, `sim-kare`, `sim-kayit`,
+  `sim-test`, `sim-kur`.
+- Sim ayrı terminallerde açılır: birinde `sim-ac`, gerekirse ayrı ayrı `sim-yon` ve `sim-konum` (ikisi PX4'ü kendisi
+  bekler), bir başkasında öbür kısa komutlar. Rahat, tek görüntü Aşama 4'teki panelin işi.
+- `sim-ac`'ın Gazebo koruması aynı: make hangi nedenle biterse bitsin (Ctrl+C, terminal kapandı ya da çöktü, hata)
+  PX4'ün başlattığı Gazebo kapanır. `tez/sim/surecler.sh`'ı artık yalnız `sim-ac` okuyor; yalnız `sim-kapat` için olan
+  kısım (arkada kalan Gazebo'yu `tez/sim/worlds` klasöründeki herhangi bir dünyayla bulmak) kalktı, `sim-ac` açtığı tek
+  dünyanın dosyasıyla bakıyor (önceden de öyleydi). Gazebo'ya dünyası kendi klasöründen verildiğinde de bulunması
+  önceden yalnız bir `sim-kapat` testinde sınanıyordu; şimdi bir `sim-ac` testinde.
+- `kur.sh` değişmedi: `git pull`'dan sonra `~/.local/bin`'de kırık kalan `sim-baslat` ve `sim-kapat` kısayollarını
+  zaten siliyor ("kısa komut silindi: sim-baslat (gösterdiği dosya artık yok)"). Testi bu iki adla yazıldı.
+- `tez/env/VERSIONS.md`: GNOME Terminal satırı ve "Sürüm kontrolü"ndeki `dpkg-query … gnome-terminal` satırı kalktı;
+  `tez/` içinde başka hiçbir dosya `gnome-terminal` çağırmıyor. Dosya Adım 31'den önceki hâline döndü.
+- `spec.md` ve `TEZ_README.md`: kısa komutlar bugünkü gibi; tek pencere bir cümleyle Adım 31–36'ya gönderiyor.
+  TEZ_README'de arkada kalan Gazebo için `sim-kapat`'ın yerine `pkill -INT -f "gz sim"`.
+
+**Benim tespitlerim ve kararlar**
+- GNOME Terminal sekmelerini denedim: "Bir sekmeyi pencereden dışarı sürükle… yapamadım. Sim sekmesine detach dedim.
+  PC'deki tüm terminaller çöktü, kapandı… Bu iş sürekli başımıza böyle şeyler çıkaracaksa yapmamak daha mantıklı olur
+  mu?" "Detach Terminal" `gnome-terminal-server`'ı çökertti; bilgisayardaki bütün terminaller (Claude'unki dahil)
+  kapandı.
+- Claude önerdi: tek pencereyi bırak. Üç yolun üçü de sorun çıkardı: tmux (fare ve kopyalama, Gazebo takılması),
+  Terminator (alışık değilim, çöktü, arkada kalan Gazebo dronu devirdi), GNOME Terminal sekmeleri (sunucusu çöktü).
+  Bu çöküşte Gazebo koruması (Adım 34) çalıştı, arkada süreç kalmadı.
+- "ne öneriyorsan, ne mantıklıysa onu yapalım": tek pencere bırakıldı.
+
+**Ne görüldü** (Claude'un ayrı klasöründe; ekranıma, oturumuma ve süreçlerime dokunulmadı; pencere açılmadı)
+- 147 test geçiyor (178'den 32'si kalktı: 26 pencere testi ve iki komutun 6 parametreli örneği; 1 yeni). ruff,
+  shellcheck temiz; `tez/pin/verify_pin.sh`: KILIT SAĞLAM.
+- `surecler.sh` iki biçimde bozuldu: dünyayı Gazebo'nun klasöründen okumayınca yeni test, dünyanın dosyası yerine
+  klasörüne bakınca "başkasının Gazebo'sunu bırakır" testi kırıldı.
+- `kur.sh` geçici `HOME` ile: Adım 35'in ucuyla 13 kısayol kuruldu; dosyalar yeni uca geçince `sim-baslat` ve
+  `sim-kapat` kısayolları kırık kaldı; yeni `kur.sh` ikisini sildi, 11 kısayol kaldı, kırık kısayol 0.
+- Kısa komutların `--help`'lerinde ve hata mesajlarında `sim-baslat` ya da `sim-kapat` geçmiyor.
+- Gerçek simde ayrı terminallerle henüz denenmedi.
+
+**Bilinen sınırlar**
+- `sim-ac` `kill -9` ile öldürülürse Gazebo'yu kapatamaz (Adım 34). Onu bulup kapatan `sim-kapat` artık yok; o zaman
+  `pkill -INT -f "gz sim"`: bilgisayardaki bütün Gazebo'ları kapatır, yalnız bu simin Gazebo'sunu değil.
+- Sim en az üç terminal ister (`sim-ac`, `sim-yon`, `sim-konum`; komutlar için bir dördüncüsü); terminallerin
+  yerleşimi kişinin kendi işi.
+- `sim-baslat`'ın çalışma klasörü (`/run/user/<uid>/sim-baslat-<kullanıcı>`) bilgisayarda kalmışsa bir şey yapmaz;
+  oturum kapanınca silinir.
