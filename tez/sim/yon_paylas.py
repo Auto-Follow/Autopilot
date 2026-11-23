@@ -14,7 +14,7 @@ The direction is the truth of the simulation (from the places Gazebo reports), n
 it is what a vision code without any error would send (the same calculation as in gercek_degerler.py:
 seen_by_camera in sim_ortak.py). The follow mode in PX4 can be tried with it before the vision code exists.
 
-Start it while the simulation runs:
+Start it before or while the simulation runs (it waits for PX4):
 
     python3 yon_paylas.py                  # every frame, sent at once
     python3 yon_paylas.py --gecikme 80     # every message 80 ms late, as if the Pi needed that long for a frame
@@ -60,6 +60,9 @@ from sim_ortak import (
 
 NAME = b"AF_LOS"
 DATA_SIZE = 58  # how many numbers a DEBUG_FLOAT_ARRAY carries; the follow mode reads the first six
+# [s] of real time between two looks at whether the world runs (follow_clock). PX4 is started again by hand (Ctrl+C,
+# then sim-ac), which takes longer than this.
+WORLD_LOOK = 0.5
 
 # The places at one moment: time of the simulation [s], place and rotation of the drone model, hip of the person.
 Places = tuple[float, Vector, Matrix, Vector]
@@ -94,6 +97,7 @@ class Simulation:
         with self.lock:
             if self.newest is not None and t < self.newest[0]:  # the simulation was started again
                 self.frames.clear()
+                self.clock = None  # the clock of the earlier run, until the clock of this one comes
             # plain numbers: Gazebo's message itself must not be kept after this function returns
             drone, person = found[self.drone_name], found[self.person_name]
             self.newest = (t, position_of(drone), rotation_of(drone.orientation), position_of(person))
@@ -121,12 +125,28 @@ class Simulation:
     def now(self) -> float:
         """The time of the simulation at this moment [s], as Gazebo's clock last told it (every physics step, 4 ms).
         It is not worked out from the clock of this computer: the simulation may run slower than real time, and a
-        paused simulation stands still. Until the clock has come: the time of the newest places (50 times a second),
-        which is behind by at most one of their intervals, never ahead."""
+        paused simulation stands still. Until the clock has come (it is listened to only while the world runs, see
+        follow_clock): the time of the newest places (50 times a second), which is behind by at most one of their
+        intervals, never ahead."""
         with self.lock:
             if self.clock is not None:
                 return self.clock
             return self.newest[0] if self.newest is not None else -math.inf
+
+
+def follow_clock(node: Node, topic: str, simulation: Simulation, listening: bool) -> bool:
+    """Listens to Gazebo's clock only while Gazebo publishes it, that is while the world runs; returns whether it
+    listens now. PX4 starts Gazebo only if `gz topic -l` lists no /world/*/clock (px4-rc.gzsim), and gz-transport
+    lists a topic that is only listened to as well: listening while the world is not up would make PX4 take it for
+    running, not start Gazebo and wait for it in vain ("gazebo already running world", then "Waiting for Gazebo
+    world"). While Gazebo publishes the clock, the topic is listed anyway."""
+    publishers, _ = node.topic_info(topic)
+    if publishers and not listening:
+        listening = node.subscribe(Clock, topic, simulation.on_clock)
+    elif listening and not publishers:  # the world has closed
+        node.unsubscribe(topic)
+        listening = False
+    return listening
 
 
 def main() -> None:
@@ -161,7 +181,7 @@ def main() -> None:
     simulation = Simulation(arguments.dron, arguments.insan)
     node = Node()
     node.subscribe(Pose_V, pose_topic(arguments.dunya), simulation.on_poses)
-    node.subscribe(Clock, clock_topic(arguments.dunya), simulation.on_clock)
+    clock = clock_topic(arguments.dunya)  # listened to only while the world runs: follow_clock
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), simulation.on_camera)
 
     # PX4 sends its own messages to this port; the first one tells where to send ours. The Pi is a part of the
@@ -172,6 +192,9 @@ def main() -> None:
     )
     try:
         link.wait_heartbeat()
+        # The first look waits until gz-transport knows the network (2 s after the Node was made): before the
+        # frames taken while waiting are forgotten, so that none of them is sent late.
+        listening = follow_clock(node, clock, simulation, False)
     except KeyboardInterrupt:
         print("\nYön paylaşımı durdu: 0 mesaj gönderildi.")
         return
@@ -186,7 +209,7 @@ def main() -> None:
     direction = (1.0, 0.0, 0.0)  # sent with "not in the picture" until the person has been in the picture once
     counter = frame = count_shown = 0
     shown = time.monotonic()
-    started = shown
+    started = looked = shown
     last = None  # what the last message said, for the line on the screen
 
     try:
@@ -218,6 +241,10 @@ def main() -> None:
                     list(direction) + [age, counter, 1.0 if present else 0.0] + [0.0] * (DATA_SIZE - 6),
                 )
                 last = (t, present, share, age)
+
+            if time.monotonic() - looked >= WORLD_LOOK:
+                listening = follow_clock(node, clock, simulation, listening)
+                looked = time.monotonic()
 
             if time.monotonic() - shown >= 1.0:
                 if last is None:

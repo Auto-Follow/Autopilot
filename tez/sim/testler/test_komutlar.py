@@ -1004,9 +1004,10 @@ def test_pencere_sh_is_run_by_the_window_only(sim):
 
 
 def test_yon_and_konum_wait_for_the_world_as_px4_tests_it():
-    """PX4 starts Gazebo only if no topic /world/<world>/clock is listed (px4-rc.gzsim), and sim-yon listens to it
-    from its first moment: started together, PX4 would take the world for running. The tabs wait with PX4's own
-    test for a world that is up; the world is sim-ac's default unless one is named."""
+    """PX4 starts Gazebo only if no topic /world/<world>/clock is listed (px4-rc.gzsim). Until Adım 33 sim-yon
+    listened to it from its first moment, and started together with PX4 it made PX4 take the world for running (now
+    it listens only while the world runs: test_yon_paylas.py). The tabs wait with PX4's own test for a world that is
+    up; the world is sim-ac's default unless one is named."""
     gzsim = (SIM.parent.parent / "ROMFS" / "px4fmu_common" / "init.d-posix" / "px4-rc.gzsim").read_text()
     assert 'topic -l | grep -m 1 -e "^/world/.*/clock"' in gzsim
     assert 'service -i --service "/world/${PX4_GZ_WORLD}/scene/info"' in gzsim
@@ -1014,7 +1015,6 @@ def test_yon_and_konum_wait_for_the_world_as_px4_tests_it():
     pencere = (SIM / "pencere.sh").read_text()
     assert 'gz service -i --service "/world/$WORLD/scene/info" 2>&1 | grep -q "Service providers"' in pencere
     assert 'WORLD="${1:-' + sim_ortak.WORLD + '}"' in (COMMANDS / "sim-baslat").read_text()
-    assert "node.subscribe(Clock, clock_topic(arguments.dunya)" in (SIM / "yon_paylas.py").read_text()
 
 
 def test_the_terminator_configuration_reads_the_same_with_configobj(sim):

@@ -2,6 +2,7 @@
 simulation it uses, and the option values it refuses."""
 
 import math
+import re
 import sys
 
 import pytest
@@ -93,6 +94,57 @@ def test_now_comes_from_the_clock_topic() -> None:
     assert simulation.now() == pytest.approx(5.3)  # the clock counts, even when the places are newer
     simulation.on_clock(sahte.clock(0.004))  # started again
     assert simulation.now() == pytest.approx(0.004)
+
+
+def test_the_clock_from_the_first_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Adım 33: when PX4 is found the world runs already (PX4 waits for it): the script listens to the clock at
+    once, and the age of the first message is measured with it too (12 or 16 ms, see the test below)."""
+    _, messages = run(monkeypatch, "--gecikme", "10")
+    assert len(messages) > 50
+    assert all(12.0 - 1e-3 <= message.data[3] <= 16.0 + 1e-3 for message in messages)
+
+
+def line_35(listed: list[str]) -> str:
+    """The world PX4 takes for running from what `gz topic -l` lists, or "" (then it starts Gazebo): line 35 of
+    ROMFS/px4fmu_common/init.d-posix/px4-rc.gzsim (PX4 v1.17), grep -m 1 -e "^/world/.*/clock" and sed."""
+    for topic in listed:
+        if re.match(r"/world/.*/clock", topic):
+            return topic.replace("/world/", "").replace("/clock", "")
+    return ""
+
+
+def test_clock_is_listened_to_only_while_the_world_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Adım 33: started before the world (as in a tab that opens together with PX4), the script does not make PX4
+    take the world for running; it listens to the clock while the world runs, and again after it was started anew."""
+    clock = sim_ortak.clock_topic(sim_ortak.WORLD)
+    # PX4 is found at 1 s (FakeLink); the world opens at 2 s, runs 3 s, closes; it opens again at 7 s, from 0 s
+    first = [(real + 2.0, topic, message) for real, topic, message in sahte.scenario(3.0, hip)]
+    again = [(real + 7.0, topic, message) for real, topic, message in sahte.scenario(2.0, hip)]
+    probes = (0.5, 1.9, 4.0, 5.0 + yon_paylas.WORLD_LOOK + 0.1, 6.9, 7.0 + yon_paylas.WORLD_LOOK + 0.1, 8.9)
+    sim = SahteSim(monkeypatch, yon_paylas, first + sahte.closed(5.01) + again, probes)
+    monkeypatch.setattr(sys, "argv", ["yon_paylas.py", "--gecikme", "10"])
+    yon_paylas.main()
+
+    # no world: nothing listed; world open: Gazebo's own clock (and the script listens too)
+    assert [line_35(sim.listed[at]) for at in probes] == ["", "", "duz_alan", "", "", "duz_alan", "duz_alan"]
+    assert [clock in sim.listening[at] for at in probes] == [False, False, True, False, False, True, True]
+    assert sim.listening[0.5] == sorted([sim_ortak.pose_topic(sim_ortak.WORLD), sahte.world_topics()[2]])
+
+    # The age is measured with the clock: 10 ms late, and the clock steps every 4 ms -> 12 ms, or 16 ms when the
+    # frame came 16 ms after the places it carries. Before the first look after the world opened (at most
+    # WORLD_LOOK), the time of the places: sent with the next pose, 20 ms later.
+    (link,) = sim.links
+    runs: list[list] = [[]]
+    for message in link.messages():
+        if runs[-1] and message.time_usec < runs[-1][-1].time_usec:
+            runs.append([])  # the world was started again
+        runs[-1].append(message)
+    assert [len(run) > 40 for run in runs] == [True, True]
+    for run in runs:
+        for message in run:
+            assert 10.0 - 1e-6 <= message.data[3] <= 20.0 + 1e-6
+            if message.time_usec / 1e6 >= yon_paylas.WORLD_LOOK + 0.1:
+                assert 12.0 - 1e-3 <= message.data[3] <= 16.0 + 1e-3
 
 
 @pytest.mark.parametrize(
