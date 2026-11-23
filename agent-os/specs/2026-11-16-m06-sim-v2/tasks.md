@@ -492,7 +492,8 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   çalışır (OpenCV 5.0.0.93, NumPy). Algılama yapmaz; m06 şartındaki "kamera görüntüsü laptop'taki kod tarafından okunur"
   sözünün kanıtıdır.
 - Ekip için belge: "m06 Simülasyonu: Kamera ve Gerçek Değerler Kaydı" (PDF, 11 sayfa;
-  `~/Desktop/Follow/m06_Kamera_ve_Gercek_Degerler_Kaydi.pdf`). Belge şunları anlatır:
+  `~/Desktop/Follow/m06_Kamera_ve_Gercek_Degerler_Kaydi.pdf`; 23.11'den beri `~/Desktop/Follow/9_Arsiv/m06_eski_belgeler/`
+  altında, yerini `m06_Simulasyon_Kilavuzu.pdf` aldı). Belge şunları anlatır:
   - simi çalıştırma adımları,
   - kameranın gördüğü alan (yandan ve üstten çizim),
   - kameranın değerleri ve dron üzerindeki yeri (PX4 gövde ekseninde),
