@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # sim-rota <rota> [bölüm]: açık simde insanı bir rota dosyasındaki yolda yürütür (tez/sim/models/insan/rotalar).
 set -e
+shopt -s nullglob
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
 ROUTES="$REPO/tez/sim/models/insan/rotalar"

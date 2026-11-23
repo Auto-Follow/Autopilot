@@ -4,7 +4,8 @@ set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
 WORLDS="$REPO/tez/sim/worlds"
-worlds() { basename -a -s .sdf "$WORLDS"/*.sdf | paste -sd ' '; }
+shopt -s nullglob
+worlds() { local world; for world in "$WORLDS"/*.sdf; do basename "$world" .sdf; done | paste -sd ' '; }
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-ac [dünya] [make'e giden başka seçenekler]"
