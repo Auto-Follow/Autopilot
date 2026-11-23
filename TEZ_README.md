@@ -60,6 +60,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | Açılışta `Unknown model gz_x500_kamera_35` | PX4 yeniden derlenince olur: `bash ./tez/sim/kur.sh` çalıştırın |
 | `commander takeoff` → `Arming denied`, `Preflight Fail: No connection to the GCS` | QGroundControl'ü açın; x500 ayarı yer istasyonu bağlantısı ister |
 | Gazebo çok yavaş / Intel GPU kullanıyor | `tez/env/VERSIONS.md` → NVIDIA PRIME offload bölümü |
+| Sim penceresi kapandı ya da çöktü, Gazebo açık kaldı (dron otopilotsuz, motorlar dönüyor) | `sim-kapat`: `sim-baslat`'ın penceresinden kalan Gazebo'yu bulup kapatır. `sim-ac` kapanırken (Ctrl+C, terminal kapandı ya da çöktü, hata) Gazebo'yu kendisi kapatır (Adım 34); kalan Gazebo yalnız `sim-ac` öldürülürse olur |
 | PX4 `gazebo already running world` diyor, sonra `Waiting for Gazebo world...` ve `Timed out waiting for Gazebo world`; Gazebo penceresi açılmıyor | Gazebo'nun saat topic'ini (`/world/<dünya>/clock`) dinleyen bir program açık (ör. `gz topic -e -t /world/duz_alan/clock`): PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor. O programı Ctrl+C ile durdurun, simi yeniden açın (`sim-ac`). `sim-yon` saati yalnız dünya açıkken dinler (Adım 33); Gazebo çöktüyse (düzgün kapanmadıysa) `sim-ac`'tan önce 4 sn bekleyin |
 
 ## Sık kullanılan komutlar
@@ -68,7 +69,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | Simülasyon (standart X500, Gazebo Harmonic) | `make px4_sitl gz_x500` |
 | Simülasyon (tezin düz alan dünyası) | Önce `bash ./tez/sim/kur.sh` (PX4 bir kez derlendikten sonra: `make px4_sitl`; ardından her `git pull`'dan sonra bir kez, kısaca `sim-kur`), sonra `make px4_sitl gz_x500_duz_alan` |
 | Simülasyon (35° aşağı bakan kameralı dron) | `make px4_sitl gz_x500_kamera_35_duz_alan` (önce `kur.sh`, üstteki satırdaki gibi) |
-| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | `sim-baslat` (simi, `sim-yon`'u ve `sim-konum`'u tek pencerede açar: Terminator'da bölmelerle, Terminator yoksa GNOME Terminal'de sekmelerle; kapatmak: `sim-kapat`), `sim-ac` (yalnız simi açar), `sim-kalk` (9 m'ye kalkış), `sim-rota <rota> [bölüm]`, `sim-kayit`, `sim-kare`, `sim-konum`, `sim-yon`, `sim-test`, `sim-kur` (`kur.sh`) |
+| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | `sim-baslat` (simi, `sim-yon`'u ve `sim-konum`'u tek pencerede, GNOME Terminal'de dört sekmeyle açar; kapatmak: `sim-kapat`), `sim-ac` (yalnız simi açar; kapanınca Gazebo'yu da kapatır), `sim-kalk` (9 m'ye kalkış), `sim-in` (bulunduğu yere iniş), `sim-rota <rota> [bölüm]`, `sim-dur` (insanı durdurur, rotayı keser), `sim-kayit`, `sim-kare`, `sim-konum`, `sim-yon`, `sim-test`, `sim-kur` (`kur.sh`) |
 | Pixhawk 6C firmware | `make px4_fmu-v6c_default` |
 | Gerçek araç airframe | `SYS_AUTOSTART = 4019` (Holybro X500 V2) |
 
