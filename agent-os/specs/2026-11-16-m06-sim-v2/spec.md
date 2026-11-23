@@ -28,7 +28,8 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 
 **1. Kurulum, başlatma ve kodun düzeni**
 - Sim PX4'ün kendi komutuyla açılır: `make px4_sitl gz_x500_kamera_35_duz_alan` (kamerasız: `gz_x500_duz_alan`).
-  Özel başlatıcı yoktur (Adım 1, 8); kısa komut `sim-ac` aynı komutu çalıştırır (Adım 30).
+  Özel başlatıcı yoktur (Adım 1, 8); kısa komut `sim-ac` aynı komutu çalıştırır (Adım 30). `sim-baslat` (Adım 31)
+  yalnız terminali bölmelere ayırıp `sim-ac`'ı ve iki paylaşan betiği çalıştırır.
 - Bütün sim dosyaları `tez/sim/` altındadır; alt klasör adları PX4'ünkiyle aynıdır (`worlds/`, `models/`,
   `airframes/`, `plugins/`). PX4'ün kilitli klasörlerine commit edilen dosya yoktur.
 - `tez/sim/kur.sh` dünyaları, modelleri ve airframe'leri PX4'e tanıtır (PX4'ün klasörlerine kısayol koyar ve onları
@@ -36,9 +37,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   (`make px4_sitl`) sonra ve her `git pull`'dan sonra çalıştırılır. PX4 derlenmemişse hiçbir şey yapmadan `HATA` yazıp
   1 ile durur; aynı adlı gerçek PX4 dosyasına dokunmaz (`ATLANDI`); `tez/sim`'i gösteren bozuk kısayolları siler
   (Adım 26).
-- Kısa komutlar (`tez/sim/komutlar/`, Adım 30): `kur.sh` onları `~/.local/bin`'e kısayol olarak koyar (Ubuntu'nun
-  `~/.profile`'ı o klasörü PATH'e ekler); her terminalde, her klasörden çalışırlar ve `--help` ile ne yaptıklarını
-  Türkçe söylerler. Yanlış girdide ve sim kapalıyken Türkçe hata ve 1.
+- Kısa komutlar (`tez/sim/komutlar/`, Adım 30, 31): `kur.sh` onları `~/.local/bin`'e kısayol olarak koyar
+  (Ubuntu'nun `~/.profile`'ı o klasörü PATH'e ekler); her terminalde, her klasörden çalışırlar ve `--help` ile ne
+  yaptıklarını Türkçe söylerler. Yanlış girdide ve sim kapalıyken Türkçe hata ve 1.
 
   | Kısa komut | Ne yapar |
   |---|---|
@@ -47,6 +48,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   | `sim-rota <rota> [bölüm]` | `/model/insan/rota`'ya `"<rota> [bölüm]"`; önce simin açık olduğunu denetler |
   | `sim-kayit`, `sim-kare`, `sim-konum`, `sim-yon` | `gercek_degerler.py`, `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
   | `sim-test` | `tez/sim/testler/calistir.sh` (pytest) |
+  | `sim-baslat [dünya]` | bu terminalde tek pencere (tmux oturumu `sim`): üstte SIM `sim-ac`, ortada YÖN `sim-yon` ve KONUM `sim-konum`, altta komutlar için KOMUT; fare yalnız bu oturumda; sim açıksa ikincisini açmaz, ona bağlanır |
+  | `sim-kapat` | `sim` oturumunun bölmelerine Ctrl+C, programlar kapanınca (en çok 10 sn) oturumu kapatır; başka tmux oturumlarına dokunmaz |
+  | `sim-kur` | `tez/sim/kur.sh` (her `git pull`'dan sonra); ilk kurulumda yoktur, `kur.sh` bir kez uzun yoluyla çalıştırılır |
 
   `kur.sh` `~/.local/bin`'de aynı adlı dosyaya ya da başka yeri gösteren kısayola dokunmaz (`ATLANDI`); bir
   `tez/sim/komutlar` klasörünü gösteren kırık kısayolları siler; derleme denetiminden sonra çalışır (derleme yokken
@@ -55,7 +59,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   olmaz (Adım 9).
 - Betiklerin paylaştığı adlar (dünya, dron, `insan_izle`, actor), insanın ölçüleri, topic adları ve kamera hesabı tek
   yerdedir: `tez/sim/sim_ortak.py` (Adım 27). Python kodunda tip ipuçları vardır; `ruff` ayarı `tez/sim/ruff.toml`;
-  simsiz testler `tez/sim/testler/` (pytest, 117 test; `sim-test`).
+  simsiz testler `tez/sim/testler/` (pytest, 136 test; `sim-test`).
 
 **2. Dünya `duz_alan`** (`tez/sim/worlds/duz_alan.sdf`)
 - PX4'ün `default.sdf`'inin kopyası; farklar: dünya adı, açık mavi gökyüzü, `zemin` modeli, `insan` actor'ü (Gazebo'nun
@@ -200,8 +204,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
-| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 117 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30 |
-| Kısa komutlar | `kur.sh` 8 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz (geçici `HOME`'la); simde `sim-ac` / `sim-kalk` / `sim-rota`: **denenecek** | Adım 30 |
+| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 136 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30, 31 |
+| Kısa komutlar | `kur.sh` 11 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz (geçici `HOME`'la); simde `sim-ac` / `sim-kalk` / `sim-rota`: **denenecek** | Adım 30, 31 |
+| Tek pencere | `sim-baslat`: 4 bölme, adları üst kenarda, imleç KOMUT'ta, fare yalnız `sim` oturumunda; ikinci çağrı ikinci sim açmıyor; `sim-kapat`: üç programa Ctrl+C, özetleri yazılınca oturum kapanıyor, başka oturum kalıyor (sahte programlarla, ayrı tmux sunucusunda, `script`'in terminalinde de); gerçek simde ve Ahmet'in terminalinde: **denenecek** | Adım 31 |
 | Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |
 | Panel | pencere gecikmesi < 20 ms: 11 / 19 ms (deneme programı); tuş → hareket < 100 ms: **ölçülecek**; panel açıkken sim hızı ≥ 0,99: **0,97, tutmuyor** | `panel.md` |
 
@@ -342,8 +347,8 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 
 **Hüseyin'e sorulacaklar** (sim bitince)
 - `VERSIONS.md`'ye bu dalda yazılan sürümlerin onayı (Qt 5.15.13, gz geliştirme paketleri, protobuf, NumPy 2.5.3,
-  Pillow 10.2.0, GStreamer 1.24; Adım 25): PR'da istenir. Çatıdaki `docs/02-ortak-yazilim-surumleri.md` ve
-  `tech-stack.md` ayrı PR'da.
+  Pillow 10.2.0, GStreamer 1.24; Adım 25; tmux 3.4, Adım 31): PR'da istenir. Çatıdaki
+  `docs/02-ortak-yazilim-surumleri.md` ve `tech-stack.md` ayrı PR'da.
 - Zeminin ~40 MB resminin ve insan dosyalarının depoda durması.
 - `kur.sh`'ın PX4'e tanıtma yöntemi (kilitli klasörlere kısayol) ve airframe'in yeri (PX4'ün ayar klasörüne
   taşınması). `kur.sh` Adım 30'dan beri kısa komutları `~/.local/bin`'e de koyuyor: deponun dışına, herkesin ev
