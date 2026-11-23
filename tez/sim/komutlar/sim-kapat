@@ -1,55 +1,98 @@
 #!/usr/bin/env bash
-# sim-kapat: sim-baslat'ın açtığı simi kapatır: bölmelerdeki programlara Ctrl+C, onlar kapanınca pencereyi (tmux).
+# sim-kapat: sim-baslat'ın açtığı simi kapatır: programlarına Ctrl+C, onlar kapanınca (en çok 10 saniye) pencereyi.
 set -e
-SESSION=sim
-TARGET="=$SESSION:"  # "=": this name exactly, not any session whose name starts with it
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+# shellcheck source=../pencere.sh
+. "$REPO/tez/sim/pencere.sh"
 WAIT=10  # [s] the longest the programs get to end after Ctrl+C; PX4 and Gazebo need a few seconds
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-kapat"
-    echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM bölmelerine Ctrl+C gönderir (KOMUT'ta çalışan bir"
-    echo "program varsa ona da), programlar kapanınca (en çok $WAIT saniye) pencereyi kapatır."
-    echo "Her terminalden çalışır, KOMUT bölmesinden de. Başka tmux oturumlarına dokunmaz."
+    echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM'daki programlara Ctrl+C gönderir (bir sekmede ya da"
+    echo "bölmede sonradan başlatılmış bir program varsa ona da), programlar kapanınca (en çok $WAIT saniye) pencereyi"
+    echo "kapatır. Her terminalden çalışır, KOMUT'tan da. Yalnız sim-baslat'ın açtığı pencereye ve programlarına dokunur."
     exit 0
 fi
-if ! command -v tmux > /dev/null || ! tmux has-session -t "$TARGET" 2> /dev/null; then
-    echo "Açık bir sim penceresi yok (sim-baslat açar)."
+RUN="$(run_folder)"
+if ! own_folder "$RUN" || ! window_open "$RUN"; then
+    if own_folder "$RUN"; then
+        rm -f "$RUN"/*.kabuk "$RUN"/*.program  # the records of a window that is gone
+    fi
+    echo "Açık bir sim yok (sim-baslat açar)."
     exit 0
 fi
-if [ "$(tmux show-options -v -t "$TARGET" @sim_baslat 2> /dev/null)" != 1 ]; then
-    echo "HATA: \"$SESSION\" adındaki tmux oturumunu sim-baslat açmamış; ona dokunulmadı."
-    exit 1
-fi
 
-# Ctrl+C in every pane, as if pressed there: the programs end as they do in a terminal of their own, writing their
-# summaries. Not in the pane this command runs in (if it runs in one): there it would stop this command.
-pids=()
-titles=()
-while read -r pane pid title; do
-    [ "$pane" != "${TMUX_PANE:-}" ] || continue
-    tmux send-keys -t "$pane" C-c
-    pids+=("$pid")
-    titles+=("$title")
-done < <(tmux list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_pid} #{pane_title}')
-echo "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok $WAIT saniye)..."
+# Ctrl+C, as if pressed in each tab: SIGINT to the process group of the tab's program, after the record has shown
+# that the pid is still that program. In a tab whose program has ended, to what runs in it in the foreground (typed
+# there: a program started again, or one in KOMUT), unless that is this command.
+me_group="$(stat_field $$ 5)"
+me_session="$(stat_field $$ 6)"
+declare -A shells
+own_tab=""
+waiting=()  # "<tab> <process group> <pid that does not count>": what got Ctrl+C; the tab's shell stays in its group
+for tab in "${TABS[@]}"; do
+    shell=""
+    if record="$(read_record "$RUN/$tab.kabuk")"; then
+        shell="${record%% *}"
+        shells[$tab]="$shell"
+        if [ "$(stat_field "$shell" 6)" = "$me_session" ]; then
+            own_tab="$tab"  # this command runs in that tab
+        fi
+    fi
+    if record="$(read_record "$RUN/$tab.program")"; then
+        read -r pid _ group <<< "$record"
+        if [ "$(stat_field "$pid" 5)" = "$group" ]; then
+            kill -INT -- "-$group" 2> /dev/null || true
+            waiting+=("$tab $group ${shell:-0}")
+        fi
+    elif [ -n "$shell" ]; then
+        foreground="$(stat_field "$shell" 8 || echo 0)"
+        if [ "$foreground" -gt 0 ] && [ "$foreground" != "$(stat_field "$shell" 5)" ] &&
+            [ "$foreground" != "$me_group" ]; then
+            kill -INT -- "-$foreground" 2> /dev/null || true
+            waiting+=("$tab $foreground 0")
+        fi
+    fi
+done
 
-# The titles of the panes whose program still runs. sim-baslat starts each program under a shell that stays when
-# the program ends (exec bash): a pane is done when its shell has no child process any more.
+# The titles of the tabs whose program still runs: a process is left in its group, but the tab's shell
 still_running() {
-    local i
-    for i in "${!pids[@]}"; do
-        if pgrep -P "${pids[$i]}" > /dev/null; then
-            echo "${titles[$i]}"
+    local item tab group shell
+    for item in "${waiting[@]}"; do
+        read -r tab group shell <<< "$item"
+        if pgrep -g "$group" | grep -qvxF "$shell"; then
+            tab_title "$tab"
         fi
     done
 }
-deadline=$((SECONDS + WAIT))
-while [ -n "$(still_running)" ] && [ "$SECONDS" -lt "$deadline" ]; do
-    sleep 0.2
-done
+if [ ${#waiting[@]} -gt 0 ]; then
+    echo "Programlara Ctrl+C gönderildi; kapanmaları bekleniyor (en çok $WAIT saniye)..."
+    deadline=$((SECONDS + WAIT))
+    while [ -n "$(still_running)" ] && [ "$SECONDS" -lt "$deadline" ]; do
+        sleep 0.2
+    done
+fi
 left="$(still_running | paste -sd ' ')"
 if [ -n "$left" ]; then
-    echo "NOT: $WAIT saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: $left"
+    echo "NOT: $WAIT saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor: $left"
 fi
+
+# Closing, as a terminal closes a tab: SIGHUP to the tab's shell, and to what is left of a program that did not end.
+# The tab this command runs in comes last: its shell ends this command too.
 echo "Sim penceresi kapatılıyor."
-tmux kill-session -t "$TARGET"
+for item in "${waiting[@]}"; do
+    read -r tab group shell <<< "$item"
+    if [ "$group" != "$me_group" ] && pgrep -g "$group" | grep -qvxF "$shell"; then
+        kill -HUP -- "-$group" 2> /dev/null || true
+    fi
+done
+for tab in "${TABS[@]}"; do
+    if [ "$tab" != "$own_tab" ] && read_record "$RUN/$tab.kabuk" > /dev/null; then
+        kill -HUP "${shells[$tab]}" 2> /dev/null || true
+    fi
+done
+rm -f "$RUN"/*.kabuk "$RUN"/*.program
+if [ -n "$own_tab" ]; then
+    kill -HUP "${shells[$own_tab]}"
+fi

@@ -6,17 +6,22 @@ The commands run as programs, against stand-ins: a copy of a command (or of kur.
 cmake that write down how they were called. Nothing of the simulation, of PX4 or of the real repository is started
 or changed. HOME is a temporary folder in every run, so the real ~/.local/bin is never written into.
 
-sim-baslat and sim-kapat run against a tmux server of each test's own, whose socket is in a new folder
-(TMUX_TMPDIR): the user's tmux sessions are never seen or touched. Without tmux those tests are skipped.
+sim-baslat and sim-kapat run against stand-ins of Terminator and GNOME Terminal (sahte_terminal.py), which open no
+window: they run each tab in a pseudo terminal of their own. The real terminals are left out of the PATH of these
+tests, and the run folder (XDG_RUNTIME_DIR) is a temporary one: no window is opened, no process of the user is touched.
 """
 
+import json
 import os
+import pwd
 import re
 import shutil
+import signal
 import subprocess
-import tempfile
+import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -28,7 +33,6 @@ COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
 # The commands with a help of their own; the others pass --help on to their Python script
 OWN_HELP = ["sim-ac", "sim-baslat", "sim-kalk", "sim-kapat", "sim-kur", "sim-rota", "sim-test"]
-WITHOUT_REPO = ["sim-kapat"]  # works on the tmux session only, with no file of the repository
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {"sim-kayit": "gercek_degerler.py", "sim-konum": "konum_paylas.py", "sim-yon": "yon_paylas.py"}
 
@@ -102,8 +106,7 @@ def test_every_command_is_a_small_bash_script_that_says_what_it_does(name):
     assert lines[0] == "#!/usr/bin/env bash"
     assert "set -e" in lines
     assert re.match(rf"# {name}[ :]", lines[1])  # one Turkish line: how it is called and what it does
-    if name not in WITHOUT_REPO:
-        assert 'REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"' in lines
+    assert 'REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"' in lines
 
 
 @pytest.mark.parametrize("name", OWN_HELP)
@@ -524,45 +527,36 @@ def test_kur_sh_without_a_px4_build_does_nothing(repo_to_set_up, tmp_path):
     assert list((tmp_path / "home").iterdir()) == []
 
 
-# --- sim-baslat, sim-kapat (tmux) -----------------------------------------------------------------------------------
+# --- sim-baslat, sim-kapat ------------------------------------------------------------------------------------------
 
-TMUX = shutil.which("tmux")
-needs_tmux = pytest.mark.skipif(TMUX is None, reason="tmux kurulu değil (sudo apt install tmux)")
-PANE_PROGRAMS = ["sim-ac", "sim-yon", "sim-konum"]  # the programs sim-baslat starts, each in a pane of its own
-NOT_A_TERMINAL = "Burası bir terminal değil: sim arka planda açık. Görmek için bir terminalde: sim-baslat\n"
-NO_SIM = "Açık bir sim penceresi yok (sim-baslat açar).\n"
-
-
-@pytest.fixture
-def tmux_env() -> Iterator[dict[str, str]]:
-    """The environment of a tmux server of the test's own: its socket in a new folder (TMUX_TMPDIR), never in the
-    folder of the user's tmux sessions. The folder is right in /tmp: the path of a socket has to be short (at most
-    107 bytes), and pytest's folders are too deep. LANG: tmux keeps the titles (YÖN) only from a UTF-8 client, as
-    the user's terminal is. The server is stopped and its folder removed at the end."""
-    folder = tempfile.mkdtemp(prefix="sim-tmux-", dir="/tmp")
-    env = {"TMUX_TMPDIR": folder, "LANG": "C.UTF-8"}
-    yield env
-    tmux(env, "kill-server", check=False)
-    shutil.rmtree(folder)
+FAKE_TERMINAL = Path(__file__).resolve().parent / "sahte_terminal.py"
+# Programs that open a terminal window; left out of the PATH of these tests, so that none is ever reached
+TERMINALS = {"terminator", "gnome-terminal", "gnome-terminal.real", "gnome-terminal.wrapper", "x-terminal-emulator"}
+TITLES = ["SIM", "YÖN", "KONUM", "KOMUT"]
+TAB_PROGRAMS = ["sim-ac", "sim-yon", "sim-konum"]  # the programs of SIM, YÖN and KONUM
+OPENED = "Sim penceresi açıldı ({}): SIM, YÖN, KONUM ve KOMUT. Komutları KOMUT'a yazın; kapatmak için: sim-kapat\n"
+CLOSING = "Programlara Ctrl+C gönderildi; kapanmaları bekleniyor (en çok 10 saniye)...\nSim penceresi kapatılıyor.\n"
+NO_SIM = "Açık bir sim yok (sim-baslat açar).\n"
+NO_TERMINATOR = (
+    "Terminator kurulu değil (bölmeli pencere için: sudo apt install terminator); şimdilik sekmeli açılıyor.\n"
+)
+SEPARATELY = "Her komutu ayrı bir terminalde çalıştırın: önce sim-ac [dünya]; Gazebo açılınca sim-yon ve sim-konum;\n"
+SUMMARY = ["Ctrl+C", "özet"]  # what a program writes when it gets Ctrl+C and ends (fake_program)
 
 
-def tmux(env: Mapping[str, str], *args: str, check: bool = True) -> str:
-    """Runs tmux against the server of env; -f /dev/null: a server started here reads no configuration file."""
-    assert TMUX is not None
-    result = subprocess.run(
-        [TMUX, "-f", "/dev/null", *args],
-        env={"PATH": "/usr/bin:/bin", **env},
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=10,
-    )
-    assert result.returncode == 0 or not check, result.stderr
-    return result.stdout
+@pytest.fixture(scope="session")
+def system_without_terminals(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Every program of /usr/bin but the terminals (TERMINALS): whatever sim-baslat looks for, a test never reaches
+    the real Terminator or GNOME Terminal, which would open a window."""
+    folder = tmp_path_factory.mktemp("sistem")
+    for program in Path("/usr/bin").iterdir():
+        if program.name not in TERMINALS:
+            (folder / program.name).symlink_to(program)
+    return folder
 
 
 def wait_for(condition: Callable[[], bool], seconds: float = 10) -> None:
-    """Waits until condition is true: the programs in the panes start a moment after the command ends."""
+    """Waits until condition is true: the tabs start, and their programs end, a moment after a command returns."""
     end = time.monotonic() + seconds
     while not condition():
         assert time.monotonic() < end, "beklenen olmadı"
@@ -570,239 +564,458 @@ def wait_for(condition: Callable[[], bool], seconds: float = 10) -> None:
 
 
 def fake_program(path: Path, log: Path, ends_on_ctrl_c: bool = True) -> Path:
-    """In place of sim-ac, sim-yon or sim-konum: writes its arguments (one line) into log and a line on the screen,
-    then runs until Ctrl+C. Then it writes "Ctrl+C" into log, takes 0.3 s for its summary ("özet" into log), and ends
-    by the signal, as make does: the hardest case for the pane, whose shell has to stay. ends_on_ctrl_c=False: it
-    writes "Ctrl+C" and goes on."""
+    """In place of sim-ac, sim-yon or sim-konum: writes its arguments (one line) into log and its pid into <log>.pid,
+    a line on the screen, and runs until Ctrl+C. Then it writes "Ctrl+C" into log, takes 0.3 s for its summary
+    ("özet" into log), and ends by the signal, as make does: the hardest case for the tab, whose shell has to stay.
+    ends_on_ctrl_c=False: it writes "Ctrl+C" and goes on. On SIGHUP (its terminal closed) it writes "HUP" once (a
+    closing terminal may send it twice) and ends."""
     end = f"; sleep 0.3; echo özet >> '{log}'; trap - INT; kill -INT $$" if ends_on_ctrl_c else ""
     return stub(
         path,
         f"trap \"echo Ctrl+C >> '{log}'{end}\" INT\n"
+        f"trap \"trap '' HUP; echo HUP >> '{log}'; exit 129\" HUP\n"
+        f"echo $$ > '{log}.pid'\n"
         f"echo \"$*\" >> '{log}'\n"
         f"echo 'sahte {path.name} çalışıyor'\n"
         "while :; do sleep 0.1; done",
     )
 
 
+def session_of(pid: int) -> int | None:
+    """The session of a process (field 6 of /proc/<pid>/stat), or None if there is no such process."""
+    try:
+        return int((Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[3])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def runs(pid: int) -> bool:
+    """Whether the process runs (a zombie has ended)."""
+    try:
+        return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+class Sim:
+    """A made-up repository with sim-baslat, sim-kapat and pencere.sh, and fake programs (fake_program) in place of
+    sim-ac, sim-yon and sim-konum, each writing into <name>.log in the test's folder; a temporary HOME and run folder
+    (XDG_RUNTIME_DIR); a PATH with the stand-ins and the system without its terminals; a gz that answers PX4's test
+    for the worlds named in acik_dunyalar ("open" by world_opens)."""
+
+    def __init__(self, tmp_path: Path, system: Path) -> None:
+        self.tmp = tmp_path
+        self.system = system
+        self.repo = made_up_repo(tmp_path / "repo", "sim-baslat", "sim-kapat")
+        for name in ("pencere.sh", "pencere.bashrc"):
+            shutil.copy2(SIM / name, self.repo / "tez" / "sim" / name)
+        for name in TAB_PROGRAMS:
+            fake_program(command_of(self.repo, name), tmp_path / f"{name}.log")
+        self.home = tmp_path / "home"
+        self.home.mkdir()
+        self.bin = tmp_path / "bin"
+        self.terminal = tmp_path / "terminal"  # what the stand-in terminals write (sahte_terminal.py)
+        self.terminal.mkdir()
+        runtime = tmp_path / "run"
+        runtime.mkdir(mode=0o700)
+        self.folder = runtime / f"sim-baslat-{pwd.getpwuid(os.getuid()).pw_name}"
+        self.open_worlds = tmp_path / "acik_dunyalar"
+        self.gz_log = tmp_path / "gz.log"
+        stub(
+            self.bin / "gz",
+            f"echo \"$*\" >> '{self.gz_log}'\n"
+            f'if [ "$1" = service ] && grep -qxF -- "$4" \'{self.open_worlds}\' 2> /dev/null; then\n'
+            '    echo "Service providers [Address, Message types]:"\n'
+            'else\n    echo "No service providers on service [$4]"\nfi',
+        )
+        # DISPLAY: a display no program could open a window on; the D-Bus address: one no program can reach
+        self.env = {
+            "XDG_RUNTIME_DIR": str(runtime),
+            "SAHTE_TERMINAL": str(self.terminal),
+            "DISPLAY": ":99",
+            "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent/sim-baslat-testi",
+            "SHELL": "/bin/bash",
+            "LANG": "C.UTF-8",
+        }
+        self.others: list[subprocess.Popen] = []
+
+    def terminal_program(self, name: str) -> None:
+        """Terminator (terminator) or GNOME Terminal (gnome-terminal), as stand-in."""
+        stub(self.bin / name, f"exec '{sys.executable}' -I '{FAKE_TERMINAL}' {name} \"$@\"")
+
+    def run(self, name: str, *args: str, env: Mapping[str, str] | None = None) -> Result:
+        return run(
+            command_of(self.repo, name),
+            *args,
+            home=self.home,
+            stubs=self.bin,
+            path=[self.system],
+            env={**self.env, **(env or {})},
+            system_programs=False,
+        )
+
+    def start(self, *args: str) -> Result:
+        """sim-baslat, which has to have opened the window when it returns."""
+        result = self.run("sim-baslat", *args)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert set(json.loads((self.terminal / "sekmeler.json").read_text())) == set(TITLES)
+        return result
+
+    def world_opens(self, world: str = "duz_alan") -> None:
+        with self.open_worlds.open("a") as worlds:
+            worlds.write(f"/world/{world}/scene/info\n")
+
+    def log(self, name: str) -> list[str]:
+        return calls(self.tmp / f"{name}.log")
+
+    def logs(self) -> list[list[str]]:
+        return [self.log(name) for name in TAB_PROGRAMS]
+
+    def screen(self, title: str) -> str:
+        """What the terminal of the tab has shown."""
+        path = self.terminal / f"{title}.ekran"
+        return path.read_bytes().decode(errors="replace") if path.exists() else ""
+
+    def type(self, title: str, text: str) -> None:
+        """Types text into the tab ("\\x03": Ctrl+C)."""
+        with (self.terminal / "yaz").open("w") as typed:
+            typed.write(json.dumps([title, text]) + "\n")
+
+    def terminal_calls(self) -> list[dict]:
+        path = self.terminal / "cagrilar.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def terminal_runs(self) -> bool:
+        pids = [int(path.read_text()) for path in self.terminal.glob("*.pid")]
+        return any(runs(pid) for pid in pids)
+
+    def other_program(self, path: Path, log: Path) -> subprocess.Popen:
+        """A program sim-baslat did not start, in a session of its own; stopped at the end of the test."""
+        process = subprocess.Popen([str(fake_program(path, log))], stdout=subprocess.DEVNULL, start_new_session=True)
+        self.others.append(process)
+        wait_for(lambda: calls(log) == [""])
+        return process
+
+    def stop(self) -> None:
+        """Ends whatever the test left: the stand-in terminals, every process of their tabs, the other programs."""
+        leaders = {int(path.read_text()) for path in self.terminal.glob("*.pid")}
+        tabs = self.terminal / "sekmeler.json"
+        if tabs.exists():
+            leaders |= set(json.loads(tabs.read_text()).values())
+        for entry in Path("/proc").iterdir():
+            if entry.name.isdigit() and session_of(int(entry.name)) in leaders:
+                with suppress(ProcessLookupError):
+                    os.kill(int(entry.name), signal.SIGKILL)
+        for process in self.others:
+            process.kill()
+            process.wait()
+
+
 @pytest.fixture
-def repo_to_start(tmp_path: Path) -> Path:
-    """sim-baslat and sim-kapat, with fake programs (fake_program) in place of sim-ac, sim-yon and sim-konum; each
-    writes into <name>.log in tmp_path."""
-    repo = made_up_repo(tmp_path / "repo", "sim-baslat", "sim-kapat")
-    for name in PANE_PROGRAMS:
-        fake_program(command_of(repo, name), tmp_path / f"{name}.log")
-    return repo
+def sim(tmp_path: Path, system_without_terminals: Path) -> Iterator[Sim]:
+    made = Sim(tmp_path, system_without_terminals)
+    yield made
+    made.stop()
 
 
-def start(repo: Path, env: Mapping[str, str], tmp_path: Path, *args: str) -> Result:
-    """Runs sim-baslat of repo, not in a terminal (the session stays without one), and waits for its programs."""
-    result = run(command_of(repo, "sim-baslat"), *args, home=tmp_path / "home", env=env)
-    assert result.returncode == 0, result.stdout + result.stderr
-    wait_for(lambda: all(calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS))
-    return result
+def test_sim_baslat_opens_one_terminator_window_with_the_four_panes(sim):
+    sim.terminal_program("terminator")
+    started = time.monotonic()
+    result = sim.start("orman")
+    assert (result.stdout, result.stderr) == (OPENED.format("Terminator"), "")
+    assert time.monotonic() - started < 5  # it returned: Terminator runs on in a session of its own
+    (call,) = sim.terminal_calls()
+    config = sim.folder / "terminator.config"
+    # -u: a Terminator of its own, not one the user has open; -g: its own configuration, not ~/.config/terminator
+    assert call["arguments"] == ["-u", "-g", str(config), "-l", "sim"]
+    assert call["environment"] == {
+        "SIM_PENCERE_SH": str(sim.repo / "tez" / "sim" / "pencere.sh"),
+        "SIM_PENCERE_KLASOR": str(sim.folder),
+        "SHELL": "/bin/bash",
+    }
+    assert not (sim.home / ".config").exists()
+    # SIM on the left at the top, YÖN above KONUM on the right, KOMUT at the bottom across; the cursor in KOMUT
+    layout = json.loads((sim.terminal / "terminator.json").read_text())
+    places = {name: (part["type"], part["parent"], part.get("order")) for name, part in layout.items()}
+    assert places == {
+        "pencere": ("Window", "", None),
+        "ust_alt": ("VPaned", "pencere", None),  # Terminator's VPaned: one above the other
+        "sol_sag": ("HPaned", "ust_alt", "0"),
+        "sag": ("VPaned", "sol_sag", "1"),
+        "SIM": ("Terminal", "sol_sag", "0"),
+        "YON": ("Terminal", "sag", "0"),
+        "KONUM": ("Terminal", "sag", "1"),
+        "KOMUT": ("Terminal", "ust_alt", "1"),
+    }
+    tabs = ["SIM", "YON", "KONUM", "KOMUT"]
+    assert [layout[tab]["title"] for tab in tabs] == TITLES
+    assert [layout[tab]["command"] for tab in tabs] == [f'exec "$SIM_PENCERE_SH" sekme {tab}' for tab in tabs]
+    assert layout["KOMUT"]["uuid"] == layout["pencere"]["last_active_term"]
+    # each tab calls itself by its title
+    for title in TITLES:
+        wait_for(lambda title=title: f"\x1b]0;{title}\x07" in sim.screen(title))
+    # SIM starts at once; YÖN and KONUM wait for the world (each asks as PX4 does), and get its name
+    wait_for(lambda: sim.log("sim-ac") == ["orman"])
+    asked = "service -i --service /world/orman/scene/info\n"
+    wait_for(lambda: sim.gz_log.exists() and sim.gz_log.read_text().count(asked) >= 4)
+    assert sim.logs() == [["orman"], [], []]
+    assert "sim-yon --dunya orman, Gazebo dünyası (orman) açılınca başlar" in sim.screen("YÖN")
+    assert "sim-konum --dunya orman, Gazebo dünyası (orman) açılınca başlar" in sim.screen("KONUM")
+    sim.world_opens("orman")
+    wait_for(lambda: sim.logs() == [["orman"], ["--dunya orman"], ["--dunya orman"]])
+    for title, program in zip(TITLES, TAB_PROGRAMS, strict=False):
+        assert f"sahte {program} çalışıyor" in sim.screen(title)
+    # the hints in KOMUT
+    hint = sim.screen("KOMUT")
+    for words in ("sim-kalk", "sim-rota takip_testi", "sim-kare", "sim-kayit", "sim-kapat", "Ctrl+Shift+C"):
+        assert words in hint
+    assert "Bölmeler: başlığından sürükleyip başka bir bölmenin üstüne bırakın" in hint
 
 
-def panes(env: Mapping[str, str]) -> dict[str, dict[str, str]]:
-    """The panes of the session sim by title, in tmux's order: their id, place and size (in characters), and which
-    one is active."""
-    fields = ["pane_title", "pane_id", "pane_left", "pane_top", "pane_width", "pane_height", "pane_active"]
-    lines = tmux(env, "list-panes", "-s", "-t", "=sim:", "-F", "\t".join(f"#{{{field}}}" for field in fields))
-    return {line.split("\t")[0]: dict(zip(fields, line.split("\t"), strict=True)) for line in lines.splitlines()}
+def test_the_tabs_record_their_shells_and_their_programs(sim):
+    sim.terminal_program("terminator")
+    sim.start()
+    sim.world_opens()
+    wait_for(lambda: all(log == [""] for log in sim.logs()))
+    leaders = json.loads((sim.terminal / "sekmeler.json").read_text())
+    for tab, title in zip(["SIM", "YON", "KONUM", "KOMUT"], TITLES, strict=True):
+        pid, start = (sim.folder / f"{tab}.kabuk").read_text().split()
+        assert int(pid) == leaders[title]  # the process the terminal started for the tab
+        assert start == (Path("/proc") / pid / "stat").read_text().rsplit(")", 1)[1].split()[19]
+    # the program: its own pid (the subshell that became it), in the process group of the tab's session
+    for tab, title, program in zip(["SIM", "YON", "KONUM"], TITLES, TAB_PROGRAMS, strict=False):
+        pid, _, group = (sim.folder / f"{tab}.program").read_text().split()
+        assert pid == (sim.tmp / f"{program}.log.pid").read_text().strip()
+        assert int(group) == leaders[title]
+    assert not (sim.folder / "KOMUT.program").exists()
 
 
-def screen(env: Mapping[str, str], pane: str) -> list[str]:
-    """The lines a pane has shown, also those that went up out of it (-S -), without the empty ones."""
-    return [line for line in tmux(env, "capture-pane", "-p", "-S", "-", "-t", pane).splitlines() if line.strip()]
-
-
-def sessions(env: Mapping[str, str]) -> list[str]:
-    return tmux(env, "list-sessions", "-F", "#{session_name}", check=False).split()
-
-
-@needs_tmux
-def test_sim_baslat_opens_four_panes_with_their_titles_and_programs(repo_to_start, tmux_env, tmp_path):
-    tmux(tmux_env, "new-session", "-d", "-s", "simulasyon", "sleep 60")  # not the sim, though its name starts so
-    result = start(repo_to_start, tmux_env, tmp_path, "orman")
-    assert (result.stdout, result.stderr) == (NOT_A_TERMINAL, "")
-    assert sessions(tmux_env) == ["sim", "simulasyon"]
-    found = panes(tmux_env)
-    assert list(found) == ["SIM", "YÖN", "KONUM", "KOMUT"]
-    sim, direction, location, command = found.values()
-    # SIM wide on top; YÖN and KONUM side by side in the middle; KOMUT wide at the bottom, the cursor in it
-    width = int(sim["pane_width"])
-    assert sim["pane_left"] == direction["pane_left"] == command["pane_left"] == "0"
-    assert int(command["pane_width"]) == width
-    assert direction["pane_top"] == location["pane_top"]
-    assert int(direction["pane_width"]) + 1 + int(location["pane_width"]) == width  # 1: the line between them
-    assert int(sim["pane_top"]) < int(direction["pane_top"]) < int(command["pane_top"])
-    assert int(sim["pane_height"]) > int(direction["pane_height"])
-    assert [pane["pane_active"] for pane in found.values()] == ["0", "0", "0", "1"]
-    # each program in its pane; what was given to sim-baslat goes to sim-ac
-    for pane, name in zip((sim, direction, location), PANE_PROGRAMS, strict=True):
-        wait_for(lambda pane=pane, name=name: f"sahte {name} çalışıyor" in screen(tmux_env, pane["pane_id"]))
-    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [["orman"], [""], [""]]
-    wait_for(lambda: "sim-kapat" in " ".join(screen(tmux_env, command["pane_id"])))
-    hint = " ".join(screen(tmux_env, command["pane_id"])[:2])
-    for word in ("sim-kalk", "sim-rota takip_testi", "sim-kare", "sim-kayit", "sim-kapat"):
-        assert word in hint
-    # the titles on the top edge, and the mouse, for this session only
-    assert tmux(tmux_env, "show-options", "-w", "-v", "-t", "=sim:", "pane-border-status") == "top\n"
-    assert "#{pane_title}" in tmux(tmux_env, "show-options", "-w", "-v", "-t", "=sim:", "pane-border-format")
-    assert tmux(tmux_env, "show-options", "-v", "-t", "=sim:", "mouse") == "on\n"
-    assert tmux(tmux_env, "show-options", "-g", "-v", "mouse") == "off\n"
-    assert tmux(tmux_env, "show-options", "-g", "-w", "-v", "pane-border-status") == "off\n"
-
-
-@needs_tmux
-def test_a_pane_keeps_the_output_of_its_program_when_it_ends(repo_to_start, tmux_env, tmp_path):
-    start(repo_to_start, tmux_env, tmp_path, "orman")
-    sim = panes(tmux_env)["SIM"]["pane_id"]
-    tmux(tmux_env, "send-keys", "-t", sim, "C-c")
-    again = "sim-ac orman kapandı. Yeniden başlatmak için bu bölmede: sim-ac orman"
-    wait_for(lambda: again in screen(tmux_env, sim))
-    assert screen(tmux_env, sim)[0] == "sahte sim-ac çalışıyor"
-    assert calls(tmp_path / "sim-ac.log") == ["orman", "Ctrl+C", "özet"]
-    assert list(panes(tmux_env)) == ["SIM", "YÖN", "KONUM", "KOMUT"]
-    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS[1:]] == [[""], [""]]  # only SIM got it
-    # a shell under it: a command typed there runs
-    tmux(tmux_env, "send-keys", "-t", sim, "echo yazildi-$((40 + 2))", "Enter")
-    wait_for(lambda: "yazildi-42" in screen(tmux_env, sim))
-
-
-@needs_tmux
-def test_sim_baslat_run_again_opens_no_second_sim(repo_to_start, tmux_env, tmp_path):
-    start(repo_to_start, tmux_env, tmp_path)
-    before = panes(tmux_env)
-    result = start(repo_to_start, tmux_env, tmp_path, "orman")
-    assert result.stdout == (
-        "Sim zaten açık; ona bağlanılıyor (kapatmak için: sim-kapat).\n"
-        'Not: "orman" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat orman\n'
-        + NOT_A_TERMINAL
+def test_a_tab_keeps_the_output_of_its_program_when_it_ends(sim):
+    # a ~/.bashrc as Ubuntu's: it writes its own title into the prompt, and one more before it
+    (sim.home / ".bashrc").write_text(
+        "PS1='\\[\\e]0;kullanici@bilgisayar: \\w\\a\\]\\u@\\h:\\w\\$ '\n"
+        "PROMPT_COMMAND='printf \"\\033]0;%s\\007\" baska-baslik'\n"
     )
-    assert sessions(tmux_env) == ["sim"]
-    assert panes(tmux_env) == before
-    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [[""], [""], [""]]
+    sim.terminal_program("terminator")
+    sim.start("orman")
+    sim.world_opens("orman")
+    wait_for(lambda: all(sim.logs()))
+    sim.type("SIM", "\x03")
+    again = "sim-ac orman kapandı. Yeniden başlatmak için burada: sim-ac orman"
+    wait_for(lambda: again in sim.screen("SIM"))
+    assert sim.logs() == [["orman", *SUMMARY], ["--dunya orman"], ["--dunya orman"]]  # only SIM got it
+    # sim-yon runs on in YÖN: how to start sim-ac again without PX4 waiting for Gazebo in vain
+    assert "Önce YÖN'de sim-yon'u Ctrl+C ile durdurun" in sim.screen("SIM")
+    assert "YÖN'de yeniden: sim-yon --dunya orman" in sim.screen("SIM")
+    assert not (sim.folder / "SIM.program").exists()
+    # a shell under it, with the user's ~/.bashrc; the title of the tab stays SIM
+    sim.type("SIM", "echo yazildi-$((40 + 2))\n")
+    wait_for(lambda: "yazildi-42" in sim.screen("SIM") and sim.screen("SIM").endswith("\x1b]0;SIM\x07"))
+    titles = re.findall("\x1b\\]0;([^\x07]*)\x07", sim.screen("SIM"))
+    assert "baska-baslik" in titles and any(title.startswith("kullanici@bilgisayar: ") for title in titles)
+    assert titles[-1] == "SIM"
 
 
-@needs_tmux
-def test_sim_kapat_sends_ctrl_c_to_the_programs_then_closes_the_window(repo_to_start, tmux_env, tmp_path):
-    start(repo_to_start, tmux_env, tmp_path)
-    # another session, whose name starts with "sim": it is not the sim's
-    fake_program(tmp_path / "other", tmp_path / "other.log")
-    tmux(tmux_env, "new-session", "-d", "-s", "simulasyon", str(tmp_path / "other"))
-    wait_for(lambda: calls(tmp_path / "other.log") == [""])
-    result = run(command_of(repo_to_start, "sim-kapat"), home=tmp_path / "home", env=tmux_env)
+def test_ctrl_c_stops_the_wait_for_the_world(sim):
+    sim.terminal_program("terminator")
+    sim.start()
+    wait_for(lambda: "açılınca başlar" in sim.screen("YÖN"))
+    sim.type("YÖN", "\x03")
+    wait_for(lambda: "Bekleme durduruldu. Başlatmak için burada: sim-yon" in sim.screen("YÖN"))
+    sim.world_opens()
+    time.sleep(1.5)
+    assert sim.log("sim-yon") == []  # it does not start any more
+    assert sim.log("sim-konum") == [""]
+
+
+def test_sim_baslat_run_again_opens_no_second_window(sim):
+    sim.terminal_program("terminator")
+    sim.start()
+    sim.world_opens()
+    wait_for(lambda: all(log == [""] for log in sim.logs()))
+    result = sim.run("sim-baslat", "orman")
     assert (result.returncode, result.stderr) == (0, "")
-    waits = "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok 10 saniye)...\n"
-    assert result.stdout == waits + "Sim penceresi kapatılıyor.\n"
+    assert result.stdout == (
+        "Sim zaten açık (Terminator penceresinde); kapatmak için: sim-kapat\n"
+        'Not: "orman" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat orman\n'
+    )
+    assert len(sim.terminal_calls()) == 1
+    assert sim.logs() == [[""], [""], [""]]
+
+
+def test_sim_kapat_sends_ctrl_c_to_its_programs_only_then_closes_the_window(sim):
+    sim.terminal_program("terminator")
+    sim.start()
+    sim.world_opens()
+    wait_for(lambda: all(log == [""] for log in sim.logs()))
+    # a program typed into KOMUT, and a program of the same name as one of the sim's that sim-baslat did not start
+    typed = fake_program(sim.tmp / "uzun", sim.tmp / "uzun.log")
+    sim.type("KOMUT", f"{typed}\n")
+    wait_for(lambda: calls(sim.tmp / "uzun.log") == [""])
+    other = sim.other_program(sim.tmp / "baska" / "sim-yon", sim.tmp / "baska.log")
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stdout, result.stderr) == (0, CLOSING, "")
     # each got Ctrl+C and the time for its summary before the window closed
-    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [["", "Ctrl+C", "özet"]] * 3
-    assert sessions(tmux_env) == ["simulasyon"]
-    assert calls(tmp_path / "other.log") == [""]
-    # nothing to close any more
-    result = run(command_of(repo_to_start, "sim-kapat"), home=tmp_path / "home", env=tmux_env)
+    assert sim.logs() == [["", *SUMMARY]] * 3
+    assert calls(sim.tmp / "uzun.log") == ["", *SUMMARY]
+    wait_for(lambda: not sim.terminal_runs())
+    assert other.poll() is None and calls(sim.tmp / "baska.log") == [""]
+    assert sorted(path.name for path in sim.folder.iterdir()) == ["ayar", "pencere", "pencere.log", "terminator.config"]
+    # nothing to close any more; a new window opens again
+    result = sim.run("sim-kapat")
     assert (result.returncode, result.stdout) == (0, NO_SIM)
-    assert sessions(tmux_env) == ["simulasyon"]
+    assert sim.run("sim-baslat").stdout == OPENED.format("Terminator")
 
 
-@needs_tmux
-def test_sim_kapat_closes_the_window_also_when_a_program_goes_on(repo_to_start, tmux_env, tmp_path):
-    fake_program(command_of(repo_to_start, "sim-yon"), tmp_path / "sim-yon.log", ends_on_ctrl_c=False)
-    sim_kapat = command_of(repo_to_start, "sim-kapat")
+def test_sim_kapat_closes_the_window_also_when_a_program_goes_on(sim):
+    fake_program(command_of(sim.repo, "sim-yon"), sim.tmp / "sim-yon.log", ends_on_ctrl_c=False)
+    sim_kapat = command_of(sim.repo, "sim-kapat")
     text = sim_kapat.read_text()
     assert "\nWAIT=10  # [s]" in text
     sim_kapat.write_text(text.replace("\nWAIT=10  # [s]", "\nWAIT=1  # [s]"))  # the test waits 1 s, not 10
-    start(repo_to_start, tmux_env, tmp_path)
-    result = run(sim_kapat, home=tmp_path / "home", env=tmux_env)
+    sim.terminal_program("terminator")
+    sim.start()
+    sim.world_opens()
+    wait_for(lambda: all(log == [""] for log in sim.logs()))
+    result = sim.run("sim-kapat")
     assert result.returncode == 0
-    note = "NOT: 1 saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: YÖN\n"
-    assert f"\n{note}" in result.stdout
-    assert calls(tmp_path / "sim-yon.log") == ["", "Ctrl+C"]
-    assert sessions(tmux_env) == []
+    assert "\nNOT: 1 saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor: YÖN\n" in result.stdout
+    wait_for(lambda: not sim.terminal_runs())
+    assert sim.log("sim-yon") == ["", "Ctrl+C", "HUP"]  # closed with its terminal, as by the window's X
+    assert sim.logs()[0::2] == [["", *SUMMARY]] * 2
 
 
-@needs_tmux
-def test_sim_kapat_without_a_sim(tmux_env, tmp_path):
-    result = run(COMMANDS / "sim-kapat", home=tmp_path / "home", env=tmux_env)  # no tmux server at all
+def test_sim_kapat_typed_into_komut_closes_the_window_soon(sim):
+    sim.terminal_program("terminator")
+    sim.start()
+    sim.world_opens()
+    wait_for(lambda: all(log == [""] for log in sim.logs()))
+    started = time.monotonic()
+    sim.type("KOMUT", f"{command_of(sim.repo, 'sim-kapat')}\n")
+    # soon: it sends no Ctrl+C into its own tab, nor waits for itself (that would be 10 s)
+    wait_for(lambda: not sim.terminal_runs(), seconds=5)
+    assert time.monotonic() - started < 5
+    assert "Programlara Ctrl+C gönderildi" in sim.screen("KOMUT")
+    assert sim.logs() == [["", *SUMMARY]] * 3
+
+
+def test_sim_kapat_is_not_fooled_by_old_or_wrong_records(sim):
+    """Records of a window that is gone: a pid that another process has now (another start time), a pid no process
+    has, a broken line. sim-kapat signals none of them, says there is no sim and removes them."""
+    sleeper = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    sim.others.append(sleeper)
+    start = int((Path("/proc") / str(sleeper.pid) / "stat").read_text().rsplit(")", 1)[1].split()[19])
+    sim.folder.mkdir(mode=0o700)
+    records = {
+        "SIM.kabuk": f"{sleeper.pid} {start + 1}",
+        "YON.program": f"{sleeper.pid} {start - 1} {sleeper.pid}",
+        "KONUM.program": "4194999 12 4194999",  # above the highest pid of Linux (4194304)
+        "KOMUT.kabuk": "bozuk satır",
+    }
+    for name, line in records.items():
+        (sim.folder / name).write_text(line + "\n")
+    result = sim.run("sim-kapat")
     assert (result.returncode, result.stdout, result.stderr) == (0, NO_SIM, "")
-    tmux(tmux_env, "new-session", "-d", "-s", "baska", "sleep 60")
-    result = run(COMMANDS / "sim-kapat", home=tmp_path / "home", env=tmux_env)
-    assert (result.returncode, result.stdout) == (0, NO_SIM)
-    assert sessions(tmux_env) == ["baska"]
+    time.sleep(0.2)
+    assert sleeper.poll() is None
+    assert list(sim.folder.iterdir()) == []
+    # neither do they keep sim-baslat from opening
+    for name, line in records.items():
+        (sim.folder / name).write_text(line + "\n")
+    sim.terminal_program("terminator")
+    assert sim.start().stdout == OPENED.format("Terminator")
+    assert sleeper.poll() is None
 
 
-@needs_tmux
-def test_a_session_named_sim_that_sim_baslat_did_not_open_is_left_alone(repo_to_start, tmux_env, tmp_path):
-    fake_program(tmp_path / "own", tmp_path / "own.log")
-    tmux(tmux_env, "new-session", "-d", "-s", "sim", str(tmp_path / "own"))
-    wait_for(lambda: calls(tmp_path / "own.log") == [""])
-    result = run(command_of(repo_to_start, "sim-baslat"), home=tmp_path / "home", env=tmux_env)
+def test_sim_kapat_without_a_sim(sim):
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stdout, result.stderr) == (0, NO_SIM, "")
+    assert not sim.folder.exists()
+
+
+def test_without_terminator_sim_baslat_opens_gnome_terminal_tabs(sim):
+    pytest.importorskip("gi.repository.GLib")  # the stand-in reads the configuration with GLib, as GNOME Terminal
+    sim.terminal_program("gnome-terminal")
+    # called in a tab of GNOME Terminal: the new tabs go into a window of their own all the same
+    result = sim.run("sim-baslat", env={"GNOME_TERMINAL_SCREEN": "/org/gnome/Terminal/screen/1"})
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout == NO_TERMINATOR + OPENED.format("GNOME Terminal")
+    (call,) = sim.terminal_calls()
+    assert call["arguments"] == [f"--load-config={sim.folder / 'gnome-terminal.config'}"]
+    assert "GNOME_TERMINAL_SCREEN" not in call["environment"]
+    tabs = json.loads((sim.terminal / "gnome-terminal.json").read_text())
+    assert [(tab["window"], tab["title"], tab["active"]) for tab in tabs] == [
+        ("pencere", title, title == "KOMUT") for title in TITLES
+    ]
+    names = ["SIM", "YON", "KONUM", "KOMUT"]
+    assert [tab["argv"] for tab in tabs] == [["bash", "-c", f'exec "$SIM_PENCERE_SH" sekme {name}'] for name in names]
+    assert "Sekmeler: bir sekmeyi pencereden dışarı sürükleyin, ayrı pencere olur" in sim.screen("KOMUT")
+    sim.world_opens()
+    wait_for(lambda: all(log == [""] for log in sim.logs()))
+    again = sim.run("sim-baslat")
+    assert again.stdout == "Sim zaten açık (GNOME Terminal penceresinde); kapatmak için: sim-kapat\n"
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stdout) == (0, CLOSING)
+    assert sim.logs() == [["", *SUMMARY]] * 3
+    wait_for(lambda: not sim.terminal_runs())
+
+
+def test_without_a_terminal_sim_baslat_says_to_use_separate_terminals(sim):
+    result = sim.run("sim-baslat")
     assert result.returncode == 1
-    assert result.stdout.startswith('HATA: "sim" adında bir tmux oturumu zaten var ama onu sim-baslat açmamış;')
-    result = run(command_of(repo_to_start, "sim-kapat"), home=tmp_path / "home", env=tmux_env)
+    assert result.stdout.startswith("HATA: ne Terminator ne GNOME Terminal kurulu; sim-baslat pencere açamaz.\n")
+    assert "sudo apt install terminator" in result.stdout
+    assert result.stdout.endswith(
+        SEPARATELY + "sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit bir başka terminalde.\n"
+    )
+    assert not sim.folder.exists()
+
+
+def test_without_a_graphical_session_sim_baslat_opens_nothing(sim):
+    sim.terminal_program("terminator")
+    result = sim.run("sim-baslat", env={"DISPLAY": "", "WAYLAND_DISPLAY": ""})
     assert result.returncode == 1
-    assert result.stdout.startswith('HATA: "sim" adındaki tmux oturumunu sim-baslat açmamış; ona dokunulmadı.')
-    assert sessions(tmux_env) == ["sim"]
-    assert len(panes(tmux_env)) == 1
-    assert calls(tmp_path / "own.log") == [""]
-    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [[], [], []]
+    assert result.stdout.startswith("HATA: grafik oturum yok (DISPLAY ve WAYLAND_DISPLAY boş)")
+    assert SEPARATELY in result.stdout
+    assert sim.terminal_calls() == []
 
 
-@needs_tmux
-@pytest.mark.skipif(shutil.which("script") is None, reason="script (util-linux) yok")
-def test_sim_baslat_in_a_terminal_shows_the_window_and_says_when_it_closed(repo_to_start, tmux_env, tmp_path):
-    """The way the user runs it: in a terminal (here one made by script, 120 x 40 characters). sim-baslat stays in
-    the window; sim-baslat and sim-kapat typed into KOMUT find the sim; after sim-kapat the terminal is back."""
-    env = {**tmux_env, "TERM": "xterm-256color"}
-    sim_baslat = command_of(repo_to_start, "sim-baslat")
-    output = tmp_path / "terminal.txt"
-    with output.open("wb") as screen_file:
-        # stdin stays open: at its end script would type Ctrl+D into the window
-        terminal = subprocess.Popen(
-            ["script", "-q", "-e", "-c", f"stty rows 40 cols 120; exec '{sim_baslat}'", "/dev/null"],
-            stdin=subprocess.PIPE,
-            stdout=screen_file,
-            stderr=subprocess.STDOUT,
-            env={"HOME": str(tmp_path / "home"), "PATH": "/usr/bin:/bin", **env},
-            cwd=tmp_path,
-        )
-        try:
-            wait_for(lambda: tmux(env, "list-clients", "-F", "#{client_session}", check=False) == "sim\n")
-            size = tmux(env, "list-windows", "-t", "=sim:", "-F", "#{window_width} #{window_height}").split()
-            assert size == ["120", "39"]  # the terminal's, but the line of tmux's status bar
-            # SIM about half of the height (3 lines are titles): the panes were made at the terminal's size. Made at
-            # tmux's 80 x 24 and stretched after, SIM gets 15 of the 39 lines.
-            assert int(panes(env)["SIM"]["pane_height"]) >= (39 - 3) // 2 - 1
-            command = panes(env)["KOMUT"]["pane_id"]
-            wait_for(lambda: len(screen(env, command)) >= 3)  # the hint, and the prompt of the shell
-            tmux(env, "send-keys", "-t", command, str(sim_baslat), "Enter")
-            again = "Sim zaten açık; ona bağlanılıyor (kapatmak için: sim-kapat)."
-            wait_for(lambda: again in screen(env, command) and screen(env, command)[-1].endswith("$"))
-            # inside tmux it changes to the session, and does not start a tmux in the tmux (which tmux refuses:
-            # "sessions should be nested with care")
-            assert not any("nested" in line for line in screen(env, command))
-            assert sessions(env) == ["sim"]
-            tmux(env, "send-keys", "-t", command, str(command_of(repo_to_start, "sim-kapat")), "Enter")
-            # soon: sim-kapat sends no Ctrl+C into its own pane, nor waits for itself (that would be 10 s)
-            assert terminal.wait(timeout=5) == 0
-        finally:
-            terminal.kill()
-            terminal.wait()
-    assert output.read_text(errors="replace").endswith("[exited]\nSim penceresi kapandı.\n")
-    assert sessions(env) == []
-    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [["", "Ctrl+C", "özet"]] * 3
-
-
-def test_without_tmux_sim_baslat_says_how_to_install_it(tmp_path):
-    """A PATH with every program of the system but tmux."""
-    no_tmux = tmp_path / "no_tmux"
-    no_tmux.mkdir()
-    for program in Path("/usr/bin").iterdir():
-        if program.name != "tmux":
-            (no_tmux / program.name).symlink_to(program)
-    result = run(COMMANDS / "sim-baslat", home=tmp_path / "home", path=[no_tmux], system_programs=False)
+def test_sim_baslat_does_not_use_a_run_folder_that_is_not_its_own(sim):
+    elsewhere = sim.tmp / "baskasinin"
+    elsewhere.mkdir()
+    sim.folder.symlink_to(elsewhere)
+    sim.terminal_program("terminator")
+    result = sim.run("sim-baslat")
     assert result.returncode == 1
-    assert result.stdout.startswith("HATA: tmux kurulu değil")
-    assert "\n  sudo apt install tmux\n" in result.stdout
-    result = run(COMMANDS / "sim-kapat", home=tmp_path / "home", path=[no_tmux], system_programs=False)
-    assert (result.returncode, result.stdout) == (0, NO_SIM)
+    assert result.stdout.startswith(f"HATA: {sim.folder} sizin klasörünüz değil ya da bir kısayol")
+    assert sim.terminal_calls() == [] and list(elsewhere.iterdir()) == []
+
+
+def test_pencere_sh_is_run_by_the_window_only(sim):
+    result = run(sim.repo / "tez" / "sim" / "pencere.sh", home=sim.home)
+    assert result.returncode == 1
+    assert result.stdout.startswith("Kullanım: pencere.sh sekme <SIM|YON|KONUM|KOMUT>\n")
+
+
+def test_yon_and_konum_wait_for_the_world_as_px4_tests_it():
+    """PX4 starts Gazebo only if no topic /world/<world>/clock is listed (px4-rc.gzsim), and sim-yon listens to it
+    from its first moment: started together, PX4 would take the world for running. The tabs wait with PX4's own
+    test for a world that is up; the world is sim-ac's default unless one is named."""
+    gzsim = (SIM.parent.parent / "ROMFS" / "px4fmu_common" / "init.d-posix" / "px4-rc.gzsim").read_text()
+    assert 'topic -l | grep -m 1 -e "^/world/.*/clock"' in gzsim
+    assert 'service -i --service "/world/${PX4_GZ_WORLD}/scene/info"' in gzsim
+    assert 'grep -q "Service providers"' in gzsim
+    pencere = (SIM / "pencere.sh").read_text()
+    assert 'gz service -i --service "/world/$WORLD/scene/info" 2>&1 | grep -q "Service providers"' in pencere
+    assert 'WORLD="${1:-' + sim_ortak.WORLD + '}"' in (COMMANDS / "sim-baslat").read_text()
+    assert "node.subscribe(Clock, clock_topic(arguments.dunya)" in (SIM / "yon_paylas.py").read_text()
+
+
+def test_the_terminator_configuration_reads_the_same_with_configobj(sim):
+    """The stand-in reads Terminator's configuration with a small reader of its own; ConfigObj (what Terminator
+    reads it with) gives the same layout."""
+    configobj = pytest.importorskip("configobj")
+    sim.terminal_program("terminator")
+    sim.start()
+    layout = configobj.ConfigObj(str(sim.folder / "terminator.config"))["layouts"]["sim"]
+    assert layout.dict() == json.loads((sim.terminal / "terminator.json").read_text())
