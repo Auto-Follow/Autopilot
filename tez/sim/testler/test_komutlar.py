@@ -9,9 +9,10 @@ or changed. HOME is a temporary folder in every run, so the real ~/.local/bin is
 The Gazebo sim-ac and sim-kapat close is played by fake_make and fake_gz: they behave as PX4's make and gz sim do
 with signals, and carry the marks of the test's own sim-ac or window, which no process of the user has.
 
-sim-baslat and sim-kapat run against a stand-in of GNOME Terminal (sahte_terminal.py), which opens no window: it runs
-each tab in a pseudo terminal of its own. The real terminals are left out of the PATH of these tests, and the run
-folder (XDG_RUNTIME_DIR) is a temporary one: no window is opened, no process of the user is touched.
+sim-baslat and sim-kapat run against a stand-in of GNOME Terminal 3.52 (sahte_terminal.py), which opens no window:
+it takes the calls as GNOME Terminal's client and server do, also where they fail, and runs each tab in a pseudo
+terminal of its own. The real terminals are left out of the PATH of these tests, and the run folder
+(XDG_RUNTIME_DIR) is a temporary one: no window is opened, no process of the user is touched.
 """
 
 import json
@@ -968,10 +969,11 @@ class Sim:
         }
         self.others: list[subprocess.Popen] = []
 
-    def gnome_terminal(self) -> None:
-        """GNOME Terminal (gnome-terminal), as stand-in; it reads the configuration with GLib, as GNOME Terminal."""
-        pytest.importorskip("gi.repository.GLib")
-        stub(self.bin / "gnome-terminal", f"exec '{sys.executable}' -I '{FAKE_TERMINAL}' gnome-terminal \"$@\"")
+    def gnome_terminal(self, before: str = "") -> Path:
+        """GNOME Terminal (gnome-terminal), as stand-in (sahte_terminal.py); before: shell lines it runs first."""
+        return stub(
+            self.bin / "gnome-terminal", f"{before}exec '{sys.executable}' -I '{FAKE_TERMINAL}' gnome-terminal \"$@\""
+        )
 
     def real_sim_ac(self) -> None:
         """The real sim-ac in SIM, with a make that starts Gazebo as PX4 does (fake_make)."""
@@ -981,6 +983,18 @@ class Sim:
     def run(self, name: str, *args: str, env: Mapping[str, str] | None = None) -> Result:
         return run(
             command_of(self.repo, name),
+            *args,
+            home=self.home,
+            stubs=self.bin,
+            path=[self.system],
+            env={**self.env, **(env or {})},
+            system_programs=False,
+        )
+
+    def call_terminal(self, *args: str, env: Mapping[str, str] | None = None) -> Result:
+        """gnome-terminal (gnome_terminal: the stand-in) called as the commands call it."""
+        return run(
+            self.bin / "gnome-terminal",
             *args,
             home=self.home,
             stubs=self.bin,
@@ -1065,29 +1079,48 @@ def sim(tmp_path: Path, system_without_terminals: Path) -> Iterator[Sim]:
 
 def test_sim_baslat_opens_one_gnome_terminal_window_with_the_four_tabs(sim):
     sim.gnome_terminal()
+    # called in a tab of GNOME Terminal (the user's terminal, a tab of the same server): the new tabs go into a window
+    # of their own all the same
+    user = sim.call_terminal("--window", "--title=kullanici", "--print-environment", "--", "sleep", "60")
+    assert (user.returncode, user.stderr) == (0, "")
+    in_tab = dict(line.split("=", 1) for line in user.stdout.splitlines())
+    assert set(in_tab) == {"GNOME_TERMINAL_SERVICE", "GNOME_TERMINAL_SCREEN"}
     started = time.monotonic()
-    # called in a tab of GNOME Terminal: the new tabs go into a window of their own all the same
-    result = sim.run("sim-baslat", "orman", env={"GNOME_TERMINAL_SCREEN": "/org/gnome/Terminal/screen/1"})
+    result = sim.run("sim-baslat", "orman", env=in_tab)
     assert (result.returncode, result.stdout, result.stderr) == (0, OPENED, "")
     assert time.monotonic() - started < 5  # it returned: the tabs run on in GNOME Terminal's server
-    (call,) = sim.terminal_calls()
-    config = sim.folder / "gnome-terminal.config"
-    assert call["arguments"] == [f"--load-config={config}"]
-    assert call["environment"] == {
-        "SIM_PENCERE_SH": str(sim.repo / "tez" / "sim" / "pencere.sh"),
+    assert (sim.folder / "pencere.log").read_text() == ""
+    # a call a tab: a new window with SIM (without the user's tab: not its profile), then the others into the window of
+    # SIM, named by the server and SIM's tab (--print-environment); no --load-config, nor two tabs in a call: GNOME
+    # Terminal 3.52 leaves their --wait unset and stops ("Can only use --wait once", Adım 35)
+    tabs = [
+        tab for tab in json.loads((sim.terminal / "gnome-terminal.json").read_text()) if tab["title"] != "kullanici"
+    ]
+    pencere_sh = str(sim.repo / "tez" / "sim" / "pencere.sh")
+    names = ["SIM", "YON", "KONUM", "KOMUT"]
+    # the server: the caller's, the same the first call named
+    seen = {
         "SIM_PENCERE_KLASOR": str(sim.folder),
         "SHELL": "/bin/bash",
+        "GNOME_TERMINAL_SERVICE": in_tab["GNOME_TERMINAL_SERVICE"],
     }
-    assert not (sim.home / ".config").exists()
-    # one window, a tab each, KOMUT open; nothing of the looks: the tabs have the user's own profile
-    tabs = json.loads((sim.terminal / "gnome-terminal.json").read_text())
-    assert [(tab["window"], tab["title"], tab["active"]) for tab in tabs] == [
-        ("pencere", title, title == "KOMUT") for title in TITLES
+    assert [(call["arguments"], call["environment"]) for call in sim.terminal_calls()[1:]] == [
+        (["--window", "--title=SIM", "--print-environment", "--", pencere_sh, "sekme", "SIM"], seen),
+        *(
+            (
+                ["--tab", f"--title={title}", "--print-environment", "--", pencere_sh, "sekme", name],
+                seen | {"GNOME_TERMINAL_SCREEN": tabs[0]["screen"]},
+            )
+            for title, name in zip(TITLES[1:], names[1:], strict=True)
+        ),
     ]
-    names = ["SIM", "YON", "KONUM", "KOMUT"]
-    assert [tab["argv"] for tab in tabs] == [["bash", "-c", f'exec "$SIM_PENCERE_SH" sekme {name}'] for name in names]
-    keys = set(re.findall(r"^(\w+)=", config.read_text(), re.MULTILINE))
-    assert keys == {"Version", "CompatVersion", "Windows", "Terminals", "ActiveTerminal", "Title", "Command"}
+    assert not (sim.home / ".config").exists()
+    # one window of its own, a tab each, KOMUT open (the last one opened); nothing of the looks: the tabs have the
+    # user's own profile
+    assert [(tab["window"], tab["title"], tab["active"]) for tab in tabs] == [
+        (2, title, title == "KOMUT") for title in TITLES
+    ]
+    assert [tab["argv"] for tab in tabs] == [[pencere_sh, "sekme", name] for name in names]
     # each tab calls itself by its title
     for title in TITLES:
         wait_for(lambda title=title: f"\x1b]0;{title}\x07" in sim.screen(title))
@@ -1102,6 +1135,93 @@ def test_sim_baslat_opens_one_gnome_terminal_window_with_the_four_tabs(sim):
     assert "Sekmeler: bir sekmeyi pencereden dışarı sürükleyin, ayrı pencere olur" in hint
     assert "Super + ← ya da → pencereyi ekranın sol ya da sağ yarısına oturtur." in hint
     assert "Kopyala: Ctrl+Shift+C · Yapıştır: Ctrl+Shift+V (ya da sağ tık" in hint
+
+
+def config_of_tabs(path: Path, commands: Sequence[str | None]) -> Path:
+    """A --load-config file of one window, a tab for each command (None: a tab without Command), the last one open:
+    as sim-baslat wrote it in Adım 34."""
+    names = [f"S{number}" for number in range(len(commands))]
+    lines = ["[GNOME Terminal Configuration]", "Version=1", "CompatVersion=1", "Windows=pencere;", ""]
+    lines += ["[pencere]", f"Terminals={''.join(f'{name};' for name in names)}", f"ActiveTerminal={names[-1]}"]
+    for name, command in zip(names, commands, strict=True):
+        lines += ["", f"[{name}]", f"Title={name}", *([f"Command={command}"] if command else [])]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+GNOME_TERMINAL_3_52 = "# Failed to parse arguments: Can only use --wait once\n"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "said"),
+    [
+        # sim-baslat's call of Adım 34, which GNOME Terminal 3.52 refused on the user's computer; also with tabs of no
+        # Command: what counts is the number of tabs
+        (["--load-config={four}"], GNOME_TERMINAL_3_52),
+        (["--load-config={two}"], GNOME_TERMINAL_3_52),
+        (["--tab", "--tab", "--tab", "--", "true"], GNOME_TERMINAL_3_52),
+        # one tab of an unset --wait: the real client may wait for it or not; the stand-in stops
+        (["--load-config={one}"], "# sahte gnome-terminal: bu çağrıda --wait'i ilklenmemiş bir sekme var"),
+        (["--window", "--tab", "--", "true"], "# sahte gnome-terminal: bu çağrıda --wait'i ilklenmemiş bir sekme var"),
+        (["--window", "--wait", "--", "true"], "# sahte gnome-terminal: --wait taklit edilmiyor\n"),
+    ],
+)
+def test_the_stand_in_stops_where_gnome_terminal_3_52_does(sim, arguments, said):
+    """GNOME Terminal 3.52 leaves unset the --wait of the tabs of a --load-config file and of each --tab after the
+    first tab of a call (src/terminal-options.cc: initial_tab_new); with more than one it stops, before it opens
+    anything. The stand-in does the same, so that a test fails where the real terminal would."""
+    pytest.importorskip("gi.repository.GLib")
+    sim.gnome_terminal()
+    tab = "bash -c 'exec \"$SIM_PENCERE_SH\" sekme SIM'"
+    files = {
+        "four": config_of_tabs(sim.tmp / "dort.config", [tab] * 4),
+        "two": config_of_tabs(sim.tmp / "iki.config", [None, None]),
+        "one": config_of_tabs(sim.tmp / "bir.config", [tab]),
+    }
+    words = [word.format(**files) for word in arguments]
+    result = sim.call_terminal(*words)
+    assert (result.returncode, result.stdout) == (1, "")
+    assert result.stderr.startswith(said) and result.stderr.count("\n") == 1
+    assert not (sim.terminal / "sunucu").exists() and not (sim.terminal / "sekmeler.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "said"),
+    [
+        (1, GNOME_TERMINAL_3_52.strip()),  # what sim-baslat met in Adım 34
+        # GNOME Terminal ends with 0 when its server could not make the tab (src/terminal.cc, handle_options)
+        (0, "# Error creating terminal: Failed to get screen from object path /org/gnome/Terminal/screen/1"),
+    ],
+)
+def test_sim_baslat_says_what_gnome_terminal_wrote_when_the_window_does_not_open(sim, exit_code, said):
+    sim.gnome_terminal(before=f"echo '{said}' >&2\nexit {exit_code}\n")
+    result = sim.run("sim-baslat")
+    assert (result.returncode, result.stderr) == (1, "")
+    assert result.stdout == (
+        f"HATA: GNOME Terminal penceresi açılamadı. Yazdıkları ({sim.folder}/pencere.log):\n{said}\n" + SEPARATELY
+    )
+    assert sim.logs() == [[], [], []]
+
+
+def test_sim_baslat_stops_at_a_tab_that_does_not_open(sim):
+    """KONUM does not open (GNOME Terminal says so and ends with 0): KOMUT is not asked for; SIM and YÖN, which run,
+    are named, and sim-kapat closes them."""
+    said = "# Error creating terminal: Failed to get screen from object path /org/gnome/Terminal/screen/1"
+    sim.gnome_terminal(before=f'case "$*" in *" sekme KONUM") echo \'{said}\' >&2; exit 0 ;; esac\n')
+    result = sim.run("sim-baslat", "orman")
+    assert (result.returncode, result.stderr) == (1, "")
+    assert result.stdout == (
+        f"HATA: GNOME Terminal penceresinin KONUM sekmesi açılamadı. Yazdıkları ({sim.folder}/pencere.log):\n{said}\n"
+        "Açılan sekmeler (SIM, YÖN) ve programları açık kaldı; kapatmak için: sim-kapat\n" + SEPARATELY
+    )
+    assert [call["arguments"][-1] for call in sim.terminal_calls()] == ["SIM", "YON"]
+    tabs = json.loads((sim.terminal / "gnome-terminal.json").read_text())
+    assert [(tab["window"], tab["title"]) for tab in tabs] == [(1, "SIM"), (1, "YÖN")]
+    wait_for(lambda: sim.logs() == [["orman"], ["--dunya orman"], []])
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stdout, result.stderr) == (0, CLOSING, "")
+    wait_for(lambda: not sim.terminal_runs())
+    assert sim.logs() == [["orman", *SUMMARY], ["--dunya orman", *SUMMARY], []]
 
 
 def test_the_tabs_record_their_shells_and_their_programs(sim):
@@ -1158,7 +1278,7 @@ def test_sim_baslat_run_again_opens_no_second_window(sim):
         "Sim zaten açık (GNOME Terminal penceresinde); kapatmak için: sim-kapat\n"
         'Not: "orman" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat orman\n'
     )
-    assert len(sim.terminal_calls()) == 1
+    assert len(sim.terminal_calls()) == 4  # those of the window
     assert sim.logs() == [[""], [""], [""]]
 
 
@@ -1178,7 +1298,7 @@ def test_sim_kapat_sends_ctrl_c_to_its_programs_only_then_closes_the_window(sim)
     assert calls(sim.tmp / "uzun.log") == ["", *SUMMARY]
     wait_for(lambda: not sim.terminal_runs())
     assert other.poll() is None and calls(sim.tmp / "baska.log") == [""]
-    assert sorted(path.name for path in sim.folder.iterdir()) == ["ayar", "gnome-terminal.config", "pencere.log"]
+    assert sorted(path.name for path in sim.folder.iterdir()) == ["ayar", "pencere.log"]
     # nothing to close any more; a new window opens again
     result = sim.run("sim-kapat")
     assert (result.returncode, result.stdout) == (0, NO_SIM)

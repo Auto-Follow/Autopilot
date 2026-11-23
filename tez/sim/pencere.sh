@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The window of sim-baslat: its run folder, its tabs, and how their processes are found again. sim-baslat and
-# sim-kapat read this file (source) for the functions; GNOME Terminal runs it once for each tab, as sim-baslat wrote in
-# the window's configuration: pencere.sh sekme <SIM|YON|KONUM|KOMUT>.
+# sim-kapat read this file (source) for the functions; GNOME Terminal runs it once for each tab, as sim-baslat asks it
+# to (gnome-terminal --window or --tab ... -- pencere.sh sekme <SIM|YON|KONUM|KOMUT>).
 #
 # Each tab writes into the run folder:
 #   <TAB>.kabuk    "<pid> <start>": the process the terminal started for the tab. Its program runs under it; when the
