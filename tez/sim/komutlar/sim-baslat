@@ -89,9 +89,10 @@ gnome_terminal_config() {
     done
 }
 
-# The tabs find pencere.sh and this folder in their environment. GNOME Terminal's client hands the window to its
-# server and returns; GNOME_TERMINAL_SCREEN (set in a GNOME Terminal tab) is left out, so that the tabs go into a new
-# window.
+# The tabs find pencere.sh and this folder in their environment; whatever runs in the window has
+# SIM_PENCERE_KLASOR, by which sim-kapat finds a Gazebo the window left behind. GNOME Terminal's client hands the
+# window to its server and returns; GNOME_TERMINAL_SCREEN (set in a GNOME Terminal tab) is left out, so that the tabs
+# go into a new window.
 export SIM_PENCERE_SH="$REPO/tez/sim/pencere.sh" SIM_PENCERE_KLASOR="$RUN"
 gnome_terminal_config > "$RUN/gnome-terminal.config"
 if ! env -u GNOME_TERMINAL_SCREEN gnome-terminal --load-config="$RUN/gnome-terminal.config" \

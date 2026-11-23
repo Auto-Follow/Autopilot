@@ -1283,3 +1283,95 @@ def test_pencere_sh_is_run_by_the_window_only(sim):
     result = run(sim.repo / "tez" / "sim" / "pencere.sh", home=sim.home)
     assert result.returncode == 1
     assert result.stdout.startswith("Kullanım: pencere.sh sekme <SIM|YON|KONUM|KOMUT>\n")
+
+
+# --- The Gazebo of sim-baslat's window --------------------------------------------------------------------------------
+
+
+def test_sim_kapat_closes_the_gazebo_of_sim_ac_with_the_window(sim):
+    sim.real_sim_ac()
+    sim.gnome_terminal()
+    sim.start()
+    wait_for(lambda: len(gazebo_events(sim.gz_log)) == 2)
+    gazebo = list(gazebo_events(sim.gz_log))
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stdout, result.stderr) == (0, CLOSING, "")
+    assert not any(runs(pid) for pid in gazebo)
+    events = gazebo_events(sim.gz_log)
+    assert all(events[pid][1] == "INT" for pid in gazebo)  # Ctrl+C, as in its own terminal
+    wait_for(lambda: not sim.terminal_runs())
+
+
+def test_gazebo_closes_when_the_window_breaks_down(sim):
+    """The window broke down (Terminator, Adım 34): the tabs got SIGHUP from the system, PX4 ended, Gazebo did not;
+    the drone, without its autopilot, went on with the last motor commands. Now sim-ac closes Gazebo."""
+    sim.real_sim_ac()
+    sim.gnome_terminal()
+    sim.start()
+    wait_for(lambda: len(gazebo_events(sim.gz_log)) == 2)
+    gazebo = list(gazebo_events(sim.gz_log))
+    other = sim.gazebo("sim", "--verbose=1", "-r", "-s", str(sim.world))  # the same world, another sim's
+    sim_ac = int((sim.folder / "SIM.program").read_text().split()[0])
+    sim.break_down()
+    wait_for(lambda: not any(runs(pid) for pid in gazebo) and not runs(sim_ac))
+    events = gazebo_events(sim.gz_log)
+    assert all(events[pid][1:] == ["INT"] for pid in gazebo)  # by sim-ac: SIGHUP does not end it
+    wait_for(lambda: sim.log("sim-yon")[-1:] == sim.log("sim-konum")[-1:] == ["HUP"])  # their terminals went
+    assert runs(other) and len(events[other]) == 1
+    assert sim.run("sim-kapat").stdout == NO_SIM
+
+
+def test_sim_kapat_closes_a_gazebo_the_window_left_behind(sim):
+    """sim-ac could not close its Gazebo (killed), then the window broke down: the records are half written (no
+    SIM.program, the tabs' shells gone). sim-kapat finds the Gazebo by the mark of the window and its world."""
+    sim.real_sim_ac()
+    sim.gnome_terminal()
+    sim.start()
+    wait_for(lambda: len(gazebo_events(sim.gz_log)) == 2)
+    gazebo = list(gazebo_events(sim.gz_log))
+    os.kill(int((sim.folder / "SIM.program").read_text().split()[0]), signal.SIGKILL)
+    wait_for(lambda: not (sim.folder / "SIM.program").exists())
+    sim.break_down()
+    time.sleep(0.5)
+    assert all(runs(pid) for pid in gazebo)
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert said_pids(result.stdout, LEFT_BEHIND) == set(gazebo)
+    assert result.stdout.endswith("; kapatılıyor.\nGazebo kapandı.\n")
+    assert not any(runs(pid) for pid in gazebo)
+    assert sim.run("sim-kapat").stdout == NO_SIM
+
+
+def test_sim_kapat_closes_only_the_gazebo_of_the_window(sim):
+    """What is left of a window that is gone (an old record, no SIM.program), and Gazebos that are not its own."""
+    sim.folder.mkdir(mode=0o700)
+    (sim.folder / "SIM.kabuk").write_text("4194999 12\n")
+    mark = {"SIM_PENCERE_KLASOR": str(sim.folder)}
+    left = [
+        sim.gazebo("sim", "--verbose=1", "-r", "-s", str(sim.world), env=mark),
+        sim.gazebo("sim", "-g", env=mark),
+        sim.gazebo("sim", "-r", "-s", "duz_alan.sdf", env=mark, cwd=sim.world.parent),  # the world from its folder
+    ]
+    elsewhere = sim.tmp / "baska" / "duz_alan.sdf"
+    elsewhere.parent.mkdir()
+    elsewhere.write_text("<sdf/>")
+    px4_world = sim.world.parent / "default.sdf"
+    px4_world.write_text("<sdf/>")
+    others = [
+        sim.gazebo("sim", "--verbose=1", "-r", "-s", str(sim.world)),  # another sim's: not from the window
+        sim.gazebo("sim", "-g", env={"SIM_PENCERE_KLASOR": str(sim.tmp / "baska")}),  # another window's
+        sim.gazebo("sim", "-r", "-s", str(elsewhere), env=mark),  # not a world of the repository
+        sim.gazebo("topic", "-e", "-t", "/world/duz_alan/clock", env=mark),  # gz, but not Gazebo
+        sim.gazebo("service", "-s", str(sim.world), env=mark),  # gz, not Gazebo, with -s (as PX4's gz service -s ...)
+        sim.gazebo("sim", "--versions", env=mark),  # gz sim, but neither a world nor the window
+        sim.gazebo("sim", "-r", "-s", str(px4_world), env=mark),  # a world of PX4's own, not of tez/sim
+    ]
+    result = sim.run("sim-kapat")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert said_pids(result.stdout, LEFT_BEHIND) == set(left)
+    assert result.stdout.endswith("; kapatılıyor.\nGazebo kapandı.\n")
+    events = gazebo_events(sim.gz_log)
+    assert not any(runs(pid) for pid in left) and all(events[pid][1:] == ["INT"] for pid in left)
+    assert all(runs(pid) and len(events[pid]) == 1 for pid in others)
+    assert list(sim.folder.iterdir()) == []
+    assert sim.run("sim-kapat").stdout == NO_SIM

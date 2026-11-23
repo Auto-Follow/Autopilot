@@ -12,12 +12,22 @@ if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM'daki programlara Ctrl+C gönderir (bir sekmede"
     echo "sonradan başlatılmış bir program varsa ona da), programlar kapanınca (en çok $WAIT saniye) pencereyi"
     echo "kapatır. Her terminalden çalışır, KOMUT'tan da. Yalnız sim-baslat'ın açtığı pencereye ve programlarına dokunur."
+    echo "Pencere kapanmış ya da çökmüş ama onun açtığı Gazebo arkada açık kalmışsa onu da kapatır."
     exit 0
 fi
 RUN="$(run_folder)"
+# A Gazebo the window left behind: what PX4 started in it (SIM_PENCERE_KLASOR, set by sim-baslat for the window, is in
+# its environment), with a world of this repository. sim-ac closes its Gazebo when it ends; this is for when it could
+# not (killed, or the records half written).
+left_behind() {
+    close_gazebo "$1" "SIM_PENCERE_KLASOR=$RUN" "$REPO/tez/sim/worlds"
+}
 if ! own_folder "$RUN" || ! window_open "$RUN"; then
     if own_folder "$RUN"; then
         rm -f "$RUN"/*.kabuk "$RUN"/*.program  # the records of a window that is gone
+    fi
+    if left_behind "Sim penceresi kapanmış ama Gazebo arkada açık kalmış"; then
+        exit 0
     fi
     echo "Açık bir sim yok (sim-baslat açar)."
     exit 0
@@ -82,13 +92,15 @@ if [ -n "$left" ]; then
 fi
 
 # Closing, as a terminal closes a tab: SIGHUP to the tab's shell. Its terminal goes with it, and what still runs in
-# the terminal gets SIGHUP from the system. The tab this command runs in comes last: its shell ends this command too.
+# the terminal gets SIGHUP from the system. Then a Gazebo that is still open. The tab this command runs in comes
+# last: its shell ends this command too.
 echo "Sim penceresi kapatılıyor."
 for tab in "${TABS[@]}"; do
     if [ "$tab" != "$own_tab" ] && read_record "$RUN/$tab.kabuk" > /dev/null; then
         kill -HUP "${shells[$tab]}" 2> /dev/null || true
     fi
 done
+left_behind "Gazebo pencere kapanırken açık kaldı" || true
 rm -f "$RUN"/*.kabuk "$RUN"/*.program
 if [ -n "$own_tab" ]; then
     kill -HUP "${shells[$own_tab]}"
