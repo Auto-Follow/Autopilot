@@ -43,3 +43,30 @@ Bu dosya Ahmet'in sözleriyle yazılır. Yeni bir karar verdikçe buraya eklenir
 
 - Ortak spec'ler (m03, m04, m05) henüz yazılmadı. Eksen, birim ve mesaj tanımları ilgili adımda bu başlık
   altına varsayım olarak yazılır; ortak spec yazılınca ona göre güncellenir.
+
+## 23.11.2026 Hüseyin'le toplantıdan çıkanlar (24.11'de eklendi)
+
+Aynen (benim yazdığım):
+- Ulog, video kaydı vb. aklıma gelmeyen birçok kayıt dosyaları olmasını istiyorum. Tüm bu kayıtların kolay bir
+  şekilde bir insan tarafından incelenebilir ve başka kayıtlarla karşılaştırılabilir olmasını istiyorum.
+- Simülasyon arayüzündeki bazı panelleri istersem kapatıp açabiliyor olmak istiyorum.
+- Boşta olan yani olmayan kısımları Claude kodlasın: Yusuf Ortatepe'nin yazması gereken kod kısımları (model, pikselden
+  yön), Yusuf Kurt'un yazdığı kontrol kodunu da simde kullanabilecek hâle getirmek.
+- Mimarideki, stackteki, diyagramdaki, döngüdeki her bir kısım bir blok; bu blokları istediğim zaman alternatifleriyle
+  değiştirebilmeliyim: sim-yon'u akıştan çıkarıp yerine Ortatepe'nin kod dosyasını atmak; modeli çıkarıp başka bir
+  model dosyasını takmak; Kurt'un takip kodunu yerleştirip QGC'den AUTO FOLLOW'a basıp takip yaptırmak.
+- Arayüzde "Model yükle" ile istediğim modeli seçip kullanabilmeliyim; modelin confidence yüzdesini değiştirebilmeliyim.
+  Hepsi kolay ve basit olmalı: arayüzden tıklayıp Ubuntu'nun dosya gezgininden bir dosya seçmek gibi.
+- Arayüz genel olacak: istersem gerçek uçuşta, istersem simde kullanabilmeliyim. Gerekli olmayan paneller başta kapalı
+  gelip istersem açılabilmeli; v4 gibi biraz daha basit görünmeli. Her şeyi arayüzden yapabilmeliyim; kullanımı çok
+  basit ve herkese uygun olmalı.
+- `commander takeoff`, `commander land` gibi kısa komutlar varken ayrı `sim-in`, `sim-kalk` saçma; `sim-ac` yerine de
+  PX4'ün kendi `make` komutu (Adım 40'ta yapıldı).
+- İstediğimde Gazebo'daki insanın boyunu değiştirebilmek; insanı değiştirmek.
+
+Ayrıca (24.11): her işte Claude sözlerime bağlı kalmadan en iyi yöntemi kendisi seçsin, önceki simin yöntemlerini de
+karşılaştırsın.
+
+Araştırma, kararlar ve tasarım: `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/` (a1–a4 raporları,
+`kararlar.md`) ve `~/Desktop/Follow/m06_Bloklar_ve_Arayuz_Tasarimi.pdf`. Hangi kısmın hangi yol haritası maddesine ve
+repoya gireceği Hüseyin'e soruluyor (kilitli PX4 dosyaları, Vision'a yazılacak kod, arayüzün yeri).
