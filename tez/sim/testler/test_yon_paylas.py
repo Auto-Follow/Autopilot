@@ -114,7 +114,7 @@ def line_35(listed: list[str]) -> str:
 
 
 def test_clock_is_listened_to_only_while_the_world_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Adım 33: started before the world (as in a tab that opens together with PX4), the script does not make PX4
+    """Adım 33: started before the world (as in a terminal opened together with PX4's), the script does not make PX4
     take the world for running; it listens to the clock while the world runs, and again after it was started anew."""
     clock = sim_ortak.clock_topic(sim_ortak.WORLD)
     # PX4 is found at 1 s (FakeLink); the world opens at 2 s, runs 3 s, closes; it opens again at 7 s, from 0 s
