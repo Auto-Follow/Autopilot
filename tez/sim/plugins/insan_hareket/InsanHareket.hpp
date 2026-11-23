@@ -7,6 +7,7 @@
 
 #include <gz/math/Pose3.hh>
 #include <gz/msgs/cmd_vel2d.pb.h>
+#include <gz/msgs/double.pb.h>
 #include <gz/msgs/stringmsg.pb.h>
 #include <gz/msgs/twist.pb.h>
 #include <gz/sim/System.hh>
@@ -55,6 +56,17 @@ namespace tez
 // expected time ("model_testi capraz %35"). During the approach it tells the section the person is going to instead
 // ("model_testi capraz başına gidiyor"). It is told at once when the section changes and again once a second. With
 // no route (not started, finished, or stopped by the keyboard) the message is "rota yok".
+//
+// The height of the person is chosen when the simulation starts, with INSAN_BOYU in metres:
+//   INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan
+// from 1.50 to 2.00 m; without it (or with a value that is not such a number, which is told) the person is 1.72 m,
+// the same for everyone. The plugin writes copies of the four files of the actor (the look and the three
+// animations) scaled to that height into a cache folder (CopyFolder) and builds the actor again from them, before
+// the first step of the simulation, so the camera of the drone and the Gazebo window see only the scaled person.
+// The hip is as much higher and the legs carry the person as much further per step, so the feet do not slide.
+// It cannot be changed while the simulation runs: Gazebo 8 cannot remove an actor from a running world.
+// /model/<name of the actor>/boy (gz.msgs.Double) tells the height [m] once a second, also while the simulation
+// is paused: gercek_degerler.py, yon_paylas.py and konum_paylas.py take it from there.
 class InsanHareket:
 	public gz::sim::System,
 	public gz::sim::ISystemConfigure,
@@ -111,6 +123,14 @@ private:
 	// How far the person still goes before they can stand still [m] (0 while standing): to the end of the step
 	// they are taking, and as many whole steps more as they need to brake.
 	double StopDistance() const;
+
+	// Makes the person as tall as INSAN_BOYU asks (see above): the scaled copies, the actor built again from them,
+	// the hip speeds. Called once, in Configure, before the pose of the actor is read.
+	void SetHeight(gz::sim::EntityComponentManager &_ecm);
+
+	// Writes the copies of the files of the actor, scaled by _scale, and builds the actor again with them. False
+	// (and the actor as it was) if that could not be done; _why then says why.
+	bool UseScaledFiles(gz::sim::EntityComponentManager &_ecm, double _height, double _scale, std::string &_why);
 
 	gz::sim::Entity _actor{gz::sim::kNullEntity};
 
@@ -170,5 +190,14 @@ private:
 	double _speed{0.0};              // [m/s] how fast the person is moving forward now
 	std::string _animation{"stand"}; // the animation that is playing: stand, walk or run
 	double _anim_time{0.0};          // [s] how far that animation has played
+
+	// The height of this person (SetHeight). The scale is kept for each actor: two people in one world are each
+	// scaled once.
+	double _height{0.0};         // [m] from the soles to the top of the head
+	double _scale{1.0};          // how much larger than the person of the files (kMeshHeight)
+	double _walk_hip_speed{0.0}; // [m/s] hip travel of the walk animation at its own pace, at this height
+	double _run_hip_speed{0.0};  // [m/s] ... of the run animation
+	gz::transport::Node::Publisher _height_publisher;      // /model/<name of the actor>/boy
+	std::chrono::steady_clock::time_point _height_told_at; // when it was told last (real time)
 };
 } // namespace tez
