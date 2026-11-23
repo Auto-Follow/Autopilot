@@ -27,7 +27,7 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 |---|---|---|
 | GCC / CMake / Ninja | 13.3.0 / 3.28.3 / 1.11.1 | Ubuntu 24.04 paketleriyle gelir |
 | PlotJuggler | **3.17.2** (x86_64 AppImage, sha256 `6d427ca15f2d937699587eec668d1583e2468bc27bab8aaaee81276ad85941df`) — 4.0 kullanılmıyor | Sürüm adıyla indirilir |
-| Laptop analiz/araç Python | `analiz-requirements.txt` (pyulog 1.2.4, MAVProxy 1.8.75, pandas, matplotlib, SciPy…) | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
+| Laptop analiz/araç Python | `analiz-requirements.txt` (MAVProxy 1.8.75, SciPy 1.18.1, pytest, ruff…); pyulog 1.2.4, pandas 3.0.6, matplotlib 3.11.2 ve NumPy 2.5.3 `requirements-lock.txt`'ten gelir (kullanıcı sitesi, venv görür) | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
 | Git | 2.43.0 | Ubuntu paketi |
 | Model dönüşümü (`.pt` → `.onnx`, laptop) | onnx **1.17.0** (`analiz-requirements.txt`) — daha yenisi protobuf 7 ister ve Gazebo Python bağlarının protobuf 3.21.12'sini gölgeler | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
 | Zemin üretimi Python (`tez/sim/zemin_uret.py`; simi çalıştırmak için gerekmez) | NumPy 2.5.3 (`requirements-lock.txt`), Pillow 10.2.0 (python3-pil 10.2.0-1ubuntu1.5) | Sistem `python3` ile |
