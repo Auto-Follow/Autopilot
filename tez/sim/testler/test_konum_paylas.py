@@ -120,3 +120,15 @@ def test_the_same_seed_gives_the_same_error(monkeypatch: pytest.MonkeyPatch) -> 
         east, north = east_north(lat * 1e-7, lon * 1e-7)
         t = timestamp / 1000
         assert math.dist((east, north), hip(t)[:2]) < 15.0  # a few metres off, like a phone
+
+
+def test_the_soles_of_a_person_of_another_height_are_on_the_ground(monkeypatch: pytest.MonkeyPatch) -> None:
+    """INSAN_BOYU=1.85: Gazebo reports the person at their hip, which is higher than that of the person of the files;
+    the shared height is still that of the soles."""
+    tall = sim_ortak.person_of(1.85)
+
+    def tall_hip(t: float) -> tuple[float, float, float]:
+        return (13.0 + SPEED * t, 4.0, tall.hip)
+
+    messages = run(monkeypatch, "--hata", "0", events=sahte.scenario(3.0, tall_hip, person_height=1.85))
+    assert {round(message.alt - origin()[2], 4) for message in messages} == {0.0}

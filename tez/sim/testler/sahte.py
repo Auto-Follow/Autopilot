@@ -17,6 +17,7 @@ from typing import NamedTuple
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.clock_pb2 import Clock
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.image_pb2 import Image
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.stringmsg_pb2 import StringMsg
@@ -118,6 +119,13 @@ def text(data: str) -> StringMsg:
     return message
 
 
+def height(metres: float) -> Double:
+    """The height of the person, as the plugin of the person tells it on /model/insan/boy."""
+    message = Double()
+    message.data = metres
+    return message
+
+
 def image(t: float, width: int = 8, height: int = 4, pixel_format: int = 3) -> Image:
     """A small picture of the camera at the time t (pixel_format 3 = RGB_INT8), with a known pattern."""
     message = Image()
@@ -133,17 +141,24 @@ def scenario(
     rtf: float = 1.0,
     world: str = sim_ortak.WORLD,
     drone_name: str = sim_ortak.DRONE,
+    person_height: float | None = sim_ortak.MESH_HEIGHT,
 ) -> list[Event]:
     """The messages of a simulation that runs for `duration` seconds of its own time, as Gazebo sends them:
     the clock after every physics step (4 ms), the poses 50 times a second, a frame of the camera 30 times a
-    second. hip(t): where the person is. rtf: how fast the simulation runs compared with real time. The world opens
-    at the start (OPENS for its topics) and is still open after the last message."""
+    second, the height of the person once a second of real time. hip(t): where the person is. rtf: how fast the
+    simulation runs compared with real time. person_height: the height the plugin of the person tells (None: it
+    tells none, as an older plugin); by default the person of the files, whose hip is at sim_ortak.HIP_HEIGHT. The
+    world opens at the start (OPENS for its topics) and is still open after the last message."""
     camera = sim_ortak.camera_topic(world, drone_name, "camera_info")
     events: list[Event] = [(0.0, topic, OPENS) for topic in world_topics(world, drone_name)]
     frame = -1
+    told = -1
     for step in range(round(duration / 0.004) + 1):
         t = step * 0.004
         real = t / rtf
+        if person_height is not None and int(real) != told:
+            told = int(real)
+            events.append((real, sim_ortak.person_topic("boy"), height(person_height)))
         events.append((real, sim_ortak.clock_topic(world), clock(t)))
         if step % 5 == 0:
             events.append((real, sim_ortak.pose_topic(world), poses(t, hip(t), drone_name=drone_name)))

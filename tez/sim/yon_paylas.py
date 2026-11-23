@@ -12,7 +12,9 @@ message for every frame of the camera (30 a second).
 
 The direction is the truth of the simulation (from the places Gazebo reports), not something found in the picture:
 it is what a vision code without any error would send (the same calculation as in gercek_degerler.py:
-seen_by_camera in sim_ortak.py). The follow mode in PX4 can be tried with it before the vision code exists.
+seen_by_camera in sim_ortak.py). The follow mode in PX4 can be tried with it before the vision code exists. The
+middle of the person is that of a person as tall as the plugin of the person tells (INSAN_BOYU); nothing is sent
+until the height is known.
 
 Start it before or while the simulation runs (it waits for PX4):
 
@@ -35,6 +37,7 @@ os.environ["MAVLINK20"] = "1"  # data[] exists only in MAVLink 2; pymavlink read
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.clock_pb2 import Clock
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
@@ -43,6 +46,7 @@ from sim_ortak import (
     BODY,
     CAMERA,
     Camera,
+    HeightListener,
     Link,
     Matrix,
     Vector,
@@ -51,6 +55,7 @@ from sim_ortak import (
     camera_topic,
     clock_topic,
     link_of,
+    person_topic,
     pose_topic,
     position_of,
     rotation_of,
@@ -82,6 +87,7 @@ class Simulation:
         # nobody looks, and those frames are thrown away anyway when it is found.
         self.frames: collections.deque[Places] = collections.deque(maxlen=300)
         self.clock: float | None = None  # [s] time of the simulation: Gazebo's clock, every physics step
+        self.height = HeightListener()  # the height of the person, as the plugin of the person tells it
 
     def on_poses(self, message: Pose_V) -> None:
         """Keeps where the drone and the person are (Gazebo calls this 50 times a second)."""
@@ -183,6 +189,7 @@ def main() -> None:
     node.subscribe(Pose_V, pose_topic(arguments.dunya), simulation.on_poses)
     clock = clock_topic(arguments.dunya)  # listened to only while the world runs: follow_clock
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), simulation.on_camera)
+    node.subscribe(Double, person_topic("boy"), simulation.height.on_height)  # always the actor insan of the world
 
     # PX4 sends its own messages to this port; the first one tells where to send ours. The Pi is a part of the
     # drone: the same system number as PX4 (1), as the component "onboard computer".
@@ -218,13 +225,15 @@ def main() -> None:
                 pass  # nothing is needed from PX4; reading keeps the connection alive
 
             for t, *places in simulation.new_frames():
+                person = simulation.height.person(time.monotonic())
+                if person is None:
+                    continue  # the height of the person is not known yet (it comes within a second)
                 frame += 1
                 if waiting and t < waiting[-1][1]:
                     waiting.clear()  # the simulation was started again
                 if frame % arguments.her == 0:
-                    waiting.append(
-                        (t + arguments.gecikme / 1000, t, seen_by_camera(simulation.camera, simulation.links, *places))
-                    )
+                    seen = seen_by_camera(simulation.camera, simulation.links, *places, person)
+                    waiting.append((t + arguments.gecikme / 1000, t, seen))
 
             while waiting and waiting[0][0] <= simulation.now():
                 _, t, seen = waiting.popleft()

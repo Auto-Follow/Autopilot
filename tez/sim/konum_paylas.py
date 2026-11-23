@@ -26,11 +26,12 @@ import time
 import xml.etree.ElementTree
 from collections.abc import Sequence
 
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
 
-from sim_ortak import HIP_HEIGHT, add_sim_arguments, pose_topic, seconds
+from sim_ortak import HeightListener, add_sim_arguments, person_topic, pose_topic, seconds
 
 SEND_PERIOD = 0.25  # [s] QGroundControl sends FOLLOW_TARGET this often
 ON_TIME = 1e-6  # [s] a pose this little before the planned time counts as on time (both are sums of decimals)
@@ -68,13 +69,15 @@ def latitude_longitude(origin: Sequence[float], east: float, north: float) -> tu
 
 
 class Person:
-    """Keeps the newest place of the person that Gazebo reports."""
+    """Keeps the newest place of the person that Gazebo reports, and their height (which tells how far above the
+    soles Gazebo reports their place: at the hip)."""
 
     def __init__(self, name: str) -> None:
         self.name = name
         self.lock = threading.Lock()
-        # (time of the simulation [s], east [m], north [m], height of the soles [m])
+        # (time of the simulation [s], east [m], north [m], height of the hip [m])
         self.newest: tuple[float, float, float, float] | None = None
+        self.height = HeightListener()  # as the plugin of the person tells it
 
     def on_poses(self, message: Pose_V) -> None:
         """Keeps where the person is (Gazebo calls this 50 times a second)."""
@@ -82,8 +85,19 @@ class Person:
             if pose.name == self.name:
                 t = seconds(message.header.stamp)
                 with self.lock:
-                    self.newest = (t, pose.position.x, pose.position.y, pose.position.z - HIP_HEIGHT)
+                    self.newest = (t, pose.position.x, pose.position.y, pose.position.z)
                 return
+
+    def place(self) -> tuple[float, float, float, float] | None:
+        """The newest place: time of the simulation [s], east [m], north [m], height of the soles [m]; None until
+        the place and the height of the person are known."""
+        with self.lock:
+            newest = self.newest
+        size = self.height.person(time.monotonic()) if newest is not None else None
+        if size is None:
+            return None
+        t, east, north, hip = newest
+        return t, east, north, hip - size.hip
 
 
 def main() -> None:
@@ -110,6 +124,7 @@ def main() -> None:
     person = Person(arguments.insan)
     node = Node()
     node.subscribe(Pose_V, pose_topic(arguments.dunya), person.on_poses)
+    node.subscribe(Double, person_topic("boy"), person.height.on_height)  # always the actor insan of the world
 
     # PX4 sends its own messages to this port; the first one tells where to send ours.
     print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
@@ -141,8 +156,7 @@ def main() -> None:
             while link.recv_match(blocking=False) is not None:
                 pass  # nothing is needed from PX4; reading keeps the connection alive
 
-            with person.lock:
-                newest = person.newest
+            newest = person.place()
 
             if newest is None:
                 time.sleep(0.01)

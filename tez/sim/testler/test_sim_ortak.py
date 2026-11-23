@@ -13,6 +13,8 @@ from sim_ortak import Link, rotation_of, seen_by_camera
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 DRONE = (0.0, 0.0, 9.0)  # the drone model hovers here; its camera is then at (0.09, 0, 9.205)
 CAMERA_PLACE = (DRONE[0] + CAMERA_AT[0], DRONE[1] + CAMERA_AT[1], DRONE[2] + CAMERA_AT[2])
+# The person of the hand calculations below: 1.72 m tall, the hip 1 m above the soles, the shoulders 0.5 m wide.
+PERSON = sim_ortak.Person(height=1.72, hip=1.0, half_width=0.25)
 
 
 def turn(roll: float, pitch: float, yaw: float) -> sim_ortak.Matrix:
@@ -28,8 +30,10 @@ def links(body_turn: sim_ortak.Matrix = IDENTITY) -> dict[str, Link]:
     }
 
 
-def seen(hip: tuple[float, float, float], model: sim_ortak.Matrix = IDENTITY) -> sim_ortak.Seen:
-    return seen_by_camera(CAMERA, links(), DRONE, model, hip)
+def seen(
+    hip: tuple[float, float, float], model: sim_ortak.Matrix = IDENTITY, person: sim_ortak.Person = PERSON
+) -> sim_ortak.Seen:
+    return seen_by_camera(CAMERA, links(), DRONE, model, hip, person)
 
 
 def length(v: tuple[float, ...]) -> float:
@@ -43,8 +47,8 @@ def flat(m: sim_ortak.Matrix) -> list[float]:
 def test_a_person_on_the_axis_of_the_camera_is_in_the_middle_of_the_picture() -> None:
     # The middle of the person (0.86 m above the ground) where the axis of the camera meets that height:
     # 9.205 - 0.86 m below the camera, so (9.205 - 0.86) / tan 35 deg in front of it.
-    ahead = (CAMERA_PLACE[2] - sim_ortak.PERSON_HEIGHT / 2) / math.tan(TILT)
-    result = seen((CAMERA_PLACE[0] + ahead, 0.0, sim_ortak.HIP_HEIGHT))
+    ahead = (CAMERA_PLACE[2] - PERSON.height / 2) / math.tan(TILT)
+    result = seen((CAMERA_PLACE[0] + ahead, 0.0, PERSON.hip))
     u, v, u_min, v_min, u_max, v_max = result["picture"]
     assert (u, v) == pytest.approx((CX, CY), abs=1e-6)
     assert result["visible"] == 1.0
@@ -59,9 +63,10 @@ def test_a_person_on_the_axis_of_the_camera_is_in_the_middle_of_the_picture() ->
         depth, up = math.cos(TILT) * dx - math.sin(TILT) * dz, math.sin(TILT) * dx + math.cos(TILT) * dz
         return depth, CY - F * up / depth
 
-    head_depth, v_head = depth_and_v(sim_ortak.PERSON_HEIGHT)
+    head_depth, v_head = depth_and_v(PERSON.height)
     _, v_feet = depth_and_v(0.0)
-    assert (u_min, u_max) == pytest.approx((CX - 0.25 * F / head_depth, CX + 0.25 * F / head_depth), abs=1e-6)
+    half = PERSON.half_width * F / head_depth
+    assert (u_min, u_max) == pytest.approx((CX - half, CX + half), abs=1e-6)
     assert (v_min, v_max) == pytest.approx((v_head, v_feet), abs=1e-6)
 
 
