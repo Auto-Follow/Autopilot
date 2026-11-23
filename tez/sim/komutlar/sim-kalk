@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# sim-kalk [--instance N]: açık simde dronu airframe'deki kalkış yüksekliğine (MIS_TAKEOFF_ALT 9 m) kaldırır.
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+COMMANDER="$REPO/build/px4_sitl_default/bin/px4-commander"
+
+if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
+    echo "Kullanım: sim-kalk [--instance N]"
+    echo "Açık simde dronu 9 m'ye kaldırır (airframe'deki MIS_TAKEOFF_ALT): PX4'e commander takeoff gönderir."
+    echo "QGroundControl'ün Takeoff kaydırıcısı yerine bunu kullanın; kaydırıcı ~3 m'ye kaldırıyor."
+    echo "--instance N: -i N ile açılan N. PX4'e (verilmezse ilk PX4, 0)."
+    exit 0
+fi
+if [ ! -x "$COMMANDER" ]; then
+    echo "HATA: PX4 derlenmemiş ($COMMANDER yok). Önce simi açın: sim-ac"
+    exit 1
+fi
+echo "Not: QGroundControl açık değilse PX4 kalkışı reddeder (Preflight Fail: No connection to the GCS)."
+# PX4's client reads --instance N only before the command
+if ! "$COMMANDER" "$@" takeoff; then
+    echo "HATA: komut PX4'e ulaşmadı (nedeni üstteki satırda). Sim açık değilse başka bir terminalde sim-ac"
+    echo "çalıştırın; PX4 \"Ready for takeoff!\" deyince yeniden sim-kalk."
+    exit 1
+fi
+echo "Kalkış komutu gönderildi: dron 9 m'ye çıkar. Çıkmazsa nedeni sim terminalinde ve QGroundControl'de yazar."

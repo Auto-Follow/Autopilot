@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# sim-yon [seçenekler]: kameradan insana giden yönü PX4'e Raspberry Pi gibi paylaşır, AF_LOS (yon_paylas.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+# The script explains its options itself: sim-yon --help
+exec python3 "$REPO/tez/sim/yon_paylas.py" "$@"

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# sim-ac [dünya]: kameralı dronla simi açar: make px4_sitl gz_x500_kamera_35_<dünya> (dünya verilmezse duz_alan).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+WORLDS="$REPO/tez/sim/worlds"
+worlds() { basename -a -s .sdf "$WORLDS"/*.sdf | paste -sd ' '; }
+
+if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
+    echo "Kullanım: sim-ac [dünya] [make'e giden başka seçenekler]"
+    echo "Kameralı dronla simi açar: deponun kökünde make px4_sitl gz_x500_kamera_35_<dünya>."
+    echo "Dünya verilmezse duz_alan. Var olan dünyalar: $(worlds)"
+    echo "Sonra QGroundControl'ü açın; PX4 \"Ready for takeoff!\" deyince başka bir terminalde: sim-kalk"
+    exit 0
+fi
+WORLD="${1:-duz_alan}"
+if [ ! -f "$WORLDS/$WORLD.sdf" ]; then
+    echo "HATA: \"$WORLD\" adında bir dünya yok ($WORLDS/$WORLD.sdf)."
+    echo "Var olan dünyalar: $(worlds)"
+    exit 1
+fi
+# kur.sh links each world into PX4's folder; without the link PX4 has no make target for it
+if [ ! -e "$REPO/Tools/simulation/gz/worlds/$WORLD.sdf" ]; then
+    echo "HATA: $WORLD dünyası PX4'e henüz tanıtılmamış. Önce şunu çalıştırın, sonra yeniden sim-ac:"
+    echo "  bash $REPO/tez/sim/kur.sh"
+    exit 1
+fi
+cd "$REPO"
+exec make px4_sitl "gz_x500_kamera_35_$WORLD" "${@:2}"

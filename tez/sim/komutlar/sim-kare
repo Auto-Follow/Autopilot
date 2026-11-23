@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# sim-kare [seçenekler]: açık simde dronun kamerasından bir kare alıp PNG olarak kaydeder (kamera_karesi.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+# The Python environment of tez/env/VERSIONS.md ("Laptop analiz/araç Python ortamı") has OpenCV; else python3, if it
+# has OpenCV. The same environment as in tez/sim/testler/calistir.sh.
+VENV="$HOME/Desktop/Projects/Auto-Follow/.venv-tez"
+
+if [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -c "import cv2" 2>/dev/null; then
+    PYTHON="$VENV/bin/python"
+elif python3 -c "import cv2" 2>/dev/null; then
+    PYTHON=python3
+else
+    echo "HATA: OpenCV bulunamadı: $VENV yok ya da içinde OpenCV yok, python3'te de OpenCV yok."
+    echo "tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygulayın:"
+    echo "  python3 -m venv --system-site-packages $VENV"
+    echo "  $VENV/bin/pip install -r $REPO/tez/env/analiz-requirements.txt"
+    echo "Sonra yeniden sim-kare."
+    exit 1
+fi
+# The script explains its options itself: sim-kare --help
+exec "$PYTHON" "$REPO/tez/sim/kamera_karesi.py" "$@"
