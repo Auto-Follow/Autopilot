@@ -861,18 +861,22 @@ def test_kur_sh_leaves_a_file_or_a_link_of_the_same_name_alone(repo_to_set_up, t
 def test_kur_sh_removes_broken_links_of_short_commands_only(repo_to_set_up, tmp_path):
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    (bin_folder / "sim-eski").symlink_to(command_of(repo_to_set_up, "sim-eski"))  # a command that was removed
+    removed = ["sim-baslat", "sim-kapat"]  # commands that were removed (Adım 36)
+    assert not any(command_of(repo_to_set_up, name).exists() for name in removed)
+    for name in removed:
+        (bin_folder / name).symlink_to(command_of(repo_to_set_up, name))
     (bin_folder / "sim-yon").symlink_to("/old/place/Autopilot/tez/sim/komutlar/sim-yon")  # a clone that was moved
     (bin_folder / "my-tool").symlink_to("/nowhere/my-tool")  # broken, but the user's
     (bin_folder / "my-other-tool").symlink_to(stub(tmp_path / "my-other-tool", "exit 0"))
     result = set_up(repo_to_set_up, tmp_path)
     assert result.returncode == 0
     after = links(bin_folder)
-    assert "sim-eski" not in after
+    assert not any(name in after for name in removed)
     assert after["sim-yon"] == str(command_of(repo_to_set_up, "sim-yon"))
     assert after["my-tool"] == "/nowhere/my-tool"
     assert after["my-other-tool"] == str(tmp_path / "my-other-tool")
-    assert "kısa komut silindi: sim-eski (gösterdiği dosya artık yok)\n" in result.stdout
+    for name in removed:
+        assert f"kısa komut silindi: {name} (gösterdiği dosya artık yok)\n" in result.stdout
     assert "kısa komut silindi: sim-yon (gösterdiği dosya artık yok)\n" in result.stdout
     assert "my-tool" not in result.stdout
 
