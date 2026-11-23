@@ -21,6 +21,7 @@ fail() { echo "HATA: $1"; echo "Kullanım: sim-rota <rota> [bölüm]"; routes; e
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-rota <rota> [bölüm]   (ör. sim-rota takip_testi donus)"
     echo "İnsanı rotanın başından ya da verilen bölümünden yürütür; rota yürürken verilirse o bölüme geçer."
+    echo "İnsan başladığı noktada değilse önce oraya koşar (3,5 m/s), durur, sonra başlar; bu geçiş rotaya sayılmaz."
     routes
     exit 0
 fi

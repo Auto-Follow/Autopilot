@@ -101,14 +101,17 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   |---|---|---|
   | `/model/insan/cmd_vel` | `gz.msgs.Twist` (giriş) | `linear.x` ileri hız [m/s] (eksi 0 sayılır), `angular.z` dönüş hızı [rad/s, sola +]. Gazebo'nun standart davranışı: son komut yeni komut gelene dek geçerlidir, zaman aşımı yok (K3). Rotayı keser (Adım 6) |
   | `/model/insan/cmd_yon` | `gz.msgs.CmdVel2D` (giriş) | `velocity` [m/s], `theta` dünyada gidilecek yön [rad; 0 = doğu, sola +]. Hep yüzü yöne bakarak yürür; 0,5 s (gerçek zaman) yeni komut gelmezse ya da hız 0 ise durur. Rotayı keser (Adım 21) |
-  | `/model/insan/rota` | `gz.msgs.StringMsg` (giriş) | `"<rota>"` ya da `"<rota> <bölüm>"`: rotayı baştan ya da o bölümden başlatır; rota yürürken gelirse o bölüme geçer (Adım 10) |
-  | `/model/insan/bolum` | `gz.msgs.StringMsg` (çıkış) | `"<rota> <bölüm> %<yüzde>"` ya da `"rota yok"`; bölüm değişince hemen, ayrıca sim saatiyle saniyede bir (Adım 17) |
+  | `/model/insan/rota` | `gz.msgs.StringMsg` (giriş) | `"<rota>"` ya da `"<rota> <bölüm>"`: rotayı baştan ya da o bölümden başlatır; rota yürürken gelirse o bölüme geçer (Adım 10). İnsan önce rotanın ya da bölümün başladığı noktaya koşar, durur, sonra başlar (K10) |
+  | `/model/insan/bolum` | `gz.msgs.StringMsg` (çıkış) | `"<rota> <bölüm> %<yüzde>"`, başlangıç noktasına giderken `"<rota> <bölüm> başına gidiyor"` (K10) ya da `"rota yok"`; bölüm değişince hemen, ayrıca sim saatiyle saniyede bir (Adım 17) |
 
 **6. Rota dosyaları** (`tez/sim/models/insan/rotalar/*.txt`)
 - Satırlar (rota komutları): `git <x> <y> <hız>`, `don <derece> [<derece/sn>]` (+ sola, varsayılan 90),
   `bekle <saniye>`, `bolum <ad>`; `#` ile başlayan satır nottur. x doğu, y kuzey [m]. Ardışık `git` satırlarında insan
   durmadan kavisle döner (Adım 10). Her satırın eklentinin kurallarına uyduğunu `test_rotalar.py` denetler.
 - Rota komutları sim saatine göre yürür: aynı dosya her denemede aynı yolu verir.
+- Rota ya da bölüm başlatılınca insan önce onun başladığı noktaya gider (geçiş, K10): bir önceki `git` satırının
+  noktası, ilk bölümde kendi ilk `git` noktası. Bu yüzden rotanın yüzdesi ve toplam süresi insanın nerede durduğuna
+  bağlı değildir.
 - `model_testi` (algılama için; dron 9 m'de havada dururken; ~2 dk 11 sn): `yaklas`, `capraz`, `gecisler`,
   `sinirlar` (kenarlardan kısmen ve tamamen çıkıp girme). Bölümler ve duraklar: Adım 11, 15.
 - `takip_testi` (takip için; ~2 dk 43 sn, 336 m): `yerinde`, `duz`, `dur_kalk`, `donus`, `slalom`, `daire`,
@@ -244,6 +247,12 @@ Ahmet'in 22.11.2026 gece verdiği kararlar ve uygulandıkları commit'ler (dal `
 - **K8 — Standartlar.** Tip ipuçları ve docstring (`a3439a29d7`), `tez/sim/ruff.toml` + `ruff format` /
   `ruff check` (`da3473757a`), pytest testleri (`2d72c1a994`, `d9f30095e1`, `285cb9b205`, `55bbc7df61`), bu
   `spec.md`; commit başlığının ilk satırı ≤ 72 karakter (Adım 25'ten beri).
+- **K10 — Rota ve bölüm başına geçiş** (23.11.2026). Yeni bir rota ya da bölüm başlatılınca insan, rotanın ilk
+  satırının hızıyla (`takip_testi`'de 1,6 m/s) yürümek yerine başladığı noktaya 3,5 m/s koşar (rotalardaki koşu
+  hızı; son 3 m'yi 1,6 m/s yürür ki noktada dursun), durur, sonra rota kendi satırlarıyla başlar. Geçiş rotaya
+  sayılmaz: `/model/insan/bolum` `"<rota> <bölüm> başına gidiyor"` der (yüzde yok), kayıtta `route` dolu, `section`
+  ve `progress` boştur. İnsan 0,5 m'den yakınsa geçiş olmaz. Işınlama yok: dron takip ederken insanın birden yok
+  olması takip kodunu yanlış sınar. Sayılar `InsanHareket.cpp`'nin başında (`kApproach...`).
 
 Ayrıca ikinci görüşte bulunan kesin hatalar simde doğrulanıp her biri ayrı commit olarak düzeltildi (Adım 26, 28
 commit). Arayüzü etkileyenler: `AF_LOS` gecikmesi ve `--gecikme` sim saatinden hesaplanır (`241d17a8fd`); NaN /

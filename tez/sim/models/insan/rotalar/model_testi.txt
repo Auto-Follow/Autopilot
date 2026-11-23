@@ -5,8 +5,11 @@
 #                          durmaz, yürürken kavis çizerek döner; değilse o noktada durur.
 #   don <derece> [<hız>]   olduğu yerde döner; + sola. Hız derece/saniye.
 #   bekle <saniye>         kıpırdamadan durur
-#   bolum <ad>             buradan başlayan bölümün adı; rota bu bölümden başlatılabilir. İnsan nerede olursa
-#                          olsun bölümün ilk satırındaki noktaya gider ve oradan devam eder.
+#   bolum <ad>             buradan başlayan bölümün adı; rota bu bölümden başlatılabilir.
+# Rota ya da bölüm başlatılınca insan nerede olursa olsun önce onun başladığı noktaya koşar (3,5 m/s; son 3 m'yi
+# yürür), orada durur, sonra satırları yapar. Bölümün başladığı nokta bir önceki "git" satırının noktasıdır (ilk
+# bölümde kendi ilk "git" satırının noktası): rota baştan yürünseydi insanın o an duracağı yer. Bu geçiş rotaya
+# sayılmaz: yüzdeye ve kayıttaki bölüme girmez. İnsan zaten oradaysa (0,5 m'den yakınsa) geçiş olmaz.
 # x dronun önüne, y dronun soluna doğru metredir; dron x = 0, y = 0 noktasının 9 m üstündedir.
 
 # İnsan son bölüm (sinirlar) dışında hep kadrajdadır. Koşan insan keskin dönemez; keskin köşelere gelmeden
