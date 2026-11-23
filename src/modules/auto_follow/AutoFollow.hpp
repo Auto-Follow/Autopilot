@@ -38,7 +38,8 @@
  * AUTO FOLLOW external flight mode: registers itself with commander, answers the arming checks,
  * validates the companion computer line of sight (debug_array "AF_LOS"), estimates the target position
  * and publishes trajectory_setpoint while the mode is active. On target loss it holds position and then requests Hold
- * from commander. auto_follow_status is published every cycle.
+ * from commander. While the mode is active the PX4 failsafes are deferred and AF_LOW_BAT / AF_GPS_LOSS decide on
+ * critical battery and GPS loss (RTL or Land requested from commander). auto_follow_status is published every cycle.
  */
 
 #pragma once
@@ -60,10 +61,12 @@
 #include <uORB/topics/arming_check_reply.h>
 #include <uORB/topics/arming_check_request.h>
 #include <uORB/topics/auto_follow_status.h>
+#include <uORB/topics/config_overrides.h>
 #include <uORB/topics/debug_array.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/register_ext_component_reply.h>
 #include <uORB/topics/register_ext_component_request.h>
+#include <uORB/topics/sensor_gps.h>
 #include <uORB/topics/trajectory_setpoint.h>
 #include <uORB/topics/unregister_ext_component.h>
 #include <uORB/topics/vehicle_attitude.h>
@@ -113,8 +116,11 @@ private:
 	void count_check_result(uint8_t check_result, hrt_abstime now);
 	void enter_mode();
 	void publish_setpoint(hrt_abstime now, float dt, bool lost_state_entered);
-	void update_hold_request(hrt_abstime now, bool hold_state_entered);
-	void publish_hold_request(hrt_abstime now);
+	void update_failsafe_inputs(hrt_abstime now);
+	void update_failsafe_defer();
+	void warn_battery_and_gps();
+	void update_mode_request(hrt_abstime now);
+	void publish_mode_request(hrt_abstime now, uint8_t nav_state);
 	void clear_guidance_output();
 	void publish_status(hrt_abstime now);
 
@@ -136,8 +142,12 @@ private:
 	static constexpr hrt_abstime REJECT_WARN_INTERVAL = 1_s;
 
 	// Hold request in HOLD_ISTENDI: repeated after this time if rejected (or not answered), at most HOLD_REQUEST_MAX requests.
+	// The same policy is used for the RTL and Land requests (AF_LOW_BAT, AF_GPS_LOSS).
 	static constexpr hrt_abstime HOLD_RETRY_INTERVAL = 1_s;
 	static constexpr uint8_t HOLD_REQUEST_MAX = 3;
+
+	// GPS loss: no 3D fix for this time (short dropouts are ignored, a stopped receiver is covered as well).
+	static constexpr hrt_abstime GPS_LOSS_TIMEOUT = 500_ms;
 
 	// Subscriptions
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s};
@@ -149,6 +159,8 @@ private:
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _debug_array_sub{ORB_ID(debug_array)};
 	uORB::Subscription _vehicle_command_ack_sub{ORB_ID(vehicle_command_ack)};
+	uORB::Subscription _failsafe_flags_sub{ORB_ID(failsafe_flags)};
+	uORB::Subscription _vehicle_gps_position_sub{ORB_ID(vehicle_gps_position)};
 
 	// Publications
 	uORB::Publication<register_ext_component_request_s> _register_ext_component_request_pub{ORB_ID(register_ext_component_request)};
@@ -158,6 +170,7 @@ private:
 	uORB::Publication<trajectory_setpoint_s> _trajectory_setpoint_pub{ORB_ID(trajectory_setpoint)};
 	uORB::Publication<auto_follow_status_s> _auto_follow_status_pub{ORB_ID(auto_follow_status)};
 	uORB::Publication<vehicle_command_s> _vehicle_command_pub{ORB_ID(vehicle_command)};
+	uORB::Publication<config_overrides_s> _config_overrides_request_pub{ORB_ID(config_overrides_request)};
 	orb_advert_t _mavlink_log_pub{nullptr};
 
 	// Performance counters
@@ -205,11 +218,21 @@ private:
 	float _yaw_cmd{NAN};                    // [rad] last yaw setpoint
 	matrix::Vector2f _hold_xy{NAN, NAN};    // [m] NED x, y held in KAYIP_BEKLE / HOLD_ISTENDI
 
-	// Hold request (VEHICLE_CMD_SET_NAV_STATE), count in _status.hold_request_count
+	// Mode request (VEHICLE_CMD_SET_NAV_STATE: Hold, RTL or Land), mode in _status.mode_request,
+	// count in _status.hold_request_count
 	hrt_abstime _hold_request_time{0};      // [us] time of the last request
 	bool _hold_answered{false};             // commander answered the last request
 	bool _hold_accepted{false};             // the answer was ACCEPTED
 	bool _hold_failure_reported{false};     // QGC warning after the last rejected request sent
+
+	// Critical battery and GPS loss (AF_LOW_BAT, AF_GPS_LOSS)
+	hrt_abstime _last_gps_fix{0};           // [us] last vehicle_gps_position with a 3D fix, 0 if none
+	uint32_t _non_battery_failsafes{0};     // bits of AutoFollowGuidance::non_battery_failsafes() in the last update
+	bool _defer_blocked{false};             // a non-battery failsafe rose in this mode session: PX4 failsafes not deferred
+	bool _defer_sent{false};                // a config_overrides_request was published after the registration
+	uint8_t _battery_warned{0};             // battery level already reported in this mode session (WARNING_*)
+	bool _remaining_time_warned{false};     // low remaining flight time already reported in this mode session
+	bool _gps_lost_warned{false};           // GPS loss already reported (until the fix returns or the session ends)
 
 	// Angle parameters converted from [deg] to [rad]
 	float _trk_ang_rad{0.f};
@@ -233,6 +256,8 @@ private:
 		(ParamFloat<px4::params::AF_GND_OFS>) _param_af_gnd_ofs,      // [m]
 		(ParamFloat<px4::params::AF_NORM_TOL>) _param_af_norm_tol,    // [-]
 		(ParamFloat<px4::params::AF_MIN_DEP>) _param_af_min_dep,      // [deg]
-		(ParamFloat<px4::params::AF_MAX_RNG>) _param_af_max_rng       // [m]
+		(ParamFloat<px4::params::AF_MAX_RNG>) _param_af_max_rng,      // [m]
+		(ParamInt<px4::params::AF_LOW_BAT>) _param_af_low_bat,        // AutoFollowGuidance::LowBatteryAction
+		(ParamInt<px4::params::AF_GPS_LOSS>) _param_af_gps_loss       // AutoFollowGuidance::GpsLossAction
 	)
 };

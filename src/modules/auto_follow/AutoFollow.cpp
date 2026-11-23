@@ -469,7 +469,100 @@ void AutoFollow::publish_setpoint(hrt_abstime now, float dt, bool lost_state_ent
 	_status.yaw_cmd = _yaw_cmd;
 }
 
-void AutoFollow::update_hold_request(hrt_abstime now, bool hold_state_entered)
+void AutoFollow::update_failsafe_inputs(hrt_abstime now)
+{
+	failsafe_flags_s flags;
+
+	if (_failsafe_flags_sub.update(&flags)) {
+		_status.battery_warning = flags.battery_warning;
+		_status.battery_low_remaining_time = flags.battery_low_remaining_time;
+
+		// A non-battery failsafe that rises while the mode is active is left to PX4 (its failsafes trigger on the rising
+		// edge as well; a condition that was already present before the entry was already handled or ignored by PX4).
+		const uint32_t non_battery = AutoFollowGuidance::non_battery_failsafes(flags);
+
+		if (_mode_active && (non_battery & ~_non_battery_failsafes) && !_defer_blocked) {
+			_defer_blocked = true;
+			mavlink_log_critical(&_mavlink_log_pub, "AUTO FOLLOW: failsafe, PX4 takes over");
+		}
+
+		_non_battery_failsafes = non_battery;
+	}
+
+	if (!_mode_active) {
+		_defer_blocked = false;
+	}
+
+	sensor_gps_s gps;
+
+	if (_vehicle_gps_position_sub.update(&gps) && gps.fix_type >= 3) {
+		_last_gps_fix = now;
+	}
+
+	_status.gps_lost = AutoFollowGuidance::gps_lost(_last_gps_fix, now, GPS_LOSS_TIMEOUT);
+}
+
+void AutoFollow::update_failsafe_defer()
+{
+	if (!registered()) {
+		return;
+	}
+
+	// Commander applies the overrides of a mode only while that mode is active (ModeManagement.cpp:544-577):
+	// while AUTO FOLLOW is not active COM_LOW_BAT_ACT and the other PX4 failsafes apply unchanged.
+	const bool defer = !_defer_blocked;
+
+	if (!_defer_sent || defer != _status.failsafe_defer) {
+		config_overrides_s overrides{};
+		overrides.timestamp = hrt_absolute_time();
+		overrides.defer_failsafes = defer;
+		overrides.defer_failsafes_timeout_s = -1; // no timeout: deferred as long as the mode is active
+		overrides.source_type = config_overrides_s::SOURCE_TYPE_MODE;
+		overrides.source_id = static_cast<uint8_t>(_mode_id);
+		_config_overrides_request_pub.publish(overrides);
+
+		_status.failsafe_defer = defer;
+		_defer_sent = true;
+	}
+}
+
+void AutoFollow::warn_battery_and_gps()
+{
+	if (!_mode_active) {
+		_battery_warned = battery_status_s::WARNING_NONE;
+		_remaining_time_warned = false;
+		_gps_lost_warned = false;
+		return;
+	}
+
+	static const char *const LEVELS[] = {"", "low", "critical", "emergency", "failed"};
+	static const char *const LOW_BAT_ACTIONS[] = {"tracking continues", "RTL", "Land"};
+	const char *const continues = LOW_BAT_ACTIONS[0];
+	const int32_t low_bat = math::constrain(_param_af_low_bat.get(), (int32_t)0, (int32_t)2);
+	const char *const battery_action = _armed ? LOW_BAT_ACTIONS[low_bat] : continues;
+
+	if (_status.battery_warning > _battery_warned && _status.battery_warning <= battery_status_s::WARNING_FAILED) {
+		_battery_warned = _status.battery_warning;
+		mavlink_log_critical(&_mavlink_log_pub, "AUTO FOLLOW: battery %s, %s", LEVELS[_battery_warned],
+				     (_battery_warned >= battery_status_s::WARNING_CRITICAL) ? battery_action : continues);
+	}
+
+	if (_status.battery_low_remaining_time && !_remaining_time_warned) {
+		_remaining_time_warned = true;
+		mavlink_log_critical(&_mavlink_log_pub, "AUTO FOLLOW: low remaining flight time, %s", battery_action);
+	}
+
+	if (_status.gps_lost && !_gps_lost_warned) {
+		_gps_lost_warned = true;
+		const bool land = _armed && _param_af_gps_loss.get() == AutoFollowGuidance::GPS_LOSS_LAND;
+		mavlink_log_critical(&_mavlink_log_pub, "AUTO FOLLOW: GPS lost, %s", land ? "Land" : continues);
+
+	} else if (!_status.gps_lost) {
+		_gps_lost_warned = false;
+	}
+}
+
+void AutoFollow::update_mode_request(hrt_abstime now)
 {
 	// Answers of commander to our request (target = source of the request, Commander.cpp answer_command)
 	vehicle_command_ack_s ack;
@@ -483,26 +576,41 @@ void AutoFollow::update_hold_request(hrt_abstime now, bool hold_state_entered)
 		}
 	}
 
-	if (hold_state_entered) {
-		_status.hold_request_count = 0;
-		_hold_answered = false;
-		_hold_accepted = false;
-		_hold_failure_reported = false;
+	const uint8_t request = _mode_active ? AutoFollowGuidance::select_mode_request(_state_machine.state, _armed,
+				AutoFollowGuidance::battery_failsafe(_status.battery_warning, _status.battery_low_remaining_time),
+				_param_af_low_bat.get(), _status.gps_lost, _param_af_gps_loss.get()) : auto_follow_status_s::REQUEST_NONE;
+
+	if (request != _status.mode_request) {
+		_status.mode_request = request;
+
+		// A new (or more urgent) request starts its own count; the count is kept after the mode ends (log)
+		if (request != auto_follow_status_s::REQUEST_NONE) {
+			_status.hold_request_count = 0;
+			_hold_answered = false;
+			_hold_accepted = false;
+			_hold_failure_reported = false;
+		}
 	}
 
-	if (!_mode_active || _state_machine.state != auto_follow_status_s::STATE_HOLD_ISTENDI) {
+	if (request == auto_follow_status_s::REQUEST_NONE) {
 		return;
 	}
+
+	static const char *const NAMES[] = {"", "Hold", "RTL", "Land"};
+	static const uint8_t NAV_STATES[] = {0, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL,
+					     vehicle_status_s::NAVIGATION_STATE_AUTO_LAND
+					    };
 
 	switch (AutoFollowGuidance::hold_action(_status.hold_request_count, _hold_answered, _hold_accepted, _hold_failure_reported,
 						now, _hold_request_time, HOLD_RETRY_INTERVAL, HOLD_REQUEST_MAX)) {
 	case AutoFollowGuidance::HoldAction::REQUEST:
-		publish_hold_request(now);
+		publish_mode_request(now, NAV_STATES[request]);
 		break;
 
 	case AutoFollowGuidance::HoldAction::REPORT_FAILURE:
-		// The vehicle keeps holding position in this mode; no other mode is requested, the pilot takes over
-		mavlink_log_critical(&_mavlink_log_pub, "AUTO FOLLOW: Hold rejected, holding position");
+		// No other mode is requested; the pilot takes over
+		mavlink_log_critical(&_mavlink_log_pub, "AUTO FOLLOW: %s rejected, %s", NAMES[request],
+				     (request == auto_follow_status_s::REQUEST_HOLD) ? "holding position" : "pilot must take over");
 		_hold_failure_reported = true;
 		break;
 
@@ -511,12 +619,12 @@ void AutoFollow::update_hold_request(hrt_abstime now, bool hold_state_entered)
 	}
 }
 
-void AutoFollow::publish_hold_request(hrt_abstime now)
+void AutoFollow::publish_mode_request(hrt_abstime now, uint8_t nav_state)
 {
 	// Same as a mode change by the user: source component < COMPONENT_MODE_EXECUTOR_START (Commander.cpp:1559-1562)
 	vehicle_command_s command{};
 	command.command = vehicle_command_s::VEHICLE_CMD_SET_NAV_STATE;
-	command.param1 = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	command.param1 = nav_state;
 	command.target_system = _system_id;
 	command.target_component = _component_id;
 	command.source_system = _system_id;
@@ -622,6 +730,7 @@ void AutoFollow::Run()
 	_last_cycle = now;
 
 	update_vehicle_state();
+	update_failsafe_inputs(now);
 
 	// Validation, geometry and filter also run while the mode is not active, so the data is visible in the log
 	_filter.predict(dt);
@@ -652,9 +761,10 @@ void AutoFollow::Run()
 		clear_guidance_output();
 	}
 
-	// KAYIP_BEKLE -> HOLD_ISTENDI: Hold is requested from commander, repeated if rejected
-	update_hold_request(now, _state_machine.state == auto_follow_status_s::STATE_HOLD_ISTENDI
-			    && previous_state != auto_follow_status_s::STATE_HOLD_ISTENDI);
+	// Hold (HOLD_ISTENDI), RTL or Land (AF_LOW_BAT, AF_GPS_LOSS) is requested from commander, repeated if rejected
+	warn_battery_and_gps();
+	update_mode_request(now);
+	update_failsafe_defer();
 
 	publish_status(now);
 
@@ -701,8 +811,11 @@ int AutoFollow::print_status()
 
 	PX4_INFO("mode active: %s, landed: %s, armed: %s", _mode_active ? "yes" : "no", _landed ? "yes" : "no", _armed ? "yes" : "no");
 	PX4_INFO("state: %s, check_result: %s", STATE_NAMES[_state_machine.state], CHECK_NAMES[_status.check_result]);
-	PX4_INFO("accept_count: %" PRIu32 ", no_target_count: %" PRIu32 ", hold_request_count: %" PRIu8,
-		 _status.accept_count, _status.no_target_count, _status.hold_request_count);
+	PX4_INFO("accept_count: %" PRIu32 ", no_target_count: %" PRIu32 ", mode_request: %" PRIu8 ", request_count: %" PRIu8,
+		 _status.accept_count, _status.no_target_count, _status.mode_request, _status.hold_request_count);
+	PX4_INFO("failsafe defer: %s, battery_warning: %" PRIu8 ", low remaining time: %s, gps lost: %s",
+		 _status.failsafe_defer ? "yes" : "no", _status.battery_warning, _status.battery_low_remaining_time ? "yes" : "no",
+		 _status.gps_lost ? "yes" : "no");
 	PX4_INFO("reject counts: name %" PRIu32 ", nonfinite %" PRIu32 ", norm %" PRIu32 ", seq %" PRIu32 ", age %" PRIu32
 		 ", position %" PRIu32 ", depression %" PRIu32 ", range %" PRIu32,
 		 _status.reject_name_count, _status.reject_nonfinite_count, _status.reject_norm_count, _status.reject_seq_count,
@@ -740,6 +853,8 @@ While the mode is active, trajectory_setpoint (horizontal velocity, altitude hel
 yaw towards the target, rate limited by AF_YAWRATE_MAX) is published every cycle. On target loss
 the vehicle holds position; after AF_LOST_T Hold is requested from commander (repeated at most
 3 times at 1 s if rejected). The mode does not resume tracking by itself after Hold.
+While the mode is active the PX4 failsafes are deferred (until a non-battery failsafe rises):
+AF_LOW_BAT decides on critical battery (warn / RTL / Land) and AF_GPS_LOSS on GPS loss (warn / Land).
 auto_follow_status is published every cycle and always logged.
 
 Arming in this mode is refused; take off in another mode and switch to AUTO FOLLOW in the air.

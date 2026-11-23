@@ -418,3 +418,63 @@ TEST(AutoFollowGuidanceTest, HoldRequestRetries)
 	// WHEN: a request is accepted, THEN: nothing more (commander switches to Hold, the mode becomes PASIF)
 	EXPECT_EQ(hold_action(1, true, true, false, t0 + 5 * S, t0, S, max_requests), HoldAction::NONE);
 }
+
+TEST(AutoFollowGuidanceTest, BatteryAndGpsConditions)
+{
+	// GIVEN: the battery levels of battery_status, THEN: only critical and worse (and low remaining time) count
+	EXPECT_FALSE(battery_failsafe(battery_status_s::WARNING_NONE, false));
+	EXPECT_FALSE(battery_failsafe(battery_status_s::WARNING_LOW, false));
+	EXPECT_TRUE(battery_failsafe(battery_status_s::WARNING_CRITICAL, false));
+	EXPECT_TRUE(battery_failsafe(battery_status_s::WARNING_EMERGENCY, false));
+	EXPECT_TRUE(battery_failsafe(battery_status_s::WARNING_NONE, true));
+
+	// GIVEN: GPS loss timeout 0.5 s, THEN: lost before the first fix and 0.5 s after the last fix, not before
+	const uint64_t timeout = S / 2;
+	EXPECT_TRUE(gps_lost(0, 10 * S, timeout));
+	EXPECT_FALSE(gps_lost(10 * S, 10 * S + timeout, timeout));
+	EXPECT_TRUE(gps_lost(10 * S, 10 * S + timeout + 1, timeout));
+}
+
+TEST(AutoFollowGuidanceTest, NonBatteryFailsafesExcludeBattery)
+{
+	// GIVEN: only battery conditions, THEN: no bit (the battery is decided by AF_LOW_BAT)
+	failsafe_flags_s flags{};
+	flags.battery_warning = battery_status_s::WARNING_EMERGENCY;
+	flags.battery_low_remaining_time = true;
+	EXPECT_EQ(non_battery_failsafes(flags), 0u);
+
+	// WHEN: RC and GCS link are lost, THEN: two different bits
+	flags.manual_control_signal_lost = true;
+	const uint32_t rc = non_battery_failsafes(flags);
+	flags.gcs_connection_lost = true;
+	const uint32_t rc_gcs = non_battery_failsafes(flags);
+	EXPECT_NE(rc, 0u);
+	EXPECT_NE(rc_gcs & ~rc, 0u);
+}
+
+TEST(AutoFollowGuidanceTest, ModeRequestPriority)
+{
+	const bool armed = true;
+	const uint8_t takip = auto_follow_status_s::STATE_TAKIP;
+	const uint8_t hold = auto_follow_status_s::STATE_HOLD_ISTENDI;
+
+	// GIVEN: defaults (AF_LOW_BAT 0, AF_GPS_LOSS 0), WHEN: critical battery and GPS loss, THEN: nothing requested
+	EXPECT_EQ(select_mode_request(takip, armed, true, LOW_BAT_OFF, true, GPS_LOSS_OFF), auto_follow_status_s::REQUEST_NONE);
+
+	// THEN: target loss alone gives Hold; the mode not active gives nothing
+	EXPECT_EQ(select_mode_request(hold, armed, false, LOW_BAT_LAND, false, GPS_LOSS_LAND), auto_follow_status_s::REQUEST_HOLD);
+	EXPECT_EQ(select_mode_request(auto_follow_status_s::STATE_PASIF, armed, true, LOW_BAT_LAND, true, GPS_LOSS_LAND),
+		  auto_follow_status_s::REQUEST_NONE);
+
+	// WHEN: critical battery with RTL / Land, THEN: RTL / Land, also over Hold
+	EXPECT_EQ(select_mode_request(takip, armed, true, LOW_BAT_RTL, false, GPS_LOSS_OFF), auto_follow_status_s::REQUEST_RTL);
+	EXPECT_EQ(select_mode_request(hold, armed, true, LOW_BAT_RTL, false, GPS_LOSS_OFF), auto_follow_status_s::REQUEST_RTL);
+	EXPECT_EQ(select_mode_request(takip, armed, true, LOW_BAT_LAND, false, GPS_LOSS_OFF), auto_follow_status_s::REQUEST_LAND);
+
+	// WHEN: GPS loss with Land, THEN: Land, also over RTL
+	EXPECT_EQ(select_mode_request(takip, armed, false, LOW_BAT_RTL, true, GPS_LOSS_LAND), auto_follow_status_s::REQUEST_LAND);
+	EXPECT_EQ(select_mode_request(takip, armed, true, LOW_BAT_RTL, true, GPS_LOSS_LAND), auto_follow_status_s::REQUEST_LAND);
+
+	// WHEN: disarmed (bench test), THEN: no RTL / Land
+	EXPECT_EQ(select_mode_request(takip, false, true, LOW_BAT_LAND, true, GPS_LOSS_LAND), auto_follow_status_s::REQUEST_NONE);
+}

@@ -69,4 +69,15 @@ float32 alt_hold_z               # [m] held altitude, NED z
 # Timing
 float32 time_since_valid         # [s] time since the last valid sample
 float32 lost_time                # [s] time counted towards AF_LOST_T
-uint8 hold_request_count         # Hold requests sent
+uint8 hold_request_count         # requests sent for mode_request (Hold, RTL or Land) since it last changed
+
+# Critical battery and GPS loss (AF_LOW_BAT, AF_GPS_LOSS)
+uint8 REQUEST_NONE = 0           # no mode requested
+uint8 REQUEST_HOLD = 1           # Hold: target lost for AF_LOST_T
+uint8 REQUEST_RTL = 2            # RTL: critical battery, AF_LOW_BAT = 1
+uint8 REQUEST_LAND = 3           # Land: critical battery with AF_LOW_BAT = 2, or GPS loss with AF_GPS_LOSS = 1
+uint8 mode_request               # REQUEST_*: mode requested from commander while the mode is active
+uint8 battery_warning            # failsafe_flags.battery_warning (battery_status WARNING_*)
+bool battery_low_remaining_time  # failsafe_flags.battery_low_remaining_time
+bool gps_lost                    # no 3D fix in vehicle_gps_position for 0.5 s
+bool failsafe_defer              # deferral of the PX4 failsafes requested (config_overrides_request; commander applies it only while the mode is active)
