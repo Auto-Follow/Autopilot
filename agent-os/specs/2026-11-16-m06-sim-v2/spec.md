@@ -334,11 +334,11 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
   sıfırlamak) bir şey yazmadan bekliyor.
 - Dünya sıfırlanınca `insan_izle` (0, 0)'a gidiyor (dünyada 13, 0); rota verilince düzeliyor. Dünya sıfırlanmamalı.
 - `kur.sh`, gösterdiği yer `..` içeren biçimde yazılmış bozuk kısayolu silmiyor (kendi kurduklarında bu olmaz).
-- Aynı anda alınan kareler aynı ada yazıyor (ad önce denetleniyor, sonra yazılıyor); Adım 28'de düzeltiliyor.
+- Aynı anda alınan kareler aynı ada yazıyordu; Adım 28'de düzeltildi (ad çakışırsa `_2`, `_3`…).
 - `cmd_vel`'de zaman aşımı yok (K3): komutu gönderen program kapanırsa insan son komutla yürümeyi sürdürür; Teleop'ta
   Stop ile ya da sıfır hızla durur.
-- `konum_paylas.py` `FOLLOW_TARGET`'i 0,26 sn'de bir gönderiyor (saniyede ~3,85; ekranı "4" diyor); davranış
-  değişikliği olduğu için Ahmet'e sorulacak.
+- `konum_paylas.py` `FOLLOW_TARGET`'i 0,26 sn'de bir gönderiyordu (saniyede ~3,85); Adım 28'de düzeltildi
+  (saniyede 4,0).
 - Dünya dosyasındaki kalça yüksekliği ve eklentinin topic adları Python'dan okunamıyor; `test_tek_kaynak.py` onları
   `sim_ortak.py` ile karşılaştırıyor.
 
