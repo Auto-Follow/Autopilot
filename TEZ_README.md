@@ -60,7 +60,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | Açılışta `Unknown model gz_x500_kamera_35` | PX4 yeniden derlenince olur: `bash ./tez/sim/kur.sh` çalıştırın |
 | `commander takeoff` → `Arming denied`, `Preflight Fail: No connection to the GCS` | QGroundControl'ü açın; x500 ayarı yer istasyonu bağlantısı ister |
 | Gazebo çok yavaş / Intel GPU kullanıyor | `tez/env/VERSIONS.md` → NVIDIA PRIME offload bölümü |
-| PX4 `gazebo already running world` diyor, sonra `Waiting for Gazebo world...` ve `Timed out waiting for Gazebo world`; Gazebo penceresi açılmıyor | `sim-yon` Gazebo'dan önce açılmış: Gazebo'nun saat topic'ini dinlediği için PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor. `sim-yon`'u Ctrl+C ile durdurun, simi yeniden açın (`sim-ac`), Gazebo açılınca `sim-yon`. `sim-baslat` bunu kendisi sıraya koyar |
+| PX4 `gazebo already running world` diyor, sonra `Waiting for Gazebo world...` ve `Timed out waiting for Gazebo world`; Gazebo penceresi açılmıyor | Gazebo'nun saat topic'ini (`/world/<dünya>/clock`) dinleyen bir program açık (ör. `gz topic -e -t /world/duz_alan/clock`): PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor. O programı Ctrl+C ile durdurun, simi yeniden açın (`sim-ac`). `sim-yon` saati yalnız dünya açıkken dinler (Adım 33); Gazebo çöktüyse (düzgün kapanmadıysa) `sim-ac`'tan önce 4 sn bekleyin |
 
 ## Sık kullanılan komutlar
 | Amaç | Komut |

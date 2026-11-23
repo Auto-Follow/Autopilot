@@ -160,6 +160,8 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   - `data[3]` gecikme [ms] (Yusuf Kurt'un kodunda `INPUT_AGE`, mesajın 4. sayısı): yönün doğru olduğu andan
     gönderime geçen sim süresi; Gazebo'nun sim saatinden (`/world/<dunya>/clock`) hesaplanır (Adım 26). Kurt'un
     `auto_follow status` çıktısındaki `latency` ayrı bir değerdir: bu gecikme + mesajın PX4'e varma süresi.
+  - Saate yalnız dünya açıkken (Gazebo onu yayınlarken) abone olur; dünya kapanınca bırakır, yeniden açılınca yine
+    abone olur. Bu yüzden PX4'ten önce de başlatılabilir; PX4'ün Gazebo'yu açmasını engellemez (Adım 33).
   - `data[4]` sıra numarası (1, 2, 3 …), `data[5]` hedef var 1 / yok 0; kalan 52 alan 0. `time_usec` yönün doğru
     olduğu sim anıdır (PX4 kullanmaz).
   - İnsanın yarısından azı görüntüdeyse "hedef yok" ve son geçerli yön gider (hiç görülmediyse 1, 0, 0); NaN
@@ -204,10 +206,10 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
-| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 144 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30, 31, 32 |
+| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 146 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30, 31, 32, 33 |
 | Kısa komutlar | `kur.sh` 11 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz (geçici `HOME`'la); simde `sim-ac` / `sim-kalk` / `sim-rota`: **denenecek** | Adım 30, 31 |
 | Tek pencere | `sim-baslat`: Terminator'da 4 bölme, adları başlık çubuğunda, imleç KOMUT'ta; Terminator yoksa GNOME Terminal'de 4 sekme; YÖN ve KONUM dünya açılınca başlıyor; ikinci çağrı ikinci pencere açmıyor; `sim-kapat`: üç programa Ctrl+C, özetleri yazılınca pencere kapanıyor, aynı adlı başka süreç ve eski kayıttaki süreç kalıyor (sahte terminallerle, her bölme kendi pty'sinde; 24 bozma değişikliğinin hepsi bir testi kırıyor); gerçek Terminator / GNOME Terminal penceresinde ve gerçek simde: **denenecek** | Adım 31, 32 |
-| `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim-yon) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi); `sim-baslat`'ta YÖN ve KONUM dünyayı PX4'ün denetimiyle bekliyor | Adım 32 |
+| `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim-yon) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi); `sim-baslat`'ta YÖN ve KONUM dünyayı PX4'ün denetimiyle bekliyor. Adım 33'ten beri sim-yon saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); gerçek simde: **denenecek** | Adım 32, 33 |
 | Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |
 | Panel | pencere gecikmesi < 20 ms: 11 / 19 ms (deneme programı); tuş → hareket < 100 ms: **ölçülecek**; panel açıkken sim hızı ≥ 0,99: **0,97, tutmuyor** | `panel.md` |
 
