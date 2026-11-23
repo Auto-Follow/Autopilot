@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# sim-baslat [dünya]: simi bu terminalde tek pencerede açar (tmux): SIM, YÖN, KONUM ve komutlar için KOMUT bölmesi.
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+COMMANDS="$REPO/tez/sim/komutlar"
+SESSION=sim
+TARGET="=$SESSION:"  # "=": this name exactly, not any session whose name starts with it
+# How a program runs in its pane: when it ends (Ctrl+C, an error) its output stays and a shell opens below it, in
+# which it can be started again. Ctrl+C reaches the program and this shell; "trap :" makes the shell go on. Without
+# it the shell would end with a program that Ctrl+C ends by the signal (make does), and the pane would close. A
+# handler, not '' (ignore): the program would inherit that, and Ctrl+C would not stop it.
+# shellcheck disable=SC2016  # expanded by the bash of the pane, not here
+KEEP='trap : INT; "$@"; echo; echo "$0 kapandı. Yeniden başlatmak için bu bölmede: $0"; exec bash'
+
+if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
+    echo "Kullanım: sim-baslat [dünya]"
+    echo "Simi bu terminalde, tek pencerede dört bölmeyle açar (tmux):"
+    echo "  SIM    üstte: sim-ac [dünya], PX4 ve Gazebo (dünya verilmezse duz_alan)"
+    echo "  YÖN    ortada solda: sim-yon (PX4'ü kendisi bekler)"
+    echo "  KONUM  ortada sağda: sim-konum (PX4'ü kendisi bekler)"
+    echo "  KOMUT  altta: sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit buraya yazılır"
+    echo "Fare açık: tıklanan bölme seçilir, kenarı sürüklenince büyür, tekerlek geriye kaydırır."
+    echo "Yazı kopyalamak için Shift'e basılı tutarak seçin."
+    echo "Kapatmak için: sim-kapat. Terminal penceresini kapatmak simi kapatmaz, sim arka planda sürer:"
+    echo "geri dönmek için yeniden sim-baslat."
+    exit 0
+fi
+if ! command -v tmux > /dev/null; then
+    echo "HATA: tmux kurulu değil (sim-baslat bölmeleri onunla açar). Kurmak için:"
+    echo "  sudo apt install tmux"
+    echo "Sonra yeniden sim-baslat. tmux olmadan da her komut kendi terminalinde çalışır (sim-ac, sim-yon ...)."
+    exit 1
+fi
+
+# Shows the session in this terminal and, when the terminal is back, says whether the sim still runs.
+show_session() {
+    if [ -n "${TMUX:-}" ]; then
+        # Inside tmux already: this terminal changes to the session, instead of a tmux inside a tmux
+        tmux switch-client -t "$TARGET"
+        return
+    fi
+    if [ ! -t 0 ] || [ ! -t 1 ]; then
+        echo "Burası bir terminal değil: sim arka planda açık. Görmek için bir terminalde: sim-baslat"
+        return
+    fi
+    tmux attach-session -t "$TARGET" || true
+    if tmux has-session -t "$TARGET" 2> /dev/null; then
+        echo "Sim arka planda açık. Geri dönmek için: sim-baslat · kapatmak için: sim-kapat"
+    else
+        echo "Sim penceresi kapandı."
+    fi
+}
+
+# One sim at a time: a second one would clash with the first (the same PX4 ports, two Gazebos). The session stays
+# when its terminal window is closed; this brings it back.
+if tmux has-session -t "$TARGET" 2> /dev/null; then
+    if [ "$(tmux show-options -v -t "$TARGET" @sim_baslat 2> /dev/null)" != 1 ]; then
+        echo "HATA: \"$SESSION\" adında bir tmux oturumu zaten var ama onu sim-baslat açmamış; ona dokunulmadı."
+        echo "Sizin oturumunuzsa adını değiştirin: tmux rename-session -t $SESSION <yeni ad>"
+        echo "Sonra yeniden sim-baslat."
+        exit 1
+    fi
+    echo "Sim zaten açık; ona bağlanılıyor (kapatmak için: sim-kapat)."
+    if [ $# -gt 0 ]; then
+        echo "Not: \"$*\" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat $*"
+    fi
+    show_session
+    exit 0
+fi
+
+# The panes are made in a session without a terminal (-d), of the size of this terminal (-x - -y -), and shown
+# after. Every option is set on this session, its window or its panes only: other tmux sessions and the user's
+# ~/.tmux.conf stay as they are.
+sim_pane=$(tmux new-session -d -s "$SESSION" -n sim -x - -y - -P -F '#{pane_id}' \
+    bash -c "$KEEP" "sim-ac${*:+ $*}" "$COMMANDS/sim-ac" "$@")
+tmux set-option -t "$TARGET" @sim_baslat 1  # read by sim-kapat: the session is this command's
+direction_pane=$(tmux split-window -v -l 50% -t "$sim_pane" -P -F '#{pane_id}' \
+    bash -c "$KEEP" sim-yon "$COMMANDS/sim-yon")
+command_pane=$(tmux split-window -v -l 50% -t "$direction_pane" -P -F '#{pane_id}' \
+    bash -c 'printf "%s\n" "$@"; exec bash' bash \
+    "Komutları buraya yazın: sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit" \
+    "Kapatmak için: sim-kapat. Yazı kopyalamak için Shift'e basılı tutarak seçin.")
+location_pane=$(tmux split-window -h -l 50% -t "$direction_pane" -P -F '#{pane_id}' \
+    bash -c "$KEEP" sim-konum "$COMMANDS/sim-konum")
+tmux select-pane -t "$sim_pane" -T SIM
+tmux select-pane -t "$direction_pane" -T YÖN
+tmux select-pane -t "$location_pane" -T KONUM
+tmux select-pane -t "$command_pane" -T KOMUT
+tmux set-option -w -t "$sim_pane" pane-border-status top
+tmux set-option -w -t "$sim_pane" pane-border-format '#{?pane_active,#[reverse],} #{pane_title} #[default]'
+tmux set-option -t "$TARGET" mouse on
+tmux select-pane -t "$command_pane"
+show_session

@@ -5,13 +5,18 @@ The commands run as programs, against stand-ins: a copy of a command (or of kur.
 (its own worlds, route files and PX4 build), and small programs in place of make, gz, px4-commander, python3 and
 cmake that write down how they were called. Nothing of the simulation, of PX4 or of the real repository is started
 or changed. HOME is a temporary folder in every run, so the real ~/.local/bin is never written into.
+
+sim-baslat runs against a tmux server of each test's own, whose socket is in a new folder
+(TMUX_TMPDIR): the user's tmux sessions are never seen or touched. Without tmux those tests are skipped.
 """
 
 import os
 import re
 import shutil
 import subprocess
-from collections.abc import Sequence
+import tempfile
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -22,20 +27,30 @@ SIM = Path(sim_ortak.__file__).resolve().parent
 COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
 # The commands with a help of their own; the others pass --help on to their Python script
-OWN_HELP = ["sim-ac", "sim-kalk", "sim-kur", "sim-rota", "sim-test"]
+OWN_HELP = ["sim-ac", "sim-baslat", "sim-kalk", "sim-kur", "sim-rota", "sim-test"]
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {"sim-kayit": "gercek_degerler.py", "sim-konum": "konum_paylas.py", "sim-yon": "yon_paylas.py"}
 
 
-def run(command: Path, *args: str, home: Path, stubs: Path | None = None, path: Sequence[Path] = ()) -> Result:
+def run(
+    command: Path,
+    *args: str,
+    home: Path,
+    stubs: Path | None = None,
+    path: Sequence[Path] = (),
+    env: Mapping[str, str] | None = None,
+    system_programs: bool = True,
+) -> Result:
     """Runs a command with HOME in a temporary folder and on the PATH only the stand-ins and the system's programs.
-    stubs: the folder of the stand-ins, found before the system's programs; path: more folders after it."""
+    stubs: the folder of the stand-ins, found before the system's programs; path: more folders after it; env: more
+    environment variables; system_programs: False leaves /usr/bin and /bin out of the PATH."""
     assert home.resolve() != Path.home().resolve() and Path.home().resolve() not in home.resolve().parents
     home.mkdir(parents=True, exist_ok=True)
-    folders = [*([stubs] if stubs else []), *path, Path("/usr/bin"), Path("/bin")]
+    system = [Path("/usr/bin"), Path("/bin")] if system_programs else []
+    folders = [*([stubs] if stubs else []), *path, *system]
     return subprocess.run(
         [str(command), *args],
-        env={"HOME": str(home), "PATH": ":".join(str(folder) for folder in folders)},
+        env={"HOME": str(home), "PATH": ":".join(str(folder) for folder in folders), **(env or {})},
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -505,3 +520,189 @@ def test_kur_sh_without_a_px4_build_does_nothing(repo_to_set_up, tmp_path):
     assert result.returncode == 1
     assert result.stdout.startswith("HATA: PX4 henüz derlenmemiş")
     assert list((tmp_path / "home").iterdir()) == []
+
+
+# --- sim-baslat (tmux) -----------------------------------------------------------------------------------------------
+
+TMUX = shutil.which("tmux")
+needs_tmux = pytest.mark.skipif(TMUX is None, reason="tmux kurulu değil (sudo apt install tmux)")
+PANE_PROGRAMS = ["sim-ac", "sim-yon", "sim-konum"]  # the programs sim-baslat starts, each in a pane of its own
+NOT_A_TERMINAL = "Burası bir terminal değil: sim arka planda açık. Görmek için bir terminalde: sim-baslat\n"
+
+
+@pytest.fixture
+def tmux_env() -> Iterator[dict[str, str]]:
+    """The environment of a tmux server of the test's own: its socket in a new folder (TMUX_TMPDIR), never in the
+    folder of the user's tmux sessions. The folder is right in /tmp: the path of a socket has to be short (at most
+    107 bytes), and pytest's folders are too deep. LANG: tmux keeps the titles (YÖN) only from a UTF-8 client, as
+    the user's terminal is. The server is stopped and its folder removed at the end."""
+    folder = tempfile.mkdtemp(prefix="sim-tmux-", dir="/tmp")
+    env = {"TMUX_TMPDIR": folder, "LANG": "C.UTF-8"}
+    yield env
+    tmux(env, "kill-server", check=False)
+    shutil.rmtree(folder)
+
+
+def tmux(env: Mapping[str, str], *args: str, check: bool = True) -> str:
+    """Runs tmux against the server of env; -f /dev/null: a server started here reads no configuration file."""
+    assert TMUX is not None
+    result = subprocess.run(
+        [TMUX, "-f", "/dev/null", *args],
+        env={"PATH": "/usr/bin:/bin", **env},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=10,
+    )
+    assert result.returncode == 0 or not check, result.stderr
+    return result.stdout
+
+
+def wait_for(condition: Callable[[], bool], seconds: float = 10) -> None:
+    """Waits until condition is true: the programs in the panes start a moment after the command ends."""
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, "beklenen olmadı"
+        time.sleep(0.05)
+
+
+def fake_program(path: Path, log: Path, ends_on_ctrl_c: bool = True) -> Path:
+    """In place of sim-ac, sim-yon or sim-konum: writes its arguments (one line) into log and a line on the screen,
+    then runs until Ctrl+C. Then it writes "Ctrl+C" into log, takes 0.3 s for its summary ("özet" into log), and ends
+    by the signal, as make does: the hardest case for the pane, whose shell has to stay. ends_on_ctrl_c=False: it
+    writes "Ctrl+C" and goes on."""
+    end = f"; sleep 0.3; echo özet >> '{log}'; trap - INT; kill -INT $$" if ends_on_ctrl_c else ""
+    return stub(
+        path,
+        f"trap \"echo Ctrl+C >> '{log}'{end}\" INT\n"
+        f"echo \"$*\" >> '{log}'\n"
+        f"echo 'sahte {path.name} çalışıyor'\n"
+        "while :; do sleep 0.1; done",
+    )
+
+
+@pytest.fixture
+def repo_to_start(tmp_path: Path) -> Path:
+    """sim-baslat, with fake programs (fake_program) in place of sim-ac, sim-yon and sim-konum; each writes into
+    <name>.log in tmp_path."""
+    repo = made_up_repo(tmp_path / "repo", "sim-baslat")
+    for name in PANE_PROGRAMS:
+        fake_program(command_of(repo, name), tmp_path / f"{name}.log")
+    return repo
+
+
+def start(repo: Path, env: Mapping[str, str], tmp_path: Path, *args: str) -> Result:
+    """Runs sim-baslat of repo, not in a terminal (the session stays without one), and waits for its programs."""
+    result = run(command_of(repo, "sim-baslat"), *args, home=tmp_path / "home", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    wait_for(lambda: all(calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS))
+    return result
+
+
+def panes(env: Mapping[str, str]) -> dict[str, dict[str, str]]:
+    """The panes of the session sim by title, in tmux's order: their id, place and size (in characters), and which
+    one is active."""
+    fields = ["pane_title", "pane_id", "pane_left", "pane_top", "pane_width", "pane_height", "pane_active"]
+    lines = tmux(env, "list-panes", "-s", "-t", "=sim:", "-F", "\t".join(f"#{{{field}}}" for field in fields))
+    return {line.split("\t")[0]: dict(zip(fields, line.split("\t"), strict=True)) for line in lines.splitlines()}
+
+
+def screen(env: Mapping[str, str], pane: str) -> list[str]:
+    """The lines a pane has shown, also those that went up out of it (-S -), without the empty ones."""
+    return [line for line in tmux(env, "capture-pane", "-p", "-S", "-", "-t", pane).splitlines() if line.strip()]
+
+
+def sessions(env: Mapping[str, str]) -> list[str]:
+    return tmux(env, "list-sessions", "-F", "#{session_name}", check=False).split()
+
+
+@needs_tmux
+def test_sim_baslat_opens_four_panes_with_their_titles_and_programs(repo_to_start, tmux_env, tmp_path):
+    tmux(tmux_env, "new-session", "-d", "-s", "simulasyon", "sleep 60")  # not the sim, though its name starts so
+    result = start(repo_to_start, tmux_env, tmp_path, "orman")
+    assert (result.stdout, result.stderr) == (NOT_A_TERMINAL, "")
+    assert sessions(tmux_env) == ["sim", "simulasyon"]
+    found = panes(tmux_env)
+    assert list(found) == ["SIM", "YÖN", "KONUM", "KOMUT"]
+    sim, direction, location, command = found.values()
+    # SIM wide on top; YÖN and KONUM side by side in the middle; KOMUT wide at the bottom, the cursor in it
+    width = int(sim["pane_width"])
+    assert sim["pane_left"] == direction["pane_left"] == command["pane_left"] == "0"
+    assert int(command["pane_width"]) == width
+    assert direction["pane_top"] == location["pane_top"]
+    assert int(direction["pane_width"]) + 1 + int(location["pane_width"]) == width  # 1: the line between them
+    assert int(sim["pane_top"]) < int(direction["pane_top"]) < int(command["pane_top"])
+    assert int(sim["pane_height"]) > int(direction["pane_height"])
+    assert [pane["pane_active"] for pane in found.values()] == ["0", "0", "0", "1"]
+    # each program in its pane; what was given to sim-baslat goes to sim-ac
+    for pane, name in zip((sim, direction, location), PANE_PROGRAMS, strict=True):
+        wait_for(lambda pane=pane, name=name: f"sahte {name} çalışıyor" in screen(tmux_env, pane["pane_id"]))
+    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [["orman"], [""], [""]]
+    wait_for(lambda: "sim-kapat" in " ".join(screen(tmux_env, command["pane_id"])))
+    hint = " ".join(screen(tmux_env, command["pane_id"])[:2])
+    for word in ("sim-kalk", "sim-rota takip_testi", "sim-kare", "sim-kayit", "sim-kapat"):
+        assert word in hint
+    # the titles on the top edge, and the mouse, for this session only
+    assert tmux(tmux_env, "show-options", "-w", "-v", "-t", "=sim:", "pane-border-status") == "top\n"
+    assert "#{pane_title}" in tmux(tmux_env, "show-options", "-w", "-v", "-t", "=sim:", "pane-border-format")
+    assert tmux(tmux_env, "show-options", "-v", "-t", "=sim:", "mouse") == "on\n"
+    assert tmux(tmux_env, "show-options", "-g", "-v", "mouse") == "off\n"
+    assert tmux(tmux_env, "show-options", "-g", "-w", "-v", "pane-border-status") == "off\n"
+
+
+@needs_tmux
+def test_a_pane_keeps_the_output_of_its_program_when_it_ends(repo_to_start, tmux_env, tmp_path):
+    start(repo_to_start, tmux_env, tmp_path, "orman")
+    sim = panes(tmux_env)["SIM"]["pane_id"]
+    tmux(tmux_env, "send-keys", "-t", sim, "C-c")
+    again = "sim-ac orman kapandı. Yeniden başlatmak için bu bölmede: sim-ac orman"
+    wait_for(lambda: again in screen(tmux_env, sim))
+    assert screen(tmux_env, sim)[0] == "sahte sim-ac çalışıyor"
+    assert calls(tmp_path / "sim-ac.log") == ["orman", "Ctrl+C", "özet"]
+    assert list(panes(tmux_env)) == ["SIM", "YÖN", "KONUM", "KOMUT"]
+    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS[1:]] == [[""], [""]]  # only SIM got it
+    # a shell under it: a command typed there runs
+    tmux(tmux_env, "send-keys", "-t", sim, "echo yazildi-$((40 + 2))", "Enter")
+    wait_for(lambda: "yazildi-42" in screen(tmux_env, sim))
+
+
+@needs_tmux
+def test_sim_baslat_run_again_opens_no_second_sim(repo_to_start, tmux_env, tmp_path):
+    start(repo_to_start, tmux_env, tmp_path)
+    before = panes(tmux_env)
+    result = start(repo_to_start, tmux_env, tmp_path, "orman")
+    assert result.stdout == (
+        "Sim zaten açık; ona bağlanılıyor (kapatmak için: sim-kapat).\n"
+        'Not: "orman" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat orman\n'
+        + NOT_A_TERMINAL
+    )
+    assert sessions(tmux_env) == ["sim"]
+    assert panes(tmux_env) == before
+    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [[""], [""], [""]]
+
+
+@needs_tmux
+def test_a_session_named_sim_that_sim_baslat_did_not_open_is_left_alone(repo_to_start, tmux_env, tmp_path):
+    fake_program(tmp_path / "own", tmp_path / "own.log")
+    tmux(tmux_env, "new-session", "-d", "-s", "sim", str(tmp_path / "own"))
+    wait_for(lambda: calls(tmp_path / "own.log") == [""])
+    result = run(command_of(repo_to_start, "sim-baslat"), home=tmp_path / "home", env=tmux_env)
+    assert result.returncode == 1
+    assert result.stdout.startswith('HATA: "sim" adında bir tmux oturumu zaten var ama onu sim-baslat açmamış;')
+    assert sessions(tmux_env) == ["sim"]
+    assert len(panes(tmux_env)) == 1
+    assert calls(tmp_path / "own.log") == [""]
+    assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [[], [], []]
+
+
+def test_without_tmux_sim_baslat_says_how_to_install_it(tmp_path):
+    """A PATH with every program of the system but tmux."""
+    no_tmux = tmp_path / "no_tmux"
+    no_tmux.mkdir()
+    for program in Path("/usr/bin").iterdir():
+        if program.name != "tmux":
+            (no_tmux / program.name).symlink_to(program)
+    result = run(COMMANDS / "sim-baslat", home=tmp_path / "home", path=[no_tmux], system_programs=False)
+    assert result.returncode == 1
+    assert result.stdout.startswith("HATA: tmux kurulu değil")
+    assert "\n  sudo apt install tmux\n" in result.stdout
