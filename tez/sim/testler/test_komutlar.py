@@ -693,9 +693,8 @@ def test_sim_kapat_sends_ctrl_c_to_the_programs_then_closes_the_window(repo_to_s
     wait_for(lambda: calls(tmp_path / "other.log") == [""])
     result = run(command_of(repo_to_start, "sim-kapat"), home=tmp_path / "home", env=tmux_env)
     assert (result.returncode, result.stderr) == (0, "")
-    assert result.stdout == (
-        "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok 10 s)...\nSim penceresi kapatılıyor.\n"
-    )
+    waits = "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok 10 saniye)...\n"
+    assert result.stdout == waits + "Sim penceresi kapatılıyor.\n"
     # each got Ctrl+C and the time for its summary before the window closed
     assert [calls(tmp_path / f"{name}.log") for name in PANE_PROGRAMS] == [["", "Ctrl+C", "özet"]] * 3
     assert sessions(tmux_env) == ["simulasyon"]
@@ -716,7 +715,8 @@ def test_sim_kapat_closes_the_window_also_when_a_program_goes_on(repo_to_start, 
     start(repo_to_start, tmux_env, tmp_path)
     result = run(sim_kapat, home=tmp_path / "home", env=tmux_env)
     assert result.returncode == 0
-    assert "\nNOT: 1 s içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: YÖN\n" in result.stdout
+    note = "NOT: 1 saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: YÖN\n"
+    assert f"\n{note}" in result.stdout
     assert calls(tmp_path / "sim-yon.log") == ["", "Ctrl+C"]
     assert sessions(tmux_env) == []
 

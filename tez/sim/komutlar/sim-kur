@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# sim-kur: tez/sim/kur.sh'i çalıştırır; her git pull'dan sonra (ilk kurulumda kur.sh uzun yoluyla bir kez çalışır).
+# sim-kur: tez/sim/kur.sh'ı çalıştırır; her git pull'dan sonra (ilk kurulumda kur.sh uzun yoluyla bir kez çalışır).
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-kur"
-    echo "tez/sim/kur.sh'i çalıştırır: dünyaları, modelleri ve airframe'leri PX4'e, kısa komutları ~/.local/bin'e"
+    echo "tez/sim/kur.sh'ı çalıştırır: dünyaları, modelleri ve airframe'leri PX4'e, kısa komutları ~/.local/bin'e"
     echo "tanıtır, Gazebo eklentisini derler. Her git pull'dan sonra bir kez çalıştırın."
     echo "İlk kurulumda sim-kur henüz yoktur (onu da kur.sh koyar): PX4'ü bir kez derleyin (make px4_sitl), sonra"
-    echo "kur.sh'i bir kez uzun yoluyla çalıştırın:"
+    echo "kur.sh'ı bir kez uzun yoluyla çalıştırın:"
     echo "  bash $REPO/tez/sim/kur.sh"
     exit 0
 fi

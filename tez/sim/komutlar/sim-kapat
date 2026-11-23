@@ -8,7 +8,7 @@ WAIT=10  # [s] the longest the programs get to end after Ctrl+C; PX4 and Gazebo 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-kapat"
     echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM bölmelerine Ctrl+C gönderir (KOMUT'ta çalışan bir"
-    echo "program varsa ona da), programlar kapanınca (en çok $WAIT s) pencereyi kapatır."
+    echo "program varsa ona da), programlar kapanınca (en çok $WAIT saniye) pencereyi kapatır."
     echo "Her terminalden çalışır, KOMUT bölmesinden de. Başka tmux oturumlarına dokunmaz."
     exit 0
 fi
@@ -31,7 +31,7 @@ while read -r pane pid title; do
     pids+=("$pid")
     titles+=("$title")
 done < <(tmux list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_pid} #{pane_title}')
-echo "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok $WAIT s)..."
+echo "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok $WAIT saniye)..."
 
 # The titles of the panes whose program still runs. sim-baslat starts each program under a shell that stays when
 # the program ends (exec bash): a pane is done when its shell has no child process any more.
@@ -49,7 +49,7 @@ while [ -n "$(still_running)" ] && [ "$SECONDS" -lt "$deadline" ]; do
 done
 left="$(still_running | paste -sd ' ')"
 if [ -n "$left" ]; then
-    echo "NOT: $WAIT s içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: $left"
+    echo "NOT: $WAIT saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: $left"
 fi
 echo "Sim penceresi kapatılıyor."
 tmux kill-session -t "$TARGET"
