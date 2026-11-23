@@ -1262,3 +1262,109 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   değiştirmez.
 - Belgelerdeki öteki uzun komutlar (`models/zemin/KAYNAK.md`'deki `gz topic …`, betiklerin başındaki kullanım
   satırları, kılavuz) bu adımda değişmedi.
+
+## Adım 31 — Sim tek pencerede: `sim-baslat`, `sim-kapat`; `kur.sh` için `sim-kur` (23.11.2026)
+
+**Ne yapıldı**
+- Yeni kısa komut `sim-baslat [dünya]`: çağrıldığı terminali bölmelere ayırır (tmux; oturumun adı `sim`). Yeni
+  pencere açmaz.
+
+      ┌──────────────── SIM ────────────────┐
+      │ sim-ac [dünya]: PX4 ve Gazebo       │
+      ├────── YÖN ───────┬────── KONUM ─────┤
+      │ sim-yon          │ sim-konum        │
+      ├──────────────── KOMUT ──────────────┤
+      │ sim-kalk, sim-rota takip_testi ...  │
+      └─────────────────────────────────────┘
+
+  - SIM üstte, yüksekliğin yaklaşık yarısı; YÖN ve KONUM ortada yan yana; KOMUT altta, imleç orada. Bölmelerin adı
+    üst kenarlarında. YÖN ve KONUM PX4'ü kendileri bekler ("PX4 bekleniyor"); hepsi aynı anda başlar.
+  - KOMUT bölmesi açılınca iki satır yazar:
+
+        Komutları buraya yazın: sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit
+        Kapatmak için: sim-kapat. Yazı kopyalamak için Shift'e basılı tutarak seçin.
+
+  - Fare yalnız bu oturumda açık: tıklanan bölme seçilir, kenarı sürüklenince bölme büyür, tekerlek geriye kaydırır.
+    Bütün ayarlar `sim` oturumunun, penceresinin ya da bölmelerinin kendi ayarı; başka tmux oturumları ve
+    `~/.tmux.conf` olduğu gibi kalır.
+  - Bölmedeki program bitince (Ctrl+C, hata) bölme kapanmaz: çıktısı kalır, altına "sim-ac kapandı. Yeniden
+    başlatmak için bu bölmede: sim-ac" yazar ve aynı bölmede bir kabuk açılır.
+  - Bölmeler terminalin boyutunda kurulur, sonra gösterilir. 160x45'lik terminalde SIM / orta / KOMUT 20 / 10 / 11
+    satır; tmux'un varsayılan 80x24'ünde kurulup sonradan büyütülseydi 17 / 12 / 12 olurdu.
+  - Sim zaten açıksa ikincisini açmaz: "Sim zaten açık; ona bağlanılıyor" der ve açık simi gösterir. Bir dünya
+    verildiyse onun kullanılmadığını ve nasıl kullanılacağını da söyler (`sim-kapat`, sonra `sim-baslat <dünya>`).
+  - Pencereden dönülünce terminale "Sim penceresi kapandı." ya da sim arka planda sürüyorsa "Geri dönmek için:
+    sim-baslat · kapatmak için: sim-kapat" yazar.
+  - tmux yoksa `sudo apt install tmux` der, 1. `sim` adında, `sim-baslat`'ın açmadığı bir tmux oturumu varsa ona
+    dokunmaz: `HATA`, 1. Ad hep tam karşılaştırılır (`=sim:`); adı "sim" ile başlayan başka bir oturum sim sayılmaz.
+- Yeni kısa komut `sim-kapat`: `sim` oturumunun bölmelerine Ctrl+C gönderir (SIM, YÖN, KONUM; KOMUT'ta çalışan bir
+  program varsa ona da), programlar kapanınca (en çok 10 sn) oturumu kapatır. PX4, Gazebo ve betikler kendi
+  terminallerinde Ctrl+C'ye basılmış gibi kapanır, özetlerini yazar. 10 sn'de kapanmayan programın bölmesini söyler
+  ve onunla birlikte kapatır. KOMUT bölmesinden de çalışır: kendi bölmesine Ctrl+C göndermez, kendini beklemez. Sim
+  yoksa "Açık bir sim penceresi yok", 0. Başka tmux oturumlarına ve başka süreçlere dokunmaz.
+- Yeni kısa komut `sim-kur`: `tez/sim/kur.sh`'ı çalıştırır; her `git pull`'dan sonra uzun yol yerine. İlk kurulumda
+  yoktur (onu da `kur.sh` koyar): PX4 bir kez derlenir (`make px4_sitl`), `kur.sh` bir kez uzun yoluyla çalıştırılır
+  (`bash ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/kur.sh`). `sim-kur --help` bunu söyler.
+- `tez/env/VERSIONS.md`, "Aynı olması önerilir": tmux 3.4 (Ubuntu 24.04 paketi 3.4-1ubuntu0.2). tmux zaten
+  "Geliştirme araçları (apt)" komutundaydı, sürümsüz.
+- Testler (`tez/sim/testler/test_komutlar.py`) 52'den 71'e; hepsi 136. tmux testleri her test için ayrı bir tmux
+  sunucusuyla çalışır (soketi `/tmp`'de yeni bir klasörde, `TMUX_TMPDIR`): kullanıcının tmux oturumları görülmez.
+  sim-ac, sim-yon ve sim-konum yerine Ctrl+C'ye kadar çalışan, Ctrl+C'de 0,3 sn'de "özet" yazıp make gibi sinyalle
+  ölen sahte programlar geçer. Biri `script` ile kurulan gerçek bir terminalde (120x40) çalışır. tmux yoksa tmux
+  testleri atlanır.
+
+**Benim tespitlerim ve kararlar**
+- "Her birini ayrı terminalde açmak can sıkıcı… bir sürü terminal açmaya uğraşıyor ve bunlar ekranda yer
+  kaplıyor" dedim. Bölmeli tek pencereyi (tmux) ve yerleşimi Claude'un önizlemesinden seçtim. Beğenmezsem sonra
+  sekmeli pencereye (gnome-terminal sekmeleri) geçilebilir; her bölmede yalnız bir kısa komut çalıştığı için sekmeli
+  sürüm aynı komutları sekmelerde açar.
+- Sim açıkken ikinci `sim-baslat`: ikinci sim açılmaz, açık olana bağlanılır (Claude'un önerisi). Neden: terminal
+  penceresi kapatılınca sim arka planda sürer; ikinci bir sim ilkiyle çakışırdı (aynı PX4 portları, iki Gazebo).
+  Bağlanmak kaybolan pencereyi geri getirir.
+- `sim-kur`, Adım 30'un bilinen sınırı için ("`kur.sh`'ın kendisi kısa komut değildir").
+
+**Ne görüldü**
+- Claude'un ayrı klasöründe; geçici bir `HOME`, kendi tmux sunucusu (soketi ayrı klasörde) ve sahte sim-ac, sim-yon,
+  sim-konum ile. Gerçek `~/.local/bin`'e, kullanıcının tmux oturumlarına ve ekranına dokunulmadı; sim ve PX4
+  açılmadı.
+  - `sim-baslat` (terminal yokken): "Burası bir terminal değil: sim arka planda açık…", 0.
+    `tmux list-panes -s -t =sim: -F '#{pane_title} #{pane_current_command}'`: `SIM bash`, `YÖN bash`, `KONUM bash`,
+    `KOMUT bash`. Program, bölmenin kabuğunun çocuğu olarak çalışıyor (`/bin/sh …/komutlar/sim-ac`, `…/sim-yon`,
+    `…/sim-konum`). 80x24'te SIM 80x10, YÖN 39x5, KONUM 40x5, KOMUT 80x6; imleç KOMUT'ta.
+  - KOMUT'un `capture-pane`'i: yukarıdaki iki satır ve kabuğun istemi.
+  - İkinci `sim-baslat orman`: `Sim zaten açık; ona bağlanılıyor …` ve `Not: "orman" kullanılmadı …`; tek oturum,
+    4 bölme, programlar yeniden başlamadı.
+  - `sim-kapat`: üç sahte program Ctrl+C aldı ve özetini yazdı; oturum kapandı, `simulasyon` adlı başka oturum ve
+    programı olduğu gibi kaldı. Yeniden `sim-kapat`: "Açık bir sim penceresi yok", 0.
+  - Gerçek terminal yolu (`script` ile 120x40): `sim-baslat` pencereyi terminalin boyutunda gösterdi; KOMUT'a
+    yazılan `sim-baslat` açık simi buldu; KOMUT'a yazılan `sim-kapat` pencereyi kapattı, terminalde "Sim penceresi
+    kapandı." yazdı.
+- Bulunan hata: ilk sürümde bölmenin kabuğu `set -m` ile çalışıyordu. Ctrl+C'de kendini sinyalle öldüren bir
+  programda (make böyle yapar) kabuk da bitiyor, bölme kapanıyordu. İlk sahte program `exit 130` ile çıktığı için
+  testler bunu görmedi. Düzeltme `trap : INT`; sahte program artık make gibi sinyalle ölüyor.
+- Komutların her satırı bilerek bir kez bozuldu (22 değişiklik; ör. `set -m`, Ctrl+C'nin yok sayılması, `exec bash`
+  yok, adın baştan eşleşmesi, fare her oturumda, Ctrl+C'den sonra beklememek, kendi bölmesine Ctrl+C). İkisi önce
+  hiçbir testi kırmadı (terminal boyutu, tmux içinde `switch-client`); terminal testi genişletildi, şimdi 22'sinin
+  hepsi en az bir testi kırıyor.
+- Testler: 136'sı geçiyor (5 kez üst üste, ~4,5 sn). `ruff check` ve `ruff format --check`: temiz. shellcheck 0.9.0:
+  komutlarda bulgu yok.
+- **Gerçek simde ve Ahmet'in terminalinde henüz denenmedi.**
+
+**Bilinen sınırlar**
+- Terminal penceresini kapatmak simi kapatmaz (tmux böyle çalışır): PX4 ve Gazebo arka planda sürer, Gazebo
+  penceresi açık kalır. Geri dönmek için `sim-baslat`, kapatmak için `sim-kapat`. Ctrl+B ardından d de pencereden
+  ayrılır (sim sürer).
+- Fare açıkken fareyle seçilen yazı tmux'a kopyalanır, panoya değil: panoya kopyalamak için Shift basılıyken
+  seçilir (KOMUT'un ipucu söylüyor).
+- `sim-kapat` pencereyi kapatınca programların son satırları (özetleri) da ekrandan gider. Okumak için önce o
+  bölmede Ctrl+C, sonra `sim-kapat`.
+- Yanlış dünya adında hata SIM bölmesinde görünür (sim-ac'ın kendi mesajı); YÖN ve KONUM PX4'ü beklemeyi sürdürür. O
+  bölmede doğru adla `sim-ac <dünya>` yazılır.
+- `pane_current_command` her bölmede `bash` gösterir: program, bölmenin kabuğunun altında çalışır (bölme kapanmasın
+  diye). `sim-kapat` programın bitişini bu kabuğun çocuğu kalmamasından anlar.
+- Bölme adları tmux'un bölme başlığıdır; bir program terminal kaçış koduyla başlığı değiştirirse kenardaki ad da
+  değişir (tmux 3.4'te bunu kapatan ayar yok). `sim-kapat` adlara bakmaz.
+- Küçük terminalde bölmeler küçük: 80x24'te YÖN ve KONUM 5, KOMUT 6 satır. Kenar fareyle sürüklenerek büyütülür.
+- Başka bir tmux içinde çalıştırılınca o tmux'un penceresi sim oturumuna geçer (`switch-client`), iç içe tmux açılmaz.
+- tmux testleri soketi `/tmp/sim-tmux-…` klasöründe kurar (yol kısa olmalı: soket yolu en çok 107 bayt, pytest'in
+  klasörleri daha uzun); test bitince klasör silinir.
