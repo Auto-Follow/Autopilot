@@ -768,11 +768,19 @@ def test_sim_baslat_in_a_terminal_shows_the_window_and_says_when_it_closed(repo_
         )
         try:
             wait_for(lambda: tmux(env, "list-clients", "-F", "#{client_session}", check=False) == "sim\n")
-            assert tmux(env, "list-windows", "-t", "=sim:", "-F", "#{window_width}") == "120\n"  # the terminal's
+            size = tmux(env, "list-windows", "-t", "=sim:", "-F", "#{window_width} #{window_height}").split()
+            assert size == ["120", "39"]  # the terminal's, but the line of tmux's status bar
+            # SIM about half of the height (3 lines are titles): the panes were made at the terminal's size. Made at
+            # tmux's 80 x 24 and stretched after, SIM gets 15 of the 39 lines.
+            assert int(panes(env)["SIM"]["pane_height"]) >= (39 - 3) // 2 - 1
             command = panes(env)["KOMUT"]["pane_id"]
             wait_for(lambda: len(screen(env, command)) >= 3)  # the hint, and the prompt of the shell
             tmux(env, "send-keys", "-t", command, str(sim_baslat), "Enter")
-            wait_for(lambda: "Sim zaten açık; ona bağlanılıyor (kapatmak için: sim-kapat)." in screen(env, command))
+            again = "Sim zaten açık; ona bağlanılıyor (kapatmak için: sim-kapat)."
+            wait_for(lambda: again in screen(env, command) and screen(env, command)[-1].endswith("$"))
+            # inside tmux it changes to the session, and does not start a tmux in the tmux (which tmux refuses:
+            # "sessions should be nested with care")
+            assert not any("nested" in line for line in screen(env, command))
             assert sessions(env) == ["sim"]
             tmux(env, "send-keys", "-t", command, str(command_of(repo_to_start, "sim-kapat")), "Enter")
             # soon: sim-kapat sends no Ctrl+C into its own pane, nor waits for itself (that would be 10 s)
