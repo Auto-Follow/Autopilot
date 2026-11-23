@@ -1369,3 +1369,135 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Başka bir tmux içinde çalıştırılınca o tmux'un penceresi sim oturumuna geçer (`switch-client`), iç içe tmux açılmaz.
 - tmux testleri soketi `/tmp/sim-tmux-…` klasöründe kurar (yol kısa olmalı: soket yolu en çok 107 bayt, pytest'in
   klasörleri daha uzun); test bitince klasör silinir.
+
+## Adım 32 — Sim tek pencerede Terminator ile (yoksa GNOME Terminal sekmeleri); "Waiting for Gazebo world"ün nedeni (23.11.2026)
+
+**Ne yapıldı**
+- `sim-baslat [dünya]` tmux kullanmıyor: yeni bir pencere açar ve hemen döner (çağrıldığı terminal boşalır; o
+  terminal kapatılsa da sim sürer).
+  - Terminator kuruluysa tek pencere, dört bölme:
+
+        ┌──────────── SIM ────────────┬──── YÖN ────┐
+        │ sim-ac [dünya]: PX4, Gazebo │ sim-yon     │
+        │                             ├─── KONUM ───┤
+        │                             │ sim-konum   │
+        ├─────────────────── KOMUT ─────────────────┤
+        │ sim-kalk, sim-rota takip_testi ...        │
+        └───────────────────────────────────────────┘
+
+    Pencere 1280x720 piksel açılır; üst kısım yüksekliğin 3/4'ü, SIM genişliğin %60'ı, YÖN ile KONUM yarı yarıya;
+    imleç KOMUT'ta. Bir bölme başlık çubuğundan sürüklenip başka bir bölmenin üstüne bırakılınca yer değiştirir;
+    aradaki çizgi sürüklenince boyutu değişir (Terminator'ın kendi özellikleri). Kopyala Ctrl+Shift+C, yapıştır
+    Ctrl+Shift+V, sağ tık menüsü, seçip orta tık: terminalin her zamanki yolları; fareyi yakalayan bir şey yok.
+  - Terminator kurulu değilse: "Terminator kurulu değil (bölmeli pencere için: sudo apt install terminator); şimdilik
+    sekmeli açılıyor." ve GNOME Terminal'de bir pencere, dört sekme (SIM, YÖN, KONUM, KOMUT; KOMUT açık gelir). Bir
+    sekme pencereden dışarı sürüklenince ayrı pencere olur, geri sürüklenince yine sekme.
+  - Pencerenin ayarını `sim-baslat` kendi çalışma klasörüne yazar (`/run/user/<uid>/sim-baslat-<kullanıcı>/`):
+    `terminator.config` (`terminator -u -g <dosya> -l sim`) ya da `gnome-terminal.config`
+    (`gnome-terminal --load-config=<dosya>`). `~/.config/terminator/config`'e dokunulmaz; `-u` ile açık başka bir
+    Terminator penceresine karışmaz. GNOME Terminal sekmesinden çağrılsa da sekmeler yeni pencereye gider.
+  - Her bölmeyi (sekmeyi) `tez/sim/pencere.sh` çalıştırır. Adları SIM, YÖN, KONUM, KOMUT: Terminator'da başlık
+    çubuğunda, GNOME Terminal'de sekmede. Kabuğun istemi (`~/.bashrc`, "kullanıcı@bilgisayar: klasör") başlığı
+    ezmesin diye `tez/sim/pencere.bashrc` sekmenin adını istemin sonunda yeniden yazar.
+  - YÖN ve KONUM, Gazebo dünyası açılınca başlar: "sim-yon, Gazebo dünyası (duz_alan) açılınca başlar: SIM'de sim-ac
+    onu açıyor. Beklemeyi durdurmak için: Ctrl+C". Dünya, PX4'ün kendi denetimiyle bekleniyor (aşağıda neden).
+    `sim-baslat orman` gibi bir dünya verilince sim-yon ve sim-konum da `--dunya orman` ile başlar.
+  - Program kapanınca (Ctrl+C, hata) bölme kapanmaz: çıktısı kalır, "sim-ac kapandı. Yeniden başlatmak için burada:
+    sim-ac" yazar, bir kabuk açılır. SIM'de sim-ac kapandığında YÖN'de sim-yon hâlâ açıksa, sim-ac'ı yeniden
+    başlatmadan önce sim-yon'un durdurulmasını, Gazebo açılınca yeniden başlatılmasını söyler.
+  - KOMUT açılınca komutları, `sim-kapat`'ı, bölmelerin (sekmelerin) nasıl taşındığını ve kopyala/yapıştırı yazar.
+  - Sim açıkken ikinci `sim-baslat`: "Sim zaten açık (Terminator penceresinde); kapatmak için: sim-kapat", 0; bir dünya
+    verildiyse onun kullanılmadığını ve nasıl kullanılacağını da söyler. Grafik oturum yoksa (DISPLAY ve
+    WAYLAND_DISPLAY boş) ya da ne Terminator ne GNOME Terminal varsa: her komutun ayrı terminalde nasıl
+    çalıştırılacağını söyler (önce sim-ac, Gazebo açılınca sim-yon ve sim-konum), 1.
+- `sim-kapat`: her bölme, terminalin onun için başlattığı sürecin ve çalışan programının pid'ini, başlangıç zamanını
+  ve süreç grubunu çalışma klasörüne yazar. `sim-kapat` her programa, kayıt hâlâ o programı gösteriyorsa (aynı pid,
+  aynı başlangıç zamanı), süreç grubuna Ctrl+C (SIGINT) gönderir: make, PX4 ve Gazebo kendi terminalindeki gibi
+  kapanır, sim-yon ve sim-konum özetlerini yazar. Programı bitmiş bir bölmede sonradan başlatılmış bir program
+  (yeniden açılan sim-ac, KOMUT'ta sim-kayit) varsa ona da; kendisine değil. En çok 10 sn bekler, kapanmayanı söyler,
+  sonra bölmelerin kabuklarına SIGHUP gönderir (terminal bir sekmeyi kapatırken yaptığı gibi): pencere kapanır.
+  KOMUT'tan çalışınca kendi bölmesini en son kapatır. Eski ya da bozuk kayıtlara aldanmaz, onları siler. Açık sim
+  yoksa "Açık bir sim yok (sim-baslat açar).", 0. Başka terminallere ve başka süreçlere dokunmaz.
+- `tez/env/VERSIONS.md`: "tmux 3.4" satırı kalktı; yerine Terminator 2.1.3 (terminator 2.1.3-1, önerilir) ve GNOME
+  Terminal 3.52.0 (gnome-terminal 3.52.0-1ubuntu2, Ubuntu masaüstüyle gelir; yedek). `terminator` "Geliştirme
+  araçları (apt)" komutuna, `terminator --version` sürüm kontrolüne eklendi; `tmux` o komutta Adım 31'den önce de
+  vardı, kaldı.
+- `TEZ_README.md`: sorun giderme tablosuna "gazebo already running world … Waiting for Gazebo world" satırı.
+- Testler (`tez/sim/testler/test_komutlar.py`): tmux testleri (9) kalktı, 17 yeni test; hepsi 144. Terminator ve GNOME
+  Terminal yerine `tez/sim/testler/sahte_terminal.py` geçer: pencere açmaz, sim-baslat'ın yazdığı ayarı gerçek
+  terminalin okuduğu gibi okur (GNOME Terminal'inkini GLib ile) ve her bölmeyi kendi sözde terminalinde (pty)
+  çalıştırır; Ctrl+C, iş denetimi ve başlık gerçekteki gibi çalışır. Gerçek terminaller bu testlerin PATH'inde yok;
+  DISPLAY ve D-Bus adresi hiçbir programın ulaşamayacağı yerler; çalışma klasörü ve HOME geçici.
+
+**Benim tespitlerim ve kararlar**
+- tmux'lu pencereyi denedim: "Düzgün çalışmıyor, ayrıca terminal ekranları simülasyon paneli gibi istediğimiz ekranı
+  istediğimiz yere alabiliyor olmamız gerek, kopyaladığım bir şeyi terminallere yapıştıramıyorum, ayrıca
+  terminallerdeki bir şeyi de kopyalayamıyorum." dedim. tmux fareyi kendisi yakalıyordu (seçilen yazı panoya değil
+  tmux'a gidiyordu) ve bölmeleri yalnız kendi tuşlarıyla taşıyordu.
+- Önce GNOME Terminal sekmeleri önerildi. "Birbirleri yerine sürüklenebilecek ve büyüklükleri simülasyon panelindeki
+  gibi ayarlanabilecek mi" diye sordum: sekmelerin yalnız sırası değişir, yan yana boyutlanmazlar. Bu yüzden
+  Terminator seçildi: bölmeler başlıktan sürüklenip yer değiştirir, aradaki çizgiyle boyutlanır. Yerleşimi
+  önizlemeden ben seçtim. Terminator'ı `sudo apt install terminator` ile kurdum; kurulu olmayan arkadaşlar için GNOME
+  Terminal sekmeleri yedek olarak kaldı.
+- tmux'lu denemede SIM bölmesinde PX4 "Waiting for Gazebo world"de takıldı, Gazebo açılmadı. Nedeni (Claude buldu):
+  PX4'ün `px4-rc.gzsim`'i Gazebo'yu yalnız `gz topic -l` hiçbir `/world/*/clock` göstermiyorsa başlatır. sim-yon
+  (`yon_paylas.py`) ilk anında `/world/duz_alan/clock`'a abone olur ve gz-transport 13 yalnız dinlenen topic'i de
+  listeler. tmux'ta YÖN, SIM ile aynı anda başladığı için PX4 "gazebo already running world: duz_alan" deyip
+  Gazebo'yu başlatmadı ve olmayan dünyayı bekledi. Ayrı terminallerde sim-yon'u Gazebo açıldıktan sonra
+  başlattığımız için bu daha önce görülmedi. Şimdi YÖN ve KONUM dünyayı bekliyor.
+- Bölme oranları, pencere boyutu (1280x720), Terminator'da 10 000 satırlık geri kaydırma (GNOME Terminal'in
+  varsayılanı) ve yardımcı dosyaların adları (`pencere.sh`, `pencere.bashrc`) Claude'un seçimi; istersem değişir.
+
+**Ne görüldü**
+- Neden denemesi (sim açılmadı; ayrı bir gz bölümünde, `GZ_PARTITION`, `GZ_IP=127.0.0.1`): yalnız
+  `/world/duz_alan/clock`'a abone olan küçük bir Python programı varken `gz topic -l` → `/world/duz_alan/clock`;
+  `px4-rc.gzsim`'in 35. satırı aynı komutla `gz_world='duz_alan'` buldu; 69. satırın denetimi
+  `No service providers on service [/world/duz_alan/scene/info]`. Abone yokken 35. satır boş. `~/.gz/sim/log`'daki
+  son sunucu kaydı 03:46: tmux'lu denemede Gazebo sunucusu hiç açılmamış.
+- GNOME Terminal 3.52.0'ın kaynağında (etiket 3.52.0, `src/terminal-options.cc`, `src/terminal.cc`): `-e`/`--command`
+  kullanımdan kalkmış, uyarı basıyor; `--` sonrasındaki komut kendi komutu olmayan bütün sekmelere gidiyor (sekme
+  başına komut verilemiyor); `--load-config` uyarısız, sekme başına `Title` ve `Command`, pencere başına
+  `ActiveTerminal` okuyor. Dosyadan gelen pencere çağıranın penceresine eklenmiyor: ilk sekme yeni pencere açıyor,
+  sonrakiler ona giriyor. `gnome-terminal --help-all`: `--load-config=FILE Load a terminal configuration file`.
+- Terminator 2.1.3'ün paketi kurulmadan açılıp okundu: `-u` (D-Bus yok: açık başka bir Terminator'a gitmez), `-g`
+  (ayar dosyası; bir ayar kaydedilirse de o dosyaya), `-l` (düzen). Düzende `command` kullanıcının kabuğuyla
+  (`$SHELL -c`) çalışır; `title` başlık çubuğunda sabit kalır; `uuid` ile `last_active_term` imleci KOMUT'a koyar;
+  `VPaned` üst/alt, `HPaned` sol/sağ. Bir bölme kapanırken Terminator kabuğa SIGHUP gönderir (sim-kapat da öyle).
+- Sahte terminallerle (Claude'un ayrı klasöründe; gerçek pencere, sim ve kullanıcının süreçleri açılmadı):
+  - `sim-baslat orman`: tek çağrı `terminator -u -g <çalışma klasörü>/terminator.config -l sim`; düzen yukarıdaki
+    gibi; imleç KOMUT'ta; 1 sn'den kısa sürede döndü. SIM'de sim-ac `orman` ile başladı; YÖN ve KONUM dünyayı
+    sordu (`gz service -i --service /world/orman/scene/info`) ve dünya "açılana" dek başlamadı, sonra
+    `--dunya orman` ile başladı.
+  - SIM'de Ctrl+C: çıktı kaldı, "sim-ac orman kapandı. Yeniden başlatmak için burada: sim-ac orman" ve sim-yon
+    uyarısı; yazılan komut çalıştı. Ubuntu'nunki gibi başlık yazan bir `~/.bashrc` ile de sekmenin son başlığı SIM.
+  - İkinci `sim-baslat`: "Sim zaten açık (Terminator penceresinde) …", terminal yeniden çağrılmadı.
+  - `sim-kapat` (dışarıdan, KOMUT'tan, SIM'in kabuğundan): üç sahte program Ctrl+C aldı, özetini yazdı; KOMUT'ta
+    çalışan program da; pencere kapandı. Aynı adlı başka bir `sim-yon` süreci ve eski kayıtlardaki `sleep` süreci
+    yaşamayı sürdürdü. Ctrl+C'yi dinlemeyen program için `NOT: … kapatılıyor: YÖN`, sonra pencereyle kapandı.
+  - Terminator yokken: yedek mesajı, `gnome-terminal --load-config=…`, `GNOME_TERMINAL_SCREEN` verilmedi, dört
+    sekme tek pencerede, KOMUT açık; sim-kapat aynı biçimde kapattı.
+- Komutların ve `pencere.sh`'ın satırları bilerek bozuldu (24 değişiklik; ör. `-u`'nun, `setsid`'in,
+  `env -u GNOME_TERMINAL_SCREEN`'in, dünya beklemesinin, `trap : INT`'in, başlangıç zamanı denetiminin, kendi
+  grubunu atlamanın unutulması); hepsi en az bir testi kırdı.
+- Testler: 144'ü geçiyor (~18 sn). `ruff check` ve `ruff format --check`: temiz. shellcheck 0.9.0: bulgu yok.
+- **Gerçek Terminator ve GNOME Terminal penceresinde ve gerçek simde henüz denenmedi.**
+
+**Bilinen sınırlar**
+- sim-yon elle, Gazebo açılmadan önce başlatılırsa aynı takılma olur (`sim-baslat` sırayı kendisi tutar). SIM'de
+  sim-ac'ı yeniden başlatırken önce YÖN'de sim-yon durdurulmalı; SIM bunu yazar. Kalıcı çözüm `yon_paylas.py`'nin
+  saate dünya açılınca abone olması olabilir; bu adımda betik değişmedi.
+- Terminator kendi ayar dosyasıyla açılır: kişinin Terminator profili (yazı tipi, renkler) bu pencerede yok; herkeste
+  aynı görünür. Terminator'ın Tercihler'inden bir ayar kaydedilirse o dosyaya yazılır (bir sonraki `sim-baslat`
+  dosyayı yeniden yazar); Terminator kaydederken `~/.config/terminator` klasörü yoksa boş olarak açar.
+- Wayland'de pencerenin ekrandaki yerini program seçemez; pencere 1280x720 açılır, kenarından büyütülür.
+- Pencereyi X ile kapatmak: Terminator "Close multiple terminals?" diye sorar; onaylanırsa programlar Ctrl+C
+  almadan kapanır, özetlerini yazmaz. Düzgün kapatmak için `sim-kapat`.
+- GNOME Terminal profilinde "komut bitince terminali açık tut / yeniden başlat" seçiliyse `sim-kapat`'tan sonra
+  sekmeler kapanmaz (varsayılan: kapanır).
+- GNOME Terminal'de bir program kaçış koduyla terminal başlığını değiştirirse sekmenin adı o program çalışırken
+  değişir; program bitince geri gelir. Terminator'da başlık çubuğu hep bölmenin adıdır.
+- Yanlış dünya adında hata SIM'de görünür (sim-ac'ın mesajı); YÖN ve KONUM o dünyayı beklemeyi sürdürür, Ctrl+C ile
+  durur.
+- `sim-kapat` KOMUT'tan çalışınca kendi çıktısı da pencereyle gider.
+- `XDG_RUNTIME_DIR` yoksa çalışma klasörü `/tmp/sim-baslat-<kullanıcı>`; başkasına aitse ya da kısayolsa
+  `sim-baslat` onu kullanmaz, `HATA` der.
