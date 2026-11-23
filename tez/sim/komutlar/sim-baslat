@@ -175,11 +175,12 @@ all_started() {
         read_record "$RUN/$tab.kabuk" > /dev/null || return 1
     done
 }
-deadline=$((SECONDS + WAIT))
+looks=$((WAIT * 5))  # a look every 0.2 s: at least WAIT seconds
 until [ -n "${failed:-}" ] || all_started; do
-    if [ "$SECONDS" -ge "$deadline" ]; then
+    if [ "$looks" -eq 0 ]; then
         failed="$WAIT saniyede açılmadı"
     fi
+    looks=$((looks - 1))
     sleep 0.2
 done
 if [ -n "${failed:-}" ]; then

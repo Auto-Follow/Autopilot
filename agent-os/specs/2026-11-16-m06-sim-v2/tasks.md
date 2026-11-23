@@ -1479,6 +1479,10 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Komutların ve `pencere.sh`'ın satırları bilerek bozuldu (24 değişiklik; ör. `-u`'nun, `setsid`'in,
   `env -u GNOME_TERMINAL_SCREEN`'in, dünya beklemesinin, `trap : INT`'in, başlangıç zamanı denetiminin, kendi
   grubunu atlamanın unutulması); hepsi en az bir testi kırdı.
+- Bulunan hata: `sim-kapat`'ın (Adım 31'den beri) ve `sim-baslat`'ın beklemesi bash'in `SECONDS`'ıyla ölçülüyordu.
+  `SECONDS` tam saniye saydığı için bekleme bir saniyeye kadar erken bitebiliyordu (10 sn yerine 9 küsur; testteki
+  1 sn'lik sürümde bazen hemen). Tam takım 6. çalıştırmada bir kez bu yüzden kırıldı. Bekleme artık 0,2 sn'lik
+  adımlarla sayılıyor; o test 30 kez üst üste geçti.
 - Testler: 144'ü geçiyor (~18 sn). `ruff check` ve `ruff format --check`: temiz. shellcheck 0.9.0: bulgu yok.
 - **Gerçek Terminator ve GNOME Terminal penceresinde ve gerçek simde henüz denenmedi.**
 

@@ -68,8 +68,11 @@ still_running() {
 }
 if [ ${#waiting[@]} -gt 0 ]; then
     echo "Programlara Ctrl+C gönderildi; kapanmaları bekleniyor (en çok $WAIT saniye)..."
-    deadline=$((SECONDS + WAIT))
-    while [ -n "$(still_running)" ] && [ "$SECONDS" -lt "$deadline" ]; do
+    # A look every 0.2 s, WAIT * 5 times: at least WAIT seconds (SECONDS counts whole seconds: a deadline made of it
+    # may come almost a second early)
+    looks=$((WAIT * 5))
+    while [ "$looks" -gt 0 ] && [ -n "$(still_running)" ]; do
+        looks=$((looks - 1))
         sleep 0.2
     done
 fi
