@@ -1701,3 +1701,97 @@ ve PX4 açılmadı)
   yerleşimi kişinin kendi işi.
 - `sim-baslat`'ın çalışma klasörü (`/run/user/<uid>/sim-baslat-<kullanıcı>`) bilgisayarda kalmışsa bir şey yapmaz;
   oturum kapanınca silinir.
+
+## Adım 37 — Hüseyin'e anlatım için hazırlık: kılavuz temiz klonda denendi, prova (23.11.2026)
+
+**Ne yapıldı**
+- Ekip belgeleri (depo dışında, `Follow/`): kılavuz bugünkü dala göre yenilendi (22 sayfa: hızlı başlangıç, kısa
+  komutlar, iki terminal, QGC'li ve QGC'siz Follow Target, sorun giderme); Hüseyin'e özet (10 sayfa); sistem
+  mimarisi akış şemaları (6 sayfa).
+- `spec.md`: "Bilinen sınırlar"da Adım 28'de düzelmiş iki madde (aynı anda alınan kareler, konumun saniyede 3,85
+  gitmesi) "düzeltildi" oldu.
+- Airframe 22001: "Follow Target 11.4 ile yeniden ölçülecek" yorumu düzeltildi (Adım 26'da ölçüldü); parametre aynı.
+- `kur.sh`: `~/.local/bin` PATH'te değilse "oturumu kapatıp açın"ın yanında "beklemeden: source ~/.profile" der.
+
+**Benim tespitlerim ve kararlar**
+- Bu akşam Hüseyin'e online anlatacağım, Cuma arkadaşlarım deneyecek: önce anlatım ve belgeler, gerçekçilik ve panel
+  Cuma'dan sonra (kapsam küçülmedi, yalnız sıra).
+
+**Ne görüldü**
+- Kılavuz, temiz bir klonda (ayrı ev klasörü, ayrı `GZ_PARTITION`, penceresiz) komut komut izlendi: alt modüller
+  ~2,5 dk, `make px4_sitl` ~1 dk, `kur.sh` derlemeden önce hata verip 1 ile çıkıyor, sim-kalk 9,26 m, iki rota,
+  sim-kare, sim-kayit (saniyede 50 satır, 37 sütun), sim-konum ve sim-yon aynı anda PX4'ü buldu, 147 test,
+  sim-ac Ctrl+C ile kapanınca Gazebo 0,3 sn'de kapandı. QGC yerine MAVProxy kullanıldı.
+- Prova benim bilgisayarımda, gerçek pencereler ve QGC ile: sim-ac, QGC bağlandı, sim-kalk (9,0 m), sim-rota, sim-kare,
+  sim-kayit, sim-konum ve QGC'de **Follow Target** (QGC'deki adı bu), sim-in, kapanış. Kayıt: dron Hold'dayken
+  insanın görünen kısmı 0 (26–32 m uzakta, kadraj dışında); Follow Target'ta 97 sn: tamamı görüntüde %94, hiç %3,
+  ortanca uzaklık 10,6 m.
+
+**Bilinen sınırlar**
+- Kılavuzdaki Gazebo penceresi ve terminal görüntüleri hâlâ eski zeminli (görünür pencere ister).
+- Kılavuz QGC'yi `~/Applications/` yolundan açıyor (VERSIONS.md ile aynı); kendi bilgisayarımda `~/Desktop/`'ta.
+
+## Adım 38 — Yeni rota ya da bölüm: insan başlangıç noktasına koşarak gidiyor (23.11.2026)
+
+**Ne yapıldı**
+- `InsanHareket`: yeni bir rota ya da bölüm başlatılınca insan önce onun başladığı noktaya 3,5 m/s koşar, son 3 m'yi
+  1,6 m/s yürür ve orada durur; rota ancak ondan sonra kendi satırlarıyla başlar (geçiş). Önce insan rotanın ilk
+  satırının hızıyla gidiyordu (`takip_testi`'de 1,6 m/s).
+- Başlangıç noktası, rota baştan yürünseydi insanın o an duracağı yer: bir önceki `git` satırının noktası (ilk bölümde
+  kendi ilk `git` noktası). `model_testi`'nin `gecisler` ve `sinirlar` bölümlerinde insan önce önceki bölümün bittiği
+  yere gider, sonra bölümün ilk hareketini yapar.
+- İnsan noktaya 0,5 m'den yakınsa geçiş olmaz. Işınlama yok.
+- Geçiş rotaya sayılmaz: yüzde geçiş boyunca bölümün başında kalır; rotanın toplam süresi artık insanın nerede
+  durduğuna bağlı değil. `/model/insan/bolum` geçişte `takip_testi slalom başına gidiyor` der.
+- `gercek_degerler.py`: geçiş satırlarında `route` dolu, `section` ve `progress` boş.
+- Belgeler: iki rota dosyasının başlığı, `sim-rota --help`, `spec.md` (K10).
+
+**Benim tespitlerim ve kararlar**
+- (K10) Rota bitip yeniden başlatılınca insan 70 m'yi yürüyerek ~45 sn'de geliyordu; beklemek istemiyorum. Başlangıç
+  noktasına koşarak (3,5 m/s) gitsin; geçiş kayıtta ve bölüm yüzdelerinde sayılmasın; ışınlama olmasın (dron takip
+  ederken insanın birden yok olması takip kodunu yanlış sınar).
+- Claude'un önerip onayladığım ayrıntılar: son 3 m yürüyerek (koşarak duran insan noktayı 2,1 m geçebiliyor), 0,5 m
+  eşiği, başlangıç noktasının "önceki `git`in noktası" olması, `başına gidiyor` sözü, kayıtta bölümün boş kalması.
+
+**Ne görüldü** (yalıtılmış penceresiz sim, PX4'süz)
+- (13, 0)'dan `takip_testi slalom`: önce 37,3 m 1,6 m/s ile 24,2 sn (kayıtta 1210 satır `slalom` sayıldı); sonra
+  36,8 m 13,1 sn, ortanca 3,5 m/s, geçiş bölüme sayılmadı, varınca `slalom %48`.
+- `donus`'ta durdurup `takip_testi`: 68,9 m 21,7 sn (yürüyerek ~43 sn), ortanca 3,5 m/s; varınca `yerinde %0`.
+- İnsan her geçişte noktanın 0,07–0,29 m yakınında durdu. Başlangıçtayken geçiş olmadı. Geçiş sürerken aynı komut
+  yeniden verilince insan durmadan yeni noktaya koştu. Ayak kayması ya da havada yürüme görülmedi.
+- 149 test, ruff temiz, eklenti uyarısız derleniyor.
+
+**Bilinen sınırlar**
+- `cmd_yon` (klavye) geçişi keser; tuş basılıyken rota verilirse rota başlamaz (bugünkü davranış).
+- Kalıplar, bölümün içine kaydırma ve hız çarpanı ayrı iş (K11–K13; Cuma'dan sonra, panelle).
+
+## Adım 39 — Zeminin ayrıntılı alanının kenarındaki çizgi giderildi (23.11.2026)
+
+**Ne yapıldı**
+- `zemin_uret.py`: 120 m'lik ayrıntılı alanla dışındaki 48 m'lik tekrarlanan resim arasına 8 m genişliğinde bir
+  geçiş şeridi eklendi (20 parça: her kenarda 5; köşeler kuzey ve güney parçalarında). Şeridin iç kenarı ayrıntılı
+  zeminin devamı, dış kenarı dış resmin aynısı; arada ikisi yumuşakça karışır, karışma çizgisi birkaç metre oynar.
+- Ayrıntılı alanın 25 parçası ve dış resim bayt bayt aynı (yol ve iç alan değişmedi). Değişen eski dosyalar yalnız
+  `model.sdf` ve `meshes/zemin_dis.obj`. Yeni test `test_zemin_uret.py` (4 test). `KAYNAK.md` güncellendi.
+
+**Benim tespitlerim ve kararlar**
+- (K9) Provada dron kamerasında, rotanın doğu ucunda zeminin içinde düz bir çizgi gördüm; olmasın.
+- Nedeni: ayrıntılı alanın dışı ayrı bir resim; deseni ve tonu tutmuyor (ortalamada %8, doğu kenarında %15 açık).
+  Önceki simde de aynıydı.
+- Claude kenar parçalarını yeniden üretmek yerine dışa bir şerit eklemeyi önerdi: iç alan değişmiyor, depo daha az
+  büyüyor (16 kenar parçası 21,4 MB; şerit 6,8 MB). Kabul ettim; genişlik 8 m, adlar `zemin_gecis_<yön>_<k>`.
+  Dalın depoya getirdiği büyüme bununla 50 MB'ı aşıyor; bilerek onayladım.
+- Yüksekten bakınca kalan kare bölge ve dıştaki 48 m'lik tekrar şimdilik kalıyor. Sonra için adaylar: dış resmi iç
+  alanın tarifiyle üretmek (B, ~1 MB) ya da dışarıyı tek, büyük, tekrarsız, düşük ayrıntılı bir resim yapmak (C,
+  5–8 MB); gerçekçilik aşamasında sınıra doğal ayraç (tarla sınırı, ağaç sırası).
+
+**Ne görüldü**
+- Önce/sonra kareleri `Follow/3_m06_Simulasyon/Deneme/zemin_kenari/02_…`–`10_…`: dron kamerasında (beş yön) ve 25 m,
+  40 m eğik bakışta çizgi yok; 200 m tepeden keskin kenar yok, ayrıntılı alan biraz koyu bir bölge olarak seçiliyor.
+- Değişmemiş üretici 54 dosyanın hepsini bayt bayt aynı üretti; yenisi ikinci çalıştırmada da aynı.
+- Sim hızı (kamera izlenirken, RX 6600M): önce 1,000, sonra 1,000; kamera saniyede 30 kare.
+- 153 test, ruff temiz.
+
+**Bilinen sınırlar**
+- Dış resim 48 m'de bir tekrarlanan tek resim; şeridin ötesinde zemin daha düz, yukarıdan bakınca ayrıntılı alan
+  çizgisiz da olsa seçilir.
