@@ -1874,3 +1874,27 @@ ve PX4 açılmadı)
 - Kalıcı birleşme Hüseyin'in kararı: Kurt'un dalı kilitli 5 PX4 dosyasını değiştiriyor ve 2 yeni yol ekliyor;
   seçenekler (izin listesi / `EXTERNAL_MODULES_LOCATION` / ayrı kart dosyası) tasarım belgesinde.
 - Ahmet'in QGC ile deneme adımları: `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/bolum6_kurt.md`.
+
+## Adım 43 — `.pt` → `.onnx` için `onnx` 1.17.0 sabitlendi (24.11.2026)
+
+**Ne yapıldı**
+- Ahmet'in onayıyla `.venv-tez`'e `onnx==1.17.0` kuruldu; `VERSIONS.md` (bölüm 2) ve `analiz-requirements.txt`'ye
+  yazıldı (kural 4). Aynı onayla PlotJuggler 3.17.2 (VERSIONS.md'de zaten sabit) `~/Applications`'a kuruldu, sha256
+  tuttu.
+
+**Neden 1.17.0**
+- Ultralytics 8.4.174 `onnx>=1.12.0,<2.0.0` istiyor. 1.18.0 ve sonrası `protobuf` 7.36.2'yi de kuruyor; venv'deki bu
+  sürüm Gazebo Python bağlarının kullandığı sistem protobuf'unu (python3-protobuf 3.21.12, Python'da `4.21.12`
+  görünür) gölgelerdi. 1.17.0 başka hiçbir paketi değiştirmeden kuruluyor (`pip install --dry-run --report`).
+
+**Ne görüldü**
+- `YOLO("person_detection_model_v0.2.pt").export(format="onnx", imgsz=640, simplify=False, opset=17)` 1,3 sn;
+  `onnx.checker` temiz; çıkış (5, 8400). Aynı sim karesinde OpenCV DNN + `.onnx` ile Ultralytics + `.pt` aynı kutuyu
+  buluyor (köşe farkı < 0,6 px, güven 0,709 / 0,706).
+- `simplify=False` verilmeli: yoksa Ultralytics `onnxslim` ister (kurulu değil). Ultralytics'in `.onnx`'i kendisi
+  çalıştırması `onnxruntime` ister; tasarımda `.onnx`'i OpenCV çalıştırıyor, kurulmadı. Kendiliğinden paket kurmasın
+  diye `YOLO_AUTOINSTALL=False`, `YOLO_OFFLINE=1`.
+
+**Açık**
+- `docs/02-ortak-yazilim-surumleri.md` ve `agent-os/product/tech-stack.md` (çatı repo) PR aşamasında güncellenecek;
+  torch ve Ultralytics'in nerede sabitleneceği Hüseyin'e soruldu (tasarım belgesi H8).
