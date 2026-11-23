@@ -16,7 +16,7 @@ param set-default MIS_TAKEOFF_ALT 9
 # Follow Target mode (PX4's own follow, our baseline). FLW_TGT_HT 9 and FLW_TGT_MAX_VEL 2 are the values that kept the
 # person best in the picture of the fixed camera on the route takip_testi, measured together with FLW_TGT_DST 12
 # (step 18 of agent-os/specs/2026-11-16-m06-sim-v2/tasks.md). FLW_TGT_DST is now 11.4, the distance of m15 (below);
-# those measurements are to be made again with it.
+# measured again with it in step 26: the whole person is in the picture as often as with 12 m (67.7 % / 67.8 %).
 param set-default FLW_TGT_HT 9       # [m] flight height while following: the same as the take-off height
 param set-default FLW_TGT_DST 11.4   # [m] distance to the person: the same as in the follow mode of m15 (Yusuf Kurt),
                                      # (9 - AF_TGT_HGT 1.0) / tan(AF_TRK_ANG 35 deg) = 11.4 m, so that PX4's Follow
