@@ -685,9 +685,14 @@ class Sim:
         path = self.terminal / "cagrilar.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    def leaders(self) -> set[int]:
+        """The stand-in terminals and the first processes of their tabs, each the leader of a session."""
+        path = self.terminal / "oturumlar"
+        return {int(line) for line in path.read_text().split()} if path.exists() else set()
+
     def terminal_runs(self) -> bool:
-        pids = [int(path.read_text()) for path in self.terminal.glob("*.pid")]
-        return any(runs(pid) for pid in pids)
+        """Whether a stand-in terminal or a tab of it still runs: a window is open."""
+        return any(runs(pid) for pid in self.leaders())
 
     def other_program(self, path: Path, log: Path) -> subprocess.Popen:
         """A program sim-baslat did not start, in a session of its own; stopped at the end of the test."""
@@ -698,10 +703,7 @@ class Sim:
 
     def stop(self) -> None:
         """Ends whatever the test left: the stand-in terminals, every process of their tabs, the other programs."""
-        leaders = {int(path.read_text()) for path in self.terminal.glob("*.pid")}
-        tabs = self.terminal / "sekmeler.json"
-        if tabs.exists():
-            leaders |= set(json.loads(tabs.read_text()).values())
+        leaders = self.leaders()
         for entry in Path("/proc").iterdir():
             if entry.name.isdigit() and session_of(int(entry.name)) in leaders:
                 with suppress(ProcessLookupError):
@@ -814,6 +816,10 @@ def test_a_tab_keeps_the_output_of_its_program_when_it_ends(sim):
     titles = re.findall("\x1b\\]0;([^\x07]*)\x07", sim.screen("SIM"))
     assert "baska-baslik" in titles and any(title.startswith("kullanici@bilgisayar: ") for title in titles)
     assert titles[-1] == "SIM"
+    # sim-kapat typed there: the other programs get Ctrl+C; its own tab (the first one) is closed last
+    sim.type("SIM", f"{command_of(sim.repo, 'sim-kapat')}\n")
+    wait_for(lambda: not sim.terminal_runs())
+    assert sim.logs() == [["orman", *SUMMARY], ["--dunya orman", *SUMMARY], ["--dunya orman", *SUMMARY]]
 
 
 def test_ctrl_c_stops_the_wait_for_the_world(sim):

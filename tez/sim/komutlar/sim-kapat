@@ -78,15 +78,9 @@ if [ -n "$left" ]; then
     echo "NOT: $WAIT saniye içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor: $left"
 fi
 
-# Closing, as a terminal closes a tab: SIGHUP to the tab's shell, and to what is left of a program that did not end.
-# The tab this command runs in comes last: its shell ends this command too.
+# Closing, as a terminal closes a tab: SIGHUP to the tab's shell. Its terminal goes with it, and what still runs in
+# the terminal gets SIGHUP from the system. The tab this command runs in comes last: its shell ends this command too.
 echo "Sim penceresi kapatılıyor."
-for item in "${waiting[@]}"; do
-    read -r tab group shell <<< "$item"
-    if [ "$group" != "$me_group" ] && pgrep -g "$group" | grep -qvxF "$shell"; then
-        kill -HUP -- "-$group" 2> /dev/null || true
-    fi
-done
 for tab in "${TABS[@]}"; do
     if [ "$tab" != "$own_tab" ] && read_record "$RUN/$tab.kabuk" > /dev/null; then
         kill -HUP "${shells[$tab]}" 2> /dev/null || true

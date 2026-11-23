@@ -10,7 +10,8 @@ It writes into the folder in SAHTE_TERMINAL:
   <name>.json      the panes or tabs it read: their title, command and place; which one is active
   <TITLE>.ekran    what the terminal of the tab showed, as it came
   sekmeler.json    the pid of each tab's first process (the leader of the tab's session), once all have started
-  <name>.pid       its own pid
+  oturumlar        its own pid and those of its tabs' first processes, a line each, for every call: what a test
+                   ends at its end, also when it called a terminal twice
 and reads the named pipe yaz: lines of JSON ["<TITLE>", "<text>"], typed into that tab ("\\u0003" is Ctrl+C).
 
 terminator stays until its panes have ended, as the real one does; gnome-terminal returns once its tabs run, as the
@@ -116,6 +117,8 @@ def run(tabs: list[Tab], started: int | None = None) -> None:
     for tab in tabs:
         start(tab)
     (FOLDER / "sekmeler.json").write_text(json.dumps({tab["title"]: tab["pid"] for tab in tabs}, ensure_ascii=False))
+    with (FOLDER / "oturumlar").open("a") as leaders:
+        leaders.write("".join(f"{tab['pid']}\n" for tab in tabs))
     if started is not None:
         os.close(started)
     typed = FOLDER / "yaz"
@@ -162,7 +165,8 @@ def main() -> None:
         calls.write(json.dumps({"name": name, "arguments": arguments, "environment": environment}) + "\n")
     if name == "terminator":
         tabs = terminator_tabs(arguments)
-        (FOLDER / "terminator.pid").write_text(str(os.getpid()))
+        with (FOLDER / "oturumlar").open("a") as leaders:
+            leaders.write(f"{os.getpid()}\n")
         run(tabs)
         return
     tabs = gnome_terminal_tabs(arguments)
@@ -176,7 +180,8 @@ def main() -> None:
     null = os.open(os.devnull, os.O_RDWR)
     for stream in (0, 1, 2):
         os.dup2(null, stream)
-    (FOLDER / "gnome-terminal.pid").write_text(str(os.getpid()))
+    with (FOLDER / "oturumlar").open("a") as leaders:
+        leaders.write(f"{os.getpid()}\n")
     run(tabs, done)
     os._exit(0)
 
