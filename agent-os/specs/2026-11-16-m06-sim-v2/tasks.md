@@ -1597,3 +1597,58 @@ ve PX4 açılmadı)
 - `sim-ac` kendisi `kill -9` ile öldürülürse Gazebo'yu kapatamaz (pencerede `sim-kapat` kapatır).
 - `sim-baslat` açılmadan önce arkada kalmış Gazebo'ya bakmıyor; kalmışsa önce `sim-kapat`.
 - `sim-in` inişin bitmesini beklemez; `sim-dur`'dan sonra rota yeniden `sim-rota` ile başlar.
+
+## Adım 35 — `sim-baslat` GNOME Terminal 3.52'de açılmıyordu: sekmeler tek tek açılıyor (23.11.2026)
+
+**Ne yapıldı**
+- `sim-baslat` pencereyi `--load-config` dosyasıyla değil, her sekme için ayrı bir `gnome-terminal` çağrısıyla açar:
+  önce `--window` ile SIM, sonra `--tab` ile YÖN, KONUM ve en son KOMUT (son açılan sekme açık gelir, imleç KOMUT'ta).
+  Her çağrıda `--title` sekmenin adını verir; `--print-environment` terminalin sunucusunu ve açtığı sekmeyi söyler
+  (`GNOME_TERMINAL_SERVICE`, `GNOME_TERMINAL_SCREEN`), öbür sekmeler bu ikisiyle SIM'in penceresine girer.
+  `pencere.sh`, `pencere.bashrc`, `sim-kapat` ve kayıtlar aynı; `gnome-terminal.config` ve `SIM_PENCERE_SH` kalktı.
+- Bir sekme açılmazsa `sim-baslat` durur, terminalin yazdığını (`pencere.log`) ve açık kalanları söyler: "HATA: GNOME
+  Terminal penceresinin KONUM sekmesi açılamadı … Açılan sekmeler (SIM, YÖN) ve programları açık kaldı; kapatmak
+  için: sim-kapat".
+- Sahte terminal (`tez/sim/testler/sahte_terminal.py`) GNOME Terminal 3.52'ye benzetildi: istemci ve sunucu ayrı
+  (ilk çağrı sunucuyu başlatır, sunucu son sekmesiyle biter); `--window`, `--tab`, `--title`, `--print-environment`,
+  `--load-config`, `GNOME_TERMINAL_SERVICE` / `GNOME_TERMINAL_SCREEN` kuralları ve hata mesajları gerçekteki gibi.
+  Gerçek hatayı da veriyor: Adım 34'ün `sim-baslat`'ı onunla, benim gördüğümle bire bir aynı çıktıyı veriyor.
+- `spec.md`: `sim-baslat` satırı, test sayısı, "Tek pencere" doğrulaması.
+
+**Benim tespitlerim ve kararlar**
+- Gerçek bilgisayarda `sim-baslat` çalıştırdım: "HATA: GNOME Terminal penceresi açılamadı. Yazdıkları
+  (…/pencere.log): # Failed to parse arguments: Can only use --wait once". Testler sahte terminal kullandığı için
+  bunu yakalamamıştı; sahte terminal gerçeğine benzetilsin istedim. Kesin hata olduğu için düzeltildi.
+- Neden (Claude buldu, GNOME Terminal 3.52.0 kaynağı, `src/terminal-options.cc`): `initial_tab_new` (187–203)
+  sekmenin `wait` alanını ilklemiyor; yalnız `add_new_window` (`apply_tab_defaults`, 264–268) ilkliyor.
+  `--load-config`'in sekmeleri (`terminal_options_merge_config`, 1249) ve bir çağrıda ilk sekmeden sonraki `--tab`'ler
+  (584) bellekte ne varsa onunla kalıyor; 1146–1160'taki denetim birden çoğunu görünce duruyor. `Command=` ile ilgisi
+  yok: komutsuz iki sekmeli dosya da aynı hatayı veriyor. Upstream'de yalnız master'da düzeltilmiş (3056b8e8,
+  2025-05-03, "client: legacy: Initialise --wait to false", issue #8122); hiçbir sürüm etiketinde ve Ubuntu 24.04'ün
+  3.52.0'ında yok. Adım 32'deki kaynak okuması bunu kaçırmıştı.
+- Önerilen yol "SIM'deki `pencere.sh` öbür sekmeleri açsın" idi; Claude sekmeleri `sim-baslat`'ın kendisinin açmasını
+  seçti (`--print-environment`, `src/terminal.cc` 568–569, 610–616): sekmeleri açan tek yer, açılmayan sekmede hemen
+  durup söyleyebiliyor, sim-ac gecikmeden başlıyor, `pencere.sh` değişmiyor. GNOME Terminal sekmeyi açamadığında da 0
+  ile bitiyor (`handle_create_instance_error`); `sim-baslat` bu yüzden çıkış koduna değil sekmenin adlandırılmasına
+  bakıyor. `GNOME_TERMINAL_SCREEN` yalnız `GNOME_TERMINAL_SERVICE` ile birlikte kullanılıyor (`factory_proxy_new`):
+  ikisi de veriliyor.
+
+**Ne görüldü** (Claude'un ayrı klasöründe; ekranıma, oturumuma ve süreçlerime dokunulmadı)
+- Gerçek `gnome-terminal` başsız (GDK Broadway ekranı, D-Bus yok): 4, 2 (komutsuz) ve 1 komutlu sekmeli
+  `--load-config` 5'te 5 "Can only use --wait once"; tek sekmeli dosya ve yeni çağrılar ayrıştırmayı geçti.
+- Uçtan uca, gerçek GNOME Terminal sunucusuyla (kendi D-Bus oturumu, Broadway ekranı, sahte sim-ac/sim-yon/sim-konum):
+  `sim-baslat orman` 0,44 sn'de döndü, `pencere.log` boş; 4 sekme **1 pencerede** (Broadway'in gönderdiği yüzeyler
+  sayıldı: 866x687 piksel; tek sekmeli pencere 866x646, aradaki sekme çubuğu); programlar `orman` ile başladı; ikinci
+  `sim-baslat` "Sim zaten açık"; `sim-kapat` üçüne Ctrl+C gönderdi, pencere kapandı. Karşı örnek: yalnız
+  `GNOME_TERMINAL_SCREEN` verilen `--tab` yeni pencere açtı, iki değişkenle aynı pencereye girdi.
+- 178 test geçiyor (9 yeni). `sim-baslat` 11 biçimde bozuldu (ör. `GNOME_TERMINAL_SERVICE`'i ya da
+  `env -u GNOME_TERMINAL_SCREEN`'i unutmak, sekmeyi adlandırılmadan açılmış saymak, sırayı değiştirmek): her biri en
+  az bir testi kırdı. ruff, shellcheck temiz.
+- **Ekrandaki gerçek GNOME Terminal penceresinde ve gerçek simde henüz denenmedi.**
+
+**Bilinen sınırlar**
+- Bir sekme açılmazsa açılmış olanlar ve programları (SIM'de sim-ac: PX4, Gazebo) açık kalır; `sim-baslat` bunu
+  söyler, `sim-kapat` kapatır; kendiliğinden kapatmıyor.
+- Sahte terminal gerçeğinin yalnız `sim-baslat`'ın kullandığı kısmını taklit eder; öbür seçeneklerde (`--wait` …)
+  "taklit edilmiyor" deyip durur. İlklenmemiş tek bir `--wait`'te gerçek istemcinin ne yapacağı belirsiz (sekmenin
+  kapanmasını bekleyebilir); sahte terminal orada da durur.
