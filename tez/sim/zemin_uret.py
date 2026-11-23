@@ -17,9 +17,16 @@ is therefore painted into pictures, one for every 24 m x 24 m piece of the 120 m
     - every photo is laid in small cells, each turned and shifted at random and blended with its neighbours, so
       that the photo's own repeat does not show from above.
 
-Outside the 120 m x 120 m the ground is one picture of 48 m that repeats (seen from far away only). The recorded
-route is a file written by gercek_degerler.py while the person walked the route once (columns person_x, person_y,
-route). The same numbers always give the same pictures. The steps are in tez/sim/models/zemin/KAYNAK.md.
+Outside the 120 m x 120 m the ground is one picture of 48 m that repeats (seen from far away only). The two do not
+look alike (the outer picture has no worn patches and its broad patterns are other ones), so where they met a
+straight edge showed. Between them is therefore a band, BLEND m wide and cut into pieces like the detailed area:
+at its inner edge it is the detailed ground going on, at its outer edge it is the outer picture pixel for pixel,
+and in between the one fades into the other along a line that wanders. The pieces of the detailed area are not
+touched by it.
+
+The recorded route is a file written by gercek_degerler.py while the person walked the route once (columns
+person_x, person_y, route). The same numbers always give the same pictures. The steps are in
+tez/sim/models/zemin/KAYNAK.md.
 
 The recipe is the one of the earlier simulation of this project (its world "cayir"), without the trees.
 """
@@ -43,6 +50,7 @@ PIECE_PIXELS = 2048  # one picture: 1.19 cm for every pixel, about what the came
 MARGIN = 16  # [pixels] every picture also holds this much of its neighbours, or thin seams show between them
 FAR = 48.0  # [m] side of the repeating picture of the ground outside the detailed area
 FAR_PIXELS = 1680
+BLEND = 8.0  # [m] width of the band around the detailed area; an even number of metres (whole COARSE steps)
 SEAM = 0.15  # how wide neighbouring cells of a photo blend into each other (share of a cell)
 COARSE = 8  # [pixels] the noise is worked out this coarsely and filled in between
 JPEG_QUALITY = 90
@@ -216,31 +224,41 @@ class Photo:
         return out
 
 
-def fill_in(coarse: np.ndarray, step: int, size: int) -> np.ndarray:
-    """A field worked out every `step` pixels, filled in to size x size pixels."""
-    m = coarse.shape[0]
-    pos = (np.arange(size) + 0.5) / step
-    i0 = np.clip(np.floor(pos).astype(int), 0, m - 2)
-    f = (pos - i0)[:, None]
-    w = np.zeros((size, m))
-    w[np.arange(size), i0] = 1 - f[:, 0]
-    w[np.arange(size), i0 + 1] = f[:, 0]
-    return w @ coarse @ w.T
+def fill_in(coarse: np.ndarray, step: int, rows: int, columns: int) -> np.ndarray:
+    """A field worked out every `step` pixels, filled in to rows x columns pixels."""
+
+    def weights(size: int, m: int) -> np.ndarray:
+        pos = (np.arange(size) + 0.5) / step
+        i0 = np.clip(np.floor(pos).astype(int), 0, m - 2)
+        f = (pos - i0)[:, None]
+        w = np.zeros((size, m))
+        w[np.arange(size), i0] = 1 - f[:, 0]
+        w[np.arange(size), i0 + 1] = f[:, 0]
+        return w
+
+    return weights(rows, coarse.shape[0]) @ coarse @ weights(columns, coarse.shape[1]).T
 
 
 # --- painting ---------------------------------------------------------------------------------------------------------
 
 
 def paint(
-    photos: dict[str, Photo], line: np.ndarray, x0: float, y0: float, size: float, pixels: int, detailed: bool = True
+    photos: dict[str, Photo],
+    line: np.ndarray,
+    x0: float,
+    y0: float,
+    size: tuple[float, float],
+    pixels: tuple[int, int],
+    detailed: bool = True,
 ) -> np.ndarray:
-    """The picture (pixels x pixels) of the square of ground [x0, x0 + size] x [y0, y0 + size]; the first row is
-    its north edge. Outside the detailed area (detailed = False) there is only grass, and the picture repeats."""
-    count = pixels // COARSE + 1
-    cx = x0 + np.arange(count) * COARSE * size / pixels
-    cy = y0 + size - np.arange(count) * COARSE * size / pixels
+    """The picture of the rectangle of ground [x0, x0 + width] x [y0, y0 + height], size = (width, height), with
+    pixels = (columns, rows); the first row is its north edge. Outside the detailed area (detailed = False) there is
+    only grass, and the picture (then a square) repeats."""
+    (width, height), (columns, rows) = size, pixels
+    cx = x0 + np.arange(columns // COARSE + 1) * COARSE * width / columns
+    cy = y0 + height - np.arange(rows // COARSE + 1) * COARSE * height / rows
     x, y = np.meshgrid(cx, cy)
-    period = None if detailed else size
+    period = None if detailed else width
 
     # how much of each kind of ground shows where
     light = ramp(-0.6, 0.9, noise(x, y, 18.0, SEED + 101, 3, period))  # broad areas of lighter grass
@@ -252,12 +270,12 @@ def paint(
         beside = ramp(1.2, 0.0, edge) * (1 - earth)  # the worn strip along the path
 
     def full(field: np.ndarray) -> np.ndarray:
-        return fill_in(field, COARSE, pixels).astype(np.float32)
+        return fill_in(field, COARSE, rows, columns).astype(np.float32)
 
-    metres_per_pixel = size / pixels
-    gx = round(x0 / metres_per_pixel) + np.arange(pixels)
-    gy = round((y0 + size) / metres_per_pixel) - np.arange(pixels)
-    repeat = None if detailed else pixels
+    metres_per_pixel = width / columns
+    gx = round(x0 / metres_per_pixel) + np.arange(columns)
+    gy = round((y0 + height) / metres_per_pixel) - np.arange(rows)
+    repeat = None if detailed else columns
 
     def laid(name: str) -> np.ndarray:
         return photos[name].laid(gx, gy, SEED + 7919 * PHOTOS[name][3], repeat)
@@ -273,21 +291,86 @@ def paint(
     return (np.clip(picture, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+def into_far(
+    picture: np.ndarray,
+    far: np.ndarray,
+    x0: float,
+    y0: float,
+    size: tuple[float, float],
+    detailed_area: tuple[float, float, float, float],
+) -> np.ndarray:
+    """A piece of the band around the detailed area: picture, painted as detailed ground over the rectangle that
+    paint() was given (x0, y0, size), fades into far, the outer picture as it lies on the ground (FAR m, repeating
+    from the origin of the world), with the distance from detailed_area = (west, south, east, north) [m].
+
+    On the edge of the detailed area the picture stays as it is; BLEND m away from it, it is the outer picture,
+    read between its pixels as the graphics card reads it, so that neither edge of the band shows. In between, the
+    line along which the two are mixed half and half wanders by a few metres, so that the band is not a straight
+    strip either."""
+    rows, columns = picture.shape[:2]
+    metres_per_pixel = size[0] / columns
+    x = (round(x0 / metres_per_pixel) + np.arange(columns) + 0.5) * metres_per_pixel  # middles of the pixels
+    y = (round((y0 + size[1]) / metres_per_pixel) - np.arange(rows) - 0.5) * metres_per_pixel
+    gx, gy = np.meshgrid(x, y)
+    west, south, east, north = detailed_area
+    away = np.hypot(np.maximum(np.maximum(west - gx, gx - east), 0), np.maximum(np.maximum(south - gy, gy - north), 0))
+    t = np.clip(away / BLEND, 0, 1)
+    # the wandering, in bends of up to some 12 m; it fades out towards both edges of the band (and so does its
+    # slope), so that along the straight edge of the detailed area the mixing always starts gently
+    t = t + 0.45 * noise(gx, gy, 12.0, SEED + 606, 3) * np.sin(np.pi * t) ** 2
+    share = ramp(0.0, 1.0, t)[..., None]
+
+    n = far.shape[0]
+    col, row = np.mod(x / FAR * n - 0.5, n), np.mod(-y / FAR * n - 0.5, n)  # the first row of far is its north edge
+    c0, r0 = np.floor(col), np.floor(row)
+    fc, fr = (col - c0)[None, :, None], (row - r0)[:, None, None]
+    c0, r0 = c0.astype(np.int64) % n, r0.astype(np.int64) % n
+    c1, r1 = (c0 + 1) % n, (r0 + 1) % n
+    f = far.astype(np.float32)
+    seen = (f[np.ix_(r0, c0)] * (1 - fc) + f[np.ix_(r0, c1)] * fc) * (1 - fr) + (
+        f[np.ix_(r1, c0)] * (1 - fc) + f[np.ix_(r1, c1)] * fc
+    ) * fr
+    mixed = picture.astype(np.float32) * (1 - share) + seen * share
+    return (np.clip(mixed, 0, 255) + 0.5).astype(np.uint8)
+
+
 # --- the model --------------------------------------------------------------------------------------------------------
 
 
-def square_mesh(x0: float, y0: float, x1: float, y1: float, uv0: float = 0.0, uv1: float = 1.0) -> str:
-    """An OBJ mesh of the square [x0, x1] x [y0, y1] at height 0, facing up; the picture spans uv0 ... uv1."""
+def rectangle_mesh(
+    x0: float, y0: float, x1: float, y1: float, u: tuple[float, float] = (0.0, 1.0), v: tuple[float, float] = (0.0, 1.0)
+) -> str:
+    """An OBJ mesh of the rectangle [x0, x1] x [y0, y1] at height 0, facing up; the picture spans u[0] ... u[1] from
+    west to east and v[0] ... v[1] from south to north."""
     return (
         f"v {x0:.3f} {y0:.3f} 0\nv {x1:.3f} {y0:.3f} 0\nv {x1:.3f} {y1:.3f} 0\nv {x0:.3f} {y1:.3f} 0\n"
-        f"vt {uv0:.6f} {uv0:.6f}\nvt {uv1:.6f} {uv0:.6f}\nvt {uv1:.6f} {uv1:.6f}\nvt {uv0:.6f} {uv1:.6f}\nvn 0 0 1\n"
-        "f 1/1/1 2/2/1 3/3/1\nf 1/1/1 3/3/1 4/4/1\n"
+        f"vt {u[0]:.6f} {v[0]:.6f}\nvt {u[1]:.6f} {v[0]:.6f}\nvt {u[1]:.6f} {v[1]:.6f}\nvt {u[0]:.6f} {v[1]:.6f}\n"
+        "vn 0 0 1\nf 1/1/1 2/2/1 3/3/1\nf 1/1/1 3/3/1 4/4/1\n"
     )
 
 
-def frame_mesh(ax: float, ay: float) -> str:
-    """The ground between the detailed area and the outer edge: four rectangles; the picture repeats every FAR m."""
-    bx, by = ax + SIZE, ay + SIZE
+def band_pieces(ax: float, ay: float) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """The pieces (name, (west, south, east, north)) of the band around the detailed area whose south-west corner is
+    ax, ay: along every side one piece beside every piece of the detailed area; the corners go with the north and
+    south pieces."""
+    n = round(SIZE / PIECE)
+    pieces = []
+    for i in range(n):
+        x0 = ax + i * PIECE - (BLEND if i == 0 else 0.0)
+        x1 = ax + (i + 1) * PIECE + (BLEND if i == n - 1 else 0.0)
+        pieces.append((f"zemin_gecis_guney_{i}", (x0, ay - BLEND, x1, ay)))
+        pieces.append((f"zemin_gecis_kuzey_{i}", (x0, ay + SIZE, x1, ay + SIZE + BLEND)))
+    for j in range(n):
+        y0, y1 = ay + j * PIECE, ay + (j + 1) * PIECE
+        pieces.append((f"zemin_gecis_bati_{j}", (ax - BLEND, y0, ax, y1)))
+        pieces.append((f"zemin_gecis_dogu_{j}", (ax + SIZE, y0, ax + SIZE + BLEND, y1)))
+    return pieces
+
+
+def frame_mesh(ax: float, ay: float, side: float) -> str:
+    """The ground between the square [ax, ax + side] x [ay, ay + side] and the outer edge: four rectangles; the
+    picture repeats every FAR m."""
+    bx, by = ax + side, ay + side
     h = WHOLE / 2
     out, k = [], 0
     for x0, y0, x1, y1 in ((-h, -h, h, ay), (-h, by, h, h), (-h, ay, ax, by), (bx, ay, h, by)):
@@ -342,10 +425,11 @@ def main() -> None:
             name = f"zemin_{i}_{j}"
             print(f"  zemin parçası {j * n + i + 1}/{n * n}", flush=True)
             m = MARGIN * metres_per_pixel
-            picture = paint(photos, line, x0 - m, y0 - m, PIECE + 2 * m, PIECE_PIXELS)
+            side = PIECE + 2 * m
+            picture = paint(photos, line, x0 - m, y0 - m, (side, side), (PIECE_PIXELS, PIECE_PIXELS))
             Image.fromarray(picture).save(model / "materials" / "textures" / f"{name}.jpg", quality=JPEG_QUALITY)
-            uv = MARGIN / PIECE_PIXELS
-            (model / "meshes" / f"{name}.obj").write_text(square_mesh(x0, y0, x0 + PIECE, y0 + PIECE, uv, 1 - uv))
+            uv = (MARGIN / PIECE_PIXELS, 1 - MARGIN / PIECE_PIXELS)
+            (model / "meshes" / f"{name}.obj").write_text(rectangle_mesh(x0, y0, x0 + PIECE, y0 + PIECE, uv, uv))
             names.append(name)
 
     print("  dış zemin", flush=True)
@@ -361,10 +445,27 @@ def main() -> None:
         )
         for name, (file, size, mean, _) in PHOTOS.items()
     }
-    Image.fromarray(paint(far, line, 0.0, 0.0, FAR, FAR_PIXELS, detailed=False)).save(
-        model / "materials" / "textures" / "zemin_dis.jpg", quality=JPEG_QUALITY
+    far_file = model / "materials" / "textures" / "zemin_dis.jpg"
+    Image.fromarray(paint(far, line, 0.0, 0.0, (FAR, FAR), (FAR_PIXELS, FAR_PIXELS), detailed=False)).save(
+        far_file, quality=JPEG_QUALITY
     )
-    (model / "meshes" / "zemin_dis.obj").write_text(frame_mesh(ax, ay))
+    far_picture = np.asarray(Image.open(far_file).convert("RGB"))  # as saved: what the graphics card gets
+
+    band = band_pieces(ax, ay)
+    detailed_area = (ax, ay, ax + SIZE, ay + SIZE)
+    m = MARGIN * metres_per_pixel
+    for k, (name, (x0, y0, x1, y1)) in enumerate(band, 1):
+        print(f"  geçiş şeridi parçası {k}/{len(band)}", flush=True)
+        pixels = (round((x1 - x0) / metres_per_pixel) + 2 * MARGIN, round((y1 - y0) / metres_per_pixel) + 2 * MARGIN)
+        size = (x1 - x0 + 2 * m, y1 - y0 + 2 * m)
+        picture = paint(photos, line, x0 - m, y0 - m, size, pixels)
+        picture = into_far(picture, far_picture, x0 - m, y0 - m, size, detailed_area)
+        Image.fromarray(picture).save(model / "materials" / "textures" / f"{name}.jpg", quality=JPEG_QUALITY)
+        u, v = (MARGIN / pixels[0], 1 - MARGIN / pixels[0]), (MARGIN / pixels[1], 1 - MARGIN / pixels[1])
+        (model / "meshes" / f"{name}.obj").write_text(rectangle_mesh(x0, y0, x1, y1, u, v))
+        names.append(name)
+
+    (model / "meshes" / "zemin_dis.obj").write_text(frame_mesh(ax - BLEND, ay - BLEND, SIZE + 2 * BLEND))
     names.append("zemin_dis")
 
     visuals = "\n".join(visual(name, model_name) for name in names)
@@ -396,7 +497,7 @@ def main() -> None:
 """,
         encoding="utf-8",
     )
-    print(f"zemin üretildi: {model} ({n * n} parça + dış zemin)")
+    print(f"zemin üretildi: {model} ({n * n} parça + {len(band)} geçiş şeridi parçası + dış zemin)")
 
 
 if __name__ == "__main__":

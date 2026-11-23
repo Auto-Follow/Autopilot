@@ -256,6 +256,206 @@
           <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_4_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
         </material>
       </visual>
+      <visual name="zemin_gecis_guney_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_guney_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_guney_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_kuzey_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_kuzey_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_kuzey_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_guney_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_guney_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_guney_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_kuzey_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_kuzey_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_kuzey_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_guney_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_guney_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_guney_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_kuzey_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_kuzey_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_kuzey_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_guney_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_guney_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_guney_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_kuzey_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_kuzey_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_kuzey_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_guney_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_guney_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_guney_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_kuzey_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_kuzey_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_kuzey_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_bati_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_bati_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_bati_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_dogu_0">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_dogu_0.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_dogu_0.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_bati_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_bati_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_bati_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_dogu_1">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_dogu_1.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_dogu_1.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_bati_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_bati_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_bati_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_dogu_2">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_dogu_2.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_dogu_2.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_bati_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_bati_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_bati_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_dogu_3">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_dogu_3.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_dogu_3.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_bati_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_bati_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_bati_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="zemin_gecis_dogu_4">
+        <cast_shadows>false</cast_shadows>
+        <geometry><mesh><uri>model://zemin/meshes/zemin_gecis_dogu_4.obj</uri></mesh></geometry>
+        <material>
+          <ambient>1 1 1 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.03 0.03 0.03 1</specular>
+          <pbr><metal><albedo_map>model://zemin/materials/textures/zemin_gecis_dogu_4.jpg</albedo_map><metalness>0</metalness><roughness>0.95</roughness></metal></pbr>
+        </material>
+      </visual>
       <visual name="zemin_dis">
         <cast_shadows>false</cast_shadows>
         <geometry><mesh><uri>model://zemin/meshes/zemin_dis.obj</uri></mesh></geometry>
