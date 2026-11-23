@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes the worlds in tez/sim/worlds/, the models in tez/sim/models/ and the airframes in tez/sim/airframes/
 # visible to PX4 and builds the Gazebo plugins in tez/sim/plugins/, so that `make px4_sitl gz_<model>_<world>`
-# works. Puts the short commands of tez/sim/komutlar/ (sim-ac, sim-kalk, sim-rota ...) into ~/.local/bin, so that
+# works. Puts the short commands of tez/sim/komutlar/ (sim-rota, sim-dur, sim-kayit ...) into ~/.local/bin, so that
 # they run in every terminal, from any folder. Run after cloning the repository and building PX4 once
 # (make px4_sitl), and after every `git pull`.
 set -e

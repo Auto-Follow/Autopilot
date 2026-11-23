@@ -1,24 +1,17 @@
-"""The short commands of tez/sim/komutlar (sim-ac, sim-kalk, sim-rota ...) and the part of kur.sh that links them
+"""The short commands of tez/sim/komutlar (sim-rota, sim-dur, sim-kayit ...) and the part of kur.sh that links them
 into ~/.local/bin.
 
 The commands run as programs, against stand-ins: a copy of a command (or of kur.sh) in a small made-up repository
 (its own worlds, route files and PX4 build), and small programs in place of make, gz, px4-commander, python3 and
 cmake that write down how they were called. Nothing of the simulation, of PX4 or of the real repository is started
 or changed. HOME is a temporary folder in every run, so the real ~/.local/bin is never written into.
-
-The Gazebo sim-ac closes is played by fake_make and fake_gz: they behave as PX4's make and gz sim do with signals,
-and carry the mark of the test's own sim-ac, which no process of the user has.
 """
 
 import os
 import re
 import shutil
-import signal
 import subprocess
-import sys
-import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -29,7 +22,7 @@ SIM = Path(sim_ortak.__file__).resolve().parent
 COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
 # The commands with a help of their own; the others pass --help on to their Python script
-OWN_HELP = ["sim-ac", "sim-dur", "sim-in", "sim-kalk", "sim-kur", "sim-rota", "sim-test"]
+OWN_HELP = ["sim-dur", "sim-kur", "sim-rota", "sim-test"]
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {"sim-kayit": "gercek_degerler.py", "sim-konum": "konum_paylas.py", "sim-yon": "yon_paylas.py"}
 
@@ -119,432 +112,8 @@ def test_the_commands_find_the_repository_through_their_links(tmp_path):
     """kur.sh links them into ~/.local/bin; run from there they still use the files of the repository."""
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    for name in ("sim-ac", "sim-rota"):
-        (bin_folder / name).symlink_to(COMMANDS / name)
-    worlds = " ".join(sorted(path.stem for path in (SIM / "worlds").glob("*.sdf")))
-    assert f"Var olan dünyalar: {worlds}\n" in run(bin_folder / "sim-ac", "--help", home=tmp_path / "home").stdout
+    (bin_folder / "sim-rota").symlink_to(COMMANDS / "sim-rota")
     assert "  takip_testi: yerinde duz " in run(bin_folder / "sim-rota", "--help", home=tmp_path / "home").stdout
-
-
-# --- sim-ac ---------------------------------------------------------------------------------------------------------
-
-
-def test_sim_ac_stops_on_a_world_that_does_not_exist(tmp_path):
-    recorder(tmp_path / "bin" / "make", tmp_path / "make.log")
-    result = run(COMMANDS / "sim-ac", "yok_boyle_dunya", home=tmp_path / "home", stubs=tmp_path / "bin")
-    assert result.returncode == 1
-    worlds = " ".join(sorted(path.stem for path in (SIM / "worlds").glob("*.sdf")))
-    assert result.stdout.startswith('HATA: "yok_boyle_dunya" adında bir dünya yok')
-    assert f"Var olan dünyalar: {worlds}\n" in result.stdout
-    assert calls(tmp_path / "make.log") == []
-
-
-@pytest.fixture
-def repo_with_worlds(tmp_path: Path) -> Path:
-    """Two worlds; only duz_alan is linked into PX4's folder (as kur.sh does)."""
-    repo = made_up_repo(tmp_path / "repo", "sim-ac")
-    shutil.copy2(SIM / "surecler.sh", repo / "tez" / "sim" / "surecler.sh")
-    (repo / "tez" / "sim" / "worlds").mkdir()
-    (repo / "Tools" / "simulation" / "gz" / "worlds").mkdir(parents=True)
-    for world in ("duz_alan", "orman"):
-        (repo / "tez" / "sim" / "worlds" / f"{world}.sdf").write_text("<sdf/>")
-    (repo / "Tools" / "simulation" / "gz" / "worlds" / "duz_alan.sdf").symlink_to(
-        repo / "tez" / "sim" / "worlds" / "duz_alan.sdf"
-    )
-    recorder(tmp_path / "bin" / "make", tmp_path / "make.log")
-    return repo
-
-
-def test_sim_ac_lists_the_worlds_of_tez_sim(repo_with_worlds, tmp_path):
-    result = run(command_of(repo_with_worlds, "sim-ac"), "dag", home=tmp_path / "home", stubs=tmp_path / "bin")
-    assert result.returncode == 1
-    assert "Var olan dünyalar: duz_alan orman\n" in result.stdout
-
-
-def test_sim_ac_asks_for_kur_sh_when_a_world_is_not_linked_yet(repo_with_worlds, tmp_path):
-    result = run(command_of(repo_with_worlds, "sim-ac"), "orman", home=tmp_path / "home", stubs=tmp_path / "bin")
-    assert result.returncode == 1
-    assert "orman dünyası PX4'e henüz tanıtılmamış" in result.stdout
-    assert f"  bash {repo_with_worlds}/tez/sim/kur.sh\n" in result.stdout
-    assert calls(tmp_path / "make.log") == []
-
-
-def test_sim_ac_runs_the_make_target_of_px4_in_the_root_of_the_repository(repo_with_worlds, tmp_path):
-    sim_ac = command_of(repo_with_worlds, "sim-ac")
-    result = run(sim_ac, home=tmp_path / "home", stubs=tmp_path / "bin")
-    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")  # no Gazebo was left to close
-    folder, _, *args = calls(tmp_path / "make.log")
-    assert folder == str(repo_with_worlds)
-    assert args == ["px4_sitl", "gz_x500_kamera_35_duz_alan"]
-    # the drone of the make target is the model of the airframe, and the default world the one of sim_ortak.py
-    airframe = (SIM / "airframes" / "22001_gz_x500_kamera_35").read_text()
-    assert "PX4_SIM_MODEL=${PX4_SIM_MODEL:=x500_kamera_35}" in airframe
-    assert 'WORLD="${1:-' + sim_ortak.WORLD + '}"' in (COMMANDS / "sim-ac").read_text()
-    # more words go to make as they are
-    assert run(sim_ac, "duz_alan", "HEADLESS=1", home=tmp_path / "home", stubs=tmp_path / "bin").returncode == 0
-    assert calls(tmp_path / "make.log")[2:] == ["px4_sitl", "gz_x500_kamera_35_duz_alan", "HEADLESS=1"]
-
-
-# --- Gazebo, as PX4 starts it ---------------------------------------------------------------------------------------
-
-
-def wait_for(condition: Callable[[], bool], seconds: float = 10) -> None:
-    """Waits until condition is true: a process starts, or ends after a signal, a moment after it was asked to."""
-    end = time.monotonic() + seconds
-    while not condition():
-        assert time.monotonic() < end, "beklenen olmadı"
-        time.sleep(0.05)
-
-
-def session_of(pid: int) -> int | None:
-    """The session of a process (field 6 of /proc/<pid>/stat), or None if there is no such process."""
-    try:
-        return int((Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[3])
-    except (OSError, IndexError, ValueError):
-        return None
-
-
-def runs(pid: int) -> bool:
-    """Whether the process runs (a zombie has ended)."""
-    try:
-        return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError:
-        return False
-
-
-def fake_gz(path: Path, log: Path, ends_on_ctrl_c: bool = True) -> Path:
-    """Gazebo's gz as PX4 runs it (gz sim ... -s <world>, gz sim -g) and as it behaves: it writes "<pid> start <its
-    words>" into log and runs until SIGINT or SIGTERM ("<pid> INT", "<pid> TERM"). SIGHUP does not end it: gz sim's
-    Ruby acts on it only when the server has ended. ends_on_ctrl_c=False: SIGINT and SIGTERM do not end it either,
-    only SIGKILL does."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        f"#!{sys.executable} -I\n"
-        "import os, signal, sys, time\n"
-        "def write(text):\n"
-        f"    with open({str(log)!r}, 'a') as log:\n"
-        "        log.write(f'{os.getpid()} {text}\\n')\n"
-        "def end(number, frame):\n"
-        "    write(signal.Signals(number).name.removeprefix('SIG'))\n"
-        "    sys.exit(0)\n"
-        "signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
-        "for number in (signal.SIGINT, signal.SIGTERM):\n"
-        f"    signal.signal(number, {'end' if ends_on_ctrl_c else 'signal.SIG_IGN'})\n"
-        "write('start ' + ' '.join(sys.argv[1:]))\n"
-        "while True:\n"
-        "    time.sleep(0.05)\n"
-    )
-    path.chmod(0o755)
-    return path
-
-
-def fake_make(path: Path, log: Path) -> Path:
-    """make px4_sitl gz_x500_kamera_35_<world> as PX4 runs it: it writes "<pid> <SIM_AC_KIMLIGI>" into log, starts
-    Gazebo in the background as px4-rc.gzsim does (gz from the PATH: the world, given last, and the window), and runs
-    as PX4 until a signal ends it; or, once <log>.bitir is there, ends with 2 (an error)."""
-    return stub(
-        path,
-        f"echo \"$$ $SIM_AC_KIMLIGI\" > '{log}'\n"
-        'gz sim --verbose=1 -r -s "$PWD/Tools/simulation/gz/worlds/${2##*_35_}.sdf" &\n'
-        "gz sim -g > /dev/null 2>&1 &\n"
-        f"while [ ! -e '{log}.bitir' ]; do sleep 0.05; done\n"
-        "exit 2",
-    )
-
-
-def gazebo_events(log: Path) -> dict[int, list[str]]:
-    """What each fake gz wrote, by its pid: "start <its words>", then the signal that ended it."""
-    events: dict[int, list[str]] = {}
-    for line in calls(log):
-        pid, _, text = line.partition(" ")
-        events.setdefault(int(pid), []).append(text)
-    return events
-
-
-def start_gazebo(
-    gz: Path, log: Path, args: Sequence[str], env: Mapping[str, str] | None = None, cwd: Path | None = None
-) -> subprocess.Popen:
-    """A fake gz no sim-ac started, in a session of its own (another terminal); returned once it runs."""
-    process = subprocess.Popen(
-        [str(gz), *args],
-        env={"PATH": "/usr/bin:/bin", **(env or {})},
-        cwd=cwd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    wait_for(lambda: process.pid in gazebo_events(log))
-    return process
-
-
-def said_pids(text: str, message: str) -> set[int]:
-    """The pids close_gazebo (surecler.sh) named after <message>: "<message> (pid 12 34); kapatılıyor." """
-    match = re.search(re.escape(message) + r" \(pid ([\d ]+)\); kapatılıyor\.\n", text)
-    assert match, text
-    return {int(pid) for pid in match.group(1).split()}
-
-
-class SimAc:
-    """sim-ac of a made-up repository (repo_with_worlds), started as a terminal starts a program (a session of its
-    own), with fake_make in place of make and fake_gz in place of gz."""
-
-    def __init__(self, repo: Path, tmp_path: Path) -> None:
-        self.repo = repo
-        self.tmp = tmp_path
-        self.make_log = tmp_path / "make.log"
-        self.gz_log = tmp_path / "gz.log"
-        self.gz = fake_gz(tmp_path / "bin" / "gz", self.gz_log)
-        fake_make(tmp_path / "bin" / "make", self.make_log)
-        self.world = repo / "Tools" / "simulation" / "gz" / "worlds" / "duz_alan.sdf"  # as PX4 gives it
-        self.out = tmp_path / "sim-ac.out"
-        self.process: subprocess.Popen | None = None
-        self.others: list[subprocess.Popen] = []
-
-    def start(self) -> list[int]:
-        """Starts sim-ac; returns the pids of its Gazebo (the world and the window) once both run."""
-        with self.out.open("w") as out:
-            self.process = subprocess.Popen(
-                [str(command_of(self.repo, "sim-ac"))],
-                env={"HOME": str(self.tmp / "home"), "PATH": f"{self.tmp / 'bin'}:/usr/bin:/bin"},
-                stdout=out,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
-        wait_for(lambda: len(gazebo_events(self.gz_log)) == 2)
-        return sorted(gazebo_events(self.gz_log))
-
-    def make(self) -> tuple[int, str]:
-        """The pid of make and the mark it got (SIM_AC_KIMLIGI)."""
-        pid, mark = self.make_log.read_text().split()
-        return int(pid), mark
-
-    def other(self, *args: str, env: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
-        """A Gazebo sim-ac did not start (start_gazebo), stopped at the end of the test; its pid."""
-        process = start_gazebo(self.gz, self.gz_log, args, env, cwd)
-        self.others.append(process)
-        return process.pid
-
-    def end(self) -> int:
-        """How sim-ac ended: its exit code, or minus the signal that ended it."""
-        assert self.process is not None
-        return self.process.wait(timeout=30)
-
-    def output(self) -> str:
-        return self.out.read_text()
-
-    def stop(self) -> None:
-        """Ends whatever the test left: what runs in sim-ac's session, and the other Gazebos."""
-        if self.process is not None:
-            for entry in Path("/proc").iterdir():
-                if entry.name.isdigit() and session_of(int(entry.name)) == self.process.pid:
-                    with suppress(ProcessLookupError):
-                        os.kill(int(entry.name), signal.SIGKILL)
-            with suppress(subprocess.TimeoutExpired):
-                self.process.wait(timeout=5)
-        for process in self.others:
-            process.kill()
-            process.wait()
-
-
-@pytest.fixture
-def sim_ac(repo_with_worlds: Path, tmp_path: Path) -> Iterator[SimAc]:
-    made = SimAc(repo_with_worlds, tmp_path)
-    yield made
-    made.stop()
-
-
-@pytest.mark.parametrize(
-    ("how", "ended"),
-    [
-        ("HUP", -signal.SIGHUP),  # the terminal was closed or broke down: Gazebo goes on unless sim-ac closes it
-        ("INT", -signal.SIGINT),  # Ctrl+C: Gazebo gets it too
-        ("TERM", -signal.SIGTERM),
-        ("make TERM", 128 + signal.SIGTERM),  # only make ended: Gazebo got nothing
-        ("make KILL", 128 + signal.SIGKILL),
-        ("make exits", 2),  # an error
-    ],
-)
-def test_sim_ac_closes_its_gazebo_however_make_ends(sim_ac, how, ended):
-    gazebo = sim_ac.start()
-    if how in ("HUP", "INT", "TERM"):
-        os.killpg(sim_ac.process.pid, signal.Signals[f"SIG{how}"])  # to the program and all it started
-    elif how == "make exits":
-        (sim_ac.tmp / "make.log.bitir").touch()
-    else:
-        os.kill(sim_ac.make()[0], signal.Signals[f"SIG{how.split()[1]}"])
-    assert sim_ac.end() == ended
-    assert not any(runs(pid) for pid in gazebo)
-    events = gazebo_events(sim_ac.gz_log)
-    if how in ("INT", "TERM"):
-        assert all(events[pid][1:] == [how] for pid in gazebo)  # it ended by itself, or by sim-ac's Ctrl+C
-    else:
-        assert all(events[pid][1:] == ["INT"] for pid in gazebo)  # sim-ac's Ctrl+C
-        assert said_pids(sim_ac.output(), "Gazebo hâlâ açık") == set(gazebo)
-        assert sim_ac.output().endswith("; kapatılıyor.\nGazebo kapandı.\n")
-
-
-def test_sim_ac_leaves_the_gazebo_of_others_alone(sim_ac):
-    gazebo = sim_ac.start()
-    _, mark = sim_ac.make()
-    others = [
-        sim_ac.other("sim", "--verbose=1", "-r", "-s", str(sim_ac.world)),  # another sim of the same world
-        sim_ac.other("sim", "-g", env={"SIM_AC_KIMLIGI": "baska-bir-sim-ac"}),  # the window of another sim-ac
-        # this sim-ac's mark, another world
-        sim_ac.other(
-            "sim", "-r", "-s", str(sim_ac.repo / "tez" / "sim" / "worlds" / "orman.sdf"), env={"SIM_AC_KIMLIGI": mark}
-        ),
-        sim_ac.other("topic", "-e", "-t", "/world/duz_alan/clock", env={"SIM_AC_KIMLIGI": mark}),  # gz, not Gazebo
-        sim_ac.other("service", "-s", str(sim_ac.world), env={"SIM_AC_KIMLIGI": mark}),  # as PX4's gz service -s ...
-        sim_ac.other("sim", "--versions", env={"SIM_AC_KIMLIGI": mark}),  # gz sim, but neither world nor window
-    ]
-    os.killpg(sim_ac.process.pid, signal.SIGHUP)
-    assert sim_ac.end() == -signal.SIGHUP
-    assert not any(runs(pid) for pid in gazebo)
-    assert said_pids(sim_ac.output(), "Gazebo hâlâ açık") == set(gazebo)
-    events = gazebo_events(sim_ac.gz_log)
-    assert all(runs(pid) and len(events[pid]) == 1 for pid in others)
-
-
-def test_sim_ac_finds_its_world_also_when_gazebo_was_given_it_from_its_folder(sim_ac):
-    """gz sim ... -s <world> with the world named from Gazebo's own folder (read through /proc/<pid>/cwd) is a Gazebo of
-    that world all the same."""
-    gazebo = sim_ac.start()
-    _, mark = sim_ac.make()
-    from_folder = sim_ac.other("sim", "-r", "-s", "duz_alan.sdf", env={"SIM_AC_KIMLIGI": mark}, cwd=sim_ac.world.parent)
-    os.killpg(sim_ac.process.pid, signal.SIGHUP)
-    assert sim_ac.end() == -signal.SIGHUP
-    assert said_pids(sim_ac.output(), "Gazebo hâlâ açık") == {*gazebo, from_folder}
-    assert not any(runs(pid) for pid in (*gazebo, from_folder))
-    assert gazebo_events(sim_ac.gz_log)[from_folder][1:] == ["INT"]
-
-
-def test_sim_ac_kills_a_gazebo_that_does_not_end_on_ctrl_c(sim_ac):
-    surecler = sim_ac.repo / "tez" / "sim" / "surecler.sh"
-    text = surecler.read_text()
-    assert "\nGZ_WAIT=5  # [s]" in text
-    surecler.write_text(text.replace("\nGZ_WAIT=5  # [s]", "\nGZ_WAIT=1  # [s]"))  # the test waits 1 s, not 5
-    fake_gz(sim_ac.gz, sim_ac.gz_log, ends_on_ctrl_c=False)
-    gazebo = sim_ac.start()
-    started = time.monotonic()
-    os.killpg(sim_ac.process.pid, signal.SIGHUP)
-    assert sim_ac.end() == -signal.SIGHUP
-    assert 1 <= time.monotonic() - started < 5
-    wait_for(lambda: not any(runs(pid) for pid in gazebo))
-    killed = re.search(
-        r"\nNOT: Gazebo 1 saniyede kapanmadı; zorla kapatıldı \(SIGKILL\): pid ([\d ]+)\n$", sim_ac.output()
-    )
-    assert killed and {int(pid) for pid in killed.group(1).split()} == set(gazebo)
-
-
-def test_the_gazebo_of_px4_is_found_as_px4_starts_it_and_closed_as_gz_closes_its_own():
-    """What surecler.sh takes from PX4 and Gazebo: PX4 gives the world last and the window -g (px4-rc.gzsim, in the
-    background); gz writes its words as one title (one word of /proc/<pid>/cmdline) over the longer words it replaces,
-    so its environment stays; gz sim waits 5 s after Ctrl+C before it kills its own server and window."""
-    gzsim = (SIM.parent.parent / "ROMFS" / "px4fmu_common" / "init.d-posix" / "px4-rc.gzsim").read_text()
-    assert '-r -s "${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf" &\n' in gzsim
-    assert "${gz_command} ${gz_sub_command} -g > /dev/null 2>&1 &\n" in gzsim
-    assert re.search(r"^GZ_WAIT=5  # \[s\]", (SIM / "surecler.sh").read_text(), re.MULTILINE)
-    gz, cmdsim = Path("/usr/bin/gz"), Path("/usr/lib/ruby/gz/cmdsim8.rb")
-    if not (gz.exists() and cmdsim.exists()):
-        pytest.skip("Gazebo Harmonic kurulu değil")
-    assert gz.read_text().startswith("#!/usr/bin/env ruby\n")
-    assert "Process.setproctitle(\"gz #{ARGV.join(' ')}\")" in gz.read_text()
-    assert 'self.killProcess(serverPid, "Gazebo Sim Server", 5.0)' in cmdsim.read_text()
-
-
-# --- sim-kalk -------------------------------------------------------------------------------------------------------
-
-
-@pytest.fixture
-def repo_for_takeoff(tmp_path: Path) -> Path:
-    return made_up_repo(tmp_path / "repo", "sim-kalk")
-
-
-def commander(repo: Path, log: Path, exit_code: int = 0, says: str = "") -> Path:
-    """PX4's client program (build/px4_sitl_default/bin/px4-commander), as a recorder."""
-    return recorder(repo / "build" / "px4_sitl_default" / "bin" / "px4-commander", log, exit_code, says)
-
-
-def test_sim_kalk_says_what_to_do_when_px4_is_not_built(repo_for_takeoff, tmp_path):
-    result = run(command_of(repo_for_takeoff, "sim-kalk"), home=tmp_path / "home")
-    assert result.returncode == 1
-    assert result.stdout.startswith("HATA: PX4 derlenmemiş")
-    assert "sim-ac" in result.stdout
-
-
-def test_sim_kalk_sends_takeoff_and_reminds_of_qgroundcontrol(repo_for_takeoff, tmp_path):
-    log = tmp_path / "commander.log"
-    commander(repo_for_takeoff, log)
-    result = run(command_of(repo_for_takeoff, "sim-kalk"), home=tmp_path / "home")
-    assert result.returncode == 0
-    assert calls(log)[2:] == ["takeoff"]
-    assert "Preflight Fail: No connection to the GCS" in result.stdout
-    # PX4's client reads --instance N only before the command
-    assert run(command_of(repo_for_takeoff, "sim-kalk"), "--instance", "1", home=tmp_path / "home").returncode == 0
-    assert calls(log)[2:] == ["--instance", "1", "takeoff"]
-
-
-def test_sim_kalk_shows_what_px4_said_when_it_was_not_reached(repo_for_takeoff, tmp_path):
-    # PX4's client, when no PX4 runs: this line and the exit code of PX4_ERROR (-1)
-    commander(repo_for_takeoff, tmp_path / "commander.log", 255, "ERROR [px4] PX4 server not running")
-    result = run(command_of(repo_for_takeoff, "sim-kalk"), home=tmp_path / "home")
-    assert result.returncode == 1
-    assert "ERROR [px4] PX4 server not running\n" in result.stdout
-    assert "HATA: komut PX4'e ulaşmadı" in result.stdout
-
-
-def test_sim_kalk_names_the_take_off_height_of_the_airframe():
-    airframe = (SIM / "airframes" / "22001_gz_x500_kamera_35").read_text()
-    height = re.search(r"^param set-default MIS_TAKEOFF_ALT (\S+)", airframe, re.MULTILINE).group(1)
-    text = (COMMANDS / "sim-kalk").read_text()
-    assert f"MIS_TAKEOFF_ALT {height} m" in text
-    assert set(re.findall(r"(?<!~)\b(\d+) m'ye", text)) == {height}  # all but QGroundControl's "~3 m"
-
-
-# --- sim-in ---------------------------------------------------------------------------------------------------------
-
-
-@pytest.fixture
-def repo_for_landing(tmp_path: Path) -> Path:
-    return made_up_repo(tmp_path / "repo", "sim-in")
-
-
-def test_sim_in_says_what_to_do_when_px4_is_not_built(repo_for_landing, tmp_path):
-    result = run(command_of(repo_for_landing, "sim-in"), home=tmp_path / "home")
-    assert result.returncode == 1
-    assert result.stdout.startswith("HATA: PX4 derlenmemiş")
-    assert "sim-ac" in result.stdout
-
-
-def test_sim_in_sends_land(repo_for_landing, tmp_path):
-    log = tmp_path / "commander.log"
-    commander(repo_for_landing, log)
-    result = run(command_of(repo_for_landing, "sim-in"), home=tmp_path / "home")
-    assert (result.returncode, result.stderr) == (0, "")
-    assert calls(log)[2:] == ["land"]
-    assert result.stdout == (
-        "İniş komutu gönderildi: dron bulunduğu yere iner. İnmezse nedeni sim terminalinde ve QGroundControl'de "
-        "yazar.\n"
-    )
-    # PX4's client reads --instance N only before the command
-    assert run(command_of(repo_for_landing, "sim-in"), "--instance", "1", home=tmp_path / "home").returncode == 0
-    assert calls(log)[2:] == ["--instance", "1", "land"]
-
-
-def test_sim_in_shows_what_px4_said_when_it_was_not_reached(repo_for_landing, tmp_path):
-    commander(repo_for_landing, tmp_path / "commander.log", 255, "ERROR [px4] PX4 server not running")
-    result = run(command_of(repo_for_landing, "sim-in"), home=tmp_path / "home")
-    assert result.returncode == 1
-    assert "ERROR [px4] PX4 server not running\n" in result.stdout
-    assert "HATA: komut PX4'e ulaşmadı" in result.stdout
-    assert "sim-ac" in result.stdout
-
-
-def test_sim_in_lands_where_the_drone_is():
-    """PX4's commander land: VEHICLE_CMD_NAV_LAND with no place in it, which lands where the drone is."""
-    commander_cpp = (SIM.parent.parent / "src" / "modules" / "commander" / "Commander.cpp").read_text()
-    land = commander_cpp[commander_cpp.index('if (!strcmp(argv[0], "land")) {') :]
-    assert land.split("}")[0].split("\n")[1].strip() == "send_vehicle_command(vehicle_command_s::VEHICLE_CMD_NAV_LAND);"
 
 
 # --- sim-rota -------------------------------------------------------------------------------------------------------
@@ -839,20 +408,20 @@ def test_kur_sh_run_again_changes_nothing(repo_to_set_up, tmp_path):
 def test_kur_sh_leaves_a_file_or_a_link_of_the_same_name_alone(repo_to_set_up, tmp_path):
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    other = tmp_path / "other_clone" / "tez" / "sim" / "komutlar" / "sim-kalk"
+    other = tmp_path / "other_clone" / "tez" / "sim" / "komutlar" / "sim-kare"
     stub(other, "echo other")
-    (bin_folder / "sim-kalk").symlink_to(other)  # another clone of the repository
+    (bin_folder / "sim-kare").symlink_to(other)  # another clone of the repository
     (bin_folder / "sim-test").write_text("a program of the user\n")
-    (bin_folder / "sim-ac").symlink_to("/nowhere/a/tool/of/the/user")  # broken, but not a short command
+    (bin_folder / "sim-dur").symlink_to("/nowhere/a/tool/of/the/user")  # broken, but not a short command
     before = links(bin_folder)
     result = set_up(repo_to_set_up, tmp_path)
     assert result.returncode == 0
     after = links(bin_folder)
     assert {name: after[name] for name in before} == before
-    assert f"ATLANDI sim-kalk: {bin_folder}/sim-kalk başka bir yeri gösteriyor ({other}); dokunulmadı." in result.stdout
-    assert f"(rm {bin_folder}/sim-kalk)" in result.stdout
+    assert f"ATLANDI sim-kare: {bin_folder}/sim-kare başka bir yeri gösteriyor ({other}); dokunulmadı." in result.stdout
+    assert f"(rm {bin_folder}/sim-kare)" in result.stdout
     assert f"ATLANDI sim-test: {bin_folder}'de bu adla bir dosya var; dokunulmadı" in result.stdout
-    assert "ATLANDI sim-ac: " in result.stdout
+    assert "ATLANDI sim-dur: " in result.stdout
     installed = [name for name in NAMES if name not in before]
     assert f"--help): {' '.join(installed)}\n" in result.stdout
     assert all(after[name] == str(command_of(repo_to_set_up, name)) for name in installed)
@@ -861,7 +430,7 @@ def test_kur_sh_leaves_a_file_or_a_link_of_the_same_name_alone(repo_to_set_up, t
 def test_kur_sh_removes_broken_links_of_short_commands_only(repo_to_set_up, tmp_path):
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    removed = ["sim-baslat", "sim-kapat"]  # commands that were removed (Adım 36)
+    removed = ["sim-ac", "sim-baslat", "sim-in", "sim-kalk", "sim-kapat"]  # commands that were removed (Adım 36, 40)
     assert not any(command_of(repo_to_set_up, name).exists() for name in removed)
     for name in removed:
         (bin_folder / name).symlink_to(command_of(repo_to_set_up, name))

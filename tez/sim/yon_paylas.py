@@ -61,7 +61,7 @@ from sim_ortak import (
 NAME = b"AF_LOS"
 DATA_SIZE = 58  # how many numbers a DEBUG_FLOAT_ARRAY carries; the follow mode reads the first six
 # [s] of real time between two looks at whether the world runs (follow_clock). PX4 is started again by hand (Ctrl+C,
-# then sim-ac), which takes longer than this.
+# then make again), which takes longer than this.
 WORLD_LOOK = 0.5
 
 # The places at one moment: time of the simulation [s], place and rotation of the drone model, hip of the person.

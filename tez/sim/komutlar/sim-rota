@@ -37,7 +37,9 @@ if [ -n "$SECTION" ] && ! sections "$ROUTES/$ROUTE.txt" | grep -qxF -- "$SECTION
 fi
 # gz topic -p sends into the void, and ends with 0, when no simulation runs: look for the plugin's topic first
 if ! gz topic -l | grep -qxF "$TOPIC"; then
-    echo "HATA: sim açık değil ($TOPIC topic'i yok). Önce başka bir terminalde sim-ac çalıştırın;"
+    echo "HATA: sim açık değil ($TOPIC topic'i yok). Önce başka bir terminalde simi açın:"
+    echo "  cd $REPO"
+    echo "  make px4_sitl gz_x500_kamera_35_duz_alan"
     echo "Gazebo penceresinde insan görününce yeniden sim-rota."
     exit 1
 fi
