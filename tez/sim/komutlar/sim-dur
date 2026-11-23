@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# sim-dur: açık simde insanı yerinde durdurur; yürüdüğü rotayı keser.
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin. (Every
+# command finds it; this one needs no file of it.)
+# shellcheck disable=SC2034
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+# Read by the plugin InsanHareket of the actor insan. A command on it (Teleop's) takes over from the route, which is
+# dropped, and speed 0 makes the person finish the step and stand (InsanHareket.cpp, OnCommand and PreUpdate).
+# Not cmd_yon: its speed 0 (a key let go) leaves a route as it is. Not an empty route name: no file has it.
+TOPIC=/model/insan/cmd_vel
+
+if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
+    echo "Kullanım: sim-dur"
+    echo "Açık simde insanı durdurur: yürüdüğü rotayı keser, insan adımını bitirip yerinde durur (Gazebo'nun"
+    echo "Teleop'undaki Stop gibi). Rota kaldığı yerden sürmez; yeniden yürütmek için: sim-rota <rota> [bölüm]"
+    echo "Panel çalışmasa da kullanılır."
+    exit 0
+fi
+if [ $# -gt 0 ]; then
+    echo "HATA: sim-dur bir şey almaz (verilen: $*)."
+    echo "Kullanım: sim-dur"
+    exit 1
+fi
+# gz topic -p sends into the void, and ends with 0, when no simulation runs: look for the plugin's topic first
+if ! gz topic -l | grep -qxF "$TOPIC"; then
+    echo "HATA: sim açık değil ($TOPIC topic'i yok). Önce başka bir terminalde sim-ac çalıştırın;"
+    echo "Gazebo penceresinde insan görününce yeniden sim-dur."
+    exit 1
+fi
+gz topic -t "$TOPIC" -m gz.msgs.Twist -p "linear: {x: 0} angular: {z: 0}"
+echo "Gönderildi: insan durur, rota kesildi. Yeniden yürütmek için: sim-rota <rota> [bölüm]"

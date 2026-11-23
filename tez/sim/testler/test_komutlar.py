@@ -32,7 +32,7 @@ SIM = Path(sim_ortak.__file__).resolve().parent
 COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
 # The commands with a help of their own; the others pass --help on to their Python script
-OWN_HELP = ["sim-ac", "sim-baslat", "sim-kalk", "sim-kapat", "sim-kur", "sim-rota", "sim-test"]
+OWN_HELP = ["sim-ac", "sim-baslat", "sim-dur", "sim-in", "sim-kalk", "sim-kapat", "sim-kur", "sim-rota", "sim-test"]
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {"sim-kayit": "gercek_degerler.py", "sim-konum": "konum_paylas.py", "sim-yon": "yon_paylas.py"}
 
@@ -235,6 +235,52 @@ def test_sim_kalk_names_the_take_off_height_of_the_airframe():
     assert set(re.findall(r"(?<!~)\b(\d+) m'ye", text)) == {height}  # all but QGroundControl's "~3 m"
 
 
+# --- sim-in ---------------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def repo_for_landing(tmp_path: Path) -> Path:
+    return made_up_repo(tmp_path / "repo", "sim-in")
+
+
+def test_sim_in_says_what_to_do_when_px4_is_not_built(repo_for_landing, tmp_path):
+    result = run(command_of(repo_for_landing, "sim-in"), home=tmp_path / "home")
+    assert result.returncode == 1
+    assert result.stdout.startswith("HATA: PX4 derlenmemiş")
+    assert "sim-ac" in result.stdout
+
+
+def test_sim_in_sends_land(repo_for_landing, tmp_path):
+    log = tmp_path / "commander.log"
+    commander(repo_for_landing, log)
+    result = run(command_of(repo_for_landing, "sim-in"), home=tmp_path / "home")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert calls(log)[2:] == ["land"]
+    assert result.stdout == (
+        "İniş komutu gönderildi: dron bulunduğu yere iner. İnmezse nedeni sim terminalinde ve QGroundControl'de "
+        "yazar.\n"
+    )
+    # PX4's client reads --instance N only before the command
+    assert run(command_of(repo_for_landing, "sim-in"), "--instance", "1", home=tmp_path / "home").returncode == 0
+    assert calls(log)[2:] == ["--instance", "1", "land"]
+
+
+def test_sim_in_shows_what_px4_said_when_it_was_not_reached(repo_for_landing, tmp_path):
+    commander(repo_for_landing, tmp_path / "commander.log", 255, "ERROR [px4] PX4 server not running")
+    result = run(command_of(repo_for_landing, "sim-in"), home=tmp_path / "home")
+    assert result.returncode == 1
+    assert "ERROR [px4] PX4 server not running\n" in result.stdout
+    assert "HATA: komut PX4'e ulaşmadı" in result.stdout
+    assert "sim-ac" in result.stdout
+
+
+def test_sim_in_lands_where_the_drone_is():
+    """PX4's commander land: VEHICLE_CMD_NAV_LAND with no place in it, which lands where the drone is."""
+    commander_cpp = (SIM.parent.parent / "src" / "modules" / "commander" / "Commander.cpp").read_text()
+    land = commander_cpp[commander_cpp.index('if (!strcmp(argv[0], "land")) {') :]
+    assert land.split("}")[0].split("\n")[1].strip() == "send_vehicle_command(vehicle_command_s::VEHICLE_CMD_NAV_LAND);"
+
+
 # --- sim-rota -------------------------------------------------------------------------------------------------------
 
 
@@ -331,6 +377,52 @@ def test_sim_rota_sends_the_route_to_the_plugin(repo_with_routes, tmp_path, args
 def test_sim_rota_uses_the_topic_of_the_plugin():
     topic = re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim-rota").read_text(), re.MULTILINE).group(1)
     assert topic == sim_ortak.person_topic("rota")
+
+
+# --- sim-dur --------------------------------------------------------------------------------------------------------
+
+STOP = ["topic", "-t", "/model/insan/cmd_vel", "-m", "gz.msgs.Twist", "-p", "linear: {x: 0} angular: {z: 0}"]
+
+
+def test_sim_dur_stops_when_no_simulation_runs(tmp_path):
+    gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/rota"])
+    result = run(COMMANDS / "sim-dur", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 1
+    assert result.stdout.startswith("HATA: sim açık değil (/model/insan/cmd_vel topic'i yok).")
+    assert calls(tmp_path / "gz.log") == []
+
+
+def test_sim_dur_takes_nothing(tmp_path):
+    gz(tmp_path / "bin", tmp_path / "gz.log", ["/model/insan/cmd_vel"])
+    result = run(COMMANDS / "sim-dur", "takip_testi", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 1
+    assert result.stdout == "HATA: sim-dur bir şey almaz (verilen: takip_testi).\nKullanım: sim-dur\n"
+    assert calls(tmp_path / "gz.log") == []
+
+
+def test_sim_dur_sends_speed_0_to_the_plugin(tmp_path):
+    gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/cmd_vel", "/model/insan/rota"])
+    result = run(COMMANDS / "sim-dur", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert calls(tmp_path / "gz.log") == STOP
+    assert result.stdout == "Gönderildi: insan durur, rota kesildi. Yeniden yürütmek için: sim-rota <rota> [bölüm]\n"
+
+
+def test_sim_dur_uses_the_command_that_drops_the_route():
+    """InsanHareket drops the route on any command on cmd_vel and takes its speed (0: the person stops); speed 0 on
+    cmd_yon (a key let go) leaves a route as it is."""
+    assert re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim-dur").read_text(), re.MULTILINE).group(1) == (
+        sim_ortak.person_topic("cmd_vel")
+    )
+    plugin = (SIM / "plugins" / "insan_hareket" / "InsanHareket.cpp").read_text()
+    on_command = plugin[plugin.index("void InsanHareket::OnCommand") : plugin.index("void InsanHareket::OnDirection")]
+    assert "_command_speed = std::max(0.0, _msg.linear().x());" in on_command
+    assert "_route.clear();" in on_command
+    on_direction = plugin[plugin.index("void InsanHareket::OnDirection") : plugin.index("void InsanHareket::Reject")]
+    let_go = on_direction[
+        on_direction.index("if (_msg.velocity() <= 0.0) {") : on_direction.index("_direction = true;")
+    ]
+    assert "_route" not in let_go
 
 
 # --- The Python scripts ---------------------------------------------------------------------------------------------

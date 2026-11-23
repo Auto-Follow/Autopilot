@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# sim-in [--instance N]: açık simde dronu bulunduğu yere indirir (PX4'e commander land).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+COMMANDER="$REPO/build/px4_sitl_default/bin/px4-commander"
+
+if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
+    echo "Kullanım: sim-in [--instance N]"
+    echo "Açık simde dronu bulunduğu yere indirir: PX4'e commander land gönderir (QGroundControl'ün Land'i gibi)."
+    echo "Dron yere değince PX4 motorları kendisi durdurur. Panel ya da QGroundControl çalışmasa da kullanılır."
+    echo "--instance N: -i N ile açılan N. PX4'e (verilmezse ilk PX4, 0)."
+    exit 0
+fi
+if [ ! -x "$COMMANDER" ]; then
+    echo "HATA: PX4 derlenmemiş ($COMMANDER yok). Önce simi açın: sim-ac"
+    exit 1
+fi
+# PX4's client reads --instance N only before the command
+if ! "$COMMANDER" "$@" land; then
+    echo "HATA: komut PX4'e ulaşmadı (nedeni üstteki satırda). Sim açık değilse indirilecek dron da yok; simi"
+    echo "açmak için başka bir terminalde: sim-ac"
+    exit 1
+fi
+echo "İniş komutu gönderildi: dron bulunduğu yere iner. İnmezse nedeni sim terminalinde ve QGroundControl'de yazar."
