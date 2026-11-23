@@ -1144,6 +1144,32 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Eski adımlardaki terminal çıktısı alıntıları (ör. `bağlandı`, "59 işin 51. işinden") o günün kaydı olarak kaldı.
 - Kılavuz ve Yusuf Kurt'un belgesindeki ekran satırları ("yaş", "sıra", "yön") belgeler yenilenirken değişecek.
 
+## Adım 29 — Testleri çalıştıran kısa betik: `tez/sim/testler/calistir.sh` (23.11.2026)
+
+**Ne yapıldı**
+- Yeni betik `tez/sim/testler/calistir.sh`: kendi klasöründeki testleri her klasörden çalıştırır. `.venv-tez`'in
+  Python'unu kullanır (`tez/env/VERSIONS.md`, "Laptop analiz/araç Python ortamı"; pytest orada); o yoksa pytest'i
+  olan `python3`'ü. İkisi de yoksa `.venv-tez`'in nasıl kurulacağını Türkçe yazar ve 1 ile çıkar. Seçenekleri
+  pytest'e gider (ör. `-k rota`). Adım 30'dan beri kısa komutu `sim-test`.
+- `--rootdir`: pytest'in kökü testlerin klasöründe kalır. O olmadan `~`'dan çalıştırınca pytest `~`'yu kök alır,
+  önbelleğini oraya koyar ve deponun üstündeki klasörlerde `conftest.py` arar.
+- `ruff.toml` ve `conftest.py` artık betiği gösteriyor; `conftest.py` betiksiz çalıştırma için uzun komutu da yazıyor.
+
+**Benim tespitlerim ve kararlar**
+- Testleri çalıştıran komut 140 karakterdi; kopyalarken sonu kesildi. Klasörü kesilen `pytest` bütün PX4 deposunu
+  taradı ve bu testlerle ilgisi olmayan 87 hata verdi. Kısa bir betik istedim.
+
+**Ne görüldü**
+- Claude'un ayrı klasöründe: deponun kökünden, `~`'dan ve `tez/sim`'den çalıştırınca 65 testin hepsi geçti;
+  `-k rota`: 23 geçti, 42 seçilmedi.
+- `.venv-tez` yokken (ya da pytest'siz bir `.venv-tez` ile) ve `python3`'te pytest yokken: Türkçe satırlar ve 1.
+  `.venv-tez` yokken pytest'li `python3` ile: 65 test `python3` ile geçti.
+- shellcheck 0.9.0: bulgu yok; `ruff check` ve `ruff format --check`: temiz.
+
+**Bilinen sınırlar**
+- Betik `.venv-tez`'i yalnız `~/Desktop/Projects/Auto-Follow/.venv-tez`'te arar (`VERSIONS.md`'deki yer).
+- Bu not Adım 29 yapılırken yazılmamıştı; Adım 31'de, o adımın commit mesajından eklendi.
+
 ## Adım 30 — Kısa komutlar: `sim-ac`, `sim-kalk`, `sim-rota` … (23.11.2026)
 
 **Ne yapıldı**
