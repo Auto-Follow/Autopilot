@@ -105,6 +105,24 @@ kamera zaten sürekli çizildiği için bu olmaz.
 
 Ölçümlerin ayrıntısı: `~/Desktop/Follow/m06_Arayuz_Olcum_ve_Hawkeye.pdf` (depoda değil).
 
+### Panel çökerse iş sürer (23.11.2026)
+
+Panel simin yöneticisi değil, ekranıdır (QGroundControl ile PX4 gibi: QGroundControl çökünce dron düşmez). Kararım:
+panel çöktüğünde ya da kapandığında yaptığım iş, dron ve kayıt kaybolmamalı; terminaldeki kısa komutlar ikinci yol
+olarak her zaman çalışmalı.
+
+1. Panel hiçbir programın sahibi değildir: sim, PX4, Gazebo, yön ve konum paylaşımı ve kayıt ayrı süreçlerde çalışır;
+   panel kapanınca ya da çökünce hiçbiri durmaz.
+2. Paneldeki her işin terminalde kısa bir karşılığı vardır (`sim-*` komutları: rota, kalkış, iniş, insanı durdurma,
+   kare, kayıt, kapatma).
+3. Panel yeniden açılınca kaldığı yerden görünür: durumu kendi belleğinden değil, simin topic'lerinden okur.
+4. Kayıt panelde değil, ayrı programda (`gercek_degerler.py`) tutulur.
+5. Kabul denemesi: panel çalışırken zorla kapatılır (`kill -9`); sim, dron ve kayıt sürmeli, panel yeniden açılınca
+   aynı durumu göstermeli.
+
+Panel drona komut yollamadığı için dron panel çökünce PX4'te ne yapıyorsa onu sürdürür. Klavyeyle yönetilen insan
+`cmd_yon` yarım saniye tekrarlanmayınca kendiliğinden durur.
+
 ## Teknoloji
 
 - **Qt Quick (C++ + QML), Qt 5.15.13.** Aynı ekranda Tkinter ile karşılaştırıldı: Qt Quick 144 yenileme/sn, en çok
