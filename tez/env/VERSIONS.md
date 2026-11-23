@@ -31,7 +31,8 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 | Git | 2.43.0 | Ubuntu paketi |
 | Zemin üretimi Python (`tez/sim/zemin_uret.py`; simi çalıştırmak için gerekmez) | NumPy 2.5.3 (`requirements-lock.txt`), Pillow 10.2.0 (python3-pil 10.2.0-1ubuntu1.5) | Sistem `python3` ile |
 | GStreamer (PX4'ün kamera görüntüsünü QGroundControl'e yollaması) | 1.24.2 (gstreamer1.0-tools, -plugins-good, -plugins-bad), gstreamer1.0-libav 1.24.1 | Ubuntu 24.04 paketi |
-| tmux (simi tek pencerede bölmelerle açan `sim-baslat`, `tez/sim/komutlar/`) | 3.4 (tmux 3.4-1ubuntu0.2) | Ubuntu 24.04 paketi; aşağıdaki "Geliştirme araçları (apt)" komutu kurar |
+| Terminator (simi tek pencerede bölmelerle açan `sim-baslat`, `tez/sim/komutlar/`; önerilir) | 2.1.3 (terminator 2.1.3-1) | Ubuntu 24.04 paketi (universe); aşağıdaki "Geliştirme araçları (apt)" komutu kurar |
+| GNOME Terminal (Terminator yoksa `sim-baslat` simi bununla, sekmelerle açar; yedek) | 3.52.0 (gnome-terminal 3.52.0-1ubuntu2) | Ubuntu 24.04 masaüstüyle gelir |
 
 ## 3. Kişiden kişiye farklı olabilir (proje sonucunu etkilemez)
 
@@ -76,7 +77,7 @@ Oturum X11 olmalı (Ubuntu giriş ekranında "Ubuntu on Xorg").
 ## Geliştirme araçları (apt)
 ```bash
 sudo apt install -y --no-install-recommends clangd valgrind python3-venv python3-dev \
-  python3-gz-transport13 python3-gz-msgs10 python3-gz-sim8 picocom minicom tmux htop \
+  python3-gz-transport13 python3-gz-msgs10 python3-gz-sim8 picocom minicom tmux terminator htop \
   rpi-imager v4l-utils ffmpeg gstreamer1.0-tools bear mesa-utils
 sudo apt-mark hold python3-gz-transport13 python3-gz-msgs10 python3-gz-sim8
 ```
@@ -106,6 +107,7 @@ gz sim --versions                                      # 8.15.0
 arm-none-eabi-gcc --version | head -1                  # 13.2.1
 python3 -V                                             # 3.12.3
 dpkg-query -W -f='${Version}\n' qtbase5-dev            # 5.15.13+dfsg-1ubuntu1
+terminator --version                                   # terminator 2.1.3
 python3 -c "import numpy, PIL; print(numpy.__version__, PIL.__version__)"   # 2.5.3 10.2.0
 ls ~/Applications/                                     # QGroundControl-v5.1.4..., PlotJuggler-3.17.2...
 grep ^version ~/agent-os/config.yml                    # 2.1.1
