@@ -1505,3 +1505,62 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - `sim-kapat` KOMUT'tan çalışınca kendi çıktısı da pencereyle gider.
 - `XDG_RUNTIME_DIR` yoksa çalışma klasörü `/tmp/sim-baslat-<kullanıcı>`; başkasına aitse ya da kısayolsa
   `sim-baslat` onu kullanmaz, `HATA` der.
+
+## Adım 33 — sim-yon saate yalnız dünya açıkken abone; "Waiting for Gazebo world" sim-yon'dan olmuyor (23.11.2026)
+
+**Ne yapıldı**
+- `yon_paylas.py` (sim-yon) Gazebo'nun saatine (`/world/<dunya>/clock`) artık yalnız dünya açıkken abone oluyor:
+  saati yayınlayan biri (Gazebo) var mı diye bakıyor (`Node.topic_info`), PX4 bulununca hemen ve sonra her 0,5 sn'de.
+  Dünya kapanınca aboneliği bırakıyor, yeniden açılınca yine abone oluyor. Gazebo saati yayınlarken topic zaten
+  listede olduğu için aboneliği PX4'ün bulduğunu hiç değiştirmiyor. Sim yeniden başlayınca (pozların zamanı geri
+  gidince) eski saati unutuyor. Saat gelene kadar gecikme, Adım 26'daki gibi en yeni pozun zamanıyla ölçülüyor.
+- Testlerin sahte düzeneği (`tez/sim/testler/sahte.py`) dünyayı açıp kapatabiliyor ve gz-transport 13 gibi
+  `topic_info`, `unsubscribe`, `topic_list` (`gz topic -l`) yanıtlıyor. İki yeni test (`test_yon_paylas.py`):
+  betik dünyadan önce açık, dünya açılıyor, kapanıyor, yeniden açılıyor → PX4'ün 35. satırı dünya yokken boş;
+  gecikme iki açılışta da saatle doğru. Ayrıca PX4 bulunduğunda dünya açıksa ilk mesaj da saatle ölçülüyor.
+- `spec.md` ve `TEZ_README.md`'nin sorun giderme satırı buna göre güncellendi.
+
+**Benim tespitlerim ve kararlar**
+- Kesin hata: Adım 32'de tmux'lu denemede gördüğüm takılmanın kökü. Adım 26'nın getirdiği bir gerileme (saat
+  aboneliği o adımda eklendi): sim-yon PX4'ten önce ya da onunla birlikte açılınca PX4 Gazebo'yu hiç açmıyordu.
+  Kesin hata olduğu için sorulmadan düzeltildi.
+- "Dünya açık" işareti olarak saatin yayıncısı (PX4'ün kendi `scene/info` denetimi değil) ve 0,5 sn Claude'un
+  seçimi; istersem değişir. Neden yayıncı: betiğin aboneliği yalnız Gazebo'nun kendisi zaten listedeyken var olur.
+- `pencere.sh`'taki bekleme (Adım 32) bu adımda değişmedi; kalıp kalmayacağı ayrı karar.
+
+**Ne görüldü** (Claude'un ayrı klasöründe, ayrı gz bölümünde `GZ_PARTITION=claude_f8`, `GZ_IP=127.0.0.1`; gerçek sim
+ve PX4 açılmadı)
+- Yeniden gösterim (`a2d333b69e`): yalnız `yon_paylas.py` açıkken `gz topic -l` → `/world/duz_alan/clock`,
+  `camera_info`, `pose/info`; `px4-rc.gzsim`'in 35. satırının komutu `gz_world='duz_alan'`; 69. satır
+  `No service providers on service [/world/duz_alan/scene/info]`. Abone yokken 35. satır boş.
+- 35. satırın deseni (`^/world/.*/clock`) yalnız saati yakalıyor; `pose/info` ve `camera_info` aboneliği zararsız.
+  Diğer betikler saate abone değil (`gercek_degerler.py`: `camera_info`, `pose/info`, `/model/insan/bolum`;
+  `konum_paylas.py`: `pose/info`; `kamera_karesi.py`: `image`; `sim-rota`: `/model/insan/rota`'ya yayın); değişmedi.
+- Uçtan uca: gerçek gz-transport, sahte dünya (saat 250/sn, poz 50/sn, `camera_info` 30/sn), sahte PX4 (heartbeat,
+  AF_LOS'u kaydeder), `--gecikme 10`. 35. satırın bulduğu, eski / yeni:
+
+  | An | Eski | Yeni |
+  |---|---|---|
+  | Betik açık, dünya ve PX4 yok | `duz_alan` | boş |
+  | Dünya ve PX4 açık | `duz_alan` | `duz_alan` (Gazebo'nun kendisi) |
+  | Dünya kapandı (sim-ac Ctrl+C), betik açık | `duz_alan` | boş |
+  | Dünya yeniden açık (sim saati 0'dan) | `duz_alan` | `duz_alan` |
+
+  Gecikme: ilk açılışta 302 mesaj, 12–16 ms (eskisiyle aynı); yeniden açılışta 207 mesaj, 12–16 ms, yalnız ilk üçü
+  20 ms (sonraki bakışa kadar pozların zamanı).
+- Gazebo `kill -9` ile ölünce: 2,2 sn'de biten denetim hâlâ `duz_alan`, 4,3 sn'de biten boş.
+- Saat akarken abone ol / bırak 2000 kez: takılma ve çökme yok.
+- Testler: 146'sı geçiyor (2 yeni). `ruff check` ve `ruff format --check`: temiz. Özgün `yon_paylas.py` ile yeni
+  test kırıldı (dünya yokken 35. satır `duz_alan`); dünya kapanınca aboneliği bırakmamak, eski saati unutmamak
+  (gecikme 3000 ms), PX4 bulununca ilk bakışı atlamak: her biri bir testi kırdı.
+- **Gerçek simde henüz denenmedi.**
+
+**Bilinen sınırlar**
+- Gazebo çökerse (düzgün kapanmazsa) gz-transport onu ~3 sn sonra unutuyor; sim-yon saati o kadar ve 0,5 sn daha
+  dinliyor. Bu arada PX4 yeniden başlatılırsa aynı takılma olur (ölçüm: en çok 4,3 sn). Ctrl+C ile kapanışta en çok
+  0,5 sn.
+- Saati elle dinleyen başka bir program (ör. `gz topic -e -t /world/duz_alan/clock`) aynı takılmayı yapar.
+- Yeniden açılan dünyada ilk bakışa kadar (en çok 0,5 sn) gecikme pozların zamanıyla ölçülür (en çok bir poz aralığı,
+  20 ms, geride). Gerçekte dron dünyaya PX4 onu ekleyince gelir; o sürede mesaj az ya da hiç yok.
+- SIM'deki "Önce YÖN'de sim-yon'u Ctrl+C ile durdurun" uyarısı ve `pencere.sh`'ın bekleme gerekçesini anlatan yorumu
+  (Adım 32) artık doğru değil; bekleme kararıyla birlikte ele alınacak.
