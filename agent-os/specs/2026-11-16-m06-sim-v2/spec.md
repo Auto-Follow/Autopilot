@@ -28,7 +28,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 
 **1. Kurulum, başlatma ve kodun düzeni**
 - Sim PX4'ün kendi komutuyla açılır: `make px4_sitl gz_x500_kamera_35_duz_alan` (kamerasız: `gz_x500_duz_alan`).
-  Özel başlatıcı yoktur (Adım 1, 8); kısa komut `sim-ac` aynı komutu çalıştırır (Adım 30). `sim-baslat` (Adım 31, 32, 34)
+  Özel başlatıcı yoktur (Adım 1, 8); kısa komut `sim-ac` aynı komutu çalıştırır (Adım 30). `sim-baslat` (Adım 31, 32, 34, 35)
   yalnız bir pencere açıp `sim-ac`'ı ve iki paylaşan betiği çalıştırır.
 - Bütün sim dosyaları `tez/sim/` altındadır; alt klasör adları PX4'ünkiyle aynıdır (`worlds/`, `models/`,
   `airframes/`, `plugins/`). PX4'ün kilitli klasörlerine commit edilen dosya yoktur.
@@ -50,7 +50,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   | `sim-dur` | `/model/insan/cmd_vel`'e sıfır hız: eklenti rotayı keser, insan adımını bitirip durur (`cmd_yon`'un sıfırı rotaya dokunmaz); önce simin açık olduğunu denetler |
   | `sim-kayit`, `sim-kare`, `sim-konum`, `sim-yon` | `gercek_degerler.py`, `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
   | `sim-test` | `tez/sim/testler/calistir.sh` (pytest) |
-  | `sim-baslat [dünya]` | yeni bir GNOME Terminal penceresi açıp döner: dört sekme (SIM `sim-ac`, YÖN `sim-yon`, KONUM `sim-konum`, komutlar için KOMUT; `--load-config`), kişinin kendi profiliyle; üç program birlikte başlar (sim-yon ve sim-konum PX4'ü kendileri bekler); sim açıksa ikincisini açmaz |
+  | `sim-baslat [dünya]` | yeni bir GNOME Terminal penceresi açıp döner: dört sekme (SIM `sim-ac`, YÖN `sim-yon`, KONUM `sim-konum`, komutlar için KOMUT; her sekme ayrı bir `gnome-terminal` çağrısı: SIM `--window`, öbürleri `--print-environment`'ın adlandırdığı SIM sekmesinin penceresine `--tab`; `--load-config` GNOME Terminal 3.52'de birden çok sekmeyle açılmıyor, Adım 35), kişinin kendi profiliyle; üç program birlikte başlar (sim-yon ve sim-konum PX4'ü kendileri bekler); sim açıksa ikincisini açmaz |
   | `sim-kapat` | kayıtlı pid'i ve başlangıç zamanı tutan programların süreç grubuna Ctrl+C, programlar kapanınca (en çok 10 sn) sekmelerin kabuklarına SIGHUP; pencere kapanmış ya da çökmüşse ve onun Gazebo'su arkada kalmışsa (ortamında `SIM_PENCERE_KLASOR`, dünyası `tez/sim/worlds`'ten) onu kapatır; başka terminallere ve süreçlere dokunmaz |
   | `sim-kur` | `tez/sim/kur.sh` (her `git pull`'dan sonra); ilk kurulumda yoktur, `kur.sh` bir kez uzun yoluyla çalıştırılır |
 
@@ -208,9 +208,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
-| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 169 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30, 31, 32, 33, 34 |
+| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 178 test geçer; `ruff check`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30, 31, 32, 33, 34, 35 |
 | Kısa komutlar | `kur.sh` 13 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz (geçici `HOME`'la); simde `sim-ac` / `sim-kalk` / `sim-in` / `sim-rota` / `sim-dur`: **denenecek** | Adım 30, 31, 34 |
-| Tek pencere | `sim-baslat`: GNOME Terminal'de 4 sekme, KOMUT açık, kişinin kendi profiliyle; üç program birlikte başlıyor; ikinci çağrı ikinci pencere açmıyor; `sim-kapat`: üç programa Ctrl+C, özetleri yazılınca pencere kapanıyor, aynı adlı başka süreç ve eski kayıttaki süreç kalıyor (sahte terminalle, her sekme kendi pty'sinde); gerçek GNOME Terminal penceresinde ve gerçek simde: **denenecek** | Adım 31, 32, 34 |
+| Tek pencere | `sim-baslat`: GNOME Terminal'de 4 sekme, KOMUT açık, kişinin kendi profiliyle; üç program birlikte başlıyor; ikinci çağrı ikinci pencere açmıyor; `sim-kapat`: üç programa Ctrl+C, özetleri yazılınca pencere kapanıyor, aynı adlı başka süreç ve eski kayıttaki süreç kalıyor (sahte terminalle, her sekme kendi pty'sinde); gerçek GNOME Terminal 3.52 sunucusuyla başsız (Broadway, kendi D-Bus'ı, sahte programlar): 4 sekme 1 pencerede, `sim-kapat` kapattı (Adım 35); ekrandaki gerçek pencerede ve gerçek simde: **denenecek** | Adım 31, 32, 34, 35 |
 | Pencere çökünce Gazebo | Terminator çökünce PX4 kapandı, Gazebo açık kaldı, dron otopilotsuz devrilip döndü (Adım 34). Şimdi `sim-ac`, make hangi nedenle biterse bitsin (SIGHUP, Ctrl+C, SIGTERM, make öldürüldü, hata) Gazebo'yu kapatıyor, pencere çöktüğünde de (sahte terminalin sunucusuna `kill -9`); `sim-ac` öldürülmüş ve pencere çökmüşse `sim-kapat` arkada kalan Gazebo'yu kapatıyor; aynı dünyalı başka sim, başka pencerenin ve başka dünyanın Gazebo'su, gz'nin başka komutları kalıyor (sahte make ve gz ile; 23 bozmanın hepsi bir testi kırıyor); gerçek simde: **denenecek** | Adım 34 |
 | `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim-yon) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim-yon saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim-baslat`'ın YÖN ve KONUM için dünya beklemesi (Adım 32) Adım 34'te kalktı; gerçek simde: **denenecek** | Adım 32, 33, 34 |
 | Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |
