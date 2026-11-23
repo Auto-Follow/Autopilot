@@ -25,21 +25,14 @@ constexpr double kMinHeight = 1.50; // the choice: heights of adults. The person
 constexpr double kMaxHeight = 2.00; // further, the build of the body would no longer go with the height
 
 // A height in metres as it is written for the user: a decimal comma, two decimals (three if a millimetre needs
-// them): "1,85", "1,716", "2,00".
+// them): "1,85", "1,716", "2,00". Whole numbers only: printf would write the decimal sign of the locale.
 inline std::string Metres(double _height)
 {
+	const long millimetres = std::lround(std::abs(_height) * 1000);
 	char text[32];
-	const double millimetres = std::round(_height * 1000);
-	std::snprintf(text, sizeof(text), std::fmod(millimetres, 10) != 0 ? "%.3f" : "%.2f", millimetres / 1000);
-	std::string out = text;
-
-	for (char &c : out) {
-		if (c == '.') {
-			c = ',';
-		}
-	}
-
-	return out;
+	std::snprintf(text, sizeof(text), millimetres % 10 != 0 ? "%s%ld,%03ld" : "%s%ld,%02ld", _height < 0 ? "-" : "",
+		      millimetres / 1000, millimetres % 10 != 0 ? millimetres % 1000 : millimetres % 1000 / 10);
+	return text;
 }
 
 // The height to make the person, and what to tell the user about it.
@@ -110,9 +103,10 @@ inline bool ScaleUnit(std::string &_dae, double _scale)
 		return false;
 	}
 
+	// to_chars writes a decimal point whatever the locale of the process is (COLLADA needs one)
 	char text[32];
-	std::snprintf(text, sizeof(text), "%.9g", meter * _scale);
-	_dae.replace(from, to - from, text);
+	const auto written = std::to_chars(text, text + sizeof(text), meter * _scale, std::chars_format::general, 9);
+	_dae.replace(from, to - from, text, written.ptr - text);
 	return true;
 }
 
