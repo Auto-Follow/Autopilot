@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
-# sim-baslat [dünya]: simi tek pencerede açar (Terminator; yoksa GNOME Terminal sekmeleri): SIM, YÖN, KONUM, KOMUT.
+# sim-baslat [dünya]: simi tek pencerede, GNOME Terminal'de dört sekmeyle açar: SIM, YÖN, KONUM, KOMUT.
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
 # shellcheck source=../pencere.sh
 . "$REPO/tez/sim/pencere.sh"
 WAIT=10  # [s] the longest the window gets to open
-# What the terminal runs for each tab (pencere.sh finds the rest in the environment): Terminator runs it with the
-# user's shell ($SHELL -c), GNOME Terminal as it is (so with bash -c). No path of a file is in it: nothing to quote.
+# What GNOME Terminal runs for each tab, with bash -c (pencere.sh finds the rest in the environment). No path of a
+# file is in it: nothing to quote.
 # shellcheck disable=SC2016  # expanded in the tab, not here
 TAB_COMMAND='exec "$SIM_PENCERE_SH" sekme'
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-baslat [dünya]"
-    echo "Simi tek pencerede açar; Terminator'da bölmelerle, Terminator kurulu değilse GNOME Terminal'de sekmelerle:"
+    echo "Simi tek pencerede, GNOME Terminal'de dört sekmeyle açar:"
     echo "  SIM    sim-ac [dünya]: PX4 ve Gazebo (dünya verilmezse duz_alan)"
-    echo "  YÖN    sim-yon, Gazebo dünyası açılınca (PX4'ü kendisi bekler)"
-    echo "  KONUM  sim-konum, Gazebo dünyası açılınca (PX4'ü kendisi bekler)"
-    echo "  KOMUT  sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit buraya yazılır"
-    echo "Terminator'da SIM solda üstte, YÖN ile KONUM sağda, KOMUT altta boydan boya. Bir bölme başlığından sürüklenip"
-    echo "başka bir bölmenin üstüne bırakılınca yer değiştirir; aradaki çizgi sürüklenince boyutu değişir. GNOME"
-    echo "Terminal'de bir sekme pencereden dışarı sürüklenince ayrı pencere olur."
+    echo "  YÖN    sim-yon (PX4'ü kendisi bekler)"
+    echo "  KONUM  sim-konum (PX4'ü kendisi bekler)"
+    echo "  KOMUT  sim-kalk, sim-in, sim-rota takip_testi, sim-dur, sim-kare, sim-kayit buraya yazılır"
+    echo "Bir sekme pencereden dışarı sürüklenince ayrı pencere olur (geri sürüklenince yine sekme); Super + ← ya"
+    echo "da → pencereyi ekranın sol ya da sağ yarısına oturtur."
     echo "Kopyala Ctrl+Shift+C, yapıştır Ctrl+Shift+V (ya da sağ tık). Bir program kapanınca (Ctrl+C) çıktısı kalır,"
     echo "aynı yerde yeniden başlatılır. Pencere açılınca bu terminal boşalır. Kapatmak için: sim-kapat"
     exit 0
@@ -28,14 +27,14 @@ fi
 
 # Without a window: how to run the sim all the same
 separately() {
-    echo "Her komutu ayrı bir terminalde çalıştırın: önce sim-ac [dünya]; Gazebo açılınca sim-yon ve sim-konum;"
-    echo "sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit bir başka terminalde."
+    echo "Her komutu ayrı bir terminalde çalıştırın: sim-ac [dünya], sim-yon ve sim-konum (ikisi PX4'ü kendisi"
+    echo "bekler); sim-kalk, sim-in, sim-rota takip_testi, sim-dur, sim-kare, sim-kayit bir başka terminalde."
 }
 
 RUN="$(run_folder)"
 # One sim at a time: a second one would clash with the first (the same PX4 ports, two Gazebos)
 if own_folder "$RUN" && window_open "$RUN"; then
-    echo "Sim zaten açık ($(cat "$RUN/pencere" 2> /dev/null || echo sim) penceresinde); kapatmak için: sim-kapat"
+    echo "Sim zaten açık (GNOME Terminal penceresinde); kapatmak için: sim-kapat"
     if [ $# -gt 0 ]; then
         echo "Not: \"$*\" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat $*"
     fi
@@ -46,14 +45,8 @@ if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
     separately
     exit 1
 fi
-if command -v terminator > /dev/null; then
-    WINDOW=Terminator
-elif command -v gnome-terminal > /dev/null; then
-    WINDOW="GNOME Terminal"
-    echo "Terminator kurulu değil (bölmeli pencere için: sudo apt install terminator); şimdilik sekmeli açılıyor."
-else
-    echo "HATA: ne Terminator ne GNOME Terminal kurulu; sim-baslat pencere açamaz."
-    echo "Bölmeli pencere için: sudo apt install terminator, sonra yeniden sim-baslat. Ya da:"
+if ! command -v gnome-terminal > /dev/null; then
+    echo "HATA: GNOME Terminal (gnome-terminal) kurulu değil: sim-baslat pencere açamaz."
     separately
     exit 1
 fi
@@ -65,74 +58,18 @@ if ! own_folder "$RUN"; then
     exit 1
 fi
 rm -f "$RUN"/*.kabuk "$RUN"/*.program
-echo "$WINDOW" > "$RUN/pencere"
-# For the tabs (pencere.sh): the words for sim-ac; the world, for which sim-yon and sim-konum wait, and which they
-# are given if it was named (else they use their default, the same as sim-ac's); this folder, where they start.
+# For the tabs (pencere.sh): the words for sim-ac; the words for sim-yon and sim-konum (the world, if it was named;
+# else they use their default, the same as sim-ac's); this folder, where they start.
 SIM_AC=("$@")
-WORLD="${1:-duz_alan}"
 SCRIPTS=()
 if [ $# -gt 0 ]; then
     SCRIPTS=(--dunya "$1")
 fi
 WHERE="$PWD"
-declare -p SIM_AC WORLD SCRIPTS WHERE WINDOW > "$RUN/ayar"
+declare -p SIM_AC SCRIPTS WHERE > "$RUN/ayar"
 
-# Terminator's configuration, for this window only (terminator -g): the user's own ~/.config/terminator/config is
-# neither read nor written. The layout: SIM on the left at the top, YÖN and KONUM one above the other on the right,
-# KOMUT at the bottom across the whole width, the cursor in it (last_active_term: the uuid of KOMUT).
-terminator_config() {
-    local komut tab parent order
-    komut="$(cat /proc/sys/kernel/random/uuid)"
-    cat << EOF
-# Made by sim-baslat for its window (terminator -u -g <this file> -l sim)
-[global_config]
-[keybindings]
-[profiles]
-  [[default]]
-    scrollback_lines = 10000
-[layouts]
-  [[sim]]
-    [[[pencere]]]
-      type = Window
-      parent = ""
-      size = 1280, 720
-      last_active_term = $komut
-    [[[ust_alt]]]
-      type = VPaned
-      parent = pencere
-      ratio = 0.75
-    [[[sol_sag]]]
-      type = HPaned
-      parent = ust_alt
-      order = 0
-      ratio = 0.6
-    [[[sag]]]
-      type = VPaned
-      parent = sol_sag
-      order = 1
-      ratio = 0.5
-EOF
-    for tab in "${TABS[@]}"; do
-        case "$tab" in
-        SIM) parent=sol_sag order=0 ;;
-        YON) parent=sag order=0 ;;
-        KONUM) parent=sag order=1 ;;
-        KOMUT) parent=ust_alt order=1 ;;
-        esac
-        echo "    [[[$tab]]]"
-        echo "      type = Terminal"
-        echo "      parent = $parent"
-        echo "      order = $order"
-        echo "      title = $(tab_title "$tab")"
-        echo "      command = '$TAB_COMMAND $tab'"
-        if [ "$tab" = KOMUT ]; then
-            echo "      uuid = $komut"
-        fi
-    done
-    echo "[plugins]"
-}
-
-# GNOME Terminal's configuration of a window (gnome-terminal --load-config): one window, a tab for each, KOMUT open
+# GNOME Terminal's configuration of a window (gnome-terminal --load-config): one window, a tab for each, KOMUT open.
+# The tabs use the user's own profile: the window looks as GNOME Terminal always does.
 gnome_terminal_config() {
     local tab
     echo "# Made by sim-baslat for its window (gnome-terminal --load-config=<this file>)"
@@ -152,20 +89,14 @@ gnome_terminal_config() {
     done
 }
 
-# The tabs find pencere.sh and this folder in their environment. Terminator runs as a program of its own (-u: not
-# through the Terminator the user may have open, which would not know this layout), in a session of its own
-# (setsid): closing this terminal does not close the sim. GNOME Terminal's client hands the window to its server
-# and returns; GNOME_TERMINAL_SCREEN (set in a GNOME Terminal tab) is left out, so that the tabs go into a new window.
+# The tabs find pencere.sh and this folder in their environment. GNOME Terminal's client hands the window to its
+# server and returns; GNOME_TERMINAL_SCREEN (set in a GNOME Terminal tab) is left out, so that the tabs go into a new
+# window.
 export SIM_PENCERE_SH="$REPO/tez/sim/pencere.sh" SIM_PENCERE_KLASOR="$RUN"
-if [ "$WINDOW" = Terminator ]; then
-    terminator_config > "$RUN/terminator.config"
-    setsid -f terminator -u -g "$RUN/terminator.config" -l sim > "$RUN/pencere.log" 2>&1 < /dev/null
-else
-    gnome_terminal_config > "$RUN/gnome-terminal.config"
-    if ! env -u GNOME_TERMINAL_SCREEN gnome-terminal --load-config="$RUN/gnome-terminal.config" \
-        > "$RUN/pencere.log" 2>&1 < /dev/null; then
-        failed="açılamadı"
-    fi
+gnome_terminal_config > "$RUN/gnome-terminal.config"
+if ! env -u GNOME_TERMINAL_SCREEN gnome-terminal --load-config="$RUN/gnome-terminal.config" \
+    > "$RUN/pencere.log" 2>&1 < /dev/null; then
+    failed="açılamadı"
 fi
 
 # Open when every tab has started (pencere.sh writes its record first)
@@ -184,9 +115,9 @@ until [ -n "${failed:-}" ] || all_started; do
     sleep 0.2
 done
 if [ -n "${failed:-}" ]; then
-    echo "HATA: $WINDOW penceresi $failed. Yazdıkları ($RUN/pencere.log):"
+    echo "HATA: GNOME Terminal penceresi $failed. Yazdıkları ($RUN/pencere.log):"
     tail -n 20 "$RUN/pencere.log"
     separately
     exit 1
 fi
-echo "Sim penceresi açıldı ($WINDOW): SIM, YÖN, KONUM ve KOMUT. Komutları KOMUT'a yazın; kapatmak için: sim-kapat"
+echo "Sim penceresi açıldı (GNOME Terminal): SIM, YÖN, KONUM ve KOMUT. Komutları KOMUT'a yazın; kapatmak için: sim-kapat"

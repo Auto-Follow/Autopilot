@@ -9,9 +9,9 @@ or changed. HOME is a temporary folder in every run, so the real ~/.local/bin is
 The Gazebo sim-ac and sim-kapat close is played by fake_make and fake_gz: they behave as PX4's make and gz sim do
 with signals, and carry the marks of the test's own sim-ac or window, which no process of the user has.
 
-sim-baslat and sim-kapat run against stand-ins of Terminator and GNOME Terminal (sahte_terminal.py), which open no
-window: they run each tab in a pseudo terminal of their own. The real terminals are left out of the PATH of these
-tests, and the run folder (XDG_RUNTIME_DIR) is a temporary one: no window is opened, no process of the user is touched.
+sim-baslat and sim-kapat run against a stand-in of GNOME Terminal (sahte_terminal.py), which opens no window: it runs
+each tab in a pseudo terminal of its own. The real terminals are left out of the PATH of these tests, and the run
+folder (XDG_RUNTIME_DIR) is a temporary one: no window is opened, no process of the user is touched.
 """
 
 import json
@@ -861,20 +861,24 @@ FAKE_TERMINAL = Path(__file__).resolve().parent / "sahte_terminal.py"
 TERMINALS = {"terminator", "gnome-terminal", "gnome-terminal.real", "gnome-terminal.wrapper", "x-terminal-emulator"}
 TITLES = ["SIM", "YÖN", "KONUM", "KOMUT"]
 TAB_PROGRAMS = ["sim-ac", "sim-yon", "sim-konum"]  # the programs of SIM, YÖN and KONUM
-OPENED = "Sim penceresi açıldı ({}): SIM, YÖN, KONUM ve KOMUT. Komutları KOMUT'a yazın; kapatmak için: sim-kapat\n"
+OPENED = (
+    "Sim penceresi açıldı (GNOME Terminal): SIM, YÖN, KONUM ve KOMUT. Komutları KOMUT'a yazın; kapatmak için: "
+    "sim-kapat\n"
+)
 CLOSING = "Programlara Ctrl+C gönderildi; kapanmaları bekleniyor (en çok 10 saniye)...\nSim penceresi kapatılıyor.\n"
 NO_SIM = "Açık bir sim yok (sim-baslat açar).\n"
-NO_TERMINATOR = (
-    "Terminator kurulu değil (bölmeli pencere için: sudo apt install terminator); şimdilik sekmeli açılıyor.\n"
+SEPARATELY = (
+    "Her komutu ayrı bir terminalde çalıştırın: sim-ac [dünya], sim-yon ve sim-konum (ikisi PX4'ü kendisi\n"
+    "bekler); sim-kalk, sim-in, sim-rota takip_testi, sim-dur, sim-kare, sim-kayit bir başka terminalde.\n"
 )
-SEPARATELY = "Her komutu ayrı bir terminalde çalıştırın: önce sim-ac [dünya]; Gazebo açılınca sim-yon ve sim-konum;\n"
 SUMMARY = ["Ctrl+C", "özet"]  # what a program writes when it gets Ctrl+C and ends (fake_program)
+LEFT_BEHIND = "Sim penceresi kapanmış ama Gazebo arkada açık kalmış"  # what sim-kapat says, then the pids
 
 
 @pytest.fixture(scope="session")
 def system_without_terminals(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Every program of /usr/bin but the terminals (TERMINALS): whatever sim-baslat looks for, a test never reaches
-    the real Terminator or GNOME Terminal, which would open a window."""
+    the real GNOME Terminal, which would open a window."""
     folder = tmp_path_factory.mktemp("sistem")
     for program in Path("/usr/bin").iterdir():
         if program.name not in TERMINALS:
@@ -925,36 +929,34 @@ def runs(pid: int) -> bool:
 
 
 class Sim:
-    """A made-up repository with sim-baslat, sim-kapat and pencere.sh, and fake programs (fake_program) in place of
-    sim-ac, sim-yon and sim-konum, each writing into <name>.log in the test's folder; a temporary HOME and run folder
-    (XDG_RUNTIME_DIR); a PATH with the stand-ins and the system without its terminals; a gz that answers PX4's test
-    for the worlds named in acik_dunyalar ("open" by world_opens)."""
+    """A made-up repository with sim-baslat, sim-kapat, pencere.sh, surecler.sh and the world duz_alan (linked into
+    PX4's folder, as kur.sh does), and fake programs (fake_program) in place of sim-ac, sim-yon and sim-konum, each
+    writing into <name>.log in the test's folder; a temporary HOME and run folder (XDG_RUNTIME_DIR); a PATH with the
+    stand-ins (gz: fake_gz) and the system without its terminals."""
 
     def __init__(self, tmp_path: Path, system: Path) -> None:
         self.tmp = tmp_path
         self.system = system
         self.repo = made_up_repo(tmp_path / "repo", "sim-baslat", "sim-kapat")
-        for name in ("pencere.sh", "pencere.bashrc"):
+        for name in ("pencere.sh", "pencere.bashrc", "surecler.sh"):
             shutil.copy2(SIM / name, self.repo / "tez" / "sim" / name)
         for name in TAB_PROGRAMS:
             fake_program(command_of(self.repo, name), tmp_path / f"{name}.log")
+        (self.repo / "tez" / "sim" / "worlds").mkdir()
+        (self.repo / "tez" / "sim" / "worlds" / "duz_alan.sdf").write_text("<sdf/>")
+        self.world = self.repo / "Tools" / "simulation" / "gz" / "worlds" / "duz_alan.sdf"  # as PX4 gives it
+        self.world.parent.mkdir(parents=True)
+        self.world.symlink_to(self.repo / "tez" / "sim" / "worlds" / "duz_alan.sdf")
         self.home = tmp_path / "home"
         self.home.mkdir()
         self.bin = tmp_path / "bin"
-        self.terminal = tmp_path / "terminal"  # what the stand-in terminals write (sahte_terminal.py)
+        self.gz_log = tmp_path / "gz.log"
+        self.gz = fake_gz(self.bin / "gz", self.gz_log)
+        self.terminal = tmp_path / "terminal"  # what the stand-in terminal writes (sahte_terminal.py)
         self.terminal.mkdir()
         runtime = tmp_path / "run"
         runtime.mkdir(mode=0o700)
         self.folder = runtime / f"sim-baslat-{pwd.getpwuid(os.getuid()).pw_name}"
-        self.open_worlds = tmp_path / "acik_dunyalar"
-        self.gz_log = tmp_path / "gz.log"
-        stub(
-            self.bin / "gz",
-            f"echo \"$*\" >> '{self.gz_log}'\n"
-            f'if [ "$1" = service ] && grep -qxF -- "$4" \'{self.open_worlds}\' 2> /dev/null; then\n'
-            '    echo "Service providers [Address, Message types]:"\n'
-            'else\n    echo "No service providers on service [$4]"\nfi',
-        )
         # DISPLAY: a display no program could open a window on; the D-Bus address: one no program can reach
         self.env = {
             "XDG_RUNTIME_DIR": str(runtime),
@@ -966,9 +968,15 @@ class Sim:
         }
         self.others: list[subprocess.Popen] = []
 
-    def terminal_program(self, name: str) -> None:
-        """Terminator (terminator) or GNOME Terminal (gnome-terminal), as stand-in."""
-        stub(self.bin / name, f"exec '{sys.executable}' -I '{FAKE_TERMINAL}' {name} \"$@\"")
+    def gnome_terminal(self) -> None:
+        """GNOME Terminal (gnome-terminal), as stand-in; it reads the configuration with GLib, as GNOME Terminal."""
+        pytest.importorskip("gi.repository.GLib")
+        stub(self.bin / "gnome-terminal", f"exec '{sys.executable}' -I '{FAKE_TERMINAL}' gnome-terminal \"$@\"")
+
+    def real_sim_ac(self) -> None:
+        """The real sim-ac in SIM, with a make that starts Gazebo as PX4 does (fake_make)."""
+        shutil.copy2(COMMANDS / "sim-ac", command_of(self.repo, "sim-ac"))
+        fake_make(self.bin / "make", self.tmp / "make.log")
 
     def run(self, name: str, *args: str, env: Mapping[str, str] | None = None) -> Result:
         return run(
@@ -987,10 +995,6 @@ class Sim:
         assert result.returncode == 0, result.stdout + result.stderr
         assert set(json.loads((self.terminal / "sekmeler.json").read_text())) == set(TITLES)
         return result
-
-    def world_opens(self, world: str = "duz_alan") -> None:
-        with self.open_worlds.open("a") as worlds:
-            worlds.write(f"/world/{world}/scene/info\n")
 
     def log(self, name: str) -> list[str]:
         return calls(self.tmp / f"{name}.log")
@@ -1013,13 +1017,18 @@ class Sim:
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
     def leaders(self) -> set[int]:
-        """The stand-in terminals and the first processes of their tabs, each the leader of a session."""
+        """The stand-in terminal's server and the first processes of its tabs, each the leader of a session."""
         path = self.terminal / "oturumlar"
         return {int(line) for line in path.read_text().split()} if path.exists() else set()
 
     def terminal_runs(self) -> bool:
-        """Whether a stand-in terminal or a tab of it still runs: a window is open."""
+        """Whether the stand-in terminal or a tab of it still runs: a window is open."""
         return any(runs(pid) for pid in self.leaders())
+
+    def break_down(self) -> None:
+        """The window breaks down, as Terminator did (Adım 34): its server dies, the terminals of the tabs with it."""
+        os.kill(int((self.terminal / "sunucu").read_text()), signal.SIGKILL)
+        wait_for(lambda: not self.terminal_runs())
 
     def other_program(self, path: Path, log: Path) -> subprocess.Popen:
         """A program sim-baslat did not start, in a session of its own; stopped at the end of the test."""
@@ -1028,8 +1037,15 @@ class Sim:
         wait_for(lambda: calls(log) == [""])
         return process
 
+    def gazebo(self, *args: str, env: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
+        """A Gazebo sim-baslat's window did not start (start_gazebo), stopped at the end of the test; its pid."""
+        process = start_gazebo(self.gz, self.gz_log, args, env, cwd)
+        self.others.append(process)
+        return process.pid
+
     def stop(self) -> None:
-        """Ends whatever the test left: the stand-in terminals, every process of their tabs, the other programs."""
+        """Ends whatever the test left: the stand-in terminal, every process of its tabs (also those that outlived
+        them: they keep the session), the other programs."""
         leaders = self.leaders()
         for entry in Path("/proc").iterdir():
             if entry.name.isdigit() and session_of(int(entry.name)) in leaders:
@@ -1047,64 +1063,50 @@ def sim(tmp_path: Path, system_without_terminals: Path) -> Iterator[Sim]:
     made.stop()
 
 
-def test_sim_baslat_opens_one_terminator_window_with_the_four_panes(sim):
-    sim.terminal_program("terminator")
+def test_sim_baslat_opens_one_gnome_terminal_window_with_the_four_tabs(sim):
+    sim.gnome_terminal()
     started = time.monotonic()
-    result = sim.start("orman")
-    assert (result.stdout, result.stderr) == (OPENED.format("Terminator"), "")
-    assert time.monotonic() - started < 5  # it returned: Terminator runs on in a session of its own
+    # called in a tab of GNOME Terminal: the new tabs go into a window of their own all the same
+    result = sim.run("sim-baslat", "orman", env={"GNOME_TERMINAL_SCREEN": "/org/gnome/Terminal/screen/1"})
+    assert (result.returncode, result.stdout, result.stderr) == (0, OPENED, "")
+    assert time.monotonic() - started < 5  # it returned: the tabs run on in GNOME Terminal's server
     (call,) = sim.terminal_calls()
-    config = sim.folder / "terminator.config"
-    # -u: a Terminator of its own, not one the user has open; -g: its own configuration, not ~/.config/terminator
-    assert call["arguments"] == ["-u", "-g", str(config), "-l", "sim"]
+    config = sim.folder / "gnome-terminal.config"
+    assert call["arguments"] == [f"--load-config={config}"]
     assert call["environment"] == {
         "SIM_PENCERE_SH": str(sim.repo / "tez" / "sim" / "pencere.sh"),
         "SIM_PENCERE_KLASOR": str(sim.folder),
         "SHELL": "/bin/bash",
     }
     assert not (sim.home / ".config").exists()
-    # SIM on the left at the top, YÖN above KONUM on the right, KOMUT at the bottom across; the cursor in KOMUT
-    layout = json.loads((sim.terminal / "terminator.json").read_text())
-    places = {name: (part["type"], part["parent"], part.get("order")) for name, part in layout.items()}
-    assert places == {
-        "pencere": ("Window", "", None),
-        "ust_alt": ("VPaned", "pencere", None),  # Terminator's VPaned: one above the other
-        "sol_sag": ("HPaned", "ust_alt", "0"),
-        "sag": ("VPaned", "sol_sag", "1"),
-        "SIM": ("Terminal", "sol_sag", "0"),
-        "YON": ("Terminal", "sag", "0"),
-        "KONUM": ("Terminal", "sag", "1"),
-        "KOMUT": ("Terminal", "ust_alt", "1"),
-    }
-    tabs = ["SIM", "YON", "KONUM", "KOMUT"]
-    assert [layout[tab]["title"] for tab in tabs] == TITLES
-    assert [layout[tab]["command"] for tab in tabs] == [f'exec "$SIM_PENCERE_SH" sekme {tab}' for tab in tabs]
-    assert layout["KOMUT"]["uuid"] == layout["pencere"]["last_active_term"]
+    # one window, a tab each, KOMUT open; nothing of the looks: the tabs have the user's own profile
+    tabs = json.loads((sim.terminal / "gnome-terminal.json").read_text())
+    assert [(tab["window"], tab["title"], tab["active"]) for tab in tabs] == [
+        ("pencere", title, title == "KOMUT") for title in TITLES
+    ]
+    names = ["SIM", "YON", "KONUM", "KOMUT"]
+    assert [tab["argv"] for tab in tabs] == [["bash", "-c", f'exec "$SIM_PENCERE_SH" sekme {name}'] for name in names]
+    keys = set(re.findall(r"^(\w+)=", config.read_text(), re.MULTILINE))
+    assert keys == {"Version", "CompatVersion", "Windows", "Terminals", "ActiveTerminal", "Title", "Command"}
     # each tab calls itself by its title
     for title in TITLES:
         wait_for(lambda title=title: f"\x1b]0;{title}\x07" in sim.screen(title))
-    # SIM starts at once; YÖN and KONUM wait for the world (each asks as PX4 does), and get its name
-    wait_for(lambda: sim.log("sim-ac") == ["orman"])
-    asked = "service -i --service /world/orman/scene/info\n"
-    wait_for(lambda: sim.gz_log.exists() and sim.gz_log.read_text().count(asked) >= 4)
-    assert sim.logs() == [["orman"], [], []]
-    assert "sim-yon --dunya orman, Gazebo dünyası (orman) açılınca başlar" in sim.screen("YÖN")
-    assert "sim-konum --dunya orman, Gazebo dünyası (orman) açılınca başlar" in sim.screen("KONUM")
-    sim.world_opens("orman")
+    # the three programs start at once (sim-yon and sim-konum wait for PX4 themselves), with the world named
     wait_for(lambda: sim.logs() == [["orman"], ["--dunya orman"], ["--dunya orman"]])
     for title, program in zip(TITLES, TAB_PROGRAMS, strict=False):
         assert f"sahte {program} çalışıyor" in sim.screen(title)
     # the hints in KOMUT
     hint = sim.screen("KOMUT")
-    for words in ("sim-kalk", "sim-rota takip_testi", "sim-kare", "sim-kayit", "sim-kapat", "Ctrl+Shift+C"):
+    for words in ("sim-kalk", "sim-in", "sim-rota takip_testi", "sim-dur", "sim-kare", "sim-kayit", "sim-kapat"):
         assert words in hint
-    assert "Bölmeler: başlığından sürükleyip başka bir bölmenin üstüne bırakın" in hint
+    assert "Sekmeler: bir sekmeyi pencereden dışarı sürükleyin, ayrı pencere olur" in hint
+    assert "Super + ← ya da → pencereyi ekranın sol ya da sağ yarısına oturtur." in hint
+    assert "Kopyala: Ctrl+Shift+C · Yapıştır: Ctrl+Shift+V (ya da sağ tık" in hint
 
 
 def test_the_tabs_record_their_shells_and_their_programs(sim):
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     sim.start()
-    sim.world_opens()
     wait_for(lambda: all(log == [""] for log in sim.logs()))
     leaders = json.loads((sim.terminal / "sekmeler.json").read_text())
     for tab, title in zip(["SIM", "YON", "KONUM", "KOMUT"], TITLES, strict=True):
@@ -1125,17 +1127,14 @@ def test_a_tab_keeps_the_output_of_its_program_when_it_ends(sim):
         "PS1='\\[\\e]0;kullanici@bilgisayar: \\w\\a\\]\\u@\\h:\\w\\$ '\n"
         "PROMPT_COMMAND='printf \"\\033]0;%s\\007\" baska-baslik'\n"
     )
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     sim.start("orman")
-    sim.world_opens("orman")
     wait_for(lambda: all(sim.logs()))
     sim.type("SIM", "\x03")
     again = "sim-ac orman kapandı. Yeniden başlatmak için burada: sim-ac orman"
     wait_for(lambda: again in sim.screen("SIM"))
     assert sim.logs() == [["orman", *SUMMARY], ["--dunya orman"], ["--dunya orman"]]  # only SIM got it
-    # sim-yon runs on in YÖN: how to start sim-ac again without PX4 waiting for Gazebo in vain
-    assert "Önce YÖN'de sim-yon'u Ctrl+C ile durdurun" in sim.screen("SIM")
-    assert "YÖN'de yeniden: sim-yon --dunya orman" in sim.screen("SIM")
+    assert "sim-yon" not in sim.screen("SIM")  # sim-yon may go on: it does not keep PX4 from opening Gazebo
     assert not (sim.folder / "SIM.program").exists()
     # a shell under it, with the user's ~/.bashrc; the title of the tab stays SIM
     sim.type("SIM", "echo yazildi-$((40 + 2))\n")
@@ -1149,27 +1148,14 @@ def test_a_tab_keeps_the_output_of_its_program_when_it_ends(sim):
     assert sim.logs() == [["orman", *SUMMARY], ["--dunya orman", *SUMMARY], ["--dunya orman", *SUMMARY]]
 
 
-def test_ctrl_c_stops_the_wait_for_the_world(sim):
-    sim.terminal_program("terminator")
-    sim.start()
-    wait_for(lambda: "açılınca başlar" in sim.screen("YÖN"))
-    sim.type("YÖN", "\x03")
-    wait_for(lambda: "Bekleme durduruldu. Başlatmak için burada: sim-yon" in sim.screen("YÖN"))
-    sim.world_opens()
-    time.sleep(1.5)
-    assert sim.log("sim-yon") == []  # it does not start any more
-    assert sim.log("sim-konum") == [""]
-
-
 def test_sim_baslat_run_again_opens_no_second_window(sim):
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     sim.start()
-    sim.world_opens()
     wait_for(lambda: all(log == [""] for log in sim.logs()))
     result = sim.run("sim-baslat", "orman")
     assert (result.returncode, result.stderr) == (0, "")
     assert result.stdout == (
-        "Sim zaten açık (Terminator penceresinde); kapatmak için: sim-kapat\n"
+        "Sim zaten açık (GNOME Terminal penceresinde); kapatmak için: sim-kapat\n"
         'Not: "orman" kullanılmadı, açık sim değişmedi. Onunla açmak için: sim-kapat, sonra sim-baslat orman\n'
     )
     assert len(sim.terminal_calls()) == 1
@@ -1177,9 +1163,8 @@ def test_sim_baslat_run_again_opens_no_second_window(sim):
 
 
 def test_sim_kapat_sends_ctrl_c_to_its_programs_only_then_closes_the_window(sim):
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     sim.start()
-    sim.world_opens()
     wait_for(lambda: all(log == [""] for log in sim.logs()))
     # a program typed into KOMUT, and a program of the same name as one of the sim's that sim-baslat did not start
     typed = fake_program(sim.tmp / "uzun", sim.tmp / "uzun.log")
@@ -1193,11 +1178,11 @@ def test_sim_kapat_sends_ctrl_c_to_its_programs_only_then_closes_the_window(sim)
     assert calls(sim.tmp / "uzun.log") == ["", *SUMMARY]
     wait_for(lambda: not sim.terminal_runs())
     assert other.poll() is None and calls(sim.tmp / "baska.log") == [""]
-    assert sorted(path.name for path in sim.folder.iterdir()) == ["ayar", "pencere", "pencere.log", "terminator.config"]
+    assert sorted(path.name for path in sim.folder.iterdir()) == ["ayar", "gnome-terminal.config", "pencere.log"]
     # nothing to close any more; a new window opens again
     result = sim.run("sim-kapat")
     assert (result.returncode, result.stdout) == (0, NO_SIM)
-    assert sim.run("sim-baslat").stdout == OPENED.format("Terminator")
+    assert sim.run("sim-baslat").stdout == OPENED
 
 
 def test_sim_kapat_closes_the_window_also_when_a_program_goes_on(sim):
@@ -1206,9 +1191,8 @@ def test_sim_kapat_closes_the_window_also_when_a_program_goes_on(sim):
     text = sim_kapat.read_text()
     assert "\nWAIT=10  # [s]" in text
     sim_kapat.write_text(text.replace("\nWAIT=10  # [s]", "\nWAIT=1  # [s]"))  # the test waits 1 s, not 10
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     sim.start()
-    sim.world_opens()
     wait_for(lambda: all(log == [""] for log in sim.logs()))
     result = sim.run("sim-kapat")
     assert result.returncode == 0
@@ -1219,9 +1203,8 @@ def test_sim_kapat_closes_the_window_also_when_a_program_goes_on(sim):
 
 
 def test_sim_kapat_typed_into_komut_closes_the_window_soon(sim):
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     sim.start()
-    sim.world_opens()
     wait_for(lambda: all(log == [""] for log in sim.logs()))
     started = time.monotonic()
     sim.type("KOMUT", f"{command_of(sim.repo, 'sim-kapat')}\n")
@@ -1255,8 +1238,8 @@ def test_sim_kapat_is_not_fooled_by_old_or_wrong_records(sim):
     # neither do they keep sim-baslat from opening
     for name, line in records.items():
         (sim.folder / name).write_text(line + "\n")
-    sim.terminal_program("terminator")
-    assert sim.start().stdout == OPENED.format("Terminator")
+    sim.gnome_terminal()
+    assert sim.start().stdout == OPENED
     assert sleeper.poll() is None
 
 
@@ -1266,50 +1249,22 @@ def test_sim_kapat_without_a_sim(sim):
     assert not sim.folder.exists()
 
 
-def test_without_terminator_sim_baslat_opens_gnome_terminal_tabs(sim):
-    pytest.importorskip("gi.repository.GLib")  # the stand-in reads the configuration with GLib, as GNOME Terminal
-    sim.terminal_program("gnome-terminal")
-    # called in a tab of GNOME Terminal: the new tabs go into a window of their own all the same
-    result = sim.run("sim-baslat", env={"GNOME_TERMINAL_SCREEN": "/org/gnome/Terminal/screen/1"})
-    assert (result.returncode, result.stderr) == (0, "")
-    assert result.stdout == NO_TERMINATOR + OPENED.format("GNOME Terminal")
-    (call,) = sim.terminal_calls()
-    assert call["arguments"] == [f"--load-config={sim.folder / 'gnome-terminal.config'}"]
-    assert "GNOME_TERMINAL_SCREEN" not in call["environment"]
-    tabs = json.loads((sim.terminal / "gnome-terminal.json").read_text())
-    assert [(tab["window"], tab["title"], tab["active"]) for tab in tabs] == [
-        ("pencere", title, title == "KOMUT") for title in TITLES
-    ]
-    names = ["SIM", "YON", "KONUM", "KOMUT"]
-    assert [tab["argv"] for tab in tabs] == [["bash", "-c", f'exec "$SIM_PENCERE_SH" sekme {name}'] for name in names]
-    assert "Sekmeler: bir sekmeyi pencereden dışarı sürükleyin, ayrı pencere olur" in sim.screen("KOMUT")
-    sim.world_opens()
-    wait_for(lambda: all(log == [""] for log in sim.logs()))
-    again = sim.run("sim-baslat")
-    assert again.stdout == "Sim zaten açık (GNOME Terminal penceresinde); kapatmak için: sim-kapat\n"
-    result = sim.run("sim-kapat")
-    assert (result.returncode, result.stdout) == (0, CLOSING)
-    assert sim.logs() == [["", *SUMMARY]] * 3
-    wait_for(lambda: not sim.terminal_runs())
-
-
-def test_without_a_terminal_sim_baslat_says_to_use_separate_terminals(sim):
+def test_without_gnome_terminal_sim_baslat_says_to_use_separate_terminals(sim):
     result = sim.run("sim-baslat")
-    assert result.returncode == 1
-    assert result.stdout.startswith("HATA: ne Terminator ne GNOME Terminal kurulu; sim-baslat pencere açamaz.\n")
-    assert "sudo apt install terminator" in result.stdout
-    assert result.stdout.endswith(
-        SEPARATELY + "sim-kalk, sim-rota takip_testi, sim-kare, sim-kayit bir başka terminalde.\n"
+    assert (result.returncode, result.stderr) == (1, "")
+    assert (
+        result.stdout == "HATA: GNOME Terminal (gnome-terminal) kurulu değil: sim-baslat pencere açamaz.\n" + SEPARATELY
     )
     assert not sim.folder.exists()
 
 
 def test_without_a_graphical_session_sim_baslat_opens_nothing(sim):
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     result = sim.run("sim-baslat", env={"DISPLAY": "", "WAYLAND_DISPLAY": ""})
     assert result.returncode == 1
-    assert result.stdout.startswith("HATA: grafik oturum yok (DISPLAY ve WAYLAND_DISPLAY boş)")
-    assert SEPARATELY in result.stdout
+    assert result.stdout == "HATA: grafik oturum yok (DISPLAY ve WAYLAND_DISPLAY boş): sim-baslat pencere açamaz.\n" + (
+        SEPARATELY
+    )
     assert sim.terminal_calls() == []
 
 
@@ -1317,7 +1272,7 @@ def test_sim_baslat_does_not_use_a_run_folder_that_is_not_its_own(sim):
     elsewhere = sim.tmp / "baskasinin"
     elsewhere.mkdir()
     sim.folder.symlink_to(elsewhere)
-    sim.terminal_program("terminator")
+    sim.gnome_terminal()
     result = sim.run("sim-baslat")
     assert result.returncode == 1
     assert result.stdout.startswith(f"HATA: {sim.folder} sizin klasörünüz değil ya da bir kısayol")
@@ -1328,27 +1283,3 @@ def test_pencere_sh_is_run_by_the_window_only(sim):
     result = run(sim.repo / "tez" / "sim" / "pencere.sh", home=sim.home)
     assert result.returncode == 1
     assert result.stdout.startswith("Kullanım: pencere.sh sekme <SIM|YON|KONUM|KOMUT>\n")
-
-
-def test_yon_and_konum_wait_for_the_world_as_px4_tests_it():
-    """PX4 starts Gazebo only if no topic /world/<world>/clock is listed (px4-rc.gzsim). Until Adım 33 sim-yon
-    listened to it from its first moment, and started together with PX4 it made PX4 take the world for running (now
-    it listens only while the world runs: test_yon_paylas.py). The tabs wait with PX4's own test for a world that is
-    up; the world is sim-ac's default unless one is named."""
-    gzsim = (SIM.parent.parent / "ROMFS" / "px4fmu_common" / "init.d-posix" / "px4-rc.gzsim").read_text()
-    assert 'topic -l | grep -m 1 -e "^/world/.*/clock"' in gzsim
-    assert 'service -i --service "/world/${PX4_GZ_WORLD}/scene/info"' in gzsim
-    assert 'grep -q "Service providers"' in gzsim
-    pencere = (SIM / "pencere.sh").read_text()
-    assert 'gz service -i --service "/world/$WORLD/scene/info" 2>&1 | grep -q "Service providers"' in pencere
-    assert 'WORLD="${1:-' + sim_ortak.WORLD + '}"' in (COMMANDS / "sim-baslat").read_text()
-
-
-def test_the_terminator_configuration_reads_the_same_with_configobj(sim):
-    """The stand-in reads Terminator's configuration with a small reader of its own; ConfigObj (what Terminator
-    reads it with) gives the same layout."""
-    configobj = pytest.importorskip("configobj")
-    sim.terminal_program("terminator")
-    sim.start()
-    layout = configobj.ConfigObj(str(sim.folder / "terminator.config"))["layouts"]["sim"]
-    assert layout.dict() == json.loads((sim.terminal / "terminator.json").read_text())

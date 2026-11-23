@@ -1,21 +1,23 @@
-"""A stand-in for Terminator and GNOME Terminal in the tests of sim-baslat and sim-kapat; it opens no window.
+"""A stand-in for GNOME Terminal in the tests of sim-baslat and sim-kapat; it opens no window.
 
-A small shell script named terminator or gnome-terminal runs it (sahte_terminal.py <name> <arguments>). It reads the
-configuration sim-baslat wrote, as the real terminal reads it, and runs the command of each pane or tab in a terminal
-of its own: a pseudo terminal, as the real terminal makes, so that Ctrl+C, job control and the title work as there.
-A tab closes when its command ends (as both terminals do by default), and the stand-in ends with its last tab.
+A small shell script named gnome-terminal runs it (sahte_terminal.py gnome-terminal <arguments>). It reads the
+configuration sim-baslat wrote, as GNOME Terminal reads it, and runs the command of each tab in a terminal of its own:
+a pseudo terminal, as the real terminal makes, so that Ctrl+C, job control and the title work as there. A tab closes
+when its command ends (as GNOME Terminal does by default), and the stand-in ends with its last tab.
 
 It writes into the folder in SAHTE_TERMINAL:
   cagrilar.jsonl   a line for each call: the name, the arguments and the variables of the environment sim-baslat sets
-  <name>.json      the panes or tabs it read: their title, command and place; which one is active
+  gnome-terminal.json   the tabs it read: their window, title, command; which one is active
   <TITLE>.ekran    what the terminal of the tab showed, as it came
   sekmeler.json    the pid of each tab's first process (the leader of the tab's session), once all have started
-  oturumlar        its own pid and those of its tabs' first processes, a line each, for every call: what a test
-                   ends at its end, also when it called a terminal twice
+  sunucu           the pid of the stand-in's server, which holds the tabs' terminals: killed, the window breaks down
+                   (as a terminal that crashes), and the tabs get SIGHUP from the system
+  oturumlar        the server's pid and those of its tabs' first processes, a line each, for every call: what a test
+                   ends at its end, also when it called the terminal twice
 and reads the named pipe yaz: lines of JSON ["<TITLE>", "<text>"], typed into that tab ("\\u0003" is Ctrl+C).
 
-terminator stays until its panes have ended, as the real one does; gnome-terminal returns once its tabs run, as the
-real client does (it hands them to its server), and the tabs go on in the background.
+The client returns once its tabs run, as the real one does (it hands them to its server, gnome-terminal-server), and
+the tabs go on in the background.
 """
 
 import fcntl
@@ -33,48 +35,6 @@ SEEN = ["SIM_PENCERE_SH", "SIM_PENCERE_KLASOR", "GNOME_TERMINAL_SCREEN", "SHELL"
 ROWS, COLUMNS = 30, 120
 
 Tab = dict[str, object]
-
-
-def read_configobj(text: str) -> dict:
-    """The part of ConfigObj's format Terminator's configuration uses: [section], [[subsection]] ..., key = value,
-    values in quotes, and lists with commas."""
-    root: dict = {}
-    stack = [root]
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("["):
-            depth = len(line) - len(line.lstrip("["))
-            del stack[depth:]
-            stack.append(stack[-1].setdefault(line.strip("[]").strip(), {}))
-            continue
-        key, _, value = line.partition("=")
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-            value = value[1:-1]
-        elif "," in value:
-            value = [part.strip() for part in value.split(",")]
-        stack[-1][key.strip()] = value
-    return root
-
-
-def terminator_tabs(arguments: list[str]) -> list[Tab]:
-    """The panes of the layout (-l) in the configuration (-g), each run as Terminator runs it: $SHELL -c <command>."""
-    config = read_configobj(Path(arguments[arguments.index("-g") + 1]).read_text())
-    layout = config["layouts"][arguments[arguments.index("-l") + 1]]
-    (FOLDER / "terminator.json").write_text(json.dumps(layout, ensure_ascii=False, indent=1))
-    window = next(part for part in layout.values() if part["type"] == "Window")
-    shell = os.environ.get("SHELL", "/bin/sh")
-    return [
-        {
-            "title": part["title"],
-            "argv": [shell, "-c", part["command"]],
-            "active": part.get("uuid") == window.get("last_active_term"),
-        }
-        for part in layout.values()
-        if part["type"] == "Terminal"
-    ]
 
 
 def gnome_terminal_tabs(arguments: list[str]) -> list[Tab]:
@@ -163,12 +123,7 @@ def main() -> None:
     with (FOLDER / "cagrilar.jsonl").open("a") as calls:
         environment = {key: os.environ[key] for key in SEEN if key in os.environ}
         calls.write(json.dumps({"name": name, "arguments": arguments, "environment": environment}) + "\n")
-    if name == "terminator":
-        tabs = terminator_tabs(arguments)
-        with (FOLDER / "oturumlar").open("a") as leaders:
-            leaders.write(f"{os.getpid()}\n")
-        run(tabs)
-        return
+    assert name == "gnome-terminal", name
     tabs = gnome_terminal_tabs(arguments)
     started, done = os.pipe()
     if os.fork():
@@ -180,6 +135,7 @@ def main() -> None:
     null = os.open(os.devnull, os.O_RDWR)
     for stream in (0, 1, 2):
         os.dup2(null, stream)
+    (FOLDER / "sunucu").write_text(f"{os.getpid()}\n")
     with (FOLDER / "oturumlar").open("a") as leaders:
         leaders.write(f"{os.getpid()}\n")
     run(tabs, done)

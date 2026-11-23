@@ -9,8 +9,8 @@ WAIT=10  # [s] the longest the programs get to end after Ctrl+C; PX4 and Gazebo 
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim-kapat"
-    echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM'daki programlara Ctrl+C gönderir (bir sekmede ya da"
-    echo "bölmede sonradan başlatılmış bir program varsa ona da), programlar kapanınca (en çok $WAIT saniye) pencereyi"
+    echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM'daki programlara Ctrl+C gönderir (bir sekmede"
+    echo "sonradan başlatılmış bir program varsa ona da), programlar kapanınca (en çok $WAIT saniye) pencereyi"
     echo "kapatır. Her terminalden çalışır, KOMUT'tan da. Yalnız sim-baslat'ın açtığı pencereye ve programlarına dokunur."
     exit 0
 fi
