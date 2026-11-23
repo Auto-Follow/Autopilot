@@ -3,14 +3,17 @@
 SahteSim runs the main() of a script against a scripted simulation: Gazebo's Node is replaced by one that hands
 the messages of the scenario to the callbacks of the script, the MAVLink connection by one that keeps every packed
 message, and time.sleep / time.monotonic by a virtual clock. The messages are the real ones of gz.msgs10, made by
-the functions below. Everything runs in the thread of the test, so a run gives the same result every time.
+the functions below. The scenario also opens and closes the world (OPENS, CLOSES): what the Node then tells of its
+topics is what gz-transport tells. Everything runs in the thread of the test, so a run gives the same result every
+time.
 """
 
 import io
 import math
 import signal
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from typing import NamedTuple
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.clock_pb2 import Clock
@@ -32,6 +35,16 @@ BODY_AT = (0.0, 0.0, 0.24)
 CAMERA_AT = (0.09, 0.0, 0.205)
 
 Event = tuple[float, str, object]  # (real time [s], topic, message)
+
+
+class WorldChange(NamedTuple):
+    """Not a message, an event of the scenario: Gazebo starts publishing the topic of the event (the world opens) or
+    stops (it closes)."""
+
+    opens: bool
+
+
+OPENS, CLOSES = WorldChange(True), WorldChange(False)
 
 
 def stamp(field: object, t: float) -> None:
@@ -123,9 +136,10 @@ def scenario(
 ) -> list[Event]:
     """The messages of a simulation that runs for `duration` seconds of its own time, as Gazebo sends them:
     the clock after every physics step (4 ms), the poses 50 times a second, a frame of the camera 30 times a
-    second. hip(t): where the person is. rtf: how fast the simulation runs compared with real time."""
-    events: list[Event] = []
+    second. hip(t): where the person is. rtf: how fast the simulation runs compared with real time. The world opens
+    at the start (OPENS for its topics) and is still open after the last message."""
     camera = sim_ortak.camera_topic(world, drone_name, "camera_info")
+    events: list[Event] = [(0.0, topic, OPENS) for topic in world_topics(world, drone_name)]
     frame = -1
     for step in range(round(duration / 0.004) + 1):
         t = step * 0.004
@@ -139,12 +153,28 @@ def scenario(
     return events
 
 
+def world_topics(world: str = sim_ortak.WORLD, drone_name: str = sim_ortak.DRONE) -> list[str]:
+    """The topics of the scenario that Gazebo publishes while the world runs."""
+    return [
+        sim_ortak.clock_topic(world),
+        sim_ortak.pose_topic(world),
+        sim_ortak.camera_topic(world, drone_name, "camera_info"),
+    ]
+
+
+def closed(at: float, world: str = sim_ortak.WORLD, drone_name: str = sim_ortak.DRONE) -> list[Event]:
+    """The world closes at the real time `at` [s]: Gazebo stops publishing its topics."""
+    return [(at, topic, CLOSES) for topic in world_topics(world, drone_name)]
+
+
 class FakeNode:
-    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic."""
+    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic, and tells which topics
+    the simulation publishes (published: changed by OPENS and CLOSES)."""
 
     def __init__(self, on_subscribe: Callable[[type, str, Callable], None] | None = None) -> None:
         self.callbacks: dict[str, list[Callable]] = {}
         self.on_subscribe = on_subscribe
+        self.published: set[str] = set()
 
     def subscribe(self, message_type: type, topic: str, callback: Callable) -> bool:
         """Keeps the callback; the scenario calls it."""
@@ -152,6 +182,23 @@ class FakeNode:
         if self.on_subscribe is not None:
             self.on_subscribe(message_type, topic, callback)
         return True
+
+    def unsubscribe(self, topic: str) -> bool:
+        """Forgets the callbacks of the topic, as Node.unsubscribe."""
+        return self.callbacks.pop(topic, None) is not None
+
+    def subscribed_topics(self) -> list[str]:
+        """The topics the script listens to, as Node.subscribed_topics."""
+        return sorted(self.callbacks)
+
+    def topic_info(self, topic: str) -> tuple[list[str], list[str]]:
+        """(publishers, subscribers) of the topic, as Node.topic_info: here only who they are."""
+        return (["gazebo"] if topic in self.published else []), (["script"] if topic in self.callbacks else [])
+
+    def topic_list(self) -> list[str]:
+        """What `gz topic -l` lists: gz-transport 13 lists a topic that is published, and one that is only
+        listened to as well."""
+        return sorted(self.published | set(self.callbacks))
 
     def deliver(self, topic: str, message: object) -> None:
         """Hands a message to the callbacks of its topic."""
@@ -183,10 +230,15 @@ class FakeLink:
 
 
 class SahteSim:
-    """Runs a script against a scenario (see scenario()). After the last message the script gets a Ctrl+C."""
+    """Runs a script against a scenario (see scenario()). After the last message the script gets a Ctrl+C.
+    probes: real times [s] at which what `gz topic -l` lists, and what the script listens to, are noted in `listed`
+    and `listening`."""
 
-    def __init__(self, monkeypatch: object, module: object, events: list[Event]) -> None:
+    def __init__(self, monkeypatch: object, module: object, events: list[Event], probes: Sequence[float] = ()) -> None:
         self.events, self.cursor, self.now = events, 0, 0.0
+        self.probes = sorted(probes)
+        self.listed: dict[float, list[str]] = {}
+        self.listening: dict[float, list[str]] = {}
         self.end = (events[-1][0] if events else 0.0) + 0.01
         self.interrupted = False
         self.node = FakeNode()
@@ -212,7 +264,15 @@ class SahteSim:
         while self.cursor < len(self.events) and self.events[self.cursor][0] <= self.now:
             _, topic, message = self.events[self.cursor]
             self.cursor += 1
-            self.node.deliver(topic, message)
+            if message is OPENS:
+                self.node.published.add(topic)
+            elif message is CLOSES:
+                self.node.published.discard(topic)
+            else:
+                self.node.deliver(topic, message)
+        while self.probes and self.probes[0] <= self.now:
+            at = self.probes.pop(0)
+            self.listed[at], self.listening[at] = self.node.topic_list(), self.node.subscribed_topics()
         if self.now >= self.end and not self.interrupted:
             self.interrupted = True
             self.handlers.get(signal.SIGINT, signal.default_int_handler)(signal.SIGINT, None)
