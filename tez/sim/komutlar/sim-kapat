@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# sim-kapat: sim-baslat'ın açtığı simi kapatır: bölmelerdeki programlara Ctrl+C, onlar kapanınca pencereyi (tmux).
+set -e
+SESSION=sim
+TARGET="=$SESSION:"  # "=": this name exactly, not any session whose name starts with it
+WAIT=10  # [s] the longest the programs get to end after Ctrl+C; PX4 and Gazebo need a few seconds
+
+if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
+    echo "Kullanım: sim-kapat"
+    echo "sim-baslat'ın açtığı simi kapatır: SIM, YÖN ve KONUM bölmelerine Ctrl+C gönderir (KOMUT'ta çalışan bir"
+    echo "program varsa ona da), programlar kapanınca (en çok $WAIT s) pencereyi kapatır."
+    echo "Her terminalden çalışır, KOMUT bölmesinden de. Başka tmux oturumlarına dokunmaz."
+    exit 0
+fi
+if ! command -v tmux > /dev/null || ! tmux has-session -t "$TARGET" 2> /dev/null; then
+    echo "Açık bir sim penceresi yok (sim-baslat açar)."
+    exit 0
+fi
+if [ "$(tmux show-options -v -t "$TARGET" @sim_baslat 2> /dev/null)" != 1 ]; then
+    echo "HATA: \"$SESSION\" adındaki tmux oturumunu sim-baslat açmamış; ona dokunulmadı."
+    exit 1
+fi
+
+# Ctrl+C in every pane, as if pressed there: the programs end as they do in a terminal of their own, writing their
+# summaries. Not in the pane this command runs in (if it runs in one): there it would stop this command.
+pids=()
+titles=()
+while read -r pane pid title; do
+    [ "$pane" != "${TMUX_PANE:-}" ] || continue
+    tmux send-keys -t "$pane" C-c
+    pids+=("$pid")
+    titles+=("$title")
+done < <(tmux list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_pid} #{pane_title}')
+echo "Bölmelere Ctrl+C gönderildi; programların kapanması bekleniyor (en çok $WAIT s)..."
+
+# The titles of the panes whose program still runs. sim-baslat starts each program under a shell that stays when
+# the program ends (exec bash): a pane is done when its shell has no child process any more.
+still_running() {
+    local i
+    for i in "${!pids[@]}"; do
+        if pgrep -P "${pids[$i]}" > /dev/null; then
+            echo "${titles[$i]}"
+        fi
+    done
+}
+deadline=$((SECONDS + WAIT))
+while [ -n "$(still_running)" ] && [ "$SECONDS" -lt "$deadline" ]; do
+    sleep 0.2
+done
+left="$(still_running | paste -sd ' ')"
+if [ -n "$left" ]; then
+    echo "NOT: $WAIT s içinde kapanmayan program(lar) pencereyle birlikte kapatılıyor; bölme: $left"
+fi
+echo "Sim penceresi kapatılıyor."
+tmux kill-session -t "$TARGET"
