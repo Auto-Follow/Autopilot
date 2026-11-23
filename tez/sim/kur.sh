@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Makes the worlds in tez/sim/worlds/, the models in tez/sim/models/ and the airframes in tez/sim/airframes/
 # visible to PX4 and builds the Gazebo plugins in tez/sim/plugins/, so that `make px4_sitl gz_<model>_<world>`
-# works. Run after cloning the repository and building PX4 once (make px4_sitl), and after every `git pull`.
+# works. Puts the short commands of tez/sim/komutlar/ (sim-ac, sim-kalk, sim-rota ...) into ~/.local/bin, so that
+# they run in every terminal, from any folder. Run after cloning the repository and building PX4 once
+# (make px4_sitl), and after every `git pull`.
 set -e
 shopt -s nullglob  # a folder with nothing to link gives no names, not the pattern itself ("*.sdf")
 
@@ -18,6 +20,9 @@ REPO_EXCLUDE="$(git -C "$REPO" rev-parse --path-format=absolute --git-path info/
 OUR_PLUGINS="$REPO/tez/sim/plugins"
 PX4_PLUGINS="$REPO/build/px4_sitl_default/src/modules/simulation/gz_plugins"
 EXCLUDE="$(git -C "$REPO/Tools/simulation/gz" rev-parse --path-format=absolute --git-path info/exclude)"
+OUR_COMMANDS="$REPO/tez/sim/komutlar"
+# Where Ubuntu looks for a user's own programs: ~/.profile puts this folder on the PATH at login, if it is there then
+BIN="$HOME/.local/bin"
 
 # The airframes and the plugins are linked into PX4's build folder, and the make targets of the worlds appear when
 # that build is configured again (the end of this script): PX4 has to be built first. This is checked before
@@ -57,6 +62,14 @@ remove_broken_links "$PX4_MODELS" "$EXCLUDE" models/
 remove_broken_links "$PX4_AIRFRAMES" "$REPO_EXCLUDE" ROMFS/px4fmu_common/init.d-posix/airframes/
 remove_broken_links "$BUILD_AIRFRAMES"
 remove_broken_links "$PX4_PLUGINS"
+# The same for the short commands, but a link into any tez/sim/komutlar folder counts: ~/.local/bin is outside the
+# repository, so a link of a clone that was moved or deleted is broken there too. Nothing else in it is touched.
+for link in "$BIN"/*; do
+    if [ -L "$link" ] && [ ! -e "$link" ] && [[ "$(readlink "$link")" == */tez/sim/komutlar/* ]]; then
+        rm "$link"
+        echo "kısa komut silindi: $(basename "$link") (gösterdiği dosya artık yok)"
+    fi
+done
 
 for world in "$OUR_WORLDS"/*.sdf; do
     name="$(basename "$world")"
@@ -98,6 +111,25 @@ for airframe in "$OUR_AIRFRAMES"/*; do
     fi
 done
 
+# A file of the same name in ~/.local/bin, or a link that shows somewhere else (e.g. another clone of the
+# repository), belongs to someone else and is left as it is.
+mkdir -p "$BIN"
+commands=()
+for command in "$OUR_COMMANDS"/*; do
+    name="$(basename "$command")"
+    if [ -L "$BIN/$name" ] && [ "$(readlink -f "$BIN/$name")" != "$(readlink -f "$command")" ]; then
+        echo "ATLANDI $name: $BIN/$name başka bir yeri gösteriyor ($(readlink "$BIN/$name")); dokunulmadı."
+        echo "        Bu depodakini kullanmak için onu silin (rm $BIN/$name), sonra bu betiği yeniden çalıştırın"
+        continue
+    fi
+    if [ -e "$BIN/$name" ] && [ ! -L "$BIN/$name" ]; then
+        echo "ATLANDI $name: $BIN'de bu adla bir dosya var; dokunulmadı"
+        continue
+    fi
+    ln -sfn "$command" "$BIN/$name"
+    commands+=("$name")
+done
+
 for plugin in "$OUR_PLUGINS"/*/; do
     name="$(basename "$plugin")"
     out="$REPO/build/tez_sim_plugins/$name"
@@ -127,4 +159,9 @@ if [ -f "$REPO/build/px4_sitl_default/CMakeCache.txt" ]; then
         exit 1
     fi
 fi
+echo "kısa komutlar (her klasörden; ne yaptığı: <komut> --help): ${commands[*]}"
+case ":$PATH:" in
+*":$BIN:"*) ;;
+*) echo "NOT: $BIN PATH'te değil: kısa komutlar için oturumu kapatıp açın (Ubuntu ~/.profile ekler)" ;;
+esac
 echo "bitti"
