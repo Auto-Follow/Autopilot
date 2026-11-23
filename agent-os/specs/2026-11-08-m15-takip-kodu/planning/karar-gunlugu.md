@@ -580,3 +580,45 @@ Ayrıntı `implementation/grup-6-kapali-cevrim-analiz.md` Bölüm 10.
 - **Ekip için kullanım:** `git fetch origin` → `git switch ozellik/m15-takip-kodu` → `git submodule update --init --recursive` → `make px4_sitl gz_x500`. Değişiklik eklemek isteyen bu daldan kendi dalını açar. Repo dışındaki SITL ve video kayıt araçları (`~/m15-sitl-araclari/`) dalda yok.
 - Kullanıcı bu kaydın yazılmasını istedi, ama **push edilmemesini** söyledi ("yaz ancak push etme, sonra bana hatırlat"). Bu kayıt commit'i yalnızca yerelde.
 
+
+### Görev grubu 7: kritik batarya ve GPS kaybı parametreleri (2026-11-23)
+
+Kaynak: kullanıcının Notion'daki "M15 – Takip kodu → 1. İki parametre ekle: kritik batarya ve GPS kaybı" işi ve 4 alt işi (bugüne atanmış). İstek: modüle iki parametre; ikisinin de varsayılanı ilk seçenek **Kapalı**.
+
+| Parametre | Seçenekler (istek) |
+|---|---|
+| Kritik batarya | Kapalı (uyar, takibe devam, karar pilotta) · RTL · Land |
+| GPS kaybı | Kapalı (uyar, takibe devam) · Land |
+
+**PX4 kaynağında bulunanlar (alt iş 3, önce yapıldı):**
+- PX4'ün kendi batarya failsafe'i `COM_LOW_BAT_ACT` aynı seçenekleri sunuyor: 0 uyarı (varsayılan), 2 Land, 3 kritikte RTL / acilde Land (`src/modules/commander/commander_params.c:289-293`, `failsafe/failsafe.cpp:189-247`). Eşikler: düşük %15, kritik %7, acil %5 (`src/lib/battery/module.yaml`). PX4 aksiyondan önce `COM_FAIL_ACT_T` = 5 s Hold'da bekler (`commander_params.c:311`).
+- GPS gidince EKF ~5 s GPS'siz tahminle sürer (`EKF2_NOAID_TOUT`, `ekf2/module.yaml:76-83`), sonra yerel konum geçersiz olur; bizim mod konum ister, PX4 modu keser (RTL olamaz → Descend; SITL T2b 4,0 s / 4,1 s). Bu "mod çalışamaz" failsafe'i **ertelenemez** (`failsafe.cpp:641`).
+- **Bir dış mod, kendisi aktifken PX4'ün failsafe'lerini erteleyebilir:** `config_overrides_request` (`defer_failsafes`, `msg/versioned/ConfigOverrides.msg`); commander bunu yalnızca o mod aktifken uygular (`ModeManagement.cpp:544-577, 604-628`, `Commander.cpp:2395-2398`). Kilitli dosyaya dokunmadan tek yol. Ama ertelenebilen **bütün** failsafe'leri kapsar (RC kaybı, yer istasyonu bağlantı kaybı, kalan süre, motor arızası, dengesiz pervane); ertelenemeyenler: geofence, uçuş süresi, rüzgâr, kritik arıza, mod çalışamaz (`failsafe.cpp:543-641`, `framework.cpp:483-487`).
+- SITL'de GPS `SIM_GPS_USED` < 4 ile kesilebilir (`src/modules/simulation/gz_bridge/GZBridge.cpp:752`); `failure gps off` Gazebo Harmonic'te çalışmıyordu (T2).
+
+**Sorular ve cevaplar:**
+1. **Batarya parametremiz `COM_LOW_BAT_ACT` ile nasıl ilişkilensin?** Seçenekler: (a) bizim parametre + kural "Kapalı yalnızca `COM_LOW_BAT_ACT` = 0 iken çalışır" (öneri) · (b) parametre eklenmesin, `COM_LOW_BAT_ACT` kullanılsın · (c) bizimki öncelikli. Kullanıcı: **"Eğer bizim modül açıksa bizim parametre hükmeder, diğeri ne derse desin uygulamaz; ancak bizim mod pasifse bizim parametrenin bir hükmü kalmaz, diğer parametre aktiftir, o hüküm sürer."** → **Karar (c)**, yol: failsafe erteleme (yukarıda).
+2. **Kapalı iken batarya acil seviyeye (%5) düşerse?** Seçenekler: acilde yine Land (öneri) · acilde de devam · acilde yalnız uyar. Kullanıcı: **"Dediğim gibi bizim mod aktifse, kapalıysa kapalıdır, diğer parametre ne derse desin."** → **Karar:** Kapalı her seviyede (kritik ve acil) yalnızca uyarır, takip sürer.
+3. **"GPS kaybı" nasıl anlaşılsın?** Seçenekler: (a) alıcı 3D fix'i kaybetti (öneri; kısa titremeler için kısa bekleme) · (b) EKF GPS'i bıraktı · (c) konum geçersiz oldu. Kullanıcı: **(a).**
+4. **Adlar.** Seçenekler: `AF_BAT_ACT`/`AF_GPS_ACT` · `AF_BAT_FS`/`AF_GPS_FS` · `AF_LOW_BAT`/`AF_GPS_LOSS`. Kullanıcı: **`AF_LOW_BAT` / `AF_GPS_LOSS`.** Değerler: `AF_LOW_BAT` 0 Kapalı, 1 RTL, 2 Land; `AF_GPS_LOSS` 0 Kapalı, 1 Land.
+5. **Erteleme yalnızca bataryayı mı kapsasın?** Seçenekler: (a) yalnız batarya: mod aktifken erteleme açık, ama batarya dışında bir failsafe ortaya çıkarsa modül ertelemeyi hemen kapatır, PX4 kendi ayarıyla müdahale eder; "kalan uçuş süresi az" batarya sayılır (öneri) · (b) hepsi ertelensin · (c) ertelemeden vazgeç. Kullanıcı: **(a).**
+6. **RTL / Land ne zaman istensin?** Kullanıcı ilk soruyu anlamadı ("detaylı sor, basit anlatım ile sor"); zaman çizelgesiyle yeniden soruldu: hemen (öneri) · PX4 gibi önce 5 s Hold. GPS'te 5 s beklemek konum kaybına (~4 s) yetişmediği için GPS her durumda hemen. Kullanıcı: **"Hemen".**
+
+**Değişen önceki karar:** Grup 5 alt görev 5.2'deki "Modül kendi başına RTL, iniş ya da başka bir mod istemez" cümlesi bu iş için değişti: `AF_LOW_BAT` = RTL/Land ve `AF_GPS_LOSS` = Land seçiliyse modül RTL ya da Land ister. Hold reddindeki davranış (3 denemeden sonra yerinde bekle) değişmedi.
+
+**Sonuç davranış (karar özeti):**
+```
+AUTO FOLLOW aktif
+ ├─ PX4 failsafe'leri ertelenir (config_overrides_request) → batarya için AF_LOW_BAT hükmeder
+ │   └─ bu oturumda batarya dışı ertelenebilen bir failsafe başlarsa → erteleme kapanır, PX4 kendi ayarıyla müdahale eder
+ ├─ batarya kritik / acil ya da kalan süre az
+ │   ├─ AF_LOW_BAT 0 Kapalı → QGC uyarısı, takip sürer (acilde de)
+ │   ├─ AF_LOW_BAT 1 RTL    → hemen RTL istenir
+ │   └─ AF_LOW_BAT 2 Land   → hemen Land istenir
+ └─ GPS 3D fix kaybı
+     ├─ AF_GPS_LOSS 0 Kapalı → QGC uyarısı, takip sürer (EKF konumu bırakınca ~4–5 s'de PX4 Descend'i engellenemez)
+     └─ AF_GPS_LOSS 1 Land   → hemen Land istenir (konum henüz geçerliyken kontrollü iniş)
+AUTO FOLLOW pasif → AF_* hükümsüz, COM_LOW_BAT_ACT ve PX4 failsafe'leri geçerli
+```
+
+**Kullanıcıya söylenen sonuç (kurala göre):** Mod RTL/Land'e ya da Hold'a geçince bizim mod pasif olur ve o andan sonra `COM_LOW_BAT_ACT` hükmeder. Ör. `AF_LOW_BAT` = RTL, `COM_LOW_BAT_ACT` = 2 (Land): modül RTL ister, mod değişince PX4'ün ertelenmiş batarya aksiyonu (Land) devreye girebilir. SITL'de denenecek.
