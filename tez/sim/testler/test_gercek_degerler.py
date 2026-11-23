@@ -59,6 +59,34 @@ def test_no_picture_leaves_its_columns_empty(tmp_path: Path) -> None:
     assert line["visible"] == "0.000"
 
 
+def test_going_to_where_a_section_begins_is_in_no_section(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """K10: the person runs to where the route or the section begins; that is on the route but not part of it, so
+    the record puts it in no section and gives it no percent. Then the section begins as before."""
+    record = recorder(tmp_path / "kayit.csv")
+    record.on_route_state(sahte.text("takip_testi donus %45"))
+    record.on_poses(sahte.poses(1.0, (13.0, 0.0, 1.0)))
+    record.on_route_state(sahte.text("takip_testi slalom başına gidiyor"))
+    record.on_poses(sahte.poses(2.0, (14.0, 0.0, 1.0)))
+    record.on_route_state(sahte.text("takip_testi - başına gidiyor"))  # a route without sections
+    record.on_poses(sahte.poses(3.0, (15.0, 0.0, 1.0)))
+    record.on_route_state(sahte.text("takip_testi slalom %55"))
+    record.on_poses(sahte.poses(4.0, (16.0, 0.0, 1.0)))
+    record.on_route_state(sahte.text("takip_testi slalom başına koşuyor"))  # not a message of the plugin: no route
+    record.on_poses(sahte.poses(5.0, (16.0, 0.0, 1.0)))
+    record.close()
+    lines = [dict(zip(COLUMNS, line, strict=True)) for line in rows(tmp_path / "kayit.csv")[1:]]
+    assert [(line["route"], line["section"], line["progress"]) for line in lines] == [
+        ("takip_testi", "donus", "45"),
+        ("takip_testi", "", ""),
+        ("takip_testi", "", ""),
+        ("takip_testi", "slalom", "55"),
+        ("", "", ""),
+    ]
+    screen = capsys.readouterr().out.splitlines()
+    assert screen[1].endswith("   takip_testi slalom başına gidiyor")  # as the plugin tells it
+    assert screen[3].endswith("   takip_testi slalom %55")
+
+
 def test_a_comma_in_a_name_is_quoted(tmp_path: Path) -> None:
     """f1 0014: a route or a section with a comma in its name does not shift the columns."""
     record = recorder(tmp_path / "kayit.csv")

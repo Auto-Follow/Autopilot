@@ -73,9 +73,15 @@ COLUMNS = {
     "visible": ".3f",                                         # 0 ... 1: the share of the person inside the picture
     "route": "", "section": "", "progress": "",               # where the person is in their route: the route file,
                                                               # the section, [%] of the route done (all empty with no
-                                                              # route)
+                                                              # route; section and progress empty while the person
+                                                              # goes to where the route or the section begins: that
+                                                              # is not part of the route)
 }
 # fmt: on
+
+# What the plugin of the person tells on /model/insan/bolum while the person goes to where the route or the section
+# begins, after the names of the route and the section (InsanHareket::Announce in InsanHareket.cpp).
+APPROACH = "başına gidiyor"
 
 
 def cell(value: float | str | None, form: str) -> str:
@@ -94,7 +100,9 @@ class Recorder:
         self.camera: Camera | None = None  # width, height [pixels]; focal lengths fx, fy; centre of the picture cx, cy
         # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.links: dict[str, Link] = {}
-        self.where = ("", "", "")  # route, section, progress: told by the plugin of the person once a second
+        # route, section, progress, and the message itself (for the screen): told by the plugin of the person once a
+        # second
+        self.where = ("", "", "", "rota yok")
         self.file = open(arguments.cikti, "x", newline="")  # "x": a file that is already there is not overwritten
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
@@ -112,13 +120,17 @@ class Recorder:
 
     def on_route_state(self, message: StringMsg) -> None:
         """Keeps where the person is in their route, as the plugin of the person tells it once a second."""
-        # "model_testi capraz %35" while a route is followed, "rota yok" otherwise; "-": before the first section.
-        # The plugin of the person writes it (InsanHareket::Announce in InsanHareket.cpp): the two have to agree.
+        # "model_testi capraz %35" while a route is followed, "model_testi capraz başına gidiyor" while the person goes
+        # to where it or the section begins, "rota yok" otherwise; "-": before the first section. The plugin of the
+        # person writes it (InsanHareket::Announce in InsanHareket.cpp): the two have to agree.
         words = message.data.split()
         if len(words) == 3:
-            self.where = (words[0], "" if words[1] == "-" else words[1], words[2].lstrip("%"))
+            where = (words[0], "" if words[1] == "-" else words[1], words[2].lstrip("%"))
+        elif len(words) == 4 and " ".join(words[2:]) == APPROACH:
+            where = (words[0], "", "")  # on the route, but not yet in it: in no section, no percent
         else:
-            self.where = ("", "", "")
+            where = ("", "", "")
+        self.where = (*where, message.data)
 
     def on_poses(self, message: Pose_V) -> None:
         """Writes the line of a pose message (Gazebo calls this 50 times a second)."""
@@ -165,7 +177,7 @@ class Recorder:
         bearing = math.atan2(los[1], los[0])  # [rad] + : the person is to the right
         elevation = math.atan2(-los[2], math.hypot(los[0], los[1]))  # [rad] - : the person is below
         u, v, u_min, v_min, u_max, v_max = seen["picture"] or (None,) * 6  # None: a part of them is behind the camera
-        route, section, progress = self.where
+        route, section, progress, told = self.where
 
         # One value for every column, by its name; a column without a value would stop here (KeyError), not shift
         # the columns after it.
@@ -220,7 +232,7 @@ class Recorder:
         if t - self.shown >= 1.0:
             self.shown = t
             where = f"görüntüde ({cells['center_u']}, {cells['center_v']})" if u is not None else "kameranın arkasında"
-            on_route = f"   {route} {section or '-'} %{progress}" if route else "   rota yok"
+            on_route = f"   {told}"  # "takip_testi donus %12", "takip_testi donus başına gidiyor" or "rota yok"
             print(
                 f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   "
                 f"sağ-sol açısı {math.degrees(bearing):+6.1f}°   "
