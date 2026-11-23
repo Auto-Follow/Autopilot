@@ -18,10 +18,19 @@ param set-default MIS_TAKEOFF_ALT 9
 # (step 18 of agent-os/specs/2026-11-16-m06-sim-v2/tasks.md). FLW_TGT_DST is now 11.4, the distance of m15 (below);
 # measured again with it in step 26: the whole person is in the picture as often as with 12 m (67.7 % / 67.8 %).
 param set-default FLW_TGT_HT 9       # [m] flight height while following: the same as the take-off height
-param set-default FLW_TGT_DST 11.4   # [m] distance to the person: the same as in the follow mode of m15 (Yusuf Kurt),
-                                     # (9 - AF_TGT_HGT 1.0) / tan(AF_TRK_ANG 35 deg) = 11.4 m, so that PX4's Follow
-                                     # Target and m15 are compared at the same distance
+param set-default FLW_TGT_DST 11.4   # [m] distance to the person: about that of the follow mode of m15 (Yusuf Kurt),
+                                     # (9 - AF_TGT_HGT 1.0) / tan(AF_TRK_ANG 35 deg) = 11.4 m with its own default
+                                     # AF_TGT_HGT, so that PX4's Follow Target and m15 are compared at the same
+                                     # distance. With AF_TGT_HGT 0.86 (below) m15 holds 11.6 m; 11.4 stays, so that
+                                     # the measurements of steps 18 and 26 still hold.
 param set-default FLW_TGT_MAX_VEL 2  # [m/s] how fast the drone may circle around the person (PX4's own value: 5)
+
+# AUTO FOLLOW (m15, Yusuf Kurt): two values that come from this simulation, not from tuning; the other AF_*
+# parameters stay as m15 sets them. -s: no error while the PX4 that is built has no auto_follow module (this branch
+# alone); once m15's code is in the same build they apply by themselves.
+param set-default -s AF_TRK_ANG 35     # [deg] tilt of this model's camera (x500_kamera_35: 0.610865 rad); m15's own: 30
+param set-default -s AF_TGT_HGT 0.86   # [m] the point sim-yon aims at: the middle of the 1.72 m person
+                                       # (sim_ortak.py, PERSON_HEIGHT / 2); m15's own: 1.0
 
 # GStreamer (PX4's camera streaming plugin inside Gazebo) normally starts a short helper program when Gazebo opens.
 # When that helper ends, the Ruby program that runs Gazebo starts a timer that interrupts Gazebo ten times a second

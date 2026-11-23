@@ -1,6 +1,7 @@
 """The values of sim_ortak.py that are also written in other files of tez/sim (the world, the camera model, the
 airframe, the plugin of the person): each test reads the other file and finds the same value there."""
 
+import math
 import re
 import xml.etree.ElementTree
 from pathlib import Path
@@ -37,6 +38,17 @@ def test_the_camera_model_has_the_link_and_the_sensor() -> None:
     link = re.search(rf'<link name="{sim_ortak.CAMERA}">(.*?)</link>', model, re.DOTALL).group(1)
     assert f'<pose relative_to="{sim_ortak.BODY}">' in link
     assert f'<sensor name="{sim_ortak.CAMERA_SENSOR}" type="camera">' in link
+
+
+def test_the_follow_mode_of_m15_gets_the_tilt_of_the_camera_and_the_point_sim_yon_aims_at() -> None:
+    airframe = (SIM / "airframes" / "22001_gz_x500_kamera_35").read_text()
+    tilt = float(re.search(r"^param set-default -s AF_TRK_ANG (\S+)", airframe, re.MULTILINE).group(1))
+    point = float(re.search(r"^param set-default -s AF_TGT_HGT (\S+)", airframe, re.MULTILINE).group(1))
+    model = (SIM / "models" / "x500_kamera_35" / "model.sdf").read_text()
+    link = re.search(rf'<link name="{sim_ortak.CAMERA}">(.*?)</link>', model, re.DOTALL).group(1)
+    pitch = float(re.search(rf'<pose relative_to="{sim_ortak.BODY}">(.*?)</pose>', link).group(1).split()[4])
+    assert abs(math.degrees(pitch) - tilt) < 0.01
+    assert abs(sim_ortak.PERSON_HEIGHT / 2 - point) < 0.005  # seen_by_camera: the middle of the person
 
 
 def test_the_drone_is_named_as_px4_names_the_model_of_the_airframe() -> None:
