@@ -1828,3 +1828,20 @@ ve PX4 açılmadı)
 **Ne görüldü**
 - 122 test geçer; `ruff check`, `ruff format --check`, `shellcheck`: temiz. Depoda eski adlar yalnız bu dosyanın
   geçmiş adımlarında.
+
+## Adım 41 — Airframe: Kurt'un modu için simin iki değeri (24.11.2026)
+
+**Ne yapıldı**
+- `22001_gz_x500_kamera_35`: `param set-default -s AF_TRK_ANG 35` (kameranın eğimi; m15'in varsayılanı 30) ve
+  `param set-default -s AF_TGT_HGT 0.86` (`sim-yon`'un nişan aldığı nokta, 1,72 m'lik insanın ortası; m15'in
+  varsayılanı 1,0). `-s`: derlenen PX4'te `auto_follow` yoksa (bu dal tek başına) hatasız geçer (`param.cpp:153`);
+  Kurt'un kodu aynı derlemeye girince kendiliğinden uygulanır. Öbür `AF_*` ayarları Kurt'unki kalır.
+- `test_tek_kaynak.py`: yeni test, iki değerin kamera modelindeki eğimle ve `sim_ortak.PERSON_HEIGHT / 2` ile aynı
+  olduğunu denetler. 123 test.
+- `FLW_TGT_DST` 11,4 kaldı (Adım 18 ve 26'nın ölçümleri geçerli kalsın); `AF_TGT_HGT` 0,86 ile m15 11,6 m'de durur.
+
+**Kararlar**
+- Bu iki sayı ayar tercihi değil, simin geometrisi: insan boyu değişebilir olunca (yapılacak) `AF_TGT_HGT` de ona
+  göre yazılmalı.
+- Kurt'un modunu simde denemek için yerel deneme dalı `deney/m06-m15-birlesik` (push yok), ayrı çalışma klasörü
+  `~/Desktop/Projects/Autopilot-m15-deneme` (git worktree; kendi derlemesi var, bu dala dokunmaz).
