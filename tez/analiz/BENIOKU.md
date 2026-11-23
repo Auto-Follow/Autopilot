@@ -120,7 +120,7 @@ Tablonun sütunları: **Grup · Ölçü · Değer · Birim · Not.** "—" = bu 
 
 | Ölçü | Ne demek | Nasıl hesaplanır | İyi / kötü örnek |
 |---|---|---|---|
-| `hold_request_count` (bu bölümde) | Bölümde PX4'e gönderilen Hold isteği sayısı | Alanın, bölümün HOLD_ISTENDI çevrimlerindeki en büyük değeri (alan mod kapanınca son değerini koruduğu için önceki bölümün değeri sayılmaz) | 0 = AUTO FOLLOW Hold istemedi; **1 = istek gitti, PX4 kabul etti (iyi)**; 2–3 = PX4 reddetti ya da cevap vermedi; 3 ve çıkış Hold değilse Hold hiç kabul edilmemiştir (QGC'ye uyarı düşer) |
+| `hold_request_count` (bu bölümde) | Bölümde PX4'e gönderilen Hold isteği sayısı | Alanın, bölümün HOLD_ISTENDI çevrimlerindeki en büyük değeri (alan mod kapanınca son değerini koruduğu için önceki bölümün değeri sayılmaz) | 0 = AUTO FOLLOW Hold istemedi; **1 = istek gitti, PX4 kabul etti (iyi)**; 2–3 = PX4 reddetti ya da cevap vermedi; 3 ve çıkış Hold değilse Hold hiç kabul edilmemiştir (QGC'ye uyarı düşer). **Görev grubu 7'den sonra** alan, istenen modun (`mode_request`: Hold, RTL ya da Land) istek sayısıdır; HOLD_ISTENDI çevrimlerinde yine Hold'dur, bu satırın ölçüsü değişmedi |
 | Hold'a geçişi kim yaptı | Çıkış Hold ama AUTO FOLLOW Hold istememişse | Bölümde HOLD_ISTENDI yoksa yazılır; o zaman aşağıdaki süreler hesaplanmaz | Örnek: batarya kritik seviyesinde PX4'ün kendi failsafe'i önce 5 s Hold yapar (Grup 6, T1): "PX4 (AUTO FOLLOW istemedi)" |
 | Son geçerli mesaj → `nav_state` = 4 | Veri kesildikten Hold'a kadar geçen süre (spec S4'ün ana ölçüsü) | Çıkış Hold ise: Hold anı − son kabul edilen mesajın Pixhawk'a varış anı | Beklenen `AF_DATA_TOUT` + `AF_LOST_T` = 1,5 s + ~0,03 s: **1,528 s iyi** (Grup 5). 2 s ya da Hold hiç yoksa sorun |
 | İlk "hedef yok" → `nav_state` = 4 | Pi "hedef yok" dedikten Hold'a kadar | Hold anı − son geçerli mesajdan sonraki ilk "hedef yok" mesajının varışı | Beklenen ≈ `AF_LOST_T` = 1,0 s: **1,036 s iyi** |
@@ -291,3 +291,7 @@ Alpha-beta filtresi iki iş yapar: **(1)** ölçülen hedef yerini yumuşatır, 
 | Açık çevrim testlerinde (S1–S3) burun ve hedef hızı tuhaf | Açık çevrimde hedef drone'a bağlı "kayar"; hedef yönü ve hızı gerçek değildir | Açık çevrimde yalnızca hız ve kırpma ölçülerine bakın (Bölüm 5.10) |
 
 **Sınırlar:** Script testin "doğru" olup olmadığına karar vermez; sayıları verir. Kesin başarı eşikleri yol haritası m01'e aittir; bu rehberdeki "iyi / kötü" örnekler SITL sonuçlarına göre öneridir. "Hedef yönü" filtrenin kestirdiği hedefe göredir; hedefin gerçek yeri logda yoktur (SITL'de test göndericisi bilir, gerçek uçuşta kimse bilmez).
+
+## Görev grubu 7 alanları (2026-11-23)
+
+Script yeni alanları (`mode_request`, `battery_warning`, `battery_low_remaining_time`, `gps_lost`, `failsafe_defer`) henüz tabloya dökmüyor. Batarya ve GPS oturumlarında zaman çizelgesi için repo dışındaki `~/m15-sitl-araclari/grup7/analiz_g7.py LOG` kullanıldı (`nav_state` geçişleri, bu alanların değiştiği anlar, GPS fix, konum geçerliliği, mesajlar). Alanların anlamı: spec klasörü `log-sozlugu.md`.

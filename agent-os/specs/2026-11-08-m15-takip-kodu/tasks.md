@@ -341,18 +341,19 @@ Bunlar her grupta ayrıca görev olarak da yazıldı; burada nedenleri toplu dur
 - **Neden:** Kullanıcının Notion'daki işi; kararlar `planning/karar-gunlugu.md` "Görev grubu 7" (6 soru).
 - **Nasıl kontrol edilir:** SITL'de her seçenek tek tek (batarya: Kapalı / RTL / Land; GPS: Kapalı / Land) ve varsayılanların Kapalı olduğu; ULog'da `nav_state`, yeni log alanları ve QGC mesajları.
 
-- [ ] 7.0 Parametreler ve davranış
-  - [ ] 7.1 `module.yaml`: `AF_LOW_BAT` (0 Kapalı, 1 RTL, 2 Land; varsayılan 0) ve `AF_GPS_LOSS` (0 Kapalı, 1 Land; varsayılan 0), QGC grubu `AUTO FOLLOW`, İngilizce açıklama.
-  - [ ] 7.2 Failsafe erteleme: kayıttan sonra `config_overrides_request` (`source_type` MODE, `source_id` = bizim `nav_state`, `defer_failsafes`, süre sınırı yok). Mod aktifken batarya dışı ertelenebilen bir `failsafe_flags` bayrağı **yükselirse** (RC kaybı, bağlantı kaybı, motor arızası, dengesiz pervane vb.) erteleme o mod oturumu için kapatılır; mod pasif olunca yeniden açılır.
-  - [ ] 7.3 Batarya durumu `failsafe_flags.battery_warning` (kritik ve acil) ve `battery_low_remaining_time`'dan okunur. Kapalı: seviye her yükseldiğinde QGC uyarısı, takip sürer. RTL / Land: hemen istenir.
-  - [ ] 7.4 GPS kaybı `vehicle_gps_position`'dan: son 3D fix'ten bu yana 0,5 s geçti (kısa titremeler için; mesaj kesilmesi de kapsanır). Kapalı: QGC uyarısı. Land: hemen istenir.
-  - [ ] 7.5 Mod isteği yolu ortaklaşır: Hold (hedef kaybı), RTL, Land aynı `VEHICLE_CMD_SET_NAV_STATE` yolundan, öncelik Land > RTL > Hold; reddedilirse 1 s arayla en fazla 3 kez (Grup 5 ile aynı). Disarm iken RTL/Land istenmez (Hold ile aynı kural).
-  - [ ] 7.6 Log alanları (`msg/AutoFollowStatus.msg`): batarya seviyesi, GPS kaybı, erteleme isteği, istenen mod; `hold_request_count` istenen modun istek sayısı olur.
-  - [ ] 7.7 Saf karar fonksiyonları `AutoFollowGuidance`'a; birim testi eklenir.
-  - [ ] 7.8 Derleme: `make px4_sitl`, `make px4_fmu-v6c_default` (flash kaydı), `make tests TESTFILTER=AutoFollowGuidance`; `tez/pin/verify_pin.sh --worktree`.
-- [ ] 7.9 SITL testleri (batarya `SIM_BAT_DRAIN` / `SIM_BAT_MIN_PCT`, GPS `SIM_GPS_USED` 0): 5 seçenek + varsayılan; `COM_LOW_BAT_ACT` 0 ve 3 ile mod içi / mod dışı; ULog'lar `~/Desktop/AUTO-FOLLOW LOG/`'a.
-- [ ] 7.10 Dokümanlar: `spec.md` parametre tablosu, `log-sozlugu.md`, `rapor.md`, `implementation/grup-7-batarya-gps.md`, `tez/analiz/BENIOKU.md` (yeni alanlar).
-- [ ] 7.11 Commit: `2026-11-08-m15-takip-kodu: Görev grubu 7 — AF_LOW_BAT ve AF_GPS_LOSS`.
+- [x] 7.0 Parametreler ve davranış
+  - [x] 7.1 `module.yaml`: `AF_LOW_BAT` (0 Kapalı, 1 RTL, 2 Land; varsayılan 0) ve `AF_GPS_LOSS` (0 Kapalı, 1 Land; varsayılan 0), QGC grubu `AUTO FOLLOW`, İngilizce açıklama.
+  - [x] 7.2 Failsafe erteleme: kayıttan sonra `config_overrides_request` (`source_type` MODE, `source_id` = bizim `nav_state`, `defer_failsafes`, süre sınırı yok). Mod aktifken batarya dışı ertelenebilen bir `failsafe_flags` bayrağı **yükselirse** (RC kaybı, bağlantı kaybı, motor arızası, dengesiz pervane vb.) erteleme o mod oturumu için kapatılır; mod pasif olunca yeniden açılır.
+  - [x] 7.3 Batarya durumu `failsafe_flags.battery_warning` (kritik ve acil) ve `battery_low_remaining_time`'dan okunur. Kapalı: seviye her yükseldiğinde QGC uyarısı, takip sürer. RTL / Land: hemen istenir.
+  - [x] 7.4 GPS kaybı `vehicle_gps_position`'dan: son 3D fix'ten bu yana 0,5 s geçti (kısa titremeler için; mesaj kesilmesi de kapsanır). Kapalı: QGC uyarısı. Land: hemen istenir.
+  - [x] 7.5 Mod isteği yolu ortaklaşır: Hold (hedef kaybı), RTL, Land aynı `VEHICLE_CMD_SET_NAV_STATE` yolundan, öncelik Land > RTL > Hold; reddedilirse 1 s arayla en fazla 3 kez (Grup 5 ile aynı). Disarm iken RTL/Land istenmez (Hold ile aynı kural).
+  - [x] 7.6 Log alanları (`msg/AutoFollowStatus.msg`): batarya seviyesi, GPS kaybı, erteleme isteği, istenen mod; `hold_request_count` istenen modun istek sayısı olur.
+  - [x] 7.7 Saf karar fonksiyonları `AutoFollowGuidance`'a; birim testi eklenir.
+  - [x] 7.8 Derleme: `make px4_sitl`, `make px4_fmu-v6c_default` (flash kaydı), `make tests TESTFILTER=AutoFollowGuidance`; `tez/pin/verify_pin.sh --worktree`.
+- [x] 7.9 SITL testleri (batarya `SIM_BAT_DRAIN` / `SIM_BAT_MIN_PCT`, GPS `SIM_GPS_USED` 0): 5 seçenek + varsayılan; `COM_LOW_BAT_ACT` 0 ve 3 ile mod içi / mod dışı; ULog'lar `~/Desktop/AUTO-FOLLOW LOG/`'a.
+- [x] 7.10 Dokümanlar: `spec.md` parametre tablosu, `log-sozlugu.md`, `rapor.md`, `implementation/grup-7-batarya-gps.md`, `tez/analiz/BENIOKU.md` (yeni alanlar).
+- [x] 7.11 Commit: `2026-11-08-m15-takip-kodu: Görev grubu 7 — AF_LOW_BAT ve AF_GPS_LOSS`.
+- Sonuç (2026-11-23): kod, 3 yeni birim testi (16/16), iki derleme uyarısız, 6C flash 1 939 108 B (%98,63, +1 792 B). SITL 6 oturum hepsi geçti (bütününde `COM_LOW_BAT_ACT` = 3, SITL varsayılanı): Kapalı'da kritik ve acilde takip sürdü, Position'da PX4 Land (`19_05_43`); RTL 20 ms (`19_08_22`); Land 10 ms (`19_10_20`); GPS Kapalı 0,49 s uyarı, 5,0 s PX4 Descend (`19_12_38`); GPS Land 0,51 s (`19_14_16`); RC kaybında erteleme 0,64 s'de kapandı, PX4 RTL (`19_16_36`). `COM_LOW_BAT_ACT` = 0 oturumu yapılmadı. Ayrıntı `implementation/grup-7-batarya-gps.md`.
 
 **Kabul kriterleri:**
 - Mod aktifken `COM_LOW_BAT_ACT` = 3 olsa da `AF_LOW_BAT` = 0'da takip sürüyor; 1'de RTL, 2'de Land hemen geliyor; mod pasifken `COM_LOW_BAT_ACT` uygulanıyor.
