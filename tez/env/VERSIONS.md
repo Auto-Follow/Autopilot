@@ -31,6 +31,7 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 | Git | 2.43.0 | Ubuntu paketi |
 | Zemin üretimi Python (`tez/sim/zemin_uret.py`; simi çalıştırmak için gerekmez) | NumPy 2.5.3 (`requirements-lock.txt`), Pillow 10.2.0 (python3-pil 10.2.0-1ubuntu1.5) | Sistem `python3` ile |
 | GStreamer (PX4'ün kamera görüntüsünü QGroundControl'e yollaması) | 1.24.2 (gstreamer1.0-tools, -plugins-good, -plugins-bad), gstreamer1.0-libav 1.24.1 | Ubuntu 24.04 paketi |
+| tmux (simi tek pencerede bölmelerle açan `sim-baslat`, `tez/sim/komutlar/`) | 3.4 (tmux 3.4-1ubuntu0.2) | Ubuntu 24.04 paketi; aşağıdaki "Geliştirme araçları (apt)" komutu kurar |
 
 ## 3. Kişiden kişiye farklı olabilir (proje sonucunu etkilemez)
 
