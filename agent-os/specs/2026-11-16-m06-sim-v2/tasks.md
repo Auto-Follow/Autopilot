@@ -1564,3 +1564,36 @@ ve PX4 açılmadı)
   20 ms, geride). Gerçekte dron dünyaya PX4 onu ekleyince gelir; o sürede mesaj az ya da hiç yok.
 - SIM'deki "Önce YÖN'de sim-yon'u Ctrl+C ile durdurun" uyarısı ve `pencere.sh`'ın bekleme gerekçesini anlatan yorumu
   (Adım 32) artık doğru değil; bekleme kararıyla birlikte ele alınacak.
+
+## Adım 34 — Sim penceresi GNOME Terminal sekmeleriyle; pencere çökünce Gazebo da kapanır; sim-in, sim-dur (23.11.2026)
+
+**Ne yapıldı**
+- `sim-baslat` her zaman GNOME Terminal'de tek pencere, dört sekme açar (SIM, YÖN, KONUM, KOMUT; KOMUT açık gelir);
+  görünüş her zamanki terminalim. Terminator yolu kalktı. Sekme pencereden dışarı sürüklenince ayrı pencere olur;
+  Super + ← / → pencereyi ekranın yarısına oturtur; kopyala Ctrl+Shift+C, yapıştır Ctrl+Shift+V ya da sağ tık.
+- YÖN ve KONUM SIM ile hemen başlar (Adım 33'ten beri `sim-yon` PX4'ün Gazebo'yu açmasını engellemiyor).
+- `sim-ac` make'i kendi altında çalıştırır; make hangi nedenle biterse bitsin (Ctrl+C, terminal kapandı ya da çöktü,
+  hata) PX4'ün başlattığı Gazebo'yu da kapatır. `sim-kapat` arkada kalmış Gazebo'yu da bulup kapatır. Ortak işlevler
+  `tez/sim/surecler.sh`'ta.
+- Yedek kısa komutlar: `sim-in` (dron bulunduğu yere iner), `sim-dur` (insan yerinde durur, rota kesilir). Toplam 13
+  kısa komut. VERSIONS.md'de Terminator yok, GNOME Terminal 3.52.0 var.
+- `panel.md`'ye "Panel çökerse iş sürer" bölümü (beş kural, Aşama 4'ün kabul ölçütü).
+
+**Benim tespitlerim ve kararlar**
+- Terminator'lı pencereyi denedim: "Paneller istediğim kadar güzel çalışmıyor" ve "Terminatör arayüzü neden normal
+  default terminal gibi değil, alışık değilim". Terminator'ı bıraktım; GNOME Terminal sekmeleri.
+- Denerken Terminator 2.1.3 çöktü ("terminal numarası ekle" kısayolu; aynı hata dışarıdan yazı sürüklenince de çıkıyor).
+  PX4 kapandı ama Gazebo açık kaldı: dron otopilotsuz devrilip yerde döndü. Bu güvenlik hatası düzeltildi.
+- Panel çökse bile işin sürmesini ve terminal komutlarının ikinci yol olmasını istedim (`sim-in`, `sim-dur`, panel.md).
+- Seçenekleri Claude'dan bağımsız istedim: B (GNOME sekmeleri) varsayılan; yan yana bölme isteyen için VS Code'un
+  terminal paneli (`sim-vscode`) sonra eklenecek; Tilix ancak ikisi de olmazsa.
+
+**Ne görüldü**
+- 169 test geçiyor (sahte terminal, sahte make ve gz ile: Gazebo make'in altı ayrı bitiş biçiminde de kapandı; başka
+  simlerin Gazebo'suna dokunulmadı). ruff, shellcheck temiz; `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
+- Gerçek GNOME Terminal penceresinde ve gerçek simde henüz denenmedi.
+
+**Bilinen sınırlar**
+- `sim-ac` kendisi `kill -9` ile öldürülürse Gazebo'yu kapatamaz (pencerede `sim-kapat` kapatır).
+- `sim-baslat` açılmadan önce arkada kalmış Gazebo'ya bakmıyor; kalmışsa önce `sim-kapat`.
+- `sim-in` inişin bitmesini beklemez; `sim-dur`'dan sonra rota yeniden `sim-rota` ile başlar.
