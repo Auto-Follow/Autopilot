@@ -1,6 +1,11 @@
 """The tests of the scripts of tez/sim. They need no simulation, no PX4 and no hardware: Gazebo and PX4 are played
-by the stand-ins in sahte.py. Run them from the root of the repository with the Python of .venv-tez (it has pytest,
-and Gazebo's Python modules come from the system):
+by the stand-ins in sahte.py. Run them from any folder with the script next to this file; it uses the Python of
+.venv-tez (it has pytest, and Gazebo's Python modules come from the system) and passes its arguments to pytest:
+
+    ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/testler/calistir.sh
+    ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/testler/calistir.sh -k rota
+
+Without the script, from the root of the repository:
 
     ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m pytest tez/sim/testler
 

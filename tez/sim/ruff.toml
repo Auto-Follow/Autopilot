@@ -2,8 +2,8 @@
 # print Turkish report lines. From the root of the repository:
 #   ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff format --config tez/sim/ruff.toml tez/sim
 #   ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff check --config tez/sim/ruff.toml tez/sim
-# The tests (no simulation needed; see tez/sim/testler/conftest.py):
-#   ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m pytest tez/sim/testler
+# The tests (no simulation needed; see tez/sim/testler/conftest.py), from any folder:
+#   ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/testler/calistir.sh
 line-length = 120
 target-version = "py312"
 
