@@ -162,6 +162,9 @@ fi
 echo "kısa komutlar (her klasörden; ne yaptığı: <komut> --help): ${commands[*]}"
 case ":$PATH:" in
 *":$BIN:"*) ;;
-*) echo "NOT: $BIN PATH'te değil: kısa komutlar için oturumu kapatıp açın (Ubuntu ~/.profile ekler)" ;;
+*)
+    echo "NOT: $BIN PATH'te değil: kısa komutlar için oturumu kapatıp açın (Ubuntu ~/.profile ekler)."
+    echo "     Beklemeden yalnız bu terminalde kullanmak için: source ~/.profile"
+    ;;
 esac
 echo "bitti"
