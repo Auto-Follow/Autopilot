@@ -91,6 +91,9 @@ NAV_STATES = {
 FOLLOW_MODES = ("AUTO FOLLOW", "Follow Target")  # the modes that follow the person
 # The parameters the card lists for the follower (all of them are in the ULog anyway)
 CARD_PARAMETERS = re.compile(r"^(AF_|FLW_)|^(MIS_TAKEOFF_ALT|MPC_XY_VEL_MAX|SDLOG_MODE|SDLOG_PROFILE)$")
+# Parameters SITL sets by itself at every start (sensor ids, the system number of the instance ...): never a choice of
+# the trial, left out of the parameter events and of "unlike the default"
+SET_BY_SITL = re.compile(r"^(CAL_|SENS_BOARD_)|^(MAV_SYS_ID|SYS_AUTOSTART|UXRCE_DDS_KEY)$")
 TURKISH = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
 
 
@@ -350,18 +353,24 @@ def ulog_events(path: Path) -> list[Event]:
         elif data.name == "vehicle_command" and data.multi_id == 0:
             d = data.data
             for i in range(len(d["timestamp"])):
+                t = d["timestamp"][i] * 1e-6
+                if i == 0 and t < ulog.start_timestamp * 1e-6 + 1.0:
+                    continue  # the topic's last value from before the log began: not a command of this trial
                 number = int(d["command"][i])
                 params = [d[f"param{k}"][i] for k in range(1, 4)]
                 shown = " ".join(f"{p:g}" for p in params if math.isfinite(p))
                 source = f"sistem {int(d['source_system'][i])}, bileşen {int(d['source_component'][i])}"
-                events.append(Event(d["timestamp"][i] * 1e-6, "ulog", f"komut: {command_name(number)} {shown}", source))
+                events.append(Event(t, "ulog", f"komut: {command_name(number)} {shown}".strip(), source))
+    seen: dict[str, float] = {}
     for timestamp, name, value in ulog.changed_parameters:
-        if timestamp > ulog.start_timestamp:
+        if timestamp > ulog.start_timestamp and not SET_BY_SITL.search(name) and seen.get(name) != value:
             events.append(Event(timestamp * 1e-6, "ulog", f"parametre: {name} = {value:g}"))
+        seen[name] = value
     for message in ulog.logged_messages:
         level = int(message.log_level) - ord("0")  # the ULog writes the level as an ASCII digit: "4" = WARNING
         if level <= 4 or "Takeoff detected" in message.message or "Landing detected" in message.message:
-            events.append(Event(message.timestamp * 1e-6, "ulog", f"PX4: {message.message}", message.log_level_str()))
+            text = message.message.strip()
+            events.append(Event(message.timestamp * 1e-6, "ulog", f"PX4: {text}", message.log_level_str()))
     return sorted(events, key=lambda e: e.t_sim)
 
 
@@ -371,7 +380,10 @@ def ulog_parameters(path: Path, at: float | None = None) -> tuple[dict[str, floa
     PX4). Values as int when they are whole numbers of an INT32 parameter."""
     from pyulog import ULog
 
-    ulog = ULog(str(path), [], parse_header_only=True)
+    # The whole file, not only its header: the parameters changed while PX4 ran are in its data part. A parameter
+    # message has no time of its own; pyulog gives it the time of the last data message read before it, so a topic
+    # PX4 writes often is read with it (with no topic every change would be at the start of the log).
+    ulog = ULog(str(path), ["vehicle_status"])
     values = dict(ulog.initial_parameters)
     for timestamp, name, value in ulog.changed_parameters:
         if at is None or timestamp * 1e-6 <= at:
@@ -382,10 +394,15 @@ def ulog_parameters(path: Path, at: float | None = None) -> tuple[dict[str, floa
         return int(value) if isinstance(value, int) else round(float(value), 6)
 
     chosen = {k: tidy(v) for k, v in sorted(values.items()) if CARD_PARAMETERS.search(k)}
+    # PX4 writes a default only where it differs from the value at the start of the log: without one, the value
+    # at the start is the default
+    baseline = {k: defaults.get(k, v) for k, v in ulog.initial_parameters.items()}
     changed = {
         k: tidy(v)
         for k, v in sorted(values.items())
-        if k in defaults and not math.isclose(float(v), float(defaults[k]), rel_tol=1e-6, abs_tol=1e-9)
+        if k in baseline
+        and not SET_BY_SITL.search(k)
+        and not math.isclose(float(v), float(baseline[k]), rel_tol=1e-6, abs_tol=1e-9)
     }
     return chosen, changed
 
