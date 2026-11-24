@@ -18,4 +18,7 @@ ignore = ["ANN401"]
 [lint.isort]
 # the scripts import each other by plain name (Python finds them in the folder of the script that runs), and the
 # tests import their stand-ins (testler/sahte.py) the same way
-known-first-party = ["gercek_degerler", "kamera_karesi", "konum_paylas", "sahte", "sim_ortak", "yon_paylas", "zemin_uret"]
+known-first-party = [
+    "deneme_klasoru", "gercek_degerler", "kamera_kaydi", "kamera_karesi", "karsilastir", "kayit", "konum_paylas",
+    "ozet", "sahte", "sim_ortak", "yon_paylas", "zemin_uret",
+]

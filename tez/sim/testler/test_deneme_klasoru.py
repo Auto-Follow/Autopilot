@@ -1,0 +1,180 @@
+"""The trial folder (deneme_klasoru.py): its names, the card, olaylar.txt, the size of the trials, and what a ULog
+tells, on the sim clock. A ULog is played by a stand-in of pyulog's ULog with the fields the functions read."""
+
+import datetime
+import os
+import sys
+import types
+
+import numpy
+import pytest
+
+import deneme_klasoru as dk
+
+NOW = datetime.datetime(2026, 11, 24, 3, 10, 5)
+
+
+def test_a_name_goes_into_file_names_without_turkish_letters_dots_or_spaces():
+    assert dk.clean_name("FT hızlı.2 (şimdi)") == "FT_hizli_2_simdi"
+    assert dk.clean_name("Çığ-öğün") == "Cig-ogun"
+    assert dk.clean_name("  ") == "deneme"
+
+
+def test_a_new_trial_gets_its_own_folder_with_date_time_and_name(tmp_path):
+    first = dk.new_folder(tmp_path, "ft hızlı", NOW)
+    second = dk.new_folder(tmp_path, "ft hızlı", NOW)
+    assert first.name == "2026-11-24_03-10-05_ft_hizli"
+    assert second.name == "2026-11-24_03-10-05_ft_hizli_2"
+    assert (first / dk.TERMINAL).is_dir()
+    assert dk.trial_name(first) == "ft_hizli"
+
+
+def test_a_trial_is_found_by_its_name_its_folder_name_or_its_path_and_the_newest_wins(tmp_path):
+    old = dk.new_folder(tmp_path, "ft", NOW)
+    new = dk.new_folder(tmp_path, "ft", NOW + datetime.timedelta(minutes=5))
+    other = dk.new_folder(tmp_path, "af", NOW + datetime.timedelta(minutes=9))
+    assert dk.find_trial("ft", tmp_path) == new
+    assert dk.find_trial(old.name, tmp_path) == old
+    assert dk.find_trial(str(other), tmp_path) == other
+    assert dk.latest_trials(tmp_path, 2) == [new, other]
+    with pytest.raises(FileNotFoundError, match="Deneme bulunamadı: yok"):
+        dk.find_trial("yok", tmp_path)
+
+
+def test_the_card_is_written_whole_and_read_back(tmp_path):
+    card = {"deneme": {"ad": "ft", "amac": "hız 5 m/s"}, "sim": {"insan_boyu_m": 1.72}}
+    dk.write_card(tmp_path, card)
+    assert dk.read_card(tmp_path) == card
+    assert (tmp_path / dk.CARD).read_text(encoding="utf-8").startswith("# Deneme kartı")
+    assert not (tmp_path / (dk.CARD + ".yeni")).exists()
+    assert dk.read_card(tmp_path / "yok") == {}
+
+
+def test_events_are_added_with_a_header_and_read_back_in_the_order_of_sim_time(tmp_path):
+    dk.add_events(tmp_path, [dk.Event(12.5, "kayit", "kayıt başladı", "a\tb"), dk.Event(3.25, "ulog", "ARM")])
+    dk.add_events(tmp_path, [dk.Event(7.0, "vision", "eşik 0.4")])
+    text = (tmp_path / dk.EVENTS).read_text(encoding="utf-8")
+    assert text.count("t_sim\tkaynak\tolay\tnot\n") == 1
+    assert "12.500\tkayit\tkayıt başladı\ta b\n" in text  # a tab inside a text does not make a column
+    assert dk.read_events(tmp_path / dk.EVENTS) == [
+        dk.Event(3.25, "ulog", "ARM", ""),
+        dk.Event(7.0, "vision", "eşik 0.4", ""),
+        dk.Event(12.5, "kayit", "kayıt başladı", "a b"),
+    ]
+    dk.sort_events(tmp_path)
+    lines = (tmp_path / dk.EVENTS).read_text(encoding="utf-8").splitlines()
+    assert [line.split("\t")[0] for line in lines if line[0].isdigit()] == ["3.250", "7.000", "12.500"]
+
+
+def test_the_events_of_the_k1_prototype_are_read_by_their_header(tmp_path):
+    (tmp_path / dk.EVENTS).write_text(
+        "# eski\nt_sim\tt_pilot\tkaynak\tolay\tnot\n63.43\t45.8\tulog\tmod: AUTO FOLLOW\t\n"
+        "18.77\t0.8\tpilot\tmod: Hold\tilk_durum\nbozuk satır\n",
+        encoding="utf-8",
+    )
+    assert dk.read_events(tmp_path / dk.EVENTS) == [
+        dk.Event(18.77, "pilot", "mod: Hold", "ilk_durum"),
+        dk.Event(63.43, "ulog", "mod: AUTO FOLLOW", ""),
+    ]
+
+
+def test_the_size_counts_a_hard_linked_file_once_and_warns_above_the_limit(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "px4.ulg").write_bytes(b"x" * 1000)
+    os.link(tmp_path / "a" / "px4.ulg", tmp_path / "kopya.ulg")
+    assert dk.folder_size(tmp_path) == 1000
+    assert dk.storage_warning(tmp_path, limit=2000) is None
+    warning = dk.storage_warning(tmp_path, limit=500)
+    assert warning.startswith("UYARI: denemeler") and "Hiçbir şey silinmedi" in warning
+    assert (tmp_path / "a" / "px4.ulg").exists()
+
+
+def test_the_file_list_has_size_and_sha256_but_not_the_files_made_again(tmp_path):
+    (tmp_path / "gercek_degerler.csv").write_text("t\n1\n")
+    (tmp_path / dk.CARD).write_text("x")
+    (tmp_path / dk.SUMMARY_JSON).write_text("{}")
+    files = dk.file_list(tmp_path)
+    assert list(files) == ["gercek_degerler.csv"]
+    assert files["gercek_degerler.csv"]["boyut_bayt"] == 4
+    assert files["gercek_degerler.csv"]["sha256"].startswith("a613c9")
+
+
+# --- What a ULog tells ----------------------------------------------------------------------------------------------
+
+
+class FakeData:
+    def __init__(self, name, data):
+        self.name, self.multi_id, self.data = name, 0, {k: numpy.array(v) for k, v in data.items()}
+
+
+class FakeMessage:
+    def __init__(self, timestamp, level, text):
+        self.timestamp, self.log_level, self.message = timestamp, level, text
+
+    def log_level_str(self):
+        return {4: "WARNING", 6: "INFO"}[self.log_level]
+
+
+class FakeULog:
+    """What deneme_klasoru reads of pyulog's ULog: timestamps in microseconds of the sim clock."""
+
+    def __init__(self, path, topics=None, parse_header_only=False):
+        self.start_timestamp = 10_000_000
+        self.data_list = [
+            FakeData(
+                "vehicle_status",
+                {"timestamp": [10_000_000, 26_060_000, 63_430_000, 200_000_000],
+                 "arming_state": [1, 2, 2, 1], "nav_state": [4, 17, 19, 4]},
+            ),  # fmt: skip
+            FakeData(
+                "vehicle_command",
+                {"timestamp": [63_400_000], "command": [176], "param1": [1.0], "param2": [4.0], "param3": [8.0],
+                 "source_system": [255], "source_component": [190]},
+            ),  # fmt: skip
+        ]
+        self.changed_parameters = [(5_000_000, "FLW_TGT_DST", 11.4), (17_780_000, "FLW_TGT_MAX_VEL", 5.0)]
+        self.logged_messages = [
+            FakeMessage(27_800_000, 6, "Takeoff detected"),
+            FakeMessage(30_000_000, 6, "ignored info"),
+            FakeMessage(40_000_000, 4, "Wind estimate"),
+        ]
+        self.initial_parameters = {"FLW_TGT_DST": 11.4, "FLW_TGT_MAX_VEL": 2.0, "SDLOG_MODE": 0, "MC_ROLL_P": 6.5}
+        self.has_default_parameters = True
+        self.msg_info_dict = {"ver_sw": "d6f12ad1c4c0ffee"}
+
+    def get_default_parameters(self, kind):
+        return {"FLW_TGT_MAX_VEL": 2.0, "MC_ROLL_P": 6.5}
+
+
+@pytest.fixture
+def fake_ulog(monkeypatch):
+    monkeypatch.setitem(sys.modules, "pyulog", types.SimpleNamespace(ULog=FakeULog))
+
+
+def test_a_ulog_becomes_events_on_the_sim_clock_with_mode_names(fake_ulog, tmp_path):
+    events = dk.ulog_events(tmp_path / "px4.ulg")
+    assert [(round(e.t_sim, 6), e.olay) for e in events] == [
+        (10.0, "mod: Hold"),
+        (17.78, "parametre: FLW_TGT_MAX_VEL = 5"),
+        (26.06, "ARM"),
+        (26.06, "mod: Takeoff"),
+        (27.8, "PX4: Takeoff detected"),
+        (40.0, "PX4: Wind estimate"),
+        (63.4, "komut: DO_SET_MODE 1 4 8"),
+        (63.43, "mod: Follow Target"),
+        (200.0, "DISARM"),
+        (200.0, "mod: Hold"),
+    ]
+    assert all(e.kaynak == "ulog" for e in events)
+    assert events[0].not_ == "kaydın başında"
+    assert next(e for e in events if e.olay.startswith("komut")).not_ == "sistem 255, bileşen 190"
+
+
+def test_the_card_takes_the_parameters_at_the_start_of_the_route_and_those_unlike_their_default(fake_ulog, tmp_path):
+    before, changed_before = dk.ulog_parameters(tmp_path / "px4.ulg", at=15.0)
+    after, changed_after = dk.ulog_parameters(tmp_path / "px4.ulg", at=None)
+    assert before == {"FLW_TGT_DST": 11.4, "FLW_TGT_MAX_VEL": 2.0, "SDLOG_MODE": 0}
+    assert changed_before == {}
+    assert after["FLW_TGT_MAX_VEL"] == 5.0
+    assert changed_after == {"FLW_TGT_MAX_VEL": 5.0}
+    assert dk.ulog_version(tmp_path / "px4.ulg") == "d6f12ad1c4"

@@ -1,0 +1,398 @@
+"""The trial folder (deneme klasörü): one folder per trial, in the simulation and later in a real flight, with the same
+file names in every folder, so that the tools that read it (ozet.py, karsilastir.py, the panel) can put any two
+trials side by side without being told what is where.
+
+    ~/auto_follow_kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/
+        deneme.yaml          the card: what was tried, with which code, blocks, parameters, route, person
+        px4.ulg              PX4's own log of the trial (px4_2.ulg ... if PX4 was armed again)
+        gercek_degerler.csv  the ground truth of the simulation, 50 lines a second (gercek_degerler.py)
+        kamera.mkv           the camera of the drone, H.264; kamera_kareler.csv: the sim time of every frame
+        olaylar.txt          what happened, on the sim clock, with where it was seen (EVENT_COLUMNS)
+        gazebo_kaydi.yaml    where the Gazebo log of the session is, and the sim time span of this trial in it
+        algilama.csv         (Vision) the boxes of every frame          } written by the Vision chain when it is
+        af_los.csv           (Vision) every AF_LOS it decided on         } started with --kayit <this folder>
+        tarif.yaml           (Vision) the recipe of the chain            } (m12); read if they are there
+        ozet.json, ozet.txt, <ad>.csv   made by ozet.py
+        terminal/            what the programs of the recording printed
+
+Only the standard library and PyYAML are used here, so that kayit.py can run with the Python of the system.
+The ULog helpers import pyulog when they are called.
+"""
+
+import contextlib
+import datetime
+import fcntl
+import hashlib
+import math
+import os
+import re
+import unicodedata
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import yaml
+
+# --- Names ----------------------------------------------------------------------------------------------------------
+ROOT = Path.home() / "auto_follow_kayitlar" / "denemeler"  # where the trial folders are (outside every repository)
+COMPARISONS = Path.home() / "auto_follow_kayitlar" / "karsilastirmalar"  # where karsilastir.py writes
+ACTIVE = "aktif"  # ROOT/aktif: a link to the folder being recorded, while a recording runs (for the Vision chain)
+CARD = "deneme.yaml"
+ULOG = "px4.ulg"
+TRUTH = "gercek_degerler.csv"
+VIDEO = "kamera.mkv"
+FRAMES = "kamera_kareler.csv"
+EVENTS = "olaylar.txt"
+GAZEBO_LOG = "gazebo_kaydi.yaml"
+DETECTIONS = "algilama.csv"
+LOS = "af_los.csv"
+RECIPE = "tarif.yaml"
+SUMMARY_JSON = "ozet.json"
+SUMMARY_TEXT = "ozet.txt"
+TERMINAL = "terminal"
+STORAGE_WARNING = 20e9  # [bytes] the trials together above this: the recording warns (and deletes nothing)
+
+# The columns of kamera_kareler.csv: the number of the frame in kamera.mkv (its time in the video is kare_no / FPS),
+# the sim time of the picture it shows, the wall time it arrived, and 1 if it repeats the frame before it (a frame of
+# the simulation came late or was dropped: the video keeps the sim clock, one frame every 1/FPS sim seconds).
+FRAME_COLUMNS = ["kare_no", "t_sim", "t_duvar", "kopya"]
+# The columns of algilama.csv and af_los.csv: the Vision chain writes them (m12 spec, "Varsayımlar"; the shared
+# spec m05 settles them). Sim times in t_kare / t_bitti / t_gonderim, wall times in t_duvar_*.
+DETECTION_COLUMNS = [
+    "kare_no", "t_kare", "t_bitti", "t_duvar_gelis", "t_duvar_bitti", "model_ms", "atlanan", "kutu_sayisi",
+    "secilen", "guven", "u_min", "v_min", "u_max", "v_max", "kutular", "hata",
+]  # fmt: skip
+LOS_COLUMNS = [
+    "seq", "t_kare", "t_gonderim", "t_duvar_gonderim", "los_x", "los_y", "los_z", "yas_ms", "hedef", "karar",
+    "gonderildi", "duvar_gecikme_ms", "sec_ms", "yon_ms",
+]  # fmt: skip
+
+# olaylar.txt: one event per line, columns separated by a tab, in this order. t_sim [s] sim time (in the simulation
+# also PX4's clock: the ULog and every CSV are on it); kaynak: who saw it (ulog = PX4's own log, exact; kayit = the
+# recording; gazebo = a message in the simulation; vision = the Vision chain); olay: what (ARM, mod: <name>, komut:
+# ..., parametre: NAME = value, rota: ..., kayıt başladı ...); not: why or more, may be empty.
+EVENT_COLUMNS = ["t_sim", "kaynak", "olay", "not"]
+EVENTS_HEADER = (
+    "# olaylar.txt: denemede olanlar, sim saatiyle. Sütunlar sekmeyle ayrılır; satır ekleyen her program dosyayı\n"
+    "# ekleme kipinde açar, kilitler (flock) ve tek satır yazar.\n"
+    "#   t_sim   [s] sim saati (simde PX4'ün saati de budur: ULog, gercek_degerler.csv, kamera aynı eksende)\n"
+    "#   kaynak  ulog = PX4'ün kaydı (kesin); kayit = kayıt komutu; gazebo = simdeki mesaj; vision = Vision zinciri\n"
+    "#   olay    ARM, DISARM, mod: <ad>, komut: <ad>, parametre: AD = değer, rota: ..., kayıt başladı / durdu\n"
+    "#   not     ayrıntı; boş olabilir\n"
+)
+# PX4's nav_state numbers (msg/versioned/VehicleStatus.msg of v1.17.0) as QGroundControl names the modes. 23 is the
+# first external mode: m15's AUTO FOLLOW registers itself first ("mode 'AUTO FOLLOW' registered: nav_state 23").
+NAV_STATES = {
+    0: "Manual", 1: "Altitude", 2: "Position", 3: "Mission", 4: "Hold", 5: "Return", 6: "Position Slow",
+    8: "Altitude Cruise", 10: "Acro", 12: "Descend", 13: "Termination", 14: "Offboard", 15: "Stabilized",
+    17: "Takeoff", 18: "Land", 19: "Follow Target", 20: "Precision Land", 21: "Orbit", 22: "VTOL Takeoff",
+    23: "AUTO FOLLOW",
+}  # fmt: skip
+FOLLOW_MODES = ("AUTO FOLLOW", "Follow Target")  # the modes that follow the person
+# The parameters the card lists for the follower (all of them are in the ULog anyway)
+CARD_PARAMETERS = re.compile(r"^(AF_|FLW_)|^(MIS_TAKEOFF_ALT|MPC_XY_VEL_MAX|SDLOG_MODE|SDLOG_PROFILE)$")
+TURKISH = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+
+
+class Event(NamedTuple):
+    """One line of olaylar.txt."""
+
+    t_sim: float
+    kaynak: str
+    olay: str
+    not_: str = ""
+
+
+# --- The folder -----------------------------------------------------------------------------------------------------
+
+
+def clean_name(name: str) -> str:
+    """The name of a trial as it goes into file names: Turkish letters as their plain Latin ones, anything but
+    letters, digits, "-" and "_" as "_" (PlotJuggler takes the part of a file name before its first dot as the
+    prefix of its columns, so a name must not have a dot). "deneme" for an empty name."""
+    text = unicodedata.normalize("NFC", name.strip()).translate(TURKISH)
+    text = re.sub(r"[^A-Za-z0-9_-]+", "_", text).strip("_")
+    return text or "deneme"
+
+
+def new_folder(root: Path, name: str, now: datetime.datetime) -> Path:
+    """Makes the folder of a new trial in root, <date>_<time>_<name>; a second one of the same second gets _2, _3 ...
+    A folder that is there already is never written into."""
+    stem = f"{now:%Y-%m-%d_%H-%M-%S}_{clean_name(name)}"
+    root.mkdir(parents=True, exist_ok=True)
+    number = 1
+    while True:
+        folder = root / (stem if number == 1 else f"{stem}_{number}")
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            number += 1
+            continue
+        (folder / TERMINAL).mkdir()
+        return folder
+
+
+def trial_name(folder: Path) -> str:
+    """The name of a trial from its folder name (<date>_<time>_<name>), or the folder name itself."""
+    match = re.match(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$", folder.name)
+    return match.group(1) if match else folder.name
+
+
+def find_trial(text: str, root: Path = ROOT) -> Path:
+    """The trial folder meant by text: a path to a folder, or the name of a folder in root, or the end of one
+    (its name without date and time, "ft_1"); the newest if several end so. Raises FileNotFoundError."""
+    path = Path(text).expanduser()
+    if path.is_dir():
+        return path.resolve()
+    if (root / text).is_dir():
+        return (root / text).resolve()
+    matches = sorted(f for f in root.glob(f"*_{text}") if f.is_dir() and trial_name(f) == text) if root.is_dir() else []
+    if not matches:
+        raise FileNotFoundError(f"Deneme bulunamadı: {text} (ne bir klasör ne de {root} içinde böyle adlı bir deneme)")
+    return matches[-1].resolve()
+
+
+def latest_trials(root: Path = ROOT, count: int = 1) -> list[Path]:
+    """The newest `count` trial folders of root (by their names, which begin with the date and time), oldest first."""
+    folders = sorted(f for f in root.glob("????-??-??_??-??-??_*") if f.is_dir()) if root.is_dir() else []
+    return folders[-count:]
+
+
+def folder_size(path: Path) -> int:
+    """[bytes] of all files under path, each file once (hard links: a ULog or Gazebo log linked in twice)."""
+    seen: set[tuple[int, int]] = set()
+    total = 0
+    for folder, _, files in os.walk(path):
+        for name in files:
+            try:
+                stat = os.lstat(os.path.join(folder, name))
+            except OSError:
+                continue
+            if (stat.st_dev, stat.st_ino) not in seen:
+                seen.add((stat.st_dev, stat.st_ino))
+                total += stat.st_size
+    return total
+
+
+def storage_warning(root: Path = ROOT, limit: float = STORAGE_WARNING) -> str | None:
+    """A Turkish warning if the trials in root take more than limit bytes, else None. Nothing is deleted: deleting
+    a trial is a person's choice."""
+    size = folder_size(root) if root.is_dir() else 0
+    if size <= limit:
+        return None
+    return (
+        f"UYARI: denemeler {size / 1e9:.1f} GB yer kaplıyor ({root}; sınır {limit / 1e9:.0f} GB). Hiçbir şey "
+        "silinmedi: gereksiz denemeleri dosya gezgininden silebilirsiniz."
+    )
+
+
+def sha256(path: Path) -> str:
+    """The sha256 of a file, read in blocks."""
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def file_list(folder: Path) -> dict[str, dict[str, Any]]:
+    """Size and sha256 of every file of a trial (not the card itself, not the files ozet.py makes again)."""
+    made_later = {CARD, SUMMARY_JSON, SUMMARY_TEXT}
+    out: dict[str, dict[str, Any]] = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and not path.is_symlink() and path.name not in made_later:
+            out[str(path.relative_to(folder))] = {"boyut_bayt": path.stat().st_size, "sha256": sha256(path)}
+    return out
+
+
+# --- The card -------------------------------------------------------------------------------------------------------
+
+
+def write_card(folder: Path, card: dict[str, Any]) -> None:
+    """Writes deneme.yaml: a comment line, then the card in the order of its keys (written to a new file that then
+    takes the place of the old one, so that a reader never sees half a card)."""
+    text = "# Deneme kartı: insan okur, betikler okur; notlar elle eklenebilir (deneme.notlar).\n" + yaml.safe_dump(
+        card, allow_unicode=True, sort_keys=False, width=110
+    )
+    part = folder / (CARD + ".yeni")
+    part.write_text(text, encoding="utf-8")
+    part.replace(folder / CARD)
+
+
+def read_card(folder: Path) -> dict[str, Any]:
+    """deneme.yaml as a dict; {} if there is none."""
+    path = folder / CARD
+    if not path.is_file():
+        return {}
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def read_recipe(folder: Path) -> dict[str, Any] | None:
+    """tarif.yaml of the Vision chain (m12), if it wrote one into the folder; None if not or if it cannot be read."""
+    path = folder / RECIPE
+    if not path.is_file():
+        return None
+    try:
+        recipe = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return None
+    return recipe if isinstance(recipe, dict) else None
+
+
+# --- Events ---------------------------------------------------------------------------------------------------------
+
+
+def event_line(event: Event) -> str:
+    """One event as its line of olaylar.txt (tabs and line ends inside a text become spaces)."""
+
+    def flat(text: str) -> str:
+        return re.sub(r"[\t\r\n]+", " ", text).strip()
+
+    return f"{event.t_sim:.3f}\t{flat(event.kaynak)}\t{flat(event.olay)}\t{flat(event.not_)}\n"
+
+
+@contextlib.contextmanager
+def locked(path: Path, mode: str) -> Iterator[Any]:
+    """The file opened and locked (flock) for as long as the block runs: every program that adds to olaylar.txt does
+    so, so that two of them never write into each other's line."""
+    with path.open(mode, encoding="utf-8") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        try:
+            yield file
+        finally:
+            file.flush()
+            fcntl.flock(file, fcntl.LOCK_UN)
+
+
+def add_events(folder: Path, events: Iterable[Event]) -> None:
+    """Adds events to olaylar.txt (made with its header if it is not there)."""
+    path = folder / EVENTS
+    with locked(path, "a") as file:
+        if file.tell() == 0:
+            file.write(EVENTS_HEADER + "\t".join(EVENT_COLUMNS) + "\n")
+        for event in events:
+            file.write(event_line(event))
+
+
+def read_events(path: Path) -> list[Event]:
+    """olaylar.txt -> events in the order of their sim time; [] without the file. Lines that are not events (a note
+    by hand, a broken line) are left out. The columns are found by the header line, so the file of the k1 prototype
+    (t_sim, t_pilot, kaynak, olay, not) is read as well."""
+    if not path.is_file():
+        return []
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    if not lines:
+        return []
+    header = lines[0].split("\t")
+    if "t_sim" not in header:
+        header, rows = EVENT_COLUMNS, lines
+    else:
+        rows = lines[1:]
+    events = []
+    for line in rows:
+        cells = dict(zip(header, line.split("\t"), strict=False))
+        try:
+            t = float(cells.get("t_sim", ""))
+        except ValueError:
+            continue
+        if math.isfinite(t):
+            events.append(Event(t, cells.get("kaynak", ""), cells.get("olay", ""), cells.get("not", "")))
+    return sorted(events, key=lambda e: e.t_sim)
+
+
+def sort_events(folder: Path) -> None:
+    """Puts olaylar.txt in the order of sim time, with the file locked, so that a line another program adds at the
+    same time is not lost."""
+    path = folder / EVENTS
+    if not path.is_file():
+        return
+    with locked(path, "r+") as file:
+        events = read_events(path)
+        file.seek(0)
+        file.write(EVENTS_HEADER + "\t".join(EVENT_COLUMNS) + "\n")
+        file.writelines(event_line(e) for e in events)
+        file.truncate()
+
+
+# --- What the ULog tells ---------------------------------------------------------------------------------------------
+
+
+def command_name(number: int) -> str:
+    """The name of a MAVLink command (MAV_CMD_DO_SET_MODE -> DO_SET_MODE), or its number."""
+    try:
+        from pymavlink.dialects.v20 import common
+    except ImportError:
+        return str(number)
+    entry = common.enums.get("MAV_CMD", {}).get(number)
+    return entry.name.removeprefix("MAV_CMD_") if entry is not None else str(number)
+
+
+def ulog_events(path: Path) -> list[Event]:
+    """What a PX4 ULog tells about the trial, as events on the sim clock (in the simulation PX4's clock is the sim
+    clock): arming, every change of the flight mode, the commands PX4 got, parameters changed while it ran, and
+    its messages of warning and worse. Needs pyulog."""
+    from pyulog import ULog
+
+    ulog = ULog(str(path), ["vehicle_status", "vehicle_command"], parse_header_only=False)
+    events: list[Event] = []
+    for data in ulog.data_list:
+        if data.name == "vehicle_status" and data.multi_id == 0:
+            t = data.data["timestamp"] * 1e-6
+            arming, nav = data.data["arming_state"], data.data["nav_state"]
+            for i in range(len(t)):
+                if i > 0 and arming[i] != arming[i - 1]:
+                    events.append(Event(float(t[i]), "ulog", "ARM" if arming[i] == 2 else "DISARM"))
+                elif i == 0 and arming[i] == 2:
+                    events.append(Event(float(t[i]), "ulog", "ARM", "kaydın başında"))
+                if i == 0 or nav[i] != nav[i - 1]:
+                    name = NAV_STATES.get(int(nav[i]), f"nav_state {int(nav[i])}")
+                    events.append(Event(float(t[i]), "ulog", f"mod: {name}", "kaydın başında" if i == 0 else ""))
+        elif data.name == "vehicle_command" and data.multi_id == 0:
+            d = data.data
+            for i in range(len(d["timestamp"])):
+                number = int(d["command"][i])
+                params = [d[f"param{k}"][i] for k in range(1, 4)]
+                shown = " ".join(f"{p:g}" for p in params if math.isfinite(p))
+                source = f"sistem {int(d['source_system'][i])}, bileşen {int(d['source_component'][i])}"
+                events.append(Event(d["timestamp"][i] * 1e-6, "ulog", f"komut: {command_name(number)} {shown}", source))
+    for timestamp, name, value in ulog.changed_parameters:
+        if timestamp > ulog.start_timestamp:
+            events.append(Event(timestamp * 1e-6, "ulog", f"parametre: {name} = {value:g}"))
+    for message in ulog.logged_messages:
+        level = int(message.log_level)
+        if level <= 4 or "Takeoff detected" in message.message or "Landing detected" in message.message:
+            events.append(Event(message.timestamp * 1e-6, "ulog", f"PX4: {message.message}", message.log_level_str()))
+    return sorted(events, key=lambda e: e.t_sim)
+
+
+def ulog_parameters(path: Path, at: float | None = None) -> tuple[dict[str, float], dict[str, float]]:
+    """The parameters PX4 had at sim time `at` (the end of the log without it) for CARD_PARAMETERS, and every
+    parameter whose value then differed from its default of this setup (the airframe's, written into the ULog by
+    PX4). Values as int when they are whole numbers of an INT32 parameter."""
+    from pyulog import ULog
+
+    ulog = ULog(str(path), [], parse_header_only=True)
+    values = dict(ulog.initial_parameters)
+    for timestamp, name, value in ulog.changed_parameters:
+        if at is None or timestamp * 1e-6 <= at:
+            values[name] = value
+    defaults = ulog.get_default_parameters(1) if ulog.has_default_parameters else {}
+
+    def tidy(value: float) -> float:
+        return int(value) if isinstance(value, int) else round(float(value), 6)
+
+    chosen = {k: tidy(v) for k, v in sorted(values.items()) if CARD_PARAMETERS.search(k)}
+    changed = {
+        k: tidy(v)
+        for k, v in sorted(values.items())
+        if k in defaults and not math.isclose(float(v), float(defaults[k]), rel_tol=1e-6, abs_tol=1e-9)
+    }
+    return chosen, changed
+
+
+def ulog_version(path: Path) -> str | None:
+    """The git commit of the PX4 that wrote the ULog (its first ten characters), or None."""
+    from pyulog import ULog
+
+    version = ULog(str(path), [], parse_header_only=True).msg_info_dict.get("ver_sw")
+    return str(version)[:10] if version else None
