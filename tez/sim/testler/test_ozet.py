@@ -1,0 +1,108 @@
+"""The summary of a trial (ozet.py) on a made-up trial whose numbers are known by hand (ornek_deneme.py). That the
+numbers are those of the k1 prototype was checked on its two real runs of 24.11 (190 and 360 numbers, the 50 Hz
+tables cell by cell; Deneme/kayit/rapor.md); the measurements here are the same functions."""
+
+import json
+
+import pytest
+
+import deneme_klasoru as dk
+import ornek_deneme
+import ozet
+
+
+@pytest.fixture
+def summary(tmp_path):
+    return ozet.write_summary(ornek_deneme.make(tmp_path, "ft"))
+
+
+def test_the_route_and_how_much_of_it_the_person_was_in_the_picture(summary):
+    route, whole = summary["rota"], summary["genel"]
+    assert (route["ad"], route["basi_sim_s"], route["sonu_sim_s"]) == ("takip_testi", 5.0, 14.98)
+    assert whole["en_az_yarisi_goruntude_yuzde"] == pytest.approx(90.0)
+    assert whole["hic_goruntude_degil_yuzde"] == pytest.approx(10.0)
+    assert whole["en_uzun_kayip_s"] == pytest.approx(1.0)
+    assert whole["en_uzun_kayip_basi_t_rota_s"] == pytest.approx(3.0)
+    assert whole["kayip_sayisi"] == 1
+
+
+def test_follow_target_is_a_follow_mode_and_its_distance_is_flw_tgt_dst(summary):
+    whole = summary["genel"]
+    assert whole["takip_modunda_yuzde"] == pytest.approx(70.0)
+    assert whole["istenen_uzaklik_ortanca_m"] == pytest.approx(11.4)
+    assert whole["uzaklik_hatasi_ortanca_m"] == pytest.approx(-0.4)
+    assert whole["yon_hatasi_mutlak_ortalama_derece"] == pytest.approx(5.7296, abs=1e-4)
+
+
+def test_the_sections_are_measured_one_by_one(summary):
+    sections = summary["bolumler"]
+    assert list(sections) == ["duz", "donus"]
+    assert sections["duz"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(80.0)
+    assert sections["donus"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(100.0)
+    assert sections["donus"]["basi_t_rota_s"] == pytest.approx(5.0)
+
+
+def test_a_drop_out_of_the_follow_mode_in_the_route_is_a_loss_with_its_route_time(summary):
+    modes = summary["modlar"]
+    assert modes["takip_modu"] == "Follow Target"
+    assert [d["t_rota_s"] for d in modes["takip_girisi"]] == [-1.0]
+    drop = modes["takipten_dusus"][0]
+    assert (drop["mod"], drop["t_rota_s"], drop["bolum"]) == ("Hold", 7.0, "donus")
+    assert drop["not"].startswith("kayip")
+    assert modes["ilk_takip_kaybi_t_rota_s"] == 7.0
+
+
+def test_a_drop_just_after_a_mode_command_of_a_ground_station_is_by_hand(tmp_path):
+    s = ozet.write_summary(ornek_deneme.make(tmp_path, "elle", command_before_drop=True))
+    assert s["modlar"]["takipten_dusus"][0]["not"].startswith("elle")
+    assert s["modlar"]["ilk_takip_kaybi_t_rota_s"] is None
+
+
+def test_without_a_ulog_the_summary_says_what_it_could_not_measure(summary):
+    assert summary["px4"] is None
+    assert any(u.startswith("PX4 ULog yok") for u in summary["uyarilar"])
+
+
+def test_the_records_of_a_perfect_vision_chain_are_read_if_they_are_there(tmp_path):
+    s = ozet.write_summary(ornek_deneme.make(tmp_path, "vision", vision=True))
+    found, los, camera = s["algilama"], s["af_los"], s["kamera"]
+    assert found["yakalama_yuzde"] == pytest.approx(100.0)
+    assert found["iou_ortanca"] == pytest.approx(1.0)
+    assert found["yanlis_alarm_yuzde"] == pytest.approx(100 / 30, abs=0.01)  # 1 of the 30 frames without the person
+    assert found["model_ms_ortanca"] == 55.0
+    assert los["yon_farki_ortanca_derece"] == pytest.approx(0.0, abs=1e-6)
+    assert los["hedef_uyusmasi_yuzde"] == pytest.approx(100.0)
+    assert los["gonderilen"] == 300 and los["yas_ortanca_ms"] == 40.0
+    assert los["kararlar"] == {"gonder": 270, "yok": 30}
+    assert (camera["kare"], camera["kopya_kare"], camera["rota_basi_video_s"]) == (360, 3, 1.0)
+
+
+def test_without_the_vision_records_their_parts_are_empty(summary):
+    assert summary["algilama"] is None and summary["af_los"] is None and summary["kamera"] is None
+
+
+def test_the_files_of_the_summary_are_written_into_the_folder(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "ft hızlı")
+    ozet.write_summary(folder)
+    data = json.loads((folder / dk.SUMMARY_JSON).read_text(encoding="utf-8"))
+    assert data["deneme"] == "ft hızlı"
+    text = (folder / dk.SUMMARY_TEXT).read_text(encoding="utf-8")
+    assert "Follow Target'a giriş   t_rota −1,0 s" in text
+    assert "Hold'a düşüş   t_rota 7,0 s" in text
+    table = (folder / "ft_hizli.csv").read_text().splitlines()
+    assert table[0].startswith("t_rota,t_sim,uzaklik_m,istenen_uzaklik_m,gorunen_yuzde")
+    assert len(table) == 1 + 20 * ornek_deneme.RATE
+
+
+def test_the_table_of_a_trial_has_a_name_plotjuggler_does_not_cut():
+    assert ozet.table_name("kurt.hızlı 2") == "kurt_hizli_2.csv"
+
+
+def test_the_command_finds_the_newest_trial_and_says_when_there_is_none(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["ozet", "--kok", str(tmp_path)])
+    assert ozet.main() == 1
+    assert "içinde deneme yok" in capsys.readouterr().out
+    ornek_deneme.make(tmp_path, "eski", minute=1)
+    newest = ornek_deneme.make(tmp_path, "yeni", minute=2)
+    assert ozet.main() == 0
+    assert f"Klasör: {newest}" in capsys.readouterr().out
