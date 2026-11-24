@@ -5,6 +5,35 @@
      model insan_izle). -->
 <sdf version="1.9">
   <world name="duz_alan">
+    <!-- The systems of the world. Gazebo loads the systems of PX4's server.config
+         (src/modules/simulation/gz_bridge/server.config, which PX4 names in GZ_SIM_SERVER_CONFIG_PATH) only for a world
+         that has no system of its own (gz-sim 8.15 SimulationRunner.cc:1762-1770). This world has one, LogRecord (at
+         the end), so the systems of server.config of PX4 v1.17.0 are written here as they are there, in their order;
+         tez/sim/testler/test_kayit.py checks that the two lists stay the same.
+         LogRecord records the whole session, from the opening of the world to its closing, into
+         ~/.gz/sim/log/<date and time>/state.tlog (no record_path: a new folder for every session, nothing written
+         over); about 3.5 MB a minute. gz sim with its playback option and that folder plays it again, with the person
+         and the drone, so that the camera picture can be made again later (tasarım belgesi 7.3). The standard
+         make px4_sitl gz_... starts Gazebo from PX4's own px4-rc.gzsim, which cannot be given the record option;
+         a trial folder of sim-kayit points into this log with the span of sim time of the trial
+         (gazebo_kaydi.yaml). The systems are named as in server.config, without its entity_name / entity_type,
+         which only a server configuration has. -->
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"/>
+    <plugin filename="gz-sim-air-speed-system" name="gz::sim::systems::AirSpeed"/>
+    <plugin filename="gz-sim-apply-link-wrench-system" name="gz::sim::systems::ApplyLinkWrench"/>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="libOpticalFlowSystem.so" name="custom::OpticalFlowSystem"/>
+    <plugin filename="libGstCameraSystem.so" name="custom::GstCameraSystem"/>
+    <plugin filename="gz-sim-log-system" name="gz::sim::systems::LogRecord"/>
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
       <real_time_factor>1.0</real_time_factor>
