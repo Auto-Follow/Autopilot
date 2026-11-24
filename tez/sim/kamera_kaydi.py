@@ -146,6 +146,8 @@ class Recorder:
                 self.timeline.add(frame)
             except (BrokenPipeError, OSError) as error:
                 self.failed = f"ffmpeg kareyi almadı: {error}"
+            if self.timeline.count % FPS == 0:
+                self.csv_file.flush()  # the frame times on the disk once a second (sim-kayit shows the count)
 
     def close(self) -> str:
         """Writes out the frames still waiting, closes ffmpeg and the CSV; a Turkish line about the video."""

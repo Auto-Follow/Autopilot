@@ -83,12 +83,13 @@ def test_the_logger_is_stopped_started_and_told_to_log_now(tmp_path):
         calls.append((module, *arguments))
         if module == "param":
             return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
-        return "INFO  [logger] logger started (mode=all)" if arguments[0] == "start" else ""
+        return "INFO  [logger] Running in mode: all" if arguments[0] == "status" else ""
 
     px4.run = run
     done, _ = px4.restart_logger(now=True)
     assert done
-    assert calls[2:] == [("logger", "stop"), ("logger", "start", "-b", "1000", "-t", "-m", "all"), ("logger", "on")]
+    start = ("logger", "start", "-b", "1000", "-t", "-m", "all")
+    assert calls[2:] == [("logger", "stop"), start, ("logger", "on"), ("logger", "status")]
     calls.clear()
     px4.restart_logger(now=False, between=lambda: calls.append("arada"))
     assert ("logger", "on") not in calls

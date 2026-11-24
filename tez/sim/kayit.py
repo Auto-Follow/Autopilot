@@ -136,7 +136,9 @@ class Px4:
         said += self.run("logger", "start", *options)
         if now:
             said += self.run("logger", "on")
-        return "logger started" in said or "already running" in said, said.strip()
+        # `logger start` prints on PX4's own console, not to its client: whether it runs is asked with `status`
+        status = self.run("logger", "status")
+        return "Running in mode" in status, (said + status).strip()
 
     def log_file(self) -> Path | None:
         """The ULog PX4's logger writes now (logger status), None if it writes none."""

@@ -50,6 +50,8 @@ RECIPE = "tarif.yaml"
 SUMMARY_JSON = "ozet.json"
 SUMMARY_TEXT = "ozet.txt"
 TERMINAL = "terminal"
+# where duz_alan.sdf's LogRecord writes the log of every Gazebo session (gz-sim's default: no record_path)
+GAZEBO_LOGS = Path.home() / ".gz" / "sim" / "log"
 STORAGE_WARNING = 20e9  # [bytes] the trials together above this: the recording warns (and deletes nothing)
 
 # The columns of kamera_kareler.csv: the number of the frame in kamera.mkv (its time in the video is kare_no / FPS),
@@ -177,15 +179,18 @@ def folder_size(path: Path) -> int:
     return total
 
 
-def storage_warning(root: Path = ROOT, limit: float = STORAGE_WARNING) -> str | None:
-    """A Turkish warning if the trials in root take more than limit bytes, else None. Nothing is deleted: deleting
-    a trial is a person's choice."""
-    size = folder_size(root) if root.is_dir() else 0
-    if size <= limit:
+def storage_warning(root: Path = ROOT, limit: float = STORAGE_WARNING, gazebo: Path = GAZEBO_LOGS) -> str | None:
+    """A Turkish warning if the trials in root and the Gazebo logs of the sessions take more than limit bytes
+    together, else None. Nothing is deleted: deleting a trial is a person's choice."""
+    trials = folder_size(root) if root.is_dir() else 0
+    sessions = folder_size(gazebo) if gazebo.is_dir() else 0
+    if trials + sessions <= limit:
         return None
     return (
-        f"UYARI: denemeler {size / 1e9:.1f} GB yer kaplıyor ({root}; sınır {limit / 1e9:.0f} GB). Hiçbir şey "
-        "silinmedi: gereksiz denemeleri dosya gezgininden silebilirsiniz."
+        f"UYARI: kayıtlar {(trials + sessions) / 1e9:.1f} GB yer kaplıyor (sınır {limit / 1e9:.0f} GB): denemeler "
+        f"{trials / 1e9:.1f} GB ({root}), Gazebo oturum kayıtları {sessions / 1e9:.1f} GB ({gazebo}). Hiçbir şey "
+        "silinmedi: gereksizleri dosya gezgininden silebilirsiniz (bir denemenin gazebo/state.tlog'u oturum kaydının "
+        "kendisidir; oturum klasörü silinse de denemede kalır)."
     )
 
 

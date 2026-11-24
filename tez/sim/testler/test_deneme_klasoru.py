@@ -83,9 +83,12 @@ def test_the_size_counts_a_hard_linked_file_once_and_warns_above_the_limit(tmp_p
     (tmp_path / "a" / "px4.ulg").write_bytes(b"x" * 1000)
     os.link(tmp_path / "a" / "px4.ulg", tmp_path / "kopya.ulg")
     assert dk.folder_size(tmp_path) == 1000
-    assert dk.storage_warning(tmp_path, limit=2000) is None
-    warning = dk.storage_warning(tmp_path, limit=500)
-    assert warning.startswith("UYARI: denemeler") and "Hiçbir şey silinmedi" in warning
+    gazebo = tmp_path / "gz"
+    assert dk.storage_warning(tmp_path, limit=2000, gazebo=gazebo) is None
+    gazebo.mkdir()
+    (gazebo / "state.tlog").write_bytes(b"x" * 1500)
+    warning = dk.storage_warning(tmp_path / "a", limit=2000, gazebo=gazebo)  # 1000 + 1500 bytes
+    assert warning.startswith("UYARI: kayıtlar 0.0 GB") and "Hiçbir şey silinmedi" in warning
     assert (tmp_path / "a" / "px4.ulg").exists()
 
 
