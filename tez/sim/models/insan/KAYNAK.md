@@ -33,6 +33,14 @@ Kopyalar 15.11.2026'da üretildi. Üreten araç bu dalda değildir; `arsiv/m06-h
 `tez/sim/araclar/animasyon.py`'dir (kaynak arşiv `actor.zip`, sha256
 `edd48c4e609c32e88ab63dc770c1fd0a6c7847d28340a3ce88b65f01ae04e5b4`).
 
+## Boy
+
+Dosyalardaki insan **1,716 m**'dir (tabandan başın tepesine; yandan bakan kamerayla ölçüldü). Sim açılırken
+`INSAN_BOYU` ile başka bir boy seçilirse (1,50–2,00 m; yazılmazsa 1,72 m) `InsanHareket` eklentisi bu dört dosyanın
+`<unit meter>` satırı ölçekle çarpılmış kopyalarını `~/.cache/auto_follow/insan_boyu/` altına yazar ve insanı onlardan
+kurar; depodaki dosyalar değişmez, kopyalar depoya girmez. Kemikler ve hareketler aynı ölçekle büyüdüğü için
+hareketin kendisi aynı kalır; eklenti kalça hızlarını ve kalça yüksekliğini de aynı ölçekle çarpar (ayak kaymaz).
+
 ## Bilinen sınırlar
 
 - 16.11.2026'da gözle kontrol edildi: duran insanda tabanlar zeminde; yürüyen ve koşan insanda basan ayak kaymıyor.

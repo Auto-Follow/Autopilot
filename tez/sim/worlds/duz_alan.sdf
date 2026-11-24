@@ -60,6 +60,10 @@
     <include>
       <uri>model://zemin</uri>
     </include>
+    <!-- The person. Their height is chosen when the simulation starts (INSAN_BOYU=1.85 make px4_sitl ...; 1.72 m
+         without it): the plugin InsanHareket makes copies of the four files below scaled to it, and raises the hip
+         (the z of <pose>: that of the person of the files, 1.716 m tall). <scale> of <skin> has no effect in
+         Gazebo 8. -->
     <actor name="insan">
       <pose>13 0 1.0 0 0 0</pose>
       <skin>
