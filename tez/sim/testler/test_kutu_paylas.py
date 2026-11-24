@@ -117,9 +117,29 @@ def test_the_box_is_not_cut_to_the_picture(monkeypatch: pytest.MonkeyPatch) -> N
         assert u_max == pytest.approx(seen["picture"][4], abs=1e-3)
 
 
+def early_poses(events: list) -> tuple[list, int]:
+    """The events with every third pose message that comes 4 ms after a frame handed over just before that frame,
+    as Gazebo was seen to do (the poses and the frames come from different threads); and how many were moved."""
+    camera = sahte.world_topics()[2]
+    out = list(events)
+    found = moved = 0
+    for i in range(len(out) - 1, 0, -1):
+        if out[i][1] != sim_ortak.pose_topic(sim_ortak.WORLD) or out[i][2] is sahte.OPENS:
+            continue
+        before = [j for j in range(max(0, i - 3), i) if out[j][1] == camera and out[j][2] is not sahte.OPENS]
+        if before:
+            found += 1
+            if found % 3 == 0:
+                out.insert(before[-1], out.pop(i))
+                moved += 1
+    return out, moved
+
+
 def test_the_box_is_the_one_of_sim_yon() -> None:
-    """The frames and the places sim-yon notes (yon_paylas.Simulation) are those the box is made of."""
-    events = sahte.scenario(2.0, hip)
+    """The frames and the places sim-yon notes (yon_paylas.Simulation) are those the box is made of, also when a
+    pose message stamped after a frame comes before it: both pair the frame by its stamp (places_of_frame)."""
+    events, moved = early_poses(sahte.scenario(2.0, hip))
+    assert moved >= 5
     simulation = yon_paylas.Simulation(sim_ortak.DRONE, sim_ortak.PERSON)
     node = sahte.FakeNode()
     node.subscribe(None, sim_ortak.pose_topic(sim_ortak.WORLD), simulation.on_poses)
@@ -134,7 +154,8 @@ def test_the_box_is_the_one_of_sim_yon() -> None:
             node.deliver(topic, message)
     frames = simulation.new_frames()
     assert len(frames) == len(published) == 61
-    for (_, *places), box in zip(frames, published, strict=True):
+    for (t, *places), box in zip(frames, published, strict=True):
+        assert t == pytest.approx(places_time(sim_ortak.seconds(box.header.stamp)), abs=1e-9)  # not a later pose
         seen = sim_ortak.seen_by_camera(simulation.camera, simulation.links, *places, FILES_PERSON)
         assert list(box.data) == pytest.approx(kutu_paylas.box_of(seen), abs=1e-3)
 

@@ -16,7 +16,8 @@ is known (it comes within a second; told nothing for 3 s, the person of 1.72 m i
 
 When the camera takes a frame is known from the small message camera_info, which Gazebo sends with every frame and
 stamps as the picture itself; the picture (2304 x 1296) is not listened to: taking it slows the simulation down.
-The places are those of the newest pose message (50 a second) not later than the frame.
+The places are those of the newest pose message (50 a second) not later than the frame (places_of_frame in
+sim_ortak.py, as sim-yon pairs them).
 
 It is a script of its own, not a part of sim-yon: the box is needed also while the vision chain itself shares the
 direction with PX4 and sim-yon is not running. Start it before or while the simulation runs:
@@ -52,6 +53,7 @@ from sim_ortak import (
     camera_topic,
     link_of,
     person_topic,
+    places_of_frame,
     pose_topic,
     position_of,
     rotation_of,
@@ -63,7 +65,6 @@ BOX_TOPIC = person_topic("kutu")  # /model/insan/kutu: the box of the actor insa
 # The places at one moment: time of the simulation [s], place and rotation of the drone model, hip of the person.
 Places = tuple[float, Vector, Matrix, Vector]
 HISTORY = 50  # pose messages kept (1 s of them): a frame is at most one of their intervals (20 ms) newer
-TOLERANCE = 1e-6  # [s] a pose stamped this little after the frame is of the same moment (the steps are 4 ms)
 
 
 def box_of(seen: Seen) -> list[float]:
@@ -112,21 +113,13 @@ class Boxes:
             drone, person = found[self.drone_name], found[self.person_name]
             self.history.append((t, position_of(drone), rotation_of(drone.orientation), position_of(person)))
 
-    def places_at(self, t: float) -> Places | None:
-        """The places of the newest pose message not later than the time t [s] of the simulation, or None if there
-        is none (the lock is held by the caller)."""
-        for places in reversed(self.history):
-            if places[0] <= t + TOLERANCE:
-                return places
-        return None
-
     def on_camera(self, message: CameraInfo) -> None:
         """Publishes the box of the person in the frame the camera has just taken."""
         t = seconds(message.header.stamp)
         person = self.height.person(time.monotonic())
         with self.lock:
             self.frames += 1
-            places = self.places_at(t)
+            places = places_of_frame(self.history, t)
             if person is None or places is None:
                 return  # the height of the person, or where they are, is not known yet
             seen = seen_by_camera(camera_of(message), self.links, *places[1:], person)

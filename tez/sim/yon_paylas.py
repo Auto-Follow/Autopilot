@@ -56,6 +56,7 @@ from sim_ortak import (
     clock_topic,
     link_of,
     person_topic,
+    places_of_frame,
     pose_topic,
     position_of,
     rotation_of,
@@ -83,6 +84,9 @@ class Simulation:
         # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.links: dict[str, Link] = {}
         self.newest: Places | None = None  # the places in the newest pose message
+        # the places of the pose messages of the last second, oldest first: a frame is paired with one of them by its
+        # stamp (places_of_frame), not with the newest that has come
+        self.recent: collections.deque[Places] = collections.deque(maxlen=50)
         # frames taken since the last look: the places at that moment. At most 10 s of them: while PX4 is awaited
         # nobody looks, and those frames are thrown away anyway when it is found.
         self.frames: collections.deque[Places] = collections.deque(maxlen=300)
@@ -103,10 +107,12 @@ class Simulation:
         with self.lock:
             if self.newest is not None and t < self.newest[0]:  # the simulation was started again
                 self.frames.clear()
+                self.recent.clear()
                 self.clock = None  # the clock of the earlier run, until the clock of this one comes
             # plain numbers: Gazebo's message itself must not be kept after this function returns
             drone, person = found[self.drone_name], found[self.person_name]
             self.newest = (t, position_of(drone), rotation_of(drone.orientation), position_of(person))
+            self.recent.append(self.newest)
 
     def on_clock(self, message: Clock) -> None:
         """Keeps the time of the simulation (Gazebo calls this after every physics step)."""
@@ -114,12 +120,15 @@ class Simulation:
             self.clock = seconds(message.sim)
 
     def on_camera(self, message: CameraInfo) -> None:
-        """Notes a frame of the camera with the places at that moment."""
-        # Gazebo sends this small message with every frame the camera takes; the picture itself is not needed.
+        """Notes a frame of the camera with the places at that moment: those of the newest pose message not later
+        than the frame (places_of_frame; sim-kutu pairs them the same way)."""
+        # Gazebo sends this small message with every frame the camera takes, stamped as the picture; the picture
+        # itself is not needed.
         with self.lock:
             self.camera = camera_of(message)
-            if self.newest is not None:
-                self.frames.append(self.newest)
+            places = places_of_frame(self.recent, seconds(message.header.stamp))
+            if places is not None:
+                self.frames.append(places)
 
     def new_frames(self) -> list[Places]:
         """The frames taken since the last call, oldest first."""

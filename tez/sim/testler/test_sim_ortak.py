@@ -182,3 +182,13 @@ def test_the_options_of_the_names() -> None:
     parser = argparse.ArgumentParser()
     sim_ortak.add_sim_arguments(parser, drone=False)
     assert vars(parser.parse_args(["--dunya", "baska"])) == {"dunya": "baska", "insan": "insan_izle"}
+
+
+def test_a_frame_is_paired_with_the_newest_places_not_later_than_it() -> None:
+    history = [(1.00, "a"), (1.02, "b"), (1.04, "c")]
+    assert sim_ortak.places_of_frame(history, 1.036) == (1.02, "b")  # not the later 1.04, though it has come
+    assert sim_ortak.places_of_frame(history, 1.04) == (1.04, "c")  # the same moment
+    assert sim_ortak.places_of_frame(history, 1.04 - 1e-7) == (1.04, "c")  # a float a little off: the same step
+    assert sim_ortak.places_of_frame(history, 1.5) == (1.04, "c")
+    assert sim_ortak.places_of_frame(history, 0.99) is None
+    assert sim_ortak.places_of_frame([], 1.0) is None
