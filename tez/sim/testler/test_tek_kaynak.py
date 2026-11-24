@@ -87,5 +87,5 @@ def test_the_plugin_has_the_size_of_the_person_of_sim_ortak() -> None:
     # the plugin tells the height as a gz.msgs.Double: the scripts listen for that type
     plugin = (SIM / "plugins" / "insan_hareket" / "InsanHareket.cpp").read_text()
     assert "_node.Advertise<gz::msgs::Double>(topic)" in plugin
-    for script in ("gercek_degerler.py", "yon_paylas.py", "konum_paylas.py"):
+    for script in ("gercek_degerler.py", "yon_paylas.py", "konum_paylas.py", "kutu_paylas.py"):
         assert 'subscribe(Double, person_topic("boy")' in (SIM / script).read_text(), script

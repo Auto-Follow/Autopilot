@@ -27,6 +27,7 @@ Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {
     "sim_kayit": "gercek_degerler.py",
     "sim_konum_paylas": "konum_paylas.py",
+    "sim-kutu": "kutu_paylas.py",
     "sim_yon_paylas": "yon_paylas.py",
 }
 
