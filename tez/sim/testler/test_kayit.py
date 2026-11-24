@@ -90,8 +90,9 @@ def test_the_logger_is_stopped_started_and_told_to_log_now(tmp_path):
     assert done
     assert calls[2:] == [("logger", "stop"), ("logger", "start", "-b", "1000", "-t", "-m", "all"), ("logger", "on")]
     calls.clear()
-    px4.restart_logger(now=False)
+    px4.restart_logger(now=False, between=lambda: calls.append("arada"))
     assert ("logger", "on") not in calls
+    assert calls[2:4] == [("logger", "stop"), "arada"]  # the closed ULogs are counted before a new one can open
 
 
 # --- Gazebo and the blocks ------------------------------------------------------------------------------------------

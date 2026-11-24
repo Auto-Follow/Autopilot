@@ -121,14 +121,18 @@ class Px4:
         """The ULog files in PX4's log folder now."""
         return set((self.folder / "log").glob("**/*.ulg"))
 
-    def restart_logger(self, now: bool) -> tuple[bool, str]:
+    def restart_logger(self, now: bool, between: Callable[[], object] | None = None) -> tuple[bool, str]:
         """Stops PX4's logger and starts it again with the options of its own start (SDLOG_MODE, SDLOG_BACKEND);
-        now: and makes it write a ULog at once (logger on), armed or not. (done, what PX4 said)."""
+        now: and makes it write a ULog at once (logger on), armed or not. between: called once the logger has
+        stopped (its ULog is closed) and before it starts again (and opens a new one if PX4 is armed).
+        (done, what PX4 said)."""
         mode, backend = self.param("SDLOG_MODE"), self.param("SDLOG_BACKEND")
         options = logger_options(mode, backend)
         if options is None:
             return False, f"SDLOG_BACKEND {backend}: PX4'ün kaydedicisi kapalı, ULog yazılamaz"
         said = self.run("logger", "stop")
+        if between is not None:
+            between()
         said += self.run("logger", "start", *options)
         if now:
             said += self.run("logger", "on")
@@ -682,15 +686,18 @@ def main() -> int:
     recording.note("kayit", "kayıt durdu", why)
     recording.flush()
 
+    closed: set[Path] = set()  # the ULogs there once the logger stopped: a ULog it opens after is not this trial's
     if px4.alive():
-        done, said = px4.restart_logger(now=False)
+        done, said = px4.restart_logger(now=False, between=lambda: closed.update(px4.logs()))
         with (folder / dk.TERMINAL / "px4_logger.txt").open("a", encoding="utf-8") as file:
             file.write(said + "\n")
+    else:
+        closed = px4.logs()
     recording.stop_children()
     with contextlib.suppress(OSError):
         if active.is_symlink() and os.readlink(active) == folder.name:
             active.unlink()
-    new_logs = sorted(px4.logs() - before, key=lambda p: p.stat().st_mtime)
+    new_logs = sorted(closed - before, key=lambda p: p.stat().st_mtime)
     ulogs = []
     for i, source in enumerate(new_logs):
         target = folder / (dk.ULOG if i == 0 else f"px4_{i + 1}.ulg")
