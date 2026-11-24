@@ -182,14 +182,38 @@ def closed(at: float, world: str = sim_ortak.WORLD, drone_name: str = sim_ortak.
     return [(at, topic, CLOSES) for topic in world_topics(world, drone_name)]
 
 
+class FakePublisher:
+    """Takes the place of the Publisher that Node.advertise() gives: keeps every message the script publishes."""
+
+    def __init__(self, topic: str, message_type: type) -> None:
+        self.topic, self.message_type = topic, message_type
+        self.messages: list = []
+
+    def publish(self, message: object) -> bool:
+        """Keeps a copy of the message (as gz-transport, which sends it at once): the script may change its own."""
+        assert isinstance(message, self.message_type)
+        copy = self.message_type()
+        copy.CopyFrom(message)
+        self.messages.append(copy)
+        return True
+
+
 class FakeNode:
-    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic, and tells which topics
-    the simulation publishes (published: changed by OPENS and CLOSES)."""
+    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic, tells which topics
+    the simulation publishes (published: changed by OPENS and CLOSES), and keeps what the script publishes
+    (publishers, by topic)."""
 
     def __init__(self, on_subscribe: Callable[[type, str, Callable], None] | None = None) -> None:
         self.callbacks: dict[str, list[Callable]] = {}
         self.on_subscribe = on_subscribe
         self.published: set[str] = set()
+        self.publishers: dict[str, FakePublisher] = {}
+
+    def advertise(self, topic: str, message_type: type) -> FakePublisher:
+        """A publisher of the topic, as Node.advertise."""
+        assert topic not in self.publishers
+        self.publishers[topic] = FakePublisher(topic, message_type)
+        return self.publishers[topic]
 
     def subscribe(self, message_type: type, topic: str, callback: Callable) -> bool:
         """Keeps the callback; the scenario calls it."""

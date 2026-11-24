@@ -165,8 +165,8 @@ def camera_topic(world: str, drone: str, what: str) -> str:
 
 
 def person_topic(what: str, actor: str = ACTOR) -> str:
-    """A topic of the plugin of the person: cmd_vel, cmd_yon, rota, bolum or boy. The plugin (InsanHareket.cpp,
-    Configure and SetHeight) makes the same names from the name of the actor."""
+    """A topic of the person: cmd_vel, cmd_yon, rota, bolum or boy of their plugin (InsanHareket.cpp, Configure and
+    SetHeight make the same names from the name of the actor), or kutu, their box in the picture (kutu_paylas.py)."""
     return f"/model/{actor}/{what}"
 
 

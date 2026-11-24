@@ -1,0 +1,213 @@
+"""kutu_paylas.py: the messages of the box it publishes (one for every frame, stamped as the frame), the box itself
+(the one of sim-yon, not cut to the picture, empty behind the camera), and the height of the person it uses."""
+
+import re
+import sys
+from collections.abc import Callable
+
+import pytest
+from gz.msgs10.float_v_pb2 import Float_V
+
+import kutu_paylas
+import sahte
+import sim_ortak
+import yon_paylas
+from sahte import SahteSim
+
+AHEAD = (13.0, 0.0, 1.0)  # the person in the picture, 13 m in front of the drone
+BEHIND = (-15.0, 0.0, 1.0)  # behind the camera: not in the picture
+FILES_PERSON = sim_ortak.person_of(sim_ortak.MESH_HEIGHT)  # what sahte.scenario tells by default: hip at 1.0 m
+Hip = Callable[[float], tuple[float, float, float]]
+
+
+def hip(t: float) -> tuple[float, float, float]:
+    """In the picture for the first two seconds (and walking to the left), then behind the drone."""
+    return (AHEAD[0], 0.5 * t, AHEAD[2]) if t < 2.0 else BEHIND
+
+
+def run(monkeypatch: pytest.MonkeyPatch, events: list, *options: str) -> tuple[SahteSim, list[Float_V]]:
+    """Runs the script against the events; what it published on /model/insan/kutu."""
+    sim = SahteSim(monkeypatch, kutu_paylas, events)
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", *options])
+    kutu_paylas.main()
+    publisher = sim.node.publishers[kutu_paylas.BOX_TOPIC]
+    assert publisher.message_type is Float_V
+    return sim, publisher.messages
+
+
+def seen_at(t: float, where: Hip = hip, person: sim_ortak.Person = FILES_PERSON) -> sim_ortak.Seen:
+    """What the camera sees at the time t, from the places the scenario sends at t, of a person of that size."""
+    message = sahte.poses(t, where(t))
+    places = {pose.name: pose for pose in message.pose}
+    links = {name: sim_ortak.link_of(places[name]) for name in (sim_ortak.BODY, sim_ortak.CAMERA)}
+    drone = places[sim_ortak.DRONE]
+    return sim_ortak.seen_by_camera(
+        sahte.CAMERA,
+        links,
+        sim_ortak.position_of(drone),
+        sim_ortak.rotation_of(drone.orientation),
+        sim_ortak.position_of(places[sim_ortak.PERSON]),
+        person,
+    )
+
+
+def places_time(frame: float) -> float:
+    """The time of the newest pose message of the scenario not later than the frame: sahte.scenario steps every
+    4 ms and sends the poses every fifth step (20 ms), before the frame of the same step."""
+    step = round(frame / 0.004)
+    return (step - step % 5) * 0.004
+
+
+def frame_stamps(events: list) -> list[tuple[int, int]]:
+    """The stamps of the frames (camera_info) of the events: (sec, nsec)."""
+    camera = sim_ortak.camera_topic(sim_ortak.WORLD, sim_ortak.DRONE, "camera_info")
+    return [
+        (m.header.stamp.sec, m.header.stamp.nsec) for _, topic, m in events if topic == camera and m is not sahte.OPENS
+    ]
+
+
+def test_the_topic_is_that_of_the_person() -> None:
+    assert kutu_paylas.BOX_TOPIC == "/model/insan/kutu"
+
+
+def test_one_message_for_every_frame_stamped_as_the_frame(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    events = sahte.scenario(3.0, hip)
+    _, messages = run(monkeypatch, events)
+    stamps = [(m.header.stamp.sec, m.header.stamp.nsec) for m in messages]
+    # every frame, to the nanosecond, in order; the first only once the height is told (the scenario tells it at 0 s)
+    assert stamps == frame_stamps(events)
+    assert len(messages) == 91  # 3 s at 30 frames a second, and the frame at 0 s
+    in_picture = behind = 0
+    for message in messages:
+        t = sim_ortak.seconds(message.header.stamp)
+        seen = seen_at(places_time(t))
+        if t < 2.0:
+            assert len(message.data) == 5
+            u_min, v_min, u_max, v_max, visible = message.data
+            assert (u_min, v_min, u_max, v_max) == pytest.approx(seen["picture"][2:], abs=1e-3)  # float32
+            assert visible == pytest.approx(seen["visible"], abs=1e-6)
+            assert u_min < u_max and v_min < v_max and 0 < visible <= 1
+            in_picture += 1
+        else:
+            assert list(message.data) == []  # behind the camera: no box
+            behind += 1
+    assert in_picture == 60 and behind == 31
+    out = capsys.readouterr().out
+    assert "Kutu /model/insan/kutu konusunda yayınlanacak" in out
+    assert re.search(r"insanın %100'i görüntüde   saniyede (29|30|31) kutu   konum karenin [ 1]\d ms öncesinden", out)
+    assert "insan kameranın arkasında: boş kutu" in out
+    assert "Kutu yayını durdu: 91 mesaj yayınlandı." in out
+
+
+def test_the_box_is_not_cut_to_the_picture(monkeypatch: pytest.MonkeyPatch) -> None:
+    """At the right edge of the picture: the box reaches beyond it, and the share inside is less than all."""
+
+    def at_the_edge(t: float) -> tuple[float, float, float]:
+        return (13.0, -9.95, 1.0)  # y to the right: the middle of the person at the right edge (u ~ 2301)
+
+    _, messages = run(monkeypatch, sahte.scenario(0.5, at_the_edge))
+    assert messages
+    for message in messages:
+        u_min, v_min, u_max, v_max, visible = message.data
+        assert u_min < sahte.WIDTH < u_max  # not cut
+        assert 0.2 < visible < 0.8
+        seen = seen_at(places_time(sim_ortak.seconds(message.header.stamp)), at_the_edge)
+        assert u_max == pytest.approx(seen["picture"][4], abs=1e-3)
+
+
+def test_the_box_is_the_one_of_sim_yon() -> None:
+    """The frames and the places sim-yon notes (yon_paylas.Simulation) are those the box is made of."""
+    events = sahte.scenario(2.0, hip)
+    simulation = yon_paylas.Simulation(sim_ortak.DRONE, sim_ortak.PERSON)
+    node = sahte.FakeNode()
+    node.subscribe(None, sim_ortak.pose_topic(sim_ortak.WORLD), simulation.on_poses)
+    node.subscribe(None, sahte.world_topics()[2], simulation.on_camera)
+    published: list[Float_V] = []
+    boxes = kutu_paylas.Boxes(sim_ortak.DRONE, sim_ortak.PERSON, published.append, sim_ortak.HeightListener())
+    node.subscribe(None, sim_ortak.pose_topic(sim_ortak.WORLD), boxes.on_poses)
+    node.subscribe(None, sahte.world_topics()[2], boxes.on_camera)
+    node.subscribe(None, sim_ortak.person_topic("boy"), boxes.height.on_height)
+    for _, topic, message in events:
+        if message is not sahte.OPENS:
+            node.deliver(topic, message)
+    frames = simulation.new_frames()
+    assert len(frames) == len(published) == 61
+    for (_, *places), box in zip(frames, published, strict=True):
+        seen = sim_ortak.seen_by_camera(simulation.camera, simulation.links, *places, FILES_PERSON)
+        assert list(box.data) == pytest.approx(kutu_paylas.box_of(seen), abs=1e-3)
+
+
+def test_the_places_are_not_later_than_the_frame() -> None:
+    """A pose message stamped after the frame may come before its camera_info: the box is made of the places of
+    the newest pose not later than the frame, and stamped as the frame."""
+    published: list[Float_V] = []
+    height = sim_ortak.HeightListener()
+    height.on_height(sahte.height(sim_ortak.MESH_HEIGHT))
+    boxes = kutu_paylas.Boxes(sim_ortak.DRONE, sim_ortak.PERSON, published.append, height)
+
+    def walking(t: float) -> tuple[float, float, float]:
+        return (AHEAD[0], 5.0 * t, AHEAD[2])  # fast, so that 20 ms make a difference
+
+    boxes.on_camera(sahte.camera_info(1.0))  # nothing known yet: nothing published
+    assert published == []
+    boxes.on_poses(sahte.poses(1.02, walking(1.02)))
+    boxes.on_poses(sahte.poses(1.04, walking(1.04)))
+    boxes.on_camera(sahte.camera_info(1.036))  # the frame at 1.036 s comes after the poses of 1.02 and 1.04 s
+    (box,) = published
+    assert (box.header.stamp.sec, box.header.stamp.nsec) == (1, 36_000_000)
+    assert list(box.data) == pytest.approx(kutu_paylas.box_of(seen_at(1.02, walking)), abs=1e-3)
+    assert list(box.data) != pytest.approx(kutu_paylas.box_of(seen_at(1.04, walking)), abs=1e-3)
+    boxes.on_camera(sahte.camera_info(1.04))  # a frame of the same moment as a pose: that pose
+    assert list(published[1].data) == pytest.approx(kutu_paylas.box_of(seen_at(1.04, walking)), abs=1e-3)
+    boxes.on_poses(sahte.poses(0.02, walking(0.02)))  # the simulation was started again: the earlier places go
+    boxes.on_camera(sahte.camera_info(0.01))
+    assert len(published) == 2
+
+
+def test_box_of() -> None:
+    seen = seen_at(0.0)
+    assert kutu_paylas.box_of(seen) == [*seen["picture"][2:], seen["visible"]]
+    assert kutu_paylas.box_of({**seen, "picture": None, "visible": 0.4}) == []  # partly behind the camera
+
+
+def test_the_box_is_that_of_a_person_of_the_height_the_plugin_tells(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tall = sim_ortak.person_of(1.85)
+
+    def tall_hip(t: float) -> tuple[float, float, float]:
+        return (AHEAD[0], 0.5 * t, tall.hip)
+
+    _, messages = run(monkeypatch, sahte.scenario(1.0, tall_hip, person_height=1.85))
+    assert len(messages) == 31
+    for message in messages:
+        t = places_time(sim_ortak.seconds(message.header.stamp))
+        assert list(message.data) == pytest.approx(kutu_paylas.box_of(seen_at(t, tall_hip, tall)), abs=1e-3)
+        wrong = kutu_paylas.box_of(seen_at(t, tall_hip, sim_ortak.DEFAULT_PERSON))
+        assert abs(message.data[1] - wrong[1]) > 5  # [pixels] the top of the head
+    assert "İnsanın boyu 1.85 m (Gazebo'daki insan eklentisinin söylediği)." in capsys.readouterr().out
+
+
+def test_without_the_height_nothing_is_published_until_the_default_is_taken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def standing(t: float) -> tuple[float, float, float]:
+        return AHEAD
+
+    _, messages = run(monkeypatch, sahte.scenario(5.0, standing, person_height=None))
+    first = sim_ortak.seconds(messages[0].header.stamp)
+    assert sim_ortak.HEIGHT_WAIT - 0.05 <= first <= sim_ortak.HEIGHT_WAIT + 0.05  # asked at the first frame (0 s)
+    for message in messages:
+        expected = seen_at(places_time(sim_ortak.seconds(message.header.stamp)), standing, sim_ortak.DEFAULT_PERSON)
+        assert list(message.data) == pytest.approx(kutu_paylas.box_of(expected), abs=1e-3)
+    assert "UYARI: Gazebo insanın boyunu söylemedi" in capsys.readouterr().out
+
+
+def test_without_a_simulation_it_says_so(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    _, messages = run(monkeypatch, [(7.0, "/nothing", None)])
+    assert messages == []
+    out = capsys.readouterr().out
+    assert "Henüz yayınlanan kutu yok: simülasyon açık mı" in out
+    assert "Kutu yayını durdu: 0 mesaj yayınlandı." in out
