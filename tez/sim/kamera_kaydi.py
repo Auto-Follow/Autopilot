@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Records the camera of the drone into a video while the simulation runs: every frame Gazebo makes goes to ffmpeg
+(H.264 in a Matroska file), and the sim time of every frame of the video goes into a CSV next to it. The video keeps
+the sim clock: frame n of the video is FPS * (sim time - sim time of the first frame); a frame of the simulation that
+comes late or is lost is filled with the frame before it (marked in the CSV). So two videos of two trials can be put
+side by side at the same moment of their routes (karsilastir.py), and a frame can be matched to the ground truth.
+
+    python3 kamera_kaydi.py --klasor <deneme klasörü>            # kamera.mkv + kamera_kareler.csv, 1280x720
+    python3 kamera_kaydi.py --klasor <klasör> --boyut tam         # the full 2304x1296 of the camera
+
+Stop it with Ctrl+C (or kill -TERM). sim-kayit (kayit.py) starts and stops it. Not the picture QGroundControl shows:
+that one (UDP 5600, PX4's GstCameraSystem) is stamped with the wall clock, not the sim clock.
+"""
+
+import argparse
+import csv
+import os
+import queue
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import IO, NamedTuple
+
+from gz.msgs10.image_pb2 import RGB_INT8, Image
+from gz.transport13 import Node
+
+import deneme_klasoru
+from sim_ortak import add_sim_arguments, camera_topic, seconds
+
+FPS = 30  # the update rate of the camera of x500_kamera_35 (tez/sim/models/x500_kamera_35/model.sdf)
+SIZES = {"720p": (1280, 720), "1080p": (1920, 1080)}  # names of --boyut; "tam": as the camera gives it
+# libx264 at "veryfast" and quality 23: a3 measured ~1.2 MB a minute at 1280x720 for a camera that does not move
+ENCODER = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-g", str(2 * FPS)]
+QUEUE_FRAMES = 2 * FPS  # frames waiting for ffmpeg; more than this and a frame is dropped (and filled in the video)
+
+
+class Frame(NamedTuple):
+    """One picture of the camera as it arrived."""
+
+    t_sim: float  # [s] the stamp of the picture: sim time
+    t_wall: float  # [s] when it arrived (time.time())
+    width: int
+    height: int
+    data: bytes  # RGB, 3 bytes a pixel, rows from the top
+
+
+def ffmpeg_command(width: int, height: int, size: tuple[int, int] | None, path: Path) -> list[str]:
+    """ffmpeg reading raw RGB frames of width x height from its input, writing H.264 at `size` (None: as it comes)
+    into path. The input rate is FPS: the frames are given on the sim clock (VideoTimeline)."""
+    scale = [] if size is None or size == (width, height) else ["-vf", f"scale={size[0]}:{size[1]}:flags=area"]
+    return [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-framerate", str(FPS), "-i", "-",
+        *scale, *ENCODER, "-y", str(path),
+    ]  # fmt: skip
+
+
+class VideoTimeline:
+    """Puts the frames that arrive on the sim clock of the video: frame n stands for sim time t0 + n / FPS. A frame
+    that comes after a gap is preceded by copies of the frame before it; a frame for a moment the video has passed
+    already (a repeat of the same time) is left out. write: where the bytes of the frames go (ffmpeg's input);
+    rows: where the lines of kamera_kareler.csv go (FRAME_COLUMNS)."""
+
+    def __init__(self, write: Callable[[bytes], object], rows: Callable[[list[object]], object]) -> None:
+        self.write, self.rows = write, rows
+        self.t0: float | None = None
+        self.count = 0  # frames written into the video
+        self.copies = 0  # of them, copies of the frame before
+        self.skipped = 0  # frames that came for a moment the video had passed already
+        self.last: Frame | None = None
+
+    def add(self, frame: Frame) -> None:
+        """Writes the frame into the video at its place on the sim clock."""
+        if self.t0 is None:
+            self.t0 = frame.t_sim
+        slot = round((frame.t_sim - self.t0) * FPS)
+        if slot < self.count:
+            self.skipped += 1
+            return
+        while self.last is not None and self.count < slot:  # the gap: the frame before, again
+            self.write(self.last.data)
+            self.rows([self.count, f"{self.last.t_sim:.3f}", f"{self.last.t_wall:.3f}", 1])
+            self.count += 1
+            self.copies += 1
+        self.write(frame.data)
+        self.rows([self.count, f"{frame.t_sim:.3f}", f"{frame.t_wall:.3f}", 0])
+        self.count += 1
+        self.last = frame
+
+
+class Recorder:
+    """Takes the frames from Gazebo's thread (on_image) into a queue and writes them, in a thread of its own, into
+    ffmpeg; the queue is bounded, so a slow ffmpeg makes frames drop (they are filled by VideoTimeline), never the
+    memory grow. folder: where kamera.mkv and kamera_kareler.csv go; size: (width, height) of the video or None."""
+
+    def __init__(self, folder: Path, size: tuple[int, int] | None) -> None:
+        self.video, self.size = folder / deneme_klasoru.VIDEO, size
+        self.frames: queue.Queue[Frame | None] = queue.Queue(maxsize=QUEUE_FRAMES)
+        self.csv_file = open(folder / deneme_klasoru.FRAMES, "x", newline="", encoding="utf-8")
+        self.writer = csv.writer(self.csv_file, lineterminator="\n")
+        self.writer.writerow(deneme_klasoru.FRAME_COLUMNS)
+        self.ffmpeg: subprocess.Popen[bytes] | None = None
+        self.ffmpeg_input: IO[bytes] | None = None
+        self.timeline = VideoTimeline(self.feed, self.writer.writerow)
+        self.arrived = self.dropped = 0
+        self.restarted = False  # the sim time went back: the simulation was started again; the video ends
+        self.failed: str | None = None  # why the video could not be written
+        self.thread = threading.Thread(target=self.run, name="kamera_kaydi", daemon=True)
+        self.thread.start()
+
+    def on_image(self, message: Image) -> None:
+        """Gazebo calls this for every frame (30 a second, in its own thread)."""
+        if message.pixel_format_type != RGB_INT8 or self.restarted:
+            return
+        t = seconds(message.header.stamp)
+        last = self.timeline.last
+        if last is not None and t < last.t_sim - 1.0:
+            self.restarted = True
+            return
+        self.arrived += 1
+        try:
+            self.frames.put_nowait(Frame(t, time.time(), message.width, message.height, message.data))
+        except queue.Full:
+            self.dropped += 1
+
+    def feed(self, data: bytes) -> None:
+        """Gives one frame to ffmpeg (started with the size of the first frame)."""
+        if self.ffmpeg_input is not None:
+            self.ffmpeg_input.write(data)
+
+    def run(self) -> None:
+        """The writing thread: frames from the queue into ffmpeg, until None comes."""
+        while (frame := self.frames.get()) is not None:
+            if self.failed:
+                continue
+            if self.ffmpeg is None:
+                command = ffmpeg_command(frame.width, frame.height, self.size, self.video)
+                self.ffmpeg = subprocess.Popen(command, stdin=subprocess.PIPE)
+                self.ffmpeg_input = self.ffmpeg.stdin
+            try:
+                self.timeline.add(frame)
+            except (BrokenPipeError, OSError) as error:
+                self.failed = f"ffmpeg kareyi almadı: {error}"
+
+    def close(self) -> str:
+        """Writes out the frames still waiting, closes ffmpeg and the CSV; a Turkish line about the video."""
+        self.frames.put(None)
+        self.thread.join()
+        code = None
+        if self.ffmpeg is not None and self.ffmpeg_input is not None:
+            try:
+                self.ffmpeg_input.close()
+            except OSError:
+                pass
+            code = self.ffmpeg.wait()
+        self.csv_file.close()
+        t = self.timeline
+        if t.count == 0:
+            return "Kamera karesi gelmedi: video yazılmadı (sim çalışıyor mu, dron adı doğru mu?)."
+        size = self.video.stat().st_size / 1e6 if self.video.exists() else 0.0
+        state = self.failed or (f"ffmpeg hata kodu {code}" if code else "tamam")
+        return (
+            f"Video: {t.count} kare ({t.count / FPS:.1f} sim saniyesi), {size:.1f} MB, {state}. Gelen {self.arrived}, "
+            f"kuyrukta düşen {self.dropped}, boşluğu dolduran kopya {t.copies}, zamanı geçmiş {t.skipped}."
+        )
+
+
+def parse_size(text: str) -> tuple[int, int] | None:
+    """--boyut: "720p", "1080p", "tam" (None: as the camera gives it) or "<width>x<height>"."""
+    if text == "tam":
+        return None
+    if text in SIZES:
+        return SIZES[text]
+    width, _, height = text.partition("x")
+    if not (width.isdigit() and height.isdigit()) or int(width) % 2 or int(height) % 2:
+        raise argparse.ArgumentTypeError("boyut 720p, 1080p, tam ya da <en>x<boy> (çift sayılar) olmalı")
+    return int(width), int(height)
+
+
+def main() -> int:
+    """Records until Ctrl+C / kill -TERM (or until the simulation starts again)."""
+    parser = argparse.ArgumentParser(description="Dronun kamerasını sim saatli bir videoya kaydeder (kamera.mkv).")
+    parser.add_argument("--klasor", required=True, type=Path, help="videonun yazılacağı deneme klasörü")
+    parser.add_argument("--boyut", default="720p", type=parse_size, help="720p (varsayılan), 1080p, tam, <en>x<boy>")
+    add_sim_arguments(parser, person=False)
+    arguments = parser.parse_args()
+    if shutil.which("ffmpeg") is None:
+        print("HATA: ffmpeg bulunamadı (tez/env/VERSIONS.md: Ubuntu'nun ffmpeg paketi). Video kaydedilmedi.")
+        return 1
+    try:
+        recorder = Recorder(arguments.klasor, arguments.boyut)
+    except FileExistsError as error:
+        print(f"HATA: bu klasörde zaten bir video kaydı var ({error.filename}).")
+        return 1
+    node = Node()
+    topic = camera_topic(arguments.dunya, arguments.dron, "image")
+    node.subscribe(Image, topic, recorder.on_image)
+    print(f"Video: {recorder.video} ({topic})", flush=True)
+    stop: list[bool] = []
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda *_: stop.append(True))
+    while not stop and not recorder.restarted:
+        time.sleep(0.2)
+    if recorder.restarted:
+        print("Simülasyon yeniden başladı; video durdu.", flush=True)
+    print(recorder.close(), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    code = main()
+    # As gercek_degerler.py: leave without shutting Python down, the thread of gz-transport may be in on_image.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
