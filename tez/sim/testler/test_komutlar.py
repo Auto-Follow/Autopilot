@@ -25,11 +25,12 @@ NAMES = sorted(path.name for path in COMMANDS.iterdir())
 OWN_HELP = ["sim_dur", "sim_kur", "sim_rota", "sim_test"]
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {
-    "sim_kayit": "gercek_degerler.py",
     "sim_konum_paylas": "konum_paylas.py",
     "sim_kutu_paylas": "kutu_paylas.py",
     "sim_yon_paylas": "yon_paylas.py",
 }
+# The commands that need the analysis packages (tez/sim/analiz_python.sh chooses their Python)
+ANALYSIS_SCRIPTS = {"karsilastir": "karsilastir.py", "ozet": "ozet.py", "sim_kayit": "kayit.py"}
 
 
 def run(
@@ -321,6 +322,47 @@ def test_sim_kare_and_the_test_script_look_for_the_same_python_environment():
     venv = re.compile(r'^VENV="(.+)"$', re.MULTILINE)
     calistir = (SIM / "testler" / "calistir.sh").read_text()
     assert venv.findall((COMMANDS / "sim_kare").read_text()) == venv.findall(calistir) != []
+
+
+def python_with_packages(path: Path, log: Path, has_them: bool) -> Path:
+    """A Python that answers "import numpy, pandas ..." (python -c ...) and writes down any other call."""
+    return python_with_opencv(path, log, has_them)
+
+
+@pytest.mark.parametrize(("name", "script"), sorted(ANALYSIS_SCRIPTS.items()))
+def test_the_analysis_commands_use_the_python_of_venv_tez(name, script, tmp_path):
+    home = tmp_path / "home"
+    python = python_with_packages(venv_python(home), tmp_path / "python.log", True)
+    python_with_packages(tmp_path / "bin" / "python3", tmp_path / "python3.log", True)
+    result = run(COMMANDS / name, "--help", "a b", home=home, stubs=tmp_path / "bin")
+    assert result.returncode == 0
+    assert calls(tmp_path / "python.log") == [str(python), str(SIM / script), "--help", "a b"]
+    assert calls(tmp_path / "python3.log") == []
+
+
+@pytest.mark.parametrize("name", sorted(ANALYSIS_SCRIPTS))
+def test_the_analysis_commands_use_python3_if_venv_tez_lacks_the_packages(name, tmp_path):
+    home = tmp_path / "home"
+    python_with_packages(venv_python(home), tmp_path / "python.log", False)
+    python3 = python_with_packages(tmp_path / "bin" / "python3", tmp_path / "python3.log", True)
+    assert run(COMMANDS / name, home=home, stubs=tmp_path / "bin").returncode == 0
+    assert calls(tmp_path / "python3.log") == [str(python3), str(SIM / ANALYSIS_SCRIPTS[name])]
+
+
+@pytest.mark.parametrize("name", sorted(ANALYSIS_SCRIPTS))
+def test_the_analysis_commands_say_how_to_make_venv_tez_without_the_packages(name, tmp_path):
+    python_with_packages(tmp_path / "bin" / "python3", tmp_path / "python3.log", False)
+    result = run(COMMANDS / name, home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 1
+    assert result.stdout.startswith("HATA: analiz paketleri")
+    assert result.stdout.rstrip().endswith(f"Sonra yeniden {name}.")
+    assert calls(tmp_path / "python3.log") == []
+
+
+def test_the_analysis_commands_look_for_the_same_python_environment_as_the_tests():
+    venv = re.compile(r'^VENV="(.+)"$', re.MULTILINE)
+    calistir = (SIM / "testler" / "calistir.sh").read_text()
+    assert venv.findall((SIM / "analiz_python.sh").read_text()) == venv.findall(calistir) != []
 
 
 # --- sim_test -------------------------------------------------------------------------------------------------------

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# karsilastir [deneme 1] [deneme 2]: iki denemeyi karşılaştırır: rapor, grafikler, yan yana video (karsilastir.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+NAME=karsilastir
+# shellcheck source-path=SCRIPTDIR source=../analiz_python.sh
+. "$REPO/tez/sim/analiz_python.sh"
+# The script explains its options itself: karsilastir --help
+exec "$PYTHON" "$REPO/tez/sim/karsilastir.py" "$@"

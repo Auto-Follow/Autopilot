@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# sim_kayit [seçenekler]: açık simin gerçek değerlerini CSV dosyasına kaydeder (gercek_degerler.py).
+# sim_kayit [ad] [seçenekler]: açık simin bir denemesini kendi klasörüne kaydeder; Ctrl+C ile durur (kayit.py).
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+NAME=sim_kayit
+# shellcheck source-path=SCRIPTDIR source=../analiz_python.sh
+. "$REPO/tez/sim/analiz_python.sh"
 # The script explains its options itself: sim_kayit --help
-exec python3 "$REPO/tez/sim/gercek_degerler.py" "$@"
+exec "$PYTHON" "$REPO/tez/sim/kayit.py" "$@"
