@@ -112,7 +112,7 @@ class FakeMessage:
         self.timestamp, self.log_level, self.message = timestamp, level, text
 
     def log_level_str(self):
-        return {4: "WARNING", 6: "INFO"}[self.log_level]
+        return {ord("4"): "WARNING", ord("6"): "INFO"}[self.log_level]
 
 
 class FakeULog:
@@ -144,9 +144,9 @@ class FakeULog:
         ]
         self.changed_parameters = [(5_000_000, "FLW_TGT_DST", 11.4), (17_780_000, "FLW_TGT_MAX_VEL", 5.0)]
         self.logged_messages = [
-            FakeMessage(27_800_000, 6, "Takeoff detected"),
-            FakeMessage(30_000_000, 6, "ignored info"),
-            FakeMessage(40_000_000, 4, "Wind estimate"),
+            FakeMessage(27_800_000, ord("6"), "Takeoff detected"),
+            FakeMessage(30_000_000, ord("6"), "ignored info"),
+            FakeMessage(40_000_000, ord("4"), "Wind estimate"),
         ]
         self.initial_parameters = {"FLW_TGT_DST": 11.4, "FLW_TGT_MAX_VEL": 2.0, "SDLOG_MODE": 0, "MC_ROLL_P": 6.5}
         self.has_default_parameters = True

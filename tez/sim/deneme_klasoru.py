@@ -359,7 +359,7 @@ def ulog_events(path: Path) -> list[Event]:
         if timestamp > ulog.start_timestamp:
             events.append(Event(timestamp * 1e-6, "ulog", f"parametre: {name} = {value:g}"))
     for message in ulog.logged_messages:
-        level = int(message.log_level)
+        level = int(message.log_level) - ord("0")  # the ULog writes the level as an ASCII digit: "4" = WARNING
         if level <= 4 or "Takeoff detected" in message.message or "Landing detected" in message.message:
             events.append(Event(message.timestamp * 1e-6, "ulog", f"PX4: {message.message}", message.log_level_str()))
     return sorted(events, key=lambda e: e.t_sim)
