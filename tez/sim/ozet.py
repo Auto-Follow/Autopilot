@@ -19,7 +19,6 @@ Values are measurements, not pass/fail: the thresholds are m01's job.
 import argparse
 import json
 import math
-import re
 import subprocess
 import sys
 from dataclasses import dataclass, field

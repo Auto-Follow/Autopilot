@@ -123,13 +123,23 @@ class FakeULog:
         self.data_list = [
             FakeData(
                 "vehicle_status",
-                {"timestamp": [10_000_000, 26_060_000, 63_430_000, 200_000_000],
-                 "arming_state": [1, 2, 2, 1], "nav_state": [4, 17, 19, 4]},
+                {
+                    "timestamp": [10_000_000, 26_060_000, 63_430_000, 200_000_000],
+                    "arming_state": [1, 2, 2, 1],
+                    "nav_state": [4, 17, 19, 4],
+                },
             ),  # fmt: skip
             FakeData(
                 "vehicle_command",
-                {"timestamp": [63_400_000], "command": [176], "param1": [1.0], "param2": [4.0], "param3": [8.0],
-                 "source_system": [255], "source_component": [190]},
+                {
+                    "timestamp": [63_400_000],
+                    "command": [176],
+                    "param1": [1.0],
+                    "param2": [4.0],
+                    "param3": [8.0],
+                    "source_system": [255],
+                    "source_component": [190],
+                },
             ),  # fmt: skip
         ]
         self.changed_parameters = [(5_000_000, "FLW_TGT_DST", 11.4), (17_780_000, "FLW_TGT_MAX_VEL", 5.0)]
