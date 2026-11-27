@@ -593,7 +593,7 @@ img {{ width: 100%; display: block; }}
 <table><thead><tr><th>PX4 kaydından ve Vision'dan (– = yok)</th>{head}<th></th></tr></thead>
 <tbody>{"".join(rows["px4"])}</tbody></table>
 </div>
-<p class=foot>Kalın: o satırda daha iyi olan. Δ = 2. − 1. deneme. "En az yarısı" = sim-yon'un "hedef var" eşiği.
+<p class=foot>Kalın: o satırda daha iyi olan. Δ = 2. − 1. deneme. "En az yarısı" = sim_yon_paylas'ın "hedef var" eşiği.
 Kayıp = görünen &lt; %50 en az 0,3 s. Yön hatası: insanın dron burnuna göre açısı. İstenen uzaklık: AUTO FOLLOW'da
 (yükseklik − AF_TGT_HGT) / tan(AF_TRK_ANG), Follow Target'ta FLW_TGT_DST. Ölçümdür; geçti/kaldı eşiği m01'in
 işi.{(" " + warn) if warn else ""}</p>

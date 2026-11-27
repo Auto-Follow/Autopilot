@@ -1,4 +1,4 @@
-"""The recording of a trial (kayit.py, sim-kayit) without a simulation: how it finds PX4 and the Gazebo log among the
+"""The recording of a trial (kayit.py, sim_kayit) without a simulation: how it finds PX4 and the Gazebo log among the
 running programs (a made-up /proc), what it reads of PX4's answers, how it restarts PX4's logger, the events it notes
 on the sim clock, and the world and airframe it relies on (LogRecord in duz_alan.sdf, SDLOG_MODE 0)."""
 

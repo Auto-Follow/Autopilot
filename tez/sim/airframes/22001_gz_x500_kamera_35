@@ -15,7 +15,7 @@ param set-default MIS_TAKEOFF_ALT 9
 
 # PX4's flight log (ULog) only from arming to disarming, not from the start of PX4 (SITL's own SDLOG_MODE 1, rcS):
 # a simulation left open on the ground wrote 17-18 MB a sim minute into build/px4_sitl_default/rootfs/log (18 GB by
-# 22.11). sim-kayit (tez/sim/kayit.py) makes PX4 log the whole trial, armed or not (logger on), and goes back to this
+# 22.11). sim_kayit (tez/sim/kayit.py) makes PX4 log the whole trial, armed or not (logger on), and goes back to this
 # when it stops.
 param set-default SDLOG_MODE 0
 

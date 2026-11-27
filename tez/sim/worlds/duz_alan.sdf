@@ -15,7 +15,7 @@
          over); about 3.5 MB a minute. gz sim with its playback option and that folder plays it again, with the person
          and the drone, so that the camera picture can be made again later (tasarım belgesi 7.3). The standard
          make px4_sitl gz_... starts Gazebo from PX4's own px4-rc.gzsim, which cannot be given the record option;
-         a trial folder of sim-kayit points into this log with the span of sim time of the trial
+         a trial folder of sim_kayit points into this log with the span of sim time of the trial
          (gazebo_kaydi.yaml). The systems are named as in server.config, without its entity_name / entity_type,
          which only a server configuration has. -->
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
@@ -34,7 +34,7 @@
     <plugin filename="libOpticalFlowSystem.so" name="custom::OpticalFlowSystem"/>
     <plugin filename="libGstCameraSystem.so" name="custom::GstCameraSystem">
       <!-- QGroundControl's video (UDP 5600) to the broadcast address of the loopback, not to 127.0.0.1: every program
-           listening on 5600 gets it, QGroundControl and sim-kayit (kamera_kaydi.py records it as it is, no second
+           listening on 5600 gets it, QGroundControl and sim_kayit (kamera_kaydi.py records it as it is, no second
            encoding); sent to 127.0.0.1 only the program bound last would -->
       <udpHost>127.255.255.255</udpHost>
     </plugin>

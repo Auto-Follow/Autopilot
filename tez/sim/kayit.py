@@ -2,15 +2,15 @@
 """Records one trial of the running simulation into its own folder (deneme_klasoru.py): PX4's log (ULog), the ground
 truth (gercek_degerler.py), the camera of the drone as a video (kamera_kaydi.py), what happened on the sim clock
 (olaylar.txt), where the Gazebo log of the session is, and a card of what was tried (deneme.yaml). When it stops it
-writes the summary (ozet.py). This is what sim-kayit runs.
+writes the summary (ozet.py). This is what sim_kayit runs.
 
-    sim-kayit                      # ~/auto_follow_kayitlar/denemeler/<date>_<time>_deneme/
-    sim-kayit ft_hizli             # ..._ft_hizli/
-    sim-kayit ft_hizli --amac "FLW_TGT_MAX_VEL 5 ile"
+    sim_kayit                      # ~/auto_follow_kayitlar/denemeler/<date>_<time>_deneme/
+    sim_kayit ft_hizli             # ..._ft_hizli/
+    sim_kayit ft_hizli --amac "FLW_TGT_MAX_VEL 5 ile"
 
 Stop it with Ctrl+C. What it does to PX4: it starts PX4's logger again (logger stop, logger start, logger on), so
 that the ULog begins with the recording and has the topics of Follow Target (the logger lists the topics it writes
-once, when it starts: a topic that did not exist then, as follow_target before sim-konum runs, is never written).
+once, when it starts: a topic that did not exist then, as follow_target before sim_konum_paylas runs, is never written).
 When it stops it starts the logger again (logger stop, logger start): the ULog of the trial is closed, and PX4 logs
 as it did before (SDLOG_MODE: in this simulation from arming to disarming).
 """
@@ -414,7 +414,7 @@ class Recording:
                 self.pending.append(dk.Event(self.t_sim, kaynak, olay, not_))
 
     def on_route_command(self, message: StringMsg) -> None:
-        self.note("gazebo", f"komut: rota {message.data}", "sim-rota (/model/insan/rota)")
+        self.note("gazebo", f"komut: rota {message.data}", "sim_rota (/model/insan/rota)")
 
     def on_route_state(self, message: StringMsg) -> None:
         where = route_event(message.data)
@@ -433,7 +433,7 @@ class Recording:
     def on_person_command(self, message: Twist) -> None:
         wall = time.monotonic()
         if message.linear.x == 0 and message.angular.z == 0:
-            self.note("gazebo", "komut: insan dur (cmd_vel 0)", "sim-dur ya da Teleop")
+            self.note("gazebo", "komut: insan dur (cmd_vel 0)", "sim_dur ya da Teleop")
         elif wall - self.person_command > 1.0:
             self.note("gazebo", "komut: insan elle yönetiliyor (cmd_vel)", "Teleop")
         self.person_command = wall
@@ -650,7 +650,7 @@ def main() -> int:
             say("HATA: açık bir PX4 yok. Önce simi açın (deponun kökünde): make px4_sitl gz_x500_kamera_35_duz_alan")
         else:
             numbers = ", ".join(str(p.instance) for p in running)
-            say(f"HATA: açık PX4'ler: {numbers}. Hangisi kaydedilecek? sim-kayit --px4 <numara>")
+            say(f"HATA: açık PX4'ler: {numbers}. Hangisi kaydedilecek? sim_kayit --px4 <numara>")
         return 1
     px4 = chosen[0]
     if arguments.dron == "x500_kamera_35_0" and px4.instance != 0:

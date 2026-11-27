@@ -35,7 +35,7 @@ SECTION_NAMES = {
     "yerinde": "Yerinde", "duz": "Düz", "dur_kalk": "Dur-kalk", "donus": "Dönüş", "slalom": "Slalom",
     "daire": "Daire", "geri": "Geri",
 }  # fmt: skip
-HALF = 0.5  # share of the person in the picture that counts as "at least half" (sim-yon's "target present")
+HALF = 0.5  # share of the person in the picture that counts as "at least half" (sim_yon_paylas's "target present")
 FULL = 0.999  # ... as "all of them"
 LOSS_MIN_S = 0.3  # [s] a stretch below HALF shorter than this is not counted as a loss (K4's tolerance)
 IOU_MIN = 0.3  # a box of the Vision chain that overlaps the true box at least this much has found the person
@@ -128,7 +128,7 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     truth = pd.read_csv(folder / dk.TRUTH)
     on = truth.index[truth["route"].notna()]
     if len(on) == 0:
-        raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim-rota ile rota yürütün")
+        raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim_rota ile rota yürütün")
     start, end = float(truth.t[on[0]]), float(truth.t[on[-1]])
     truth["t_rota"] = truth.t - start
     trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end)
@@ -307,7 +307,7 @@ def ulog_metrics(trial: Trial, af: pd.DataFrame, a: float, b: float) -> dict[str
 
 def follow_target_metrics(trial: Trial, a: float, b: float) -> dict[str, Any]:
     """PX4 measurements of Follow Target in [a, b] sim time: how well PX4's estimate of the person (from the positions
-    sim-konum shares, follow_target_estimator) agrees with the truth while following, how often it was stale, how
+    sim_konum_paylas shares, follow_target_estimator) agrees with the truth while following, how often it was stale, how
     many positions arrived (follow_target), how fast the drone flew while following."""
     est = trial.ulog.get("follow_target_estimator") if trial.ulog else None
     if est is None:
@@ -846,7 +846,7 @@ def main() -> int:
         else:
             latest = dk.latest_trials(arguments.kok, 1)
             if not latest:
-                print(f"HATA: {arguments.kok} içinde deneme yok. Önce sim-kayit ile bir deneme kaydedin.")
+                print(f"HATA: {arguments.kok} içinde deneme yok. Önce sim_kayit ile bir deneme kaydedin.")
                 return 1
             folder = latest[0]
         s = write_summary(folder, arguments.kurt_betigi)

@@ -21,7 +21,7 @@ apart (kopya stays 0).
 The other sizes: every frame Gazebo makes goes to ffmpeg (libx264); frame n of the video is FPS * (sim time - sim
 time of the first frame); a frame that comes late or is lost is filled with the frame before it (kopya 1 in the CSV).
 
-Stop it with Ctrl+C (or kill -TERM). sim-kayit (kayit.py) starts and stops it.
+Stop it with Ctrl+C (or kill -TERM). sim_kayit (kayit.py) starts and stops it.
 """
 
 import argparse
@@ -165,7 +165,7 @@ class Recorder:
             except (BrokenPipeError, OSError) as error:
                 self.failed = f"ffmpeg kareyi almadı: {error}"
             if self.timeline.count % FPS == 0:
-                self.csv_file.flush()  # the frame times on the disk once a second (sim-kayit shows the count)
+                self.csv_file.flush()  # the frame times on the disk once a second (sim_kayit shows the count)
 
     def close(self) -> str:
         """Writes out the frames still waiting, closes ffmpeg and the CSV; a Turkish line about the video."""
@@ -264,7 +264,7 @@ class StreamRecorder:
             self.writer.writerow([self.count, f"{self.t_sim:.3f}", f"{time.time():.3f}", 0])
             self.count += 1
             if self.count % FPS == 0:
-                self.csv_file.flush()  # the frame times on the disk once a second (sim-kayit shows the count)
+                self.csv_file.flush()  # the frame times on the disk once a second (sim_kayit shows the count)
         return gst.FlowReturn.OK
 
     def close(self) -> str:
