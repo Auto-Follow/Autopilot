@@ -552,7 +552,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   - Bölümler beklenen sürelerle geldi: `yaklas` 28 sn, `capraz` 16 sn, `gecisler` 21 sn, `sinirlar` 65 sn; toplam
     130 sn.
   - Duyurulan yüzde, gerçek geçen süreden en çok 4.9 yüzde puanı saptı. `gecisler` başında 35'ten 39'a sıçradı, çünkü
-    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/m06_bolum_yuzde_deneme.png`.
+    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/3_m06_Simulasyon/Deneme/m06_bolum_yuzde_deneme.png`.
   - `sinirlar`'dan başlatınca yüzde %54'ten başladı; klavye komutuyla duyuru `rota yok`'a döndü.
 - Kendi simimde Topic Echo'da önce `rota yok` göründü. Rota başlayınca `model_testi yaklas %0, %1, %2…` geldi, bölüm
   geçişinde `capraz %22`. Değiştirilmiş kayıt betiği simime bağlanınca 37 sütun yazdı; bölüm geçişi kayıtta da aynı anda
@@ -746,7 +746,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Projedeki derlemeyle rotalar eski kodla aynı yürüdü: `model_testi` 131,0 sn (dün 131,0), `takip_testi` 163,4 sn
   (dün 163,5); ikisi de aynı yerde bitti (en çok 1 cm fark).
 - `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
-- Araştırma raporu, ölçüm tablosu ve yolların resmi: `~/Desktop/Follow/m06_Klavye_Kontrolu.pdf` (depoda değil).
+- Araştırma raporu, ölçüm tablosu ve yolların resmi: `~/Desktop/Follow/3_m06_Simulasyon/Klavye_Arastirmasi/m06_Klavye_Kontrolu.pdf` (depoda değil).
 
 **Bilinen sınırlar**
 - Bu komutu klavyeden gönderecek program (panel) henüz yok; komut yalnız deneme betiğiyle gönderildi. Kendi simimde
