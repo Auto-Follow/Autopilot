@@ -1898,3 +1898,59 @@ ve PX4 açılmadı)
 **Açık**
 - `docs/02-ortak-yazilim-surumleri.md` ve `agent-os/product/tech-stack.md` (çatı repo) PR aşamasında güncellenecek;
   torch ve Ultralytics'in nerede sabitleneceği Hüseyin'e soruldu (tasarım belgesi H8).
+
+## Adım 47 — Kısa komutların adları alt çizgili: `sim_rota`, `sim_yon_paylas` … (27.11.2026)
+
+**Ne yapıldı**
+- 8 kısa komut `git mv` ile yeni adına taşındı; `--help` metinleri, hata ve ipucu satırları (ör. "sim açık değil,
+  önce make …" sonrası "yeniden sim_rota"), `kur.sh`'ın açıklaması, airframe'in `AF_TGT_HGT` notu, testler ve
+  belgeler (TEZ_README, spec.md) yeni adlarla. Eski adlara takma ad yok.
+
+  | Eski | Yeni |
+  |---|---|
+  | `sim-rota` | `sim_rota` |
+  | `sim-dur` | `sim_dur` |
+  | `sim-yon` | `sim_yon_paylas` |
+  | `sim-konum` | `sim_konum_paylas` |
+  | `sim-kare` | `sim_kare` |
+  | `sim-kayit` | `sim_kayit` |
+  | `sim-test` | `sim_test` |
+  | `sim-kur` | `sim_kur` |
+
+- Yeni test `tez/sim/testler/test_eski_adlar.py` (7 test, toplam 130): her kısa komutun adı `[a-z0-9]` ve `_`
+  (Türkçe harf yok); eski adlar (yukarıdaki 8 ve deney dallarında değişecek `sim-kutu`, `vision-zinciri`,
+  `vision-ayar`) `tez/`, TEZ_README, spec.md ve tasks.md'nin Adım 43'ten sonraki adımlarında geçmiyor; `kur.sh`
+  eski adların bu depoyu gösteren kısayollarını siliyor, başka bir klonu gösterene dokunmuyor. Eski adları yazan tek
+  dosya bu test. `test_komutlar.py`'nin `kur.sh` için kurduğu sahte depo düz bir işlev de oldu (yeni test kullanıyor).
+
+**Neden (kararlar.md K11)**
+- Ahmet'in yazdığı öbür her şey (make hedefi `gz_x500_kamera_35_duz_alan`, rota ve bölüm adları `takip_testi donus`,
+  parametreler) zaten alt çizgili; düz çizgi bunların da değişmesini isterdi. Bir değeri PX4'e paylaşan komutlar
+  betiklerinin adını taşıyor (`yon_paylas.py` → `sim_yon_paylas`).
+- Tarihçe olduğu gibi kaldı: bu dosyanın Adım 1–43'ü ve `planning/requirements.md` eski adlarla. `sim-ac`,
+  `sim-baslat`, `sim-in`, `sim-kalk`, `sim-kapat` (Adım 36 ve 40'ta kalktı) yeni ad almadı; spec.md'de geçmiş olarak
+  anılıyorlar.
+
+**`kur.sh` ne yapıyor**
+- Yeni bir kod gerekmedi: Adım 26/40'taki temizlik (`~/.local/bin`'de bir `tez/sim/komutlar` dosyasını gösteren
+  kırık kısayol silinir) eski adların kısayollarını da siliyor, çünkü gösterdikleri dosya artık yok. Eski adla başka
+  bir klonu (dosyası hâlâ duran) gösteren kısayol, kullanıcının kendi dosyaları ve başka kırık kısayollar kalıyor.
+- Sahte HOME ile aynı çalışma klasöründe gerçek geçiş denendi (`cmake` sahte; yalnız `~/.local/bin`'e bakıldı):
+  `ozellik/m06-sim-v2` (`ee12a312f3`) üzerinde eski `kur.sh` 7 eski kısayolu kurdu (`sim-kare` başka bir klonu
+  gösterdiği için `ATLANDI`); `deney/m06-adlar`'a geçip yeni `kur.sh`: 7 satır `kısa komut silindi: sim-… (gösterdiği
+  dosya artık yok)`, 8 yeni kısayol; başka klonu gösteren `sim-kare`, kullanıcının dosyası ve kırık aracı aynı kaldı.
+  İkinci çalıştırma hiçbir şey değiştirmedi. Asıl klasörün `.git/info/exclude`'u değişmedi (sha256 aynı).
+
+**Ne görüldü (yalıtılmış, penceresiz sim; PX4 instance 8)**
+- `sim_rota takip_testi duz` → eklentinin durumu `takip_testi duz %7`; `sim_dur` → `rota yok`; `sim_dur x` → Türkçe
+  hata, 1.
+- `sim_kare` 2304×1296 kare kaydetti; `sim_yon_paylas` 15 sn'de 433 mesaj (saniyede 30), PX4'te `debug_array`
+  `AF_LOS` geldi; `sim_konum_paylas` konumu paylaştı (~2–3 m hatalı, Adım 19'daki gibi).
+- 130 test geçer; `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz.
+
+**Deney dallarından alınacak commit'ler nasıl uyar**
+- Bir commit'in değiştirdiği komut dosyası (ör. `deney/m06-kayit`'te `sim-kayit`) git'in yeniden adlandırma bulmasıyla
+  yeni adlı dosyaya uygulanır; yeni eklenen komut (`sim-kutu`) cherry-pick'ten sonra `git mv` ile `sim_kutu_paylas`
+  olur. Metinlerdeki eski adlar (betik mesajları, testler, TEZ_README, tasks.md'nin 44–46. adımları) aynı
+  commit'lerde yeni adlarla yazılır; `test_eski_adlar.py` kalanı dosya ve satır numarasıyla gösterir.
+- Ayrıntılı liste (dal dal, dosya ve satır): `~/Desktop/Follow/3_m06_Simulasyon/Deneme/komut_adlari/rapor.md`.
