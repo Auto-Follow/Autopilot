@@ -2125,3 +2125,52 @@ ve PX4 açılmadı)
   olur. Metinlerdeki eski adlar (betik mesajları, testler, TEZ_README, tasks.md'nin 44–46. adımları) aynı
   commit'lerde yeni adlarla yazılır; `test_eski_adlar.py` kalanı dosya ve satır numarasıyla gösterir.
 - Ayrıntılı liste (dal dal, dosya ve satır): `~/Desktop/Follow/3_m06_Simulasyon/Deneme/komut_adlari/rapor.md`.
+
+## Adım 48 — Deney dallarının birleşimi: insan boyu, kusursuz kutu, deneme kaydı (28.11.2026)
+
+**Ne alındı** (yerel dal `deney/m06-birlesim`, `ozellik/m06-sim-v2` `98abe54166`'nın üstünde; `git cherry-pick -x`,
+commit mesajları olduğu gibi)
+- `deney/m06-insan-boyu` (Adım 44a–44d, 4 commit), `deney/m06-sim-kutu` (46a–46c, 3 commit), `deney/m06-kayit`
+  (45a–45n, 16 commit; 45k ile 45l arka arkaya). `deney/m06-m15-birlesik` (Kurt'un dalı) alınmadı.
+
+**Çakışmalar** (5; hepsi Adım 47'nin yeni adlarıyla dalın eklediği satırın aynı yerde buluşması)
+- 46b `TEZ_README.md` kısa komutlar satırı: asıl dalın satırı + dalın eklediği kutu komutu.
+- 46b `test_komutlar.py` `PYTHON_SCRIPTS`: asıl dalın sözlüğü + `kutu_paylas.py`.
+- 45f `tez/sim/komutlar/sim_kayit` (git yeniden adlandırmayı buldu): dalın içeriği (`kayit.py`, `analiz_python.sh`),
+  dosyanın adı zaten yeni olduğu için içindeki ad da yeni (`NAME=sim_kayit`).
+- 45f `test_komutlar.py`: `PYTHON_SCRIPTS`'ten `sim_kayit` çıktı (artık `kayit.py`), yeni `ANALYSIS_SCRIPTS`'te
+  `sim_kayit`; dalın eklediği testler + asıl dalın `sim_test` başlığı.
+- 45g `TEZ_README.md` kısa komutlar satırı: `sim_kayit [ad]`, `ozet`, `karsilastir` asıl dalın satırına eklendi.
+- Kilitli PX4 dosyası değişmedi (`verify_pin.sh --worktree`; değişen dosyalar yalnız `tez/`, `agent-os/`, TEZ_README).
+
+**Ad düzeltmeleri** (eski adlara takma ad yok)
+- 48a: TEZ_README'de Adım 44'ün iki satırı. 48b: kutu komutu `git mv` ile `sim_kutu_paylas`; `kutu_paylas.py`,
+  `sim_ortak.py`, `yon_paylas.py`, testler, TEZ_README. 48c: deneme kaydının metinleri (kullanım, Türkçe hata ve
+  olay notları, karşılaştırma raporunun alt notu, yorumlar, dünya, airframe, `VERSIONS.md`).
+- 48d (veri adı): `kayit.py` deneme kartına (`deneme.yaml`) blokları `sim_yon_paylas`, `sim_konum_paylas` diye
+  yazar. Adım 47'den önce kaydedilmiş deneme klasörlerinin kartında eski adlar kalır: `deneme_klasoru.read_card`
+  onları yeni adla okur (`OLD_BLOCK_NAMES`; dosya değişmez), böylece `ozet` tek ad yazar, `karsilastir` eski ve yeni
+  denemenin yön kaynağını "farklı ayar" saymaz (iki test). `test_eski_adlar.py` yalnız o tek satırı atlar ve
+  dosyanın başka satırında eski ad olmadığını, sözlükte yalnız Adım 47'nin adları olduğunu denetler.
+- 48e: dalların `tasks_md_notu.md` metinleri Adım 44, 45, 46 olarak (47'den önce) yeni adlarla. 48f: dalların
+  `spec_md_notu.md` metinleri spec.md'ye; deneme kaydı gereksinim 11 oldu (9 ve 10'un numarası değişmesin diye).
+- Ara commit'lerde (46b–48d arası) bekçi test eski adları gösterir; dalın ucunda her şey temiz.
+
+**Ne görüldü**
+- 286 test geçer (asıl dal 130; insan boyu +54, kutu +12, kayıt +87, Adım 48 +3); `ruff check`, `ruff format
+  --check`, `shellcheck` (kur.sh, 11 komut, `analiz_python.sh`, calistir.sh), `verify_pin.sh --worktree`: temiz.
+- `kur.sh` geçici `HOME`'la: eski adlı 4 kırık kısayol silindi, 11 kısa komut kuruldu (`karsilastir ozet sim_dur
+  sim_kare sim_kayit sim_konum_paylas sim_kur sim_kutu_paylas sim_rota sim_test sim_yon_paylas`), başka klonu
+  gösteren kısayol kaldı; ikinci çalıştırma bir şey değiştirmedi; asıl klasörün `.git/info/exclude`'u aynı.
+- Yalıtılmış, penceresiz sim (PX4 instance 11, `INSAN_BOYU=1.85`, kısa komutlar geçici `HOME`'daki kısayollardan):
+  `/model/insan/boy` 1.85; kalkış 9 m; `sim_kutu_paylas` 10 sim-sn'de 303–304 mesaj (30,3/sim-sn, hepsi dolu, damga
+  arası 32–36 ms); `sim_kayit bi_deneme` Follow Target'la `takip_testi`'nin 107,5 sn'sini kaydetti: `px4.ulg` +
+  `px4_2.ulg`, `gercek_degerler.csv` 6122 satır 38 sütun (`person_height` hepsi 1.850), `kamera.mkv` 3662 kare
+  (2304×1296 H.264, kopya kare 0), kartta `sim_yon_paylas` / `sim_konum_paylas`, `insan_boyu_m` 1.85; `ozet` okudu
+  (en az yarısı görüntüde %74,6, takip modunda %95,3). Sim hızı 0,986–1,000 (yük 8–8,5). Kartı eski adlarla
+  değiştirilmiş kopyası: `ozet` "Yön kaynağı: sim_yon_paylas", `karsilastir` farklı ayar listesi boş.
+
+**Açık**
+- Ekranda bakılacaklar (Ahmet): Gazebo penceresinde 1,85 m'lik insan, QGC'de video (deneme kaydı yayını
+  `127.255.255.255:5600`'e yolluyor), PlotJuggler'da karşılaştırma düzeni.
+- Asıl dala alınınca asıl klasörde bir kez `sim_kur` (eski adlı kısayolları siler, yenileri ve eklentiyi kurar).
