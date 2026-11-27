@@ -2174,3 +2174,18 @@ commit mesajları olduğu gibi)
 - Ekranda bakılacaklar (Ahmet): Gazebo penceresinde 1,85 m'lik insan, QGC'de video (deneme kaydı yayını
   `127.255.255.255:5600`'e yolluyor), PlotJuggler'da karşılaştırma düzeni.
 - Asıl dala alınınca asıl klasörde bir kez `sim_kur` (eski adlı kısayolları siler, yenileri ve eklentiyi kurar).
+
+## Adım 49 — Açık bloklar, m06'nın payı: ground truth yönü ve blok kataloğu (28.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §1.1 c, §3, §5.3, §6, §7.1)
+- Ahmet 28.11'de açık bloklar tasarımını onayladı: takip zincirinin her parçası görünen, değiştirilebilir bir kutu.
+  `sim_yon_paylas`'ın beş işi beş kutuya dağılıyor; "yönü gerçek geometriden hesapla" işi için zincirin (m12) bir
+  "ground truth yönü" seçeneği olacak ve yönü `sim_kutu_paylas`'tan okuyacak. Kartların sabit metinleri katalog
+  dosyalarında; Vision'ın 6 slotu Vision'da (m12), PX4 ve sim tarafının kutuları burada.
+
+**Plan** (gereksinim 12; her biri ayrı commit)
+- 49a: spec (gereksinim 12, Kabul ölçütleri, Varsayımlar) ve bu bölüm.
+- 49b: `sim_kutu_paylas` 8 değer: `[u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z]` ya da `[]`; testler önce.
+- 49c: `tez/sim/bloklar/` 7 katalog dosyası + `test_bloklar.py`.
+- 49d: kısa başsız sim denemesi: aynı karede `sim_kutu_paylas`'ın yönü ↔ `sim_yon_paylas`'ın AF_LOS'u ↔
+  `gercek_degerler.csv`'nin `los_x/y/z`'si; saniyede mesaj; sim hızı (iç içe A/B). TEZ_README, bu bölümün notu.

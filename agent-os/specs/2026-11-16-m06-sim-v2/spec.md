@@ -173,9 +173,10 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   `/model/insan/kutu` (Adım 46):
   - `header.stamp`: karenin sim saati, karenin kendi damgası (nanosaniyesine dek); zincir kutuyu karesiyle bu
     damgayla eşler.
-  - `data`: `[u_min, v_min, u_max, v_max, görünen]`: insanın kutusu [px; u soldan, v üstten], görüntüye kırpılmamış
-    (kenarı aşabilir), ve insanın görüntüde kalan payı (0 … 1). İnsanın bir parçası kameranın arkasındaysa boş
-    (`[]`).
+  - `data`: `[u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z]`: insanın kutusu [px; u soldan, v üstten],
+    görüntüye kırpılmamış (kenarı aşabilir), insanın görüntüde kalan payı (0 … 1) ve ground truth yönü (kameradan
+    insanın ortasına birim yön, PX4 gövde ekseninde; gereksinim 12, Adım 49). İnsanın bir parçası kameranın
+    arkasındaysa boş (`[]`). Adım 49'dan önce yalnız ilk 5 değer vardı; ilk 5 değer aynı kaldı.
     Sayılar float32'dir (`Float_V`; göreli yuvarlama ≤ 6e-8). İnsan kameranın düzlemine yaklaştıkça kutu çok büyür
     (ölçümde 308474 px'e dek, görünen 0): kullanan kod kutuyu görüntüye kırpar (m12 öyle yapıyor).
   - Kutu `sim_yon_paylas`'ınkiyle aynıdır: ikisi de `seen_by_camera`'yı aynı karenin aynı konumlarıyla çağırır. Konum,
@@ -268,6 +269,53 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   yan yana koyan `yan_yana.mp4` + en çok ayrıştıkları an `yan_yana_kare.png`. Çıktı
   `~/auto_follow_kayitlar/karsilastirmalar/<ad1>__<ad2>/`.
 
+**12. Açık bloklar: m06'nın payı** (Adım 49; karar K12, tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf`
+§1.1 c, §3, §5.3, §6, §7.1)
+- Tasarımın amacı: takip zincirinin her parçası ayrı, görünen bir kutu (blok); her kutunun kartında ne yaptığı, ne
+  girip ne çıktığı, seçenekleri, ayarları ve sınırları, metrikleri (ground truth'a göre sayıları), kodunun yeri ve
+  sahibi. Vision'ın 6 slotu m12'de (Vision `config/bloklar/`); m06'nın payı aşağıdaki iki iş. PX4 köprüsü (tasarım
+  §5.6) bu adıma girmez: önce deneme kapısı (ayrı iş).
+- **Ground truth yönü.** `sim_kutu_paylas`, kutunun yanında aynı karenin ground truth yönünü de yayınlar (m12 spec'i
+  gereksinim 16'nın "Simin gerçek yönü" seçeneği bunu okur; ground truth preset'inin yön kaynağı):
+  - `data = [u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z]` (insan kameranın önündeyken) ya da `[]`
+    (bugünkü gibi). Konu, ileti türü ve damga değişmez (`/model/insan/kutu`, `gz.msgs.Float_V`, karenin damgası).
+  - `los` = `seen_by_camera(...)["los"]`: kutuyla aynı karenin aynı konumlarından (`places_of_frame`), yani
+    `sim_yon_paylas`'ın o kare için AF_LOS `data[0..2]`'ye koyduğu ve `gercek_degerler.csv`'nin o konum satırındaki
+    `los_x/y/z` ile aynı hesap. Uzunluk 1, PX4 gövde ekseni (ileri, sağ, aşağı); insanın görünen payından bağımsız
+    (insan kadrajın dışında ama önündeyken de yön var; "hedef var" kararı okuyanın).
+  - Sayılar float32 (`Float_V`): yönün yuvarlama hatası < 1e-5°.
+  - İlk 5 değer aynı kalır; m06'da tam 5 değer bekleyen okuyucu ya da test güncellenir. Vision zinciri "en az 5
+    değer" okur (m12 spec'i gereksinim 16).
+  - Terminaldeki saniyelik satır yönü de yazar (`yön 0.5° solda, 33.0° aşağıda`, `sim_yon_paylas`'ın biçimiyle).
+- **Blok kataloğu (sim ve PX4 tarafı).** Kartın sabit metinleri koddan ayrı küçük YAML dosyalarında,
+  `tez/sim/bloklar/<slot>.yaml`; arayüz (m20) Vision'ın kataloğuyla birlikte okur. 7 dosya:
+
+  | `order` | slot (kimlik) | Türkçe ad | `row` | sahibi | seçenekler |
+  |---|---|---|---|---|---|
+  | 7 | `takip_modu` | Takip modu | `pipeline` | Yusuf Kurt (m15, m16); Follow Target ve Hold PX4'ün | `auto_follow`, `follow_target`, `hold` |
+  | 8 | `dron` | Dron | `pipeline` | PX4 (kilitli) | `px4` |
+  | 9 | `dunya_insan` | Dünya ve insan | `sim` | m06 | `duz_alan` |
+  | 10 | `rota` | Rota | `sim` | m06 | rota dosyaları, klavye (Teleop), kendi rota dosyan |
+  | 11 | `ground_truth` | Ground truth | `sim` | m06 | `acik`, `kapali` |
+  | 12 | `kayit` | Kayıt | `sim` | m06 | `sim_kayit`'in video seçenekleri |
+  | 13 | `konum_kaynagi` | Konum kaynağı | `konum` | m06; gerçekte QGC'li telefon | `sim_konum_paylas`, `qgc_telefon` |
+
+  - Şema m12 spec'indeki ("Varsayımlar", "Blok kataloğu"; **H23**) anahtarların aynısıdır, üç ekle (aşağıda,
+    Varsayımlar). Kurt'un modunun kartı bizim dosyamızda (`takip_modu.yaml`); onun dosyalarına satır eklenmez, kart
+    metni ona okutulur (**H26**).
+  - PX4 parametrelerinin açıklaması, birimi, sınırları ve varsayılanı kataloğa kopyalanmaz: derlemenin
+    `parameters.json`'undan okunur (QGC'nin kullandığı bilgi; Kurt'un `AF_*`'ları da içinde); kart yalnız hangi
+    parametrelerin gösterileceğini ve her birinin bir satırlık Türkçe açıklamasını yazar. Değer PX4'ten gelir.
+  - Ayarlar yalnız bugün gerçekten değişebilenlerdir (`INSAN_BOYU`, `sim_konum_paylas --hata`); tasarım §6'nın önerdiği
+    öbürleri (konum hatasının dolaşma süresi, güncelleme aralığı) önce kodda dışarı açılır, sonra karta girer.
+- **Test** (`tez/sim/testler/test_bloklar.py`): her dosya şemaya uyar (Vision'ın kodu import edilmez, kural 7: şema
+  testin içindeki küçük bir denetleyicide); karttaki adlar gerçekte var: kod yolları depoda, kısa komutlar
+  `tez/sim/komutlar/`'da, PX4 parametreleri PX4 kaynağında (`module.yaml` / `PARAM_DEFINE_*`) ve derleme varsa
+  `parameters.json`'da; Kurt'un `AF_*` adları onun `module.yaml`'ından (depoda yoksa `TEZ_AUTO_FOLLOW_YAML` ile
+  gösterilen dosyadan; ikisi de yoksa test atlanır ve nedenini yazar). Ayarların sınırları kodla aynı (insan boyu
+  `InsanBoyu.hpp`'nin 1,50–2,00'si, konum hatasının varsayılanı `konum_paylas.py`'ninki); rota seçenekleri rota
+  dosyalarıyla, kayıt seçenekleri `sim_kayit --video`'nun değerleriyle aynı.
+
 ## Kabul ölçütleri
 
 Ölçülen değerler `tasks.md`'deki adımlardandır; geçerli olan en son adımdaki sayıdır.
@@ -291,6 +339,8 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | `AF_LOS` gecikmesi (sim saatiyle; dron havada, `takip_testi`, 5208 mesaj) | ortanca (medyan) 8 ms, en çok 24 ms; PX4'ün aldığı değer aynı. Adım 22'deki 11 / 23 ms bilgisayarın saatiyle tahmindi | Adım 26 |
 | Kusursuz kutu (`sim_kutu_paylas`) | her karede bir mesaj: 5569 karenin 5569'u (karesiz kutu 0); damga = karenin damgası; `sim_yon_paylas`'ın aynı karedeki kutusundan fark yalnız float32 yuvarlaması (göreli ≤ 6e-8; Adım 46c'den önce 15 / 1818 karede ≤ 2,45 px); kutu görüntüden ortanca 16 ms önce gelir (sonra gelen 0); insan arkadayken boş kutu (423 kare) | Adım 46 |
 | `sim_kutu_paylas` açıkken sim hızı | kapalı / açık / kapalı / açık: 1,000 / 1,000 / 1,000 / 1,000 (iç içe, aynı oturumda, 30'ar sn; 1 dk yük ortalaması 0,12–0,41) | Adım 46 |
+| Ground truth yönü (`sim_kutu_paylas`, 8 değer) | aynı karede `sim_yon_paylas`'ın AF_LOS'u ve `gercek_degerler.csv`'nin `los_x/y/z`'siyle fark < 1e-5°; saniyede ~30 mesaj; açıkken sim hızı değişmez (iç içe A/B): **ölçülecek** | Adım 49 |
+| Blok kataloğu (`tez/sim/bloklar/`, 7 dosya) | şemaya uyar; karttaki kod yolları, kısa komutlar, PX4 parametreleri, ayar sınırları, rota ve kayıt seçenekleri kodla aynı (`test_bloklar.py`): **yapılacak** | Adım 49 |
 | `--gecikme 80` | gerçek zaman hızında da, %70 hızla giden simde de 80,0 ms; sim 5 sn duraklatılınca 300 ms'lik gecikme en çok 304 ms | Adım 26 |
 | m15 ile kare alırken | gecikme yüzünden reddedilen mesaj 0 (düzeltmeden önce 89–90) | Adım 26 |
 | `FOLLOW_TARGET` | PX4 `follow_target` topic'inde konum görünür | Adım 19 |
@@ -365,10 +415,23 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
 - **`AF_LOS` mesajı.** Biçim m15'in Pi'den beklediği biçimdir (Pi ↔ Pixhawk ICD'si yazılmadı): `DEBUG_FLOAT_ARRAY`,
   ad `AF_LOS`, `data[0..5]` yukarıdaki gibi; "hedef var" eşiği insanın %50'si; hedef yokken son geçerli yön. ICD
   başka bir mesaj, frekans ya da "hedef yok" davranışı seçerse betik değişir.
-- **Kusursuz kutu konusu.** `/model/insan/kutu`, `gz.msgs.Float_V`, `data = [u_min, v_min, u_max, v_max,
-  görünen]` ya da `[]`: m12'nin önerdiği biçim (m12 spec'i, "Varsayımlar"); adı ve biçimi m06 belirler, Vision onu
-  `sim` profilinde değer olarak tutar. Kutu ayakta duran insan ölçülerinin (boy, omuz, kalça) kutusudur, insan
+- **Kusursuz kutu konusu ve ground truth yönü.** `/model/insan/kutu`, `gz.msgs.Float_V`, `data = [u_min, v_min,
+  u_max, v_max, görünen, los_x, los_y, los_z]` ya da `[]`: m12'nin önerdiği biçim (m12 spec'i, "Varsayımlar",
+  "Simin gerçek yönü (m06 ↔ m12 sözleşmesi)"; gerekçe `~/Desktop/Follow/3_m06_Simulasyon/Deneme/acik_bloklar_vision/`);
+  adı ve biçimi m06 belirler, Vision onu `sim` profilinde değer olarak tutar ve "en az 5 değer" okur. Yön AF_LOS'unki
+  gibi insanın ortasına ve gövde eksenindedir (aşağıdaki iki madde). Kutu ayakta duran insan ölçülerinin (boy, omuz, kalça) kutusudur, insan
   ağının ya da etiketçinin çizeceği kutu değil; algılama modelinin kutusu biraz farklı olabilir (m08/m10).
+- **Blok kataloğunun şeması** (gereksinim 12; **H23**: şema m20 spec'inin eki mi, çatıda m03 mü, karar bekliyor; o
+  gün oraya taşınır). m12 spec'inin "Varsayımlar"ındaki şemanın anahtarları, türleri ve kuralları (`slot` dosya adıyla
+  aynı, bilinmeyen anahtar hata, varsayılan en az ile en çok arasında, seçeneğin `settings`'i kartın `settings`'inde)
+  aynen; `order` 7–13 (Vision 1–6). m06'nın üç eki, Vision kataloğunda yok:
+  - `row` (zorunlu): `pipeline` (şeritteki 7. ve 8. kutu), `sim` (SİM satırı), `konum` (konum hattı); tasarım §4.2.
+  - seçenekte `params` (isteğe bağlı): PX4 parametresinin adı → bir satırlık Türkçe açıklama. Açıklama, birim, en az,
+    en çok, varsayılan derlemenin `parameters.json`'undan; değer PX4'ten (tasarım §5.3: kopyalanmaz).
+  - `swap` değerleri tasarım §3'ün "Değişince" sütunundan: kartta `live` | `restart` | `build` (kod değişirse PX4
+    yeniden derlenir) | `sim_restart` (sim kapanıp yeniden açılır); ayarda `live` | `recipe` | `restart` |
+    `sim_restart`. `only`: `sim` | `pi` (Vision'daki gibi; `pi` = gerçek uçuş).
+  Arayüz iki kataloğu tek okuyucuyla okumak isterse bu üç ek m12'nin şemasına da yazılır (H23 kararıyla birlikte).
 - **Hedef noktası.** `AF_LOS` ve `range` insanın ortasına (ayak tabanından 0,86 m) göredir; m15 1,0 m kabul ediyor
   (K6).
 - **Birimler.** Kayıtta m, m/s, radyan; rota dosyasında derece ve derece/sn; gecikme ms; görüntü piksel.
@@ -486,12 +549,16 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
   "Simülasyon kamerası" ve "Hareketli insan hedefinin simülasyonu" hâlâ "Karar bekliyor"; merge'den sonra repo
   sorumlusu günceller.
 - TEZ_README'ye dizinleyici / syslog / uçuş kaydı maddesi; Hawkeye; claude-mem / graphify.
+- **H23**: blok kataloğunun ve durum mesajı sürüm 2'nin şeması nerede kesinleşir (m20 spec'inin eki mi, çatıda m03
+  mü); m06'nın kataloğundaki üç ek (`row`, `params`, `swap` değerleri) o gün oraya yazılır (gereksinim 12).
 
 **Yusuf Kurt'a bildirilecekler** (m15; onun kodu, bu dalda değişmez)
 - `AF_TRK_ANG 35`, `AF_VEL_MAX 5`, `AF_K_FF 1` ayarıyla iki denemenin ikisinde de `donus` → `slalom`
   geçişinde Hold: insan 3,5 m/s ile drona doğru koşunca görüntünün altından çıkıyor (uzaklık 3,6–4,6 m), 1 sn "hedef
   yok" → Hold.
 - `AF_TGT_HGT`: simde insanın ortası 0,86 m (K6).
+- **H26**: Takip modu kartının metni (`tez/sim/bloklar/takip_modu.yaml`: ne yapar, seçenekler, parametrelerin Türkçe
+  açıklaması, metrikler) ona okutulur; onun dosyalarına satır eklenmez.
 - m15'in `af_los_gonder.py`'si de 14540'ı dinliyor: `yon_paylas.py` ile aynı anda çalıştırılmamalı.
 - m15 dalıyla birleşik ağaçta `verify_pin.sh --worktree` "KILIT BOZULMUS" diyor (m15'in PX4 dosyaları
   `allowed-paths.txt`'te yok); m15 PR'ı CI'da kırmızı olur.
