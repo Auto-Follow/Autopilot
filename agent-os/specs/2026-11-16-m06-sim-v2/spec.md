@@ -32,9 +32,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   satırında PX4'ün kendi komutlarıyla: `commander takeoff` (`MIS_TAKEOFF_ALT` 9 m; QGC'nin Takeoff kaydırıcısı ~3 m'ye
   kaldırır) ve `commander land`. Sim Ctrl+C ile kapatılır; Ctrl+C PX4'ün başlattığı Gazebo'yu da kapatır. Terminal
   penceresi kapanırsa ya da çökerse Gazebo açık kalır (PX4'ün kendi davranışı): `pkill -INT -f "gz sim"` (Adım 40).
-  Sim ayrı terminallerde açılır: birinde sim, gerekirse ayrı ayrı `sim-yon` ve `sim-konum` (ikisi PX4'ü kendisi
-  bekler), bir başkasında öbür kısa komutlar. Tek pencere (tmux, Terminator, GNOME Terminal sekmeleri) denendi, bırakıldı; bkz. `tasks.md`
-  Adım 31–36.
+  Sim ayrı terminallerde açılır: birinde sim, gerekirse ayrı ayrı `sim_yon_paylas` ve `sim_konum_paylas` (ikisi
+  PX4'ü kendisi bekler), bir başkasında öbür kısa komutlar. Tek pencere (tmux, Terminator, GNOME Terminal sekmeleri)
+  denendi, bırakıldı; bkz. `tasks.md` Adım 31–36.
 - Bütün sim dosyaları `tez/sim/` altındadır; alt klasör adları PX4'ünkiyle aynıdır (`worlds/`, `models/`,
   `airframes/`, `plugins/`). PX4'ün kilitli klasörlerine commit edilen dosya yoktur.
 - `tez/sim/kur.sh` dünyaları, modelleri ve airframe'leri PX4'e tanıtır (PX4'ün klasörlerine kısayol koyar ve onları
@@ -46,14 +46,17 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   koyar (Ubuntu'nun `~/.profile`'ı o klasörü PATH'e ekler); her terminalde, her klasörden çalışırlar ve `--help` ile
   ne yaptıklarını Türkçe söylerler. Yanlış girdide ve sim kapalıyken Türkçe hata ve 1. Yalnız standart yolu uzun olan
   işler için vardır: PX4'ün kendi kısa komutu olan işlerin (simi açmak, kalkış, iniş) kısayolu yoktur (Adım 40).
+  Adları alt çizgilidir ve Türkçe harf içermez (`sim_rota takip_testi`; rota, bölüm, make hedefi ve parametre adları
+  gibi); PX4'e bir değer paylaşanlar betiklerinin adını taşır (`sim_yon_paylas`, `sim_konum_paylas`). Eski adların
+  (Adım 47'den önceki) takma adı yoktur; depoda geçmediklerini `tez/sim/testler/test_eski_adlar.py` denetler (Adım 47).
 
   | Kısa komut | Ne yapar |
   |---|---|
-  | `sim-rota <rota> [bölüm]` | `/model/insan/rota`'ya `"<rota> [bölüm]"`; önce simin açık olduğunu denetler |
-  | `sim-dur` | `/model/insan/cmd_vel`'e sıfır hız: eklenti rotayı keser, insan adımını bitirip durur (`cmd_yon`'un sıfırı rotaya dokunmaz); önce simin açık olduğunu denetler |
-  | `sim-kayit`, `sim-kare`, `sim-konum`, `sim-yon` | `gercek_degerler.py`, `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
-  | `sim-test` | `tez/sim/testler/calistir.sh` (pytest) |
-  | `sim-kur` | `tez/sim/kur.sh` (her `git pull`'dan sonra); ilk kurulumda yoktur, `kur.sh` bir kez uzun yoluyla çalıştırılır |
+  | `sim_rota <rota> [bölüm]` | `/model/insan/rota`'ya `"<rota> [bölüm]"`; önce simin açık olduğunu denetler |
+  | `sim_dur` | `/model/insan/cmd_vel`'e sıfır hız: eklenti rotayı keser, insan adımını bitirip durur (`cmd_yon`'un sıfırı rotaya dokunmaz); önce simin açık olduğunu denetler |
+  | `sim_kayit`, `sim_kare`, `sim_konum_paylas`, `sim_yon_paylas` | `gercek_degerler.py`, `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
+  | `sim_test` | `tez/sim/testler/calistir.sh` (pytest) |
+  | `sim_kur` | `tez/sim/kur.sh` (her `git pull`'dan sonra); ilk kurulumda yoktur, `kur.sh` bir kez uzun yoluyla çalıştırılır |
 
   `kur.sh` `~/.local/bin`'de aynı adlı dosyaya ya da başka yeri gösteren kısayola dokunmaz (`ATLANDI`); bir
   `tez/sim/komutlar` klasörünü gösteren kırık kısayolları siler; derleme denetiminden sonra çalışır (derleme yokken
@@ -62,7 +65,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   olmaz (Adım 9).
 - Betiklerin paylaştığı adlar (dünya, dron, `insan_izle`, actor), insanın ölçüleri, topic adları ve kamera hesabı tek
   yerdedir: `tez/sim/sim_ortak.py` (Adım 27). Python kodunda tip ipuçları vardır; `ruff` ayarı `tez/sim/ruff.toml`;
-  simsiz testler `tez/sim/testler/` (pytest, 147 test; `sim-test`).
+  simsiz testler `tez/sim/testler/` (pytest, 147 test; `sim_test`).
 
 **2. Dünya `duz_alan`** (`tez/sim/worlds/duz_alan.sdf`)
 - PX4'ün `default.sdf`'inin kopyası; farklar: dünya adı, açık mavi gökyüzü, `zemin` modeli, `insan` actor'ü (Gazebo'nun
@@ -212,10 +215,10 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
-| Testler ve stil | `sim-test` (`pytest tez/sim/testler`): 122 test geçer (Adım 40'ta kalkan üç komutun ve Gazebo korumasının 31 testi çıktı); `ruff check`, `ruff format --check`, `shellcheck`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30–40 |
-| Kısa komutlar | `kur.sh` 8 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın kırık kısayollarını siler (geçici `HOME`'la); simde `sim-rota` 23.11 provasında kullanıldı; `sim-dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40 |
+| Testler ve stil | `sim_test` (`pytest tez/sim/testler`): 122 test geçer (Adım 40'ta kalkan üç komutun ve Gazebo korumasının 31 testi çıktı); `ruff check`, `ruff format --check`, `shellcheck`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30–40 |
+| Kısa komutlar | `kur.sh` 8 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın kırık kısayollarını siler (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40 |
 | Terminal çökünce Gazebo | Terminator çökünce PX4 kapandı, Gazebo açık kaldı, dron otopilotsuz devrilip döndü (Adım 34). Adım 34–39'da `sim-ac` bunu önlüyordu (GNOME Terminal'in sunucusu çökünce Gazebo kapandı, Adım 36). Adım 40'ta `sim-ac` kalktı: PX4'ün standart davranışı geçerli (Ctrl+C Gazebo'yu da kapatır; terminal kapanırsa Gazebo kalır, `pkill -INT -f "gz sim"`). Simi açıp kapatan arayüz bu korumayı yeniden kuracak | Adım 34, 36, 40 |
-| `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim-yon) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim-yon saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim-yon` simden önce ya da onunla birlikte başlatılabilir; gerçek simde: **denenecek** | Adım 32, 33, 34 |
+| `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim_yon_paylas) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim_yon_paylas saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim_yon_paylas` simden önce ya da onunla birlikte başlatılabilir; gerçek simde: **denenecek** | Adım 32, 33, 34 |
 | Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |
 | Panel | pencere gecikmesi < 20 ms: 11 / 19 ms (deneme programı); tuş → hareket < 100 ms: **ölçülecek**; panel açıkken sim hızı ≥ 0,99: **0,97, tutmuyor** | `panel.md` |
 
