@@ -54,6 +54,11 @@ CHILD_STOP = 20.0  # [s] a recorder of this one gets to finish after Ctrl+C (the
 LOGGER_MODE = {0: [], 1: ["-e"], 2: ["-f"], 3: ["-x"], 4: ["-a"]}
 LOGGER_BACKEND = {1: ["-m", "file"], 2: ["-m", "mavlink"], 3: ["-m", "all"]}
 LOGGER_BUFFER = "1000"  # [KiB] LOGGER_BUF of ROMFS/px4fmu_common/init.d-posix/rcS
+# Optional topics of PX4's logger that ozet reads and that appear only once their mode runs (Follow Target's
+# estimator starts with the mode): the logger takes an optional topic only if it exists when the logger starts
+# (logged_topics.cpp:70-72, 463), so the recording starts the logger again once they appear.
+LATE_TOPICS = ("follow_target_estimator", "follow_target_status")
+LATE_EVERY = 2.0  # [s] of real time between two looks for them
 # The programs that may be running next to the simulation, by the file they run, and the block they are (deneme.yaml)
 BLOCK_PROGRAMS = {
     "yon_paylas.py": ("yon_kaynagi", "sim-yon"),
@@ -64,6 +69,13 @@ APPROACH = "başına gidiyor"  # what the plugin of the person tells while it go
 
 
 # --- PX4 ------------------------------------------------------------------------------------------------------------
+
+
+def command_line(raw: bytes) -> list[str]:
+    """The arguments of a process from its /proc/<pid>/cmdline. A program that renames itself (the gz command, a
+    Ruby script, sets $0 to "gz sim ...") leaves one line of words separated by spaces, padded with NULs."""
+    parts = [p for p in raw.decode(errors="replace").split("\0") if p]
+    return parts[0].split() if len(parts) == 1 else parts
 
 
 def instance_of(arguments: list[str]) -> int:
@@ -140,6 +152,11 @@ class Px4:
         status = self.run("logger", "status")
         return "Running in mode" in status, (said + status).strip()
 
+    def has_topic(self, name: str) -> bool:
+        """Whether some module of PX4 has published the uORB topic (px4-listener says "never published" if not)."""
+        said = self.run("listener", name, "-n", "1")
+        return not said.startswith("HATA") and "never published" not in said
+
     def log_file(self) -> Path | None:
         """The ULog PX4's logger writes now (logger status), None if it writes none."""
         return parse_log_file(self.run("logger", "status"), self.folder)
@@ -186,8 +203,8 @@ def gazebo_log(partition: str | None, proc: Path = Path("/proc")) -> Path | None
         if not entry.name.isdigit():
             continue
         try:
-            arguments = (entry / "cmdline").read_bytes().split(b"\0")
-            if b"sim" not in arguments or not any(a.endswith(b"gz") for a in arguments[:2]):
+            arguments = command_line((entry / "cmdline").read_bytes())
+            if "sim" not in arguments or not any(Path(a).name == "gz" for a in arguments[:2]):
                 continue
             environment = dict(
                 line.split("=", 1) for line in (entry / "environ").read_bytes().decode(errors="replace").split("\0")
@@ -472,6 +489,25 @@ class Recording:
                 self.say(f"UYARI: {name} {CHILD_STOP:g} saniyede bitmedi, durduruldu.")
 
 
+def restart_for_late_topics(px4: Px4, late: list[str], recording: Recording) -> list[str]:
+    """Starts PX4's logger again if a topic of LATE_TOPICS it started without has appeared, so that the topic goes
+    into the ULog: the trial then has a second ULog from that moment on (px4_2.ulg), which ozet joins to the first.
+    The topics still missing."""
+    appeared = [t for t in late if px4.has_topic(t)]
+    if not appeared:
+        return late
+    done, said = px4.restart_logger(now=True)
+    with (recording.folder / dk.TERMINAL / "px4_logger.txt").open("a", encoding="utf-8") as file:
+        file.write(said + "\n")
+    new = px4.log_file()
+    recording.note(
+        "kayit",
+        "PX4 kaydedicisi yeniden başlatıldı: yeni konular ULog'a girsin" if done else "PX4 kaydedicisi başlatılamadı",
+        f"{', '.join(appeared)}; {new.name if new else said[-200:]}",
+    )
+    return [t for t in late if t not in appeared]
+
+
 def person_height(told: float | None) -> tuple[float, str]:
     """The height of the person for the card and where it comes from: what the plugin of the person told on
     /model/insan/boy, or PERSON_HEIGHT if it told nothing (a plugin built before it could tell it)."""
@@ -528,7 +564,7 @@ def finish_card(card: dict[str, Any], recording: Recording, ulogs: list[Path], g
             card["bloklar"][block] = programs[0] if len(programs) == 1 else {"ad": "birden çok", "programlar": programs}
     if ulogs:
         try:
-            chosen, changed = dk.ulog_parameters(ulogs[0], first)
+            chosen, changed = dk.ulog_parameters(dk.ulog_at(ulogs, first), first)
             card["bloklar"]["takipci"]["px4_parametreleri"] = chosen
             card["bloklar"]["takipci"]["varsayilandan_farkli"] = changed or None
             card["yazilim"]["px4_ikili_ulogda"] = dk.ulog_version(ulogs[0])
@@ -643,6 +679,7 @@ def main() -> int:
             active.unlink()
         active.symlink_to(folder.name)
     before = px4.logs()
+    late = [t for t in LATE_TOPICS if not px4.has_topic(t)]  # the logger now starting will not take them
     done, said = px4.restart_logger(now=True)
     (folder / dk.TERMINAL / "px4_logger.txt").write_text(said + "\n", encoding="utf-8")
     px4.log_file_seen = px4.log_file()
@@ -673,13 +710,16 @@ def main() -> int:
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda n, _: stop.append(n))
     started = time.monotonic()
-    shown = 0.0
+    shown = looked = 0.0
     while not stop and not recording.restarted and px4.alive():
         time.sleep(0.2)
         recording.flush()
         if time.monotonic() - shown >= SHOW_EVERY:
             shown = time.monotonic()
             say(status_line(recording, started))
+        if late and time.monotonic() - looked >= LATE_EVERY:
+            looked = time.monotonic()
+            late = restart_for_late_topics(px4, late, recording)
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # a second Ctrl+C must not cut the ending short
         signal.signal(number, lambda *_: say("Kayıt kapanıyor, bekleyin..."))
     why = "Ctrl+C" if stop else ("sim yeniden başladı" if recording.restarted else "PX4 kapandı")
@@ -706,7 +746,7 @@ def main() -> int:
         link_or_copy(source, target)
         ulogs.append(target)
         try:
-            dk.add_events(folder, dk.ulog_events(target))
+            dk.add_events(folder, dk.ulog_events(target, continued=i > 0))
         except Exception as error:  # noqa: BLE001 - the other records must still be kept
             say(f"UYARI: {target.name}'den olaylar okunamadı: {error}")
     if not ulogs:

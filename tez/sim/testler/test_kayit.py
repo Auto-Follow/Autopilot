@@ -115,6 +115,57 @@ def test_the_gazebo_log_is_the_state_tlog_the_gazebo_of_this_partition_has_open(
     assert kayit.gazebo_log("y", proc) is None
 
 
+def test_the_gazebo_log_is_found_when_gz_has_renamed_itself_into_one_line(tmp_path):
+    proc = tmp_path / "proc"
+    log = tmp_path / "state.tlog"
+    log.write_bytes(b"")
+    mine = process(proc, 7, ["ruby"], tmp_path, Path("/usr/bin/ruby"), {"GZ_PARTITION": "k2"})
+    # what the running gz sim of Gazebo Harmonic has in its cmdline: its $0, words and spaces, NULs after
+    (mine / "cmdline").write_bytes(b"gz sim -s -r --headless-rendering -v 3 /w/duz_alan.sdf" + b"\0" * 40)
+    os.symlink(log, mine / "fd" / "25")
+    assert kayit.gazebo_log("k2", proc) == log
+
+
+def test_the_arguments_of_a_process_are_read_with_nuls_or_as_one_renamed_line():
+    assert kayit.command_line(b"python3\0x.py\0--a\0") == ["python3", "x.py", "--a"]
+    assert kayit.command_line(b"gz sim -s w.sdf\0\0\0") == ["gz", "sim", "-s", "w.sdf"]
+    assert kayit.command_line(b"") == []
+
+
+def test_the_logger_starts_again_once_a_late_topic_of_the_follow_mode_appears(tmp_path):
+    (tmp_path / dk.TERMINAL).mkdir()
+    px4 = kayit.Px4(1, 4, tmp_path, tmp_path)
+    published = set()
+    calls = []
+
+    def run(module, *arguments):
+        calls.append((module, *arguments))
+        if module == "listener":
+            return "TOPIC: x" if arguments[0] in published else "never published\n"
+        if module == "param":
+            return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
+        if arguments[0] == "status":
+            return "INFO  [logger] Running in mode: all\nINFO  [logger] Log file: ./log/2026-11-27/14_20_00.ulg\n"
+        return ""
+
+    px4.run = run
+    recording = kayit.Recording(tmp_path, None, px4, print)
+    recording.on_clock(sahte.clock(78.5))
+    late = list(kayit.LATE_TOPICS)
+    assert kayit.restart_for_late_topics(px4, late, recording) == late  # not there yet: the logger is left alone
+    assert ("logger", "stop") not in calls
+    published.add("follow_target_estimator")  # Follow Target has started its estimator
+    assert kayit.restart_for_late_topics(px4, late, recording) == ["follow_target_status"]
+    assert ("logger", "stop") in calls
+    assert ("logger", "on") in calls
+    recording.flush()
+    (event,) = dk.read_events(tmp_path / dk.EVENTS)
+    assert (event.t_sim, event.kaynak) == (78.5, "kayit")
+    assert event.olay.startswith("PX4 kaydedicisi yeniden başlatıldı")
+    assert event.not_ == "follow_target_estimator; 14_20_00.ulg"
+    assert "logger" in (tmp_path / dk.TERMINAL / "px4_logger.txt").read_text()
+
+
 def test_the_block_programs_of_this_partition_go_into_the_card(tmp_path):
     proc = tmp_path / "proc"
     python = Path("/usr/bin/python3")
