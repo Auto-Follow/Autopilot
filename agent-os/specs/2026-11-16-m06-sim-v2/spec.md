@@ -65,7 +65,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   olmaz (Adım 9).
 - Betiklerin paylaştığı adlar (dünya, dron, `insan_izle`, actor), insanın ölçüleri, topic adları ve kamera hesabı tek
   yerdedir: `tez/sim/sim_ortak.py` (Adım 27). Python kodunda tip ipuçları vardır; `ruff` ayarı `tez/sim/ruff.toml`;
-  simsiz testler `tez/sim/testler/` (pytest, 147 test; `sim_test`).
+  simsiz testler `tez/sim/testler/` (pytest, 130 test; `sim_test`).
 
 **2. Dünya `duz_alan`** (`tez/sim/worlds/duz_alan.sdf`)
 - PX4'ün `default.sdf`'inin kopyası; farklar: dünya adı, açık mavi gökyüzü, `zemin` modeli, `insan` actor'ü (Gazebo'nun
@@ -216,7 +216,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
 | Testler ve stil | `sim_test` (`pytest tez/sim/testler`): 122 test geçer (Adım 40'ta kalkan üç komutun ve Gazebo korumasının 31 testi çıktı); `ruff check`, `ruff format --check`, `shellcheck`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30–40 |
-| Kısa komutlar | `kur.sh` 8 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın kırık kısayollarını siler (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40 |
+| Kısa komutlar | `kur.sh` 8 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın ve Adım 47'de adı değişen 8 komutun eski adlarının kırık kısayollarını siler, eski adla başka bir klonu gösterene dokunmaz (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40, 47 |
 | Terminal çökünce Gazebo | Terminator çökünce PX4 kapandı, Gazebo açık kaldı, dron otopilotsuz devrilip döndü (Adım 34). Adım 34–39'da `sim-ac` bunu önlüyordu (GNOME Terminal'in sunucusu çökünce Gazebo kapandı, Adım 36). Adım 40'ta `sim-ac` kalktı: PX4'ün standart davranışı geçerli (Ctrl+C Gazebo'yu da kapatır; terminal kapanırsa Gazebo kalır, `pkill -INT -f "gz sim"`). Simi açıp kapatan arayüz bu korumayı yeniden kuracak | Adım 34, 36, 40 |
 | `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim_yon_paylas) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim_yon_paylas saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim_yon_paylas` simden önce ya da onunla birlikte başlatılabilir; gerçek simde: **denenecek** | Adım 32, 33, 34 |
 | Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |

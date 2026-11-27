@@ -355,8 +355,7 @@ def test_sim_kur_runs_kur_sh_of_its_repository(tmp_path):
 # --- kur.sh ---------------------------------------------------------------------------------------------------------
 
 
-@pytest.fixture
-def repo_to_set_up(tmp_path: Path) -> Path:
+def made_up_repo_to_set_up(tmp_path: Path) -> Path:
     """A git repository with kur.sh, the short commands and the folders kur.sh links into, but no world, model,
     airframe or plugin of its own, and a PX4 build that is only its CMakeCache.txt. cmake is a stand-in."""
     repo = made_up_repo(tmp_path / "repo", *NAMES)
@@ -372,6 +371,11 @@ def repo_to_set_up(tmp_path: Path) -> Path:
     (repo / "build" / "px4_sitl_default" / "CMakeCache.txt").write_text("")
     stub(tmp_path / "bin" / "cmake", "exit 0")
     return repo
+
+
+@pytest.fixture
+def repo_to_set_up(tmp_path: Path) -> Path:
+    return made_up_repo_to_set_up(tmp_path)
 
 
 def set_up(repo: Path, tmp_path: Path, on_path: bool = True) -> Result:
