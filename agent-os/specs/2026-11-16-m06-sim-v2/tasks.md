@@ -2183,9 +2183,52 @@ commit mesajları olduğu gibi)
   "ground truth yönü" seçeneği olacak ve yönü `sim_kutu_paylas`'tan okuyacak. Kartların sabit metinleri katalog
   dosyalarında; Vision'ın 6 slotu Vision'da (m12), PX4 ve sim tarafının kutuları burada.
 
-**Plan** (gereksinim 12; her biri ayrı commit)
-- 49a: spec (gereksinim 12, Kabul ölçütleri, Varsayımlar) ve bu bölüm.
-- 49b: `sim_kutu_paylas` 8 değer: `[u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z]` ya da `[]`; testler önce.
-- 49c: `tez/sim/bloklar/` 7 katalog dosyası + `test_bloklar.py`.
-- 49d: kısa başsız sim denemesi: aynı karede `sim_kutu_paylas`'ın yönü ↔ `sim_yon_paylas`'ın AF_LOS'u ↔
-  `gercek_degerler.csv`'nin `los_x/y/z`'si; saniyede mesaj; sim hızı (iç içe A/B). TEZ_README, bu bölümün notu.
+**Ne yapıldı** (gereksinim 12; yerel dal `deney/m06-acik-bloklar`, `ed24e0d670`'nın üstünde)
+- 49a: spec (gereksinim 12, Kabul ölçütleri, Varsayımlar: kataloğun şeması ve üç eki, H23, H26) ve bu bölüm.
+- 49b: `sim_kutu_paylas` her karede `[u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z]` ya da `[]`. `los`
+  `seen_by_camera`'nın, kutuyla aynı karenin aynı konumlarından (`box_of` yalnız üç sayı ekler). İlk 5 değer aynı;
+  m06'da tam 5 değer bekleyen tek okuyucu testlerdi (4 test güncellendi). Terminal satırı yönü de yazar
+  (`yön 11.5° solda, 32.5° aşağıda`, `sim_yon_paylas`'ın biçimi). 2 yeni test: aynı senaryo üç betikten geçer, her
+  karede kutunun yönü `sim_yon_paylas`'ın AF_LOS'uyla (float32, < 1e-5°) ve `gercek_degerler.csv`'nin `los_x/y/z`'siyle
+  (5 basamak) aynı; insan kadraj dışında ama öndeyken de yön var (görünen 0). Vision zinciri "en az 5 değer" okuyor
+  (vb'nin dalında `bloklar.py`, `golge.py`, `metrikler.py`).
+- 49c: `tez/sim/bloklar/` 7 kart (`takip_modu`, `dron`, `dunya_insan`, `rota`, `ground_truth`, `kayit`,
+  `konum_kaynagi`) + `test_bloklar.py` (20 test) + TEZ_README'de bir satır. Kurt'un AUTO FOLLOW'unun kartı bizim
+  dosyamızda; onun dosyalarına dokunulmadı.
+
+**Kararlar**
+- Şema m12'ninki (vb'nin dalı, spec "Varsayımlar"; okuyucu `vision/zincir/katalog.py`), üç ekle: `row`
+  (`pipeline` / `sim` / `konum`, tasarım §4.2'nin üç sırası; `order` 7–13 tek başına satırı söylemiyordu), seçenekte
+  `params` (PX4 parametresi → Türkçe satır), `swap`'ta `build` ve `sim_restart` (tasarım §3'ün "Değişince" sütunu).
+  Neden `params`: tasarım §5.3 PX4 parametrelerinin açıklaması ve sınırları kopyalanmasın diyor; m12'nin `settings`'i
+  ise sayıları zorunlu tutuyor, ayrıca `parameters.json`'da `FLW_TGT_DST`'nin üst sınırı yok. Ad listesi + Türkçe
+  satır; sayılar `parameters.json`'dan, değer PX4'ten.
+- Ayar yalnız bugün gerçekten değişen ikisi: `insan_boyu` (`INSAN_BOYU`, 1,50–2,00, varsayılan 1,72; test
+  `InsanBoyu.hpp` ile karşılaştırır) ve `hata` (`sim_konum_paylas --hata`, varsayılan 3,0). Betik `--hata`'ya üst sınır
+  koymuyor: kartın 10 m'si bir öneri ve kartta öyle yazıyor. Konum hatasının dolaşma süresi, güncelleme aralığı
+  betiğin sabitleri: önce dışarı açılmalı (tasarım §7.1, sonraki iş).
+- Kurt'un modülü bu dalda yok: `AF_*` testi `TEZ_AUTO_FOLLOW_YAML` ile gösterilen `module.yaml`'ı okur, yoksa atlanır
+  ve nedenini yazar. Birleşik ağaçla (`~/Desktop/Projects/Autopilot-m15-deneme`): kartta 15 `AF_*`, onun dosyasında
+  16 (`AF_ENABLE` açılışta modülü başlatır, takip ayarı değil).
+
+**Ne görüldü** (yalıtılmış, penceresiz sim: `GZ_PARTITION=claude_sy`, PX4 instance 13; dron 9 m'de, `takip_testi`
+Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir alıcıya gönderdi; 28.11 02:40–02:43)
+- `sim_kutu_paylas`'ın 1963 mesajının 1963'ü 8 değerli. Aynı karede (kare damgasından geç olmayan en yeni poz =
+  AF_LOS'un `time_usec`'i) `sim_yon_paylas`'ın "hedef var" AF_LOS'uyla 1394 karenin 1394'ünde fark tam 0 (iki float32
+  aynı sayı); öbür 569 karede AF_LOS "hedef yok" ve son geçerli yön (karşılaştırılmaz). `gercek_degerler.csv`'nin
+  aynı konum satırıyla ortanca 2,1e-4°, en çok 4,6e-4°: CSV yönü 5 basamakla yazıyor (bileşen başına ≤ 5e-6); asıl
+  hesap aynı. Yön uzunluğunun 1'den farkı en çok 4e-8.
+- Saniyede 30,3 mesaj (iki açık evrede 917 ve 913 mesaj / 30 sim-sn); damga arası 32–36 ms; boş mesaj 0 (insan
+  hep önde).
+- Sim hızı (iç içe A/B, 30'ar sim-sn; sim saatinin 0,25 sn'lik örnekleriyle): kutu kapalı / açık / kapalı / açık
+  = 0,969 / 1,000 / 0,999 / 0,979; 1 dk yük ortalaması 3,2 → 4,5 / 4,5 → 5,2 / 5,2 → 6,3 / 5,8 → 5,4. Düşüşler
+  kapalı evrede de var: `sim_kutu_paylas` simi yavaşlatmıyor (Adım 46'nın 1,000'leri gibi); yük başka işlerden.
+- Testler: 308 (Adım 48: 286; 49b +2, 49c +20; Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format
+  --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar:
+  `~/Desktop/Follow/3_m06_Simulasyon/Deneme/acik_bloklar_m06/`.
+
+**Açık**
+- PX4 köprüsü (tasarım §5.6) ve onun canlı verdiği Takip modu / Dron metrikleri: deneme kapısından sonra.
+- Kataloğun şeması (H23) ve Kurt'un kart metni (H26): Hüseyin'e ve Kurt'a.
+- Arayüz (m20) iki kataloğu tek okuyucuyla okumak isterse `row`, `params` ve `swap` değerleri m12'nin şemasına da
+  yazılmalı.
