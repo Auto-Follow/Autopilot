@@ -61,9 +61,9 @@ LATE_TOPICS = ("follow_target_estimator", "follow_target_status")
 LATE_EVERY = 2.0  # [s] of real time between two looks for them
 # The programs that may be running next to the simulation, by the file they run, and the block they are (deneme.yaml)
 BLOCK_PROGRAMS = {
-    "yon_paylas.py": ("yon_kaynagi", "sim-yon"),
+    "yon_paylas.py": ("yon_kaynagi", "sim_yon_paylas"),
     "af_los_gonder.py": ("yon_kaynagi", "af_los_gonder.py (m15)"),
-    "konum_paylas.py": ("konum_kaynagi", "sim-konum"),
+    "konum_paylas.py": ("konum_kaynagi", "sim_konum_paylas"),
 }
 APPROACH = "başına gidiyor"  # what the plugin of the person tells while it goes to where a route begins
 

@@ -38,6 +38,9 @@ ROOT = Path.home() / "auto_follow_kayitlar" / "denemeler"  # where the trial fol
 COMPARISONS = Path.home() / "auto_follow_kayitlar" / "karsilastirmalar"  # where karsilastir.py writes
 ACTIVE = "aktif"  # ROOT/aktif: a link to the folder being recorded, while a recording runs (for the Vision chain)
 CARD = "deneme.yaml"
+# The names of two blocks in the cards of the trials recorded before the short commands were renamed (Adım 47):
+# read_card gives them their new names, so that ozet and karsilastir see one name for one program
+OLD_BLOCK_NAMES = {"sim-yon": "sim_yon_paylas", "sim-konum": "sim_konum_paylas"}
 ULOG = "px4.ulg"
 TRUTH = "gercek_degerler.csv"
 VIDEO = "kamera.mkv"
@@ -228,11 +231,19 @@ def write_card(folder: Path, card: dict[str, Any]) -> None:
 
 
 def read_card(folder: Path) -> dict[str, Any]:
-    """deneme.yaml as a dict; {} if there is none."""
+    """deneme.yaml as a dict; {} if there is none. A block with an old name (OLD_BLOCK_NAMES) is given its new one;
+    the file itself stays as it was written."""
     path = folder / CARD
     if not path.is_file():
         return {}
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    card = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    blocks = card.get("bloklar") if isinstance(card, dict) else None
+    for entry in blocks.values() if isinstance(blocks, dict) else ():
+        programs = entry.get("programlar") if isinstance(entry, dict) else None
+        for program in [entry, *(programs if isinstance(programs, list) else ())]:
+            if isinstance(program, dict) and program.get("ad") in OLD_BLOCK_NAMES:
+                program["ad"] = OLD_BLOCK_NAMES[program["ad"]]
+    return card
 
 
 def read_recipe(folder: Path) -> dict[str, Any] | None:

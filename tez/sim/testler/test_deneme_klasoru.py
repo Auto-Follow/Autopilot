@@ -50,6 +50,26 @@ def test_the_card_is_written_whole_and_read_back(tmp_path):
     assert dk.read_card(tmp_path / "yok") == {}
 
 
+def test_a_card_of_before_the_renaming_is_read_with_the_new_names_of_its_blocks(tmp_path):
+    old = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()}
+    many = [{"ad": old["sim_konum_paylas"], "program": "/r/tez/sim/konum_paylas.py"}, {"ad": "baska"}]
+    card = {
+        "bloklar": {
+            "yon_kaynagi": {"ad": old["sim_yon_paylas"], "program": "/r/tez/sim/yon_paylas.py"},
+            "konum_kaynagi": {"ad": "birden çok", "programlar": many},
+            "takipci": {"ad": "Follow Target"},
+            "vision_zinciri": None,
+        }
+    }
+    dk.write_card(tmp_path, card)
+    blocks = dk.read_card(tmp_path)["bloklar"]
+    assert blocks["yon_kaynagi"] == {"ad": "sim_yon_paylas", "program": "/r/tez/sim/yon_paylas.py"}
+    assert [p["ad"] for p in blocks["konum_kaynagi"]["programlar"]] == ["sim_konum_paylas", "baska"]
+    assert blocks["takipci"] == {"ad": "Follow Target"} and blocks["vision_zinciri"] is None
+    text = (tmp_path / dk.CARD).read_text(encoding="utf-8")
+    assert f"ad: {old['sim_yon_paylas']}" in text and "sim_yon_paylas" not in text  # the file is not changed
+
+
 def test_events_are_added_with_a_header_and_read_back_in_the_order_of_sim_time(tmp_path):
     dk.add_events(tmp_path, [dk.Event(12.5, "kayit", "kayıt başladı", "a\tb"), dk.Event(3.25, "ulog", "ARM")])
     dk.add_events(tmp_path, [dk.Event(7.0, "vision", "eşik 0.4")])

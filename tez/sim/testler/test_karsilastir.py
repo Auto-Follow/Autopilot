@@ -58,6 +58,18 @@ def test_only_the_settings_that_differ_are_listed(two):
     assert differ == {"FLW_TGT_MAX_VEL": ["2", "5"]}
 
 
+def test_a_trial_of_before_the_renaming_has_the_same_blocks_as_a_new_one(tmp_path):
+    """The card of a trial recorded before Adım 47 gives its blocks the old names: they are the same programs."""
+    root = tmp_path / "denemeler"
+    trials = [ornek_deneme.make(root, "eski", minute=1, old_names=True), ornek_deneme.make(root, "yeni", minute=2)]
+    summaries = [ozet.write_summary(folder) for folder in trials]
+    assert karsilastir.differing_settings(summaries) == []
+    for s in summaries:
+        assert karsilastir.block_name(s["kart"], "yon_kaynagi") == "sim_yon_paylas"
+        assert karsilastir.block_name(s["kart"], "konum_kaynagi") == "sim_konum_paylas"
+        assert "Yön kaynağı: sim_yon_paylas " in ozet.text_report(s)
+
+
 def test_a_row_no_trial_has_is_left_out_of_the_tables(two):
     summaries = [ozet.write_summary(folder) for folder in two]
     keys = [row[1] for row in karsilastir.shown_rows(summaries)]

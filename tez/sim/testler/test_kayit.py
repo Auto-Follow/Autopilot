@@ -176,9 +176,13 @@ def test_the_block_programs_of_this_partition_go_into_the_card(tmp_path):
     blocks = kayit.block_programs("k2", proc)
     assert blocks == {
         "yon_kaynagi": [
-            {"ad": "sim-yon", "program": "/r/tez/sim/yon_paylas.py", "argumanlar": ["--dron", "x500_kamera_35_4"]}
+            {
+                "ad": "sim_yon_paylas",
+                "program": "/r/tez/sim/yon_paylas.py",
+                "argumanlar": ["--dron", "x500_kamera_35_4"],
+            }
         ],
-        "konum_kaynagi": [{"ad": "sim-konum", "program": "/r/tez/sim/konum_paylas.py", "argumanlar": []}],
+        "konum_kaynagi": [{"ad": "sim_konum_paylas", "program": "/r/tez/sim/konum_paylas.py", "argumanlar": []}],
     }
 
 

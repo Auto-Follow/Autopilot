@@ -48,16 +48,19 @@ def make(
     command_before_drop: bool = False,
     max_speed: float = 2.0,
     vision: bool = False,
+    old_names: bool = False,
 ) -> Path:
     """Writes a made-up trial folder into root and returns it. command_before_drop: a ground station asked for the
-    mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames."""
+    mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
+    old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did."""
+    name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}
     folder = dk.new_folder(root, name, datetime.datetime(2026, 11, 24, 3, minute, 0))
     truth(lost).to_csv(folder / dk.TRUTH, index=False)
     card = {
         "deneme": {"ad": name, "amac": "test"},
         "bloklar": {
-            "yon_kaynagi": {"ad": "sim-yon"},
-            "konum_kaynagi": {"ad": "sim-konum"},
+            "yon_kaynagi": {"ad": name_of.get("sim_yon_paylas", "sim_yon_paylas")},
+            "konum_kaynagi": {"ad": name_of.get("sim_konum_paylas", "sim_konum_paylas")},
             "takipci": {
                 "ad": "Follow Target",
                 "px4_parametreleri": {"FLW_TGT_DST": 11.4, "FLW_TGT_MAX_VEL": max_speed},
