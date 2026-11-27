@@ -191,3 +191,21 @@ def test_the_card_takes_the_parameters_at_the_start_of_the_route_and_those_unlik
     assert after["FLW_TGT_MAX_VEL"] == 5.0
     assert changed_after == {"FLW_TGT_MAX_VEL": 5.0}
     assert dk.ulog_version(tmp_path / "px4.ulg") == "d6f12ad1c4"
+
+
+def test_a_ulog_that_goes_on_from_an_earlier_one_has_no_events_for_its_first_state(fake_ulog, tmp_path):
+    whole = dk.ulog_events(tmp_path / "px4.ulg")
+    continued = dk.ulog_events(tmp_path / "px4_2.ulg", continued=True)
+    assert continued == [e for e in whole if e.not_ != "kaydın başında"]
+    assert len(continued) == len(whole) - 1
+
+
+def test_the_ulogs_of_a_trial_are_in_their_order_and_the_one_of_a_moment_is_found(fake_ulog, tmp_path):
+    for name in ("px4_10.ulg", "px4_2.ulg", "px4.ulg", "px4_x.ulg", "eski.ulg"):
+        (tmp_path / name).write_bytes(b"")
+    paths = dk.ulog_files(tmp_path)
+    assert [p.name for p in paths] == ["px4.ulg", "px4_2.ulg", "px4_10.ulg"]
+    assert dk.ulog_at(paths, None) == paths[-1]
+    assert dk.ulog_at(paths, 5.0) == paths[0]  # every ULog here starts at 10 s (FakeULog)
+    assert dk.ulog_at(paths, 12.0) == paths[-1]
+    assert dk.ulog_files(tmp_path / "yok") == []

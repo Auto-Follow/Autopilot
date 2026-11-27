@@ -4,6 +4,7 @@ tables cell by cell; Deneme/kayit/rapor.md); the measurements here are the same 
 
 import json
 
+import pandas as pd
 import pytest
 
 import deneme_klasoru as dk
@@ -106,3 +107,16 @@ def test_the_command_finds_the_newest_trial_and_says_when_there_is_none(tmp_path
     newest = ornek_deneme.make(tmp_path, "yeni", minute=2)
     assert ozet.main() == 0
     assert f"Klasör: {newest}" in capsys.readouterr().out
+
+
+def test_the_ulogs_of_a_trial_are_joined_topic_by_topic_in_time_order():
+    first = {"vehicle_status": pd.DataFrame({"timestamp": [1, 2, 3], "nav_state": [4, 19, 19]})}
+    second = {
+        "vehicle_status": pd.DataFrame({"timestamp": [3, 4], "nav_state": [19, 4]}),
+        "follow_target_estimator": pd.DataFrame({"timestamp": [3, 4], "valid": [1, 1]}),
+    }
+    joined = ozet.join_ulogs([first, second])
+    assert list(joined) == ["vehicle_status", "follow_target_estimator"]
+    assert joined["vehicle_status"].timestamp.tolist() == [1, 2, 3, 4]  # the row both have, once
+    assert joined["vehicle_status"].nav_state.tolist() == [4, 19, 19, 4]
+    assert joined["follow_target_estimator"].valid.tolist() == [1, 1]

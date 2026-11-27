@@ -335,10 +335,33 @@ def command_name(number: int) -> str:
     return entry.name.removeprefix("MAV_CMD_") if entry is not None else str(number)
 
 
-def ulog_events(path: Path) -> list[Event]:
+def ulog_files(folder: Path) -> list[Path]:
+    """The ULogs of a trial in their order: px4.ulg, then px4_2.ulg, px4_3.ulg ... (the recording starts PX4's logger
+    again when a topic of the follow mode appears late, kayit.py)."""
+    rest = [p for p in folder.glob("px4_*.ulg") if p.stem.removeprefix("px4_").isdigit()]
+    rest.sort(key=lambda p: int(p.stem.removeprefix("px4_")))
+    return ([folder / ULOG] if (folder / ULOG).is_file() else []) + rest
+
+
+def ulog_at(paths: list[Path], at: float | None) -> Path:
+    """Of a trial's ULogs (in their order) the one that was being written at sim time `at` (the last one without
+    it, or if `at` is after all their starts). Needs pyulog."""
+    from pyulog import ULog
+
+    if at is None:
+        return paths[-1]
+    chosen = paths[0]
+    for path in paths[1:]:
+        if ULog(str(path), [], parse_header_only=True).start_timestamp * 1e-6 <= at:
+            chosen = path
+    return chosen
+
+
+def ulog_events(path: Path, continued: bool = False) -> list[Event]:
     """What a PX4 ULog tells about the trial, as events on the sim clock (in the simulation PX4's clock is the sim
     clock): arming, every change of the flight mode, the commands PX4 got, parameters changed while it ran, and
-    its messages of warning and worse. Needs pyulog."""
+    its messages of warning and worse. continued: the ULog goes on from an earlier one of the trial, so the state
+    at its start (armed, the mode) is no event. Needs pyulog."""
     from pyulog import ULog
 
     ulog = ULog(str(path), ["vehicle_status", "vehicle_command"], parse_header_only=False)
@@ -350,9 +373,9 @@ def ulog_events(path: Path) -> list[Event]:
             for i in range(len(t)):
                 if i > 0 and arming[i] != arming[i - 1]:
                     events.append(Event(float(t[i]), "ulog", "ARM" if arming[i] == 2 else "DISARM"))
-                elif i == 0 and arming[i] == 2:
+                elif i == 0 and arming[i] == 2 and not continued:
                     events.append(Event(float(t[i]), "ulog", "ARM", "kaydın başında"))
-                if i == 0 or nav[i] != nav[i - 1]:
+                if (i == 0 and not continued) or (i > 0 and nav[i] != nav[i - 1]):
                     name = NAV_STATES.get(int(nav[i]), f"nav_state {int(nav[i])}")
                     events.append(Event(float(t[i]), "ulog", f"mod: {name}", "kaydın başında" if i == 0 else ""))
         elif data.name == "vehicle_command" and data.multi_id == 0:

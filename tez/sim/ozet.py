@@ -102,6 +102,17 @@ def read_ulog(path: Path) -> dict[str, pd.DataFrame]:
     return out
 
 
+def join_ulogs(parts: list[dict[str, pd.DataFrame]]) -> dict[str, pd.DataFrame]:
+    """The topics of a trial's ULogs (read_ulog, in their order) as one: each topic's rows of every ULog, in time
+    order, a row both have (the same timestamp) once."""
+    out: dict[str, pd.DataFrame] = {}
+    for name in dict.fromkeys(n for part in parts for n in part):
+        frames = [part[name] for part in parts if name in part]
+        frame = frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
+        out[name] = frame.drop_duplicates("timestamp").sort_values("timestamp", kind="stable").reset_index(drop=True)
+    return out
+
+
 def read_csv(path: Path) -> pd.DataFrame | None:
     """A CSV of the folder, None if it is not there or has no lines."""
     if not path.is_file():
@@ -123,8 +134,9 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end)
     if not card:
         trial.warnings.append("deneme.yaml yok: parametreler varsayılan sayıldı")
-    if with_ulog and (folder / dk.ULOG).is_file():
-        trial.ulog = read_ulog(folder / dk.ULOG)
+    ulogs = dk.ulog_files(folder) if with_ulog else []
+    if ulogs:
+        trial.ulog = join_ulogs([read_ulog(path) for path in ulogs])
     trial.frames = read_csv(folder / dk.FRAMES)
     trial.detections = read_csv(folder / dk.DETECTIONS)
     trial.los = read_csv(folder / dk.LOS)
