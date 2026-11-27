@@ -54,7 +54,11 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   |---|---|
   | `sim_rota <rota> [bölüm]` | `/model/insan/rota`'ya `"<rota> [bölüm]"`; önce simin açık olduğunu denetler |
   | `sim_dur` | `/model/insan/cmd_vel`'e sıfır hız: eklenti rotayı keser, insan adımını bitirip durur (`cmd_yon`'un sıfırı rotaya dokunmaz); önce simin açık olduğunu denetler |
-  | `sim_kayit`, `sim_kare`, `sim_konum_paylas`, `sim_yon_paylas` | `gercek_degerler.py`, `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
+  | `sim_kare`, `sim_konum_paylas`, `sim_yon_paylas` | `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
+  | `sim_kayit [ad]` | `kayit.py`: açık simin bir denemesini `~/auto_follow_kayitlar/denemeler/<tarih>_<saat>_<ad>/` klasörüne kaydeder; Ctrl+C ile durur, özeti yazar (`.venv-tez` ile, `analiz_python.sh`) |
+  | `ozet [deneme]` | `ozet.py`: bir denemenin özeti (verilmezse en yenisi) |
+  | `karsilastir [deneme] [deneme]` | `karsilastir.py`: iki (en çok üç) denemenin raporu, grafikleri, yan yana videosu, PlotJuggler düzeni (verilmezse en yeni iki) |
+  | `sim_kutu_paylas` | `kutu_paylas.py`: insanın kameradaki gerçek kutusunu her karede `/model/insan/kutu`'da yayınlar (Vision zincirinin kusursuz kutusu, m12) |
   | `sim_test` | `tez/sim/testler/calistir.sh` (pytest) |
   | `sim_kur` | `tez/sim/kur.sh` (her `git pull`'dan sonra); ilk kurulumda yoktur, `kur.sh` bir kez uzun yoluyla çalıştırılır |
 
@@ -65,7 +69,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   olmaz (Adım 9).
 - Betiklerin paylaştığı adlar (dünya, dron, `insan_izle`, actor), insanın ölçüleri, topic adları ve kamera hesabı tek
   yerdedir: `tez/sim/sim_ortak.py` (Adım 27). Python kodunda tip ipuçları vardır; `ruff` ayarı `tez/sim/ruff.toml`;
-  simsiz testler `tez/sim/testler/` (pytest, 130 test; `sim_test`).
+  simsiz testler `tez/sim/testler/` (pytest, 286 test; `sim_test`).
 
 **2. Dünya `duz_alan`** (`tez/sim/worlds/duz_alan.sdf`)
 - PX4'ün `default.sdf`'inin kopyası; farklar: dünya adı, açık mavi gökyüzü, `zemin` modeli, `insan` actor'ü (Gazebo'nun
@@ -89,9 +93,11 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 **4. İnsan** (`tez/sim/models/insan/`, dünyada `<actor name="insan">`)
 - Sahnede **tek bir insan**; kendi başına hareket etmez, yalnız komutları uygular (requirements.md).
 - Eski simdeki insanın aynısı: Gazebo Fuel "actor" (Mingfei, CC BY 4.0), düzeltilmiş hareketler `stand_tez.dae`,
-  `walk_tez.dae`, `run_tez.dae` (ayak kayması ve zemine gömülme giderildi). Boy 1,72 m; Gazebo insanın yerini
-  kalçasından bildirir, kalça ayak tabanından 1,0 m yukarıdadır. Kaynak ve değişiklikler `models/insan/KAYNAK.md`'de
-  (Adım 3, 7).
+  `walk_tez.dae`, `run_tez.dae` (ayak kayması ve zemine gömülme giderildi). Dosyalardaki insan 1,716 m'dir; boy sim
+  açılırken seçilir: `INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan` (1,50–2,00 m, nokta ya da virgül;
+  yazılmazsa 1,72 m, herkeste aynı; geçersiz değerde simin terminalinde Türkçe uyarı ve 1,72 m). Gazebo insanın
+  yerini kalçasından bildirir; kalça ayak tabanından 1,0 m × (boy / 1,716) yukarıdadır. Kaynak ve değişiklikler
+  `models/insan/KAYNAK.md`'de (Adım 3, 7, 44).
 
 **5. `InsanHareket` eklentisi** (`tez/sim/plugins/insan_hareket/`, C++)
 - İnsanı her fizik adımında komuta göre ilerletir; bacak hareketini yürünen yola bağlar (basan ayak kaymaz).
@@ -99,6 +105,12 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   yerinde dönüş, adımını bitirip durma; en yüksek hız 6 m/s. Sayıların hepsi `InsanHareket.cpp`'nin başında
   adlarıyla durur (Adım 4, 6, 7, 20, 21).
 - NaN ya da sonsuz sayı içeren komutlar atılır ve terminale seyrek bir hata satırı yazılır (Adım 26).
+- Boy (Adım 44): `Configure`'da, simin ilk adımından önce `INSAN_BOYU`'nu okur; actor'ün dört dosyasının
+  (görünüş + üç hareket) `<unit meter>` satırı ölçekle çarpılmış kopyalarını `~/.cache/auto_follow/insan_boyu/
+  <mm>_<iz>/` altına yazar (önce başka adla, sonra tek adımda yeniden adlandırarak; depoya dosya girmez) ve actor'ü
+  kendi SDF öğesinden bu dosya adlarıyla yeniden kurar. Ölçek eklentinin üye değişkenidir; kalça hızları ve kalça
+  yüksekliği onunla çarpılır (ayak kaymaz). Kopyalar yazılamazsa dosyalardaki insan (1,716 m) açılır ve söylenir.
+  Açık simde boy değişmez (gz-sim 8 açık dünyadan actor silemiyor).
 - Topic'ler (Gazebo'da adı olan mesaj kanalları; `<actor adı>` = `insan`):
 
   | Topic | Mesaj | İçerik |
@@ -107,6 +119,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   | `/model/insan/cmd_yon` | `gz.msgs.CmdVel2D` (giriş) | `velocity` [m/s], `theta` dünyada gidilecek yön [rad; 0 = doğu, sola +]. Hep yüzü yöne bakarak yürür; 0,5 s (gerçek zaman) yeni komut gelmezse ya da hız 0 ise durur. Rotayı keser (Adım 21) |
   | `/model/insan/rota` | `gz.msgs.StringMsg` (giriş) | `"<rota>"` ya da `"<rota> <bölüm>"`: rotayı baştan ya da o bölümden başlatır; rota yürürken gelirse o bölüme geçer (Adım 10). İnsan önce rotanın ya da bölümün başladığı noktaya koşar, durur, sonra başlar (K10) |
   | `/model/insan/bolum` | `gz.msgs.StringMsg` (çıkış) | `"<rota> <bölüm> %<yüzde>"`, başlangıç noktasına giderken `"<rota> <bölüm> başına gidiyor"` (K10) ya da `"rota yok"`; bölüm değişince hemen, ayrıca sim saatiyle saniyede bir (Adım 17) |
+  | `/model/insan/boy` | `gz.msgs.Double` (çıkış) | insanın boyu [m]; gerçek zamanla saniyede bir, sim duraklatılmışken de (Adım 44) |
 
 **6. Rota dosyaları** (`tez/sim/models/insan/rotalar/*.txt`)
 - Satırlar (rota komutları): `git <x> <y> <hız>`, `don <derece> [<derece/sn>]` (+ sola, varsayılan 90),
@@ -143,15 +156,38 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   `~/auto_follow_kayitlar/kayit_<tarih>_<saat>.csv` (kayıtlar repoya girmez). Ctrl+C ile durur, özet yazar. Kamera
   değerlerini ve kameranın yerini simden okur (`camera_info`, `pose/info`) (Adım 14, 17). `--cikti` var olan bir
   dosyayı silmez (hata ve 1); sim yeniden başlayınca uyarıp özet yazar ve kapanır (Adım 26).
-- 37 sütun: `t` (sim saati); insan `person_x/y/z` (ayak tabanı), `person_yaw`, `person_speed`; dron `drone_x/y/z`
+- 38 sütun: `t` (sim saati); insan `person_x/y/z` (ayak tabanı), `person_yaw`, `person_speed`, `person_height`
+  (eklentinin duyurduğu boy, Adım 44); dron `drone_x/y/z`
   (`base_link`), `drone_roll/pitch/yaw`, `drone_qw/qx/qy/qz`, `drone_speed`; `camera_x/y/z`; `ground_distance`,
   `range`, `bearing`, `elevation`; `los_x/y/z`; `center_u/v`, `box_u_min/v_min/u_max/v_max`; `visible`; `route`,
-  `section`, `progress`. Anlamları betikteki sütun tablosunda (`COLUMNS`) ve Adım 14'teki tabloda.
+  `section`, `progress`. Anlamları betikteki sütun tablosunda (`COLUMNS`) ve Adım 14'teki tabloda. Boy bilinmeden
+  satır yazılmaz; 3 sn içinde duyurulmazsa (eski eklenti) 1,72 m alınır ve uyarı yazılır. `sim_yon_paylas` ve
+  `sim_konum_paylas` da boyu aynı yoldan alır (`sim_ortak.HeightListener`).
 - Kameranın insandan ne gördüğünü tek işlev hesaplar: `seen_by_camera` (`tez/sim/sim_ortak.py`);
   `gercek_degerler.py` ve `yon_paylas.py` onu kullanır (Adım 22, 27).
 - `tez/sim/kamera_karesi.py` (`.venv-tez` Python'u, OpenCV + NumPy): kameradan bir kare alır,
   `~/auto_follow_kayitlar/kare_<sim saati>.png` yazar (aynı ad varsa `_2`, `_3`; kaydedemezse hata ve 1). Algılama
   yapmaz; görüntünün koda ulaştığının örneğidir (Adım 16, 26).
+- `tez/sim/kutu_paylas.py` (`sim_kutu_paylas`): insanın kamera karesindeki **gerçek** kutusu, hatasız bir algılayıcının
+  bulacağı kutu (m12'nin "kusursuz kutu" algılayıcısı için; A1). Her kamera karesinde bir `gz.msgs.Float_V`, konu
+  `/model/insan/kutu` (Adım 46):
+  - `header.stamp`: karenin sim saati, karenin kendi damgası (nanosaniyesine dek); zincir kutuyu karesiyle bu
+    damgayla eşler.
+  - `data`: `[u_min, v_min, u_max, v_max, görünen]`: insanın kutusu [px; u soldan, v üstten], görüntüye kırpılmamış
+    (kenarı aşabilir), ve insanın görüntüde kalan payı (0 … 1). İnsanın bir parçası kameranın arkasındaysa boş
+    (`[]`).
+    Sayılar float32'dir (`Float_V`; göreli yuvarlama ≤ 6e-8). İnsan kameranın düzlemine yaklaştıkça kutu çok büyür
+    (ölçümde 308474 px'e dek, görünen 0): kullanan kod kutuyu görüntüye kırpar (m12 öyle yapıyor).
+  - Kutu `sim_yon_paylas`'ınkiyle aynıdır: ikisi de `seen_by_camera`'yı aynı karenin aynı konumlarıyla çağırır. Konum,
+    karenin damgasından geç olmayan en yeni poz mesajınınkidir (`places_of_frame`, `sim_ortak.py`; poz 50/sn, kare
+    30/sn); varış sırası değil damga belirler (Adım 46c).
+  - Kareyi `camera_info`'dan öğrenir (Gazebo onu her karede, görüntüyle aynı damgayla yollar); görüntüyü (2304 ×
+    1296) dinlemez: dinlemek simi yavaşlatır.
+  - İnsanın boyunu eklentiden alır (`INSAN_BOYU`); boy bilinmeden kutu yayınlanmaz (bir saniyede gelir; 3 sn
+    gelmezse 1,72 m alınır ve söylenir). Terminalde saniyede bir Türkçe durum satırı; Ctrl+C, `kill -INT`, `kill
+    -TERM` ile durur ve kaç mesaj yayınladığını yazar.
+  - `sim_yon_paylas`'ın parçası değil, ayrı betik: kutu, yönü zincirin kendisi PX4'e gönderirken (`sim_yon_paylas` kapalıyken) de
+    gerekir. Seçenekleri `sim_yon_paylas`'ınkiyle aynı (`--dron`, `--insan`, `--dunya`).
 
 **9. PX4'e paylaşan betikler**
 - `tez/sim/konum_paylas.py`: insanın konumunu bir telefonun GPS'i gibi bozup `FOLLOW_TARGET` ile yollar (QGC
@@ -188,6 +224,50 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 - Yeni hesap getirmez; simde zaten olanı gösterir. Tasarımın tamamı, kabul ölçütleri ve yapım sırası `panel.md`'de;
   her parça ayrı konuşulup onaylanır.
 
+**11. Deneme kaydı ve karşılaştırma** (Adım 45; tasarım belgesi Bölüm 7, karar K5)
+- Her deneme repo dışında tek klasör: `~/auto_follow_kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/`
+  (`deneme_klasoru.py`). İçindeki adlar her denemede aynı: `deneme.yaml` (deneme kartı: commit'ler, bloklar,
+  takipçinin PX4 parametreleri ve varsayılandan farklı olanlar, rota, insan boyu, kamera, Vision zincirinin modeli ve
+  sha256'sı için yer), `px4.ulg`, `gercek_degerler.csv`, `kamera.mkv` + `kamera_kareler.csv`, `olaylar.txt`,
+  `gazebo_kaydi.yaml` + `gazebo/state.tlog`, `terminal/`; `ozet.py` yazar: `ozet.json`, `ozet.txt`, `<ad>.csv`.
+  Vision zinciri (m12) aynı klasöre `algilama.csv`, `af_los.csv`, `tarif.yaml` yazarsa okunur (sözleşme: Varsayımlar).
+- `sim_kayit` (`kayit.py`): açık PX4'ü `/proc`'tan bulur (birden çoksa `--px4 <örnek>`); PX4'ün kaydedicisini
+  `logger stop` + `logger start` (rc.logging'in seçenekleriyle) + `logger on` ile yeniden başlatır: ULog denemeyle
+  başlar. Follow Target'ın tahmincisi (`follow_target_estimator`, `follow_target_status`) yalnız mod çalışırken
+  yayındadır ve kaydedici isteğe bağlı bir konuyu yalnız açılırken varsa alır (`logged_topics.cpp:70-72, 463`): kayıt
+  bu konuları 2 sn'de bir arar (`px4-listener`), görünce kaydediciyi bir kez daha yeniden başlatır; deneme o andan
+  sonrası için `px4_2.ulg`'yi de alır, `ozet` ikisini konu konu birleştirir. `gercek_degerler.py`'yi ve
+  `kamera_kaydi.py`'yi başlatır (ayrı süreç grubu; kayıt ölürse onlar da durur), Gazebo'nun söylediklerini (rota komutu,
+  bölüm, `cmd_vel`, `/model/insan/boy`) sim saatiyle `olaylar.txt`'ye yazar. Ctrl+C'de: kaydediciyi yeniden başlatır
+  (ULog kapanır), ULog'u klasöre sabit bağlantıyla koyar, ULog'daki olayları (ARM, mod, komut, parametre, uyarı) ekler,
+  oturumun Gazebo kaydına başvurur, kartı bitirir, `ozet`'i çalıştırır. Kayıt sürerken
+  `~/auto_follow_kayitlar/denemeler/aktif` o klasörü gösterir (Vision zincirinin `--kayit`'i için). Denemeler 20 GB'ı
+  geçince uyarır; hiçbir şeyi kendiliğinden silmez.
+- `kamera_kaydi.py`, varsayılan `--video yayin`: PX4'ün GstCameraSystem'i kamerayı QGroundControl için zaten H.264'e
+  kodluyor (tam boy 2304×1296, x264 quantizer 20, RTP/UDP 5600); kayıt bu yayını yeniden kodlamadan `kamera.mkv`'ye
+  alır (GStreamer: `udpsrc`, `rtph264depay`, `h264parse`, `matroskamux`; ilk anahtar kareden başlar). Bunun için
+  `duz_alan.sdf` yayını loopback'in yayın adresine (`127.255.255.255`) yollar: 127.0.0.1'e giden UDP'yi yalnız son
+  bağlanan soket alır (kayıt QGC'nin görüntüsünü alırdı), yayın adresine gideni kapıdaki her soket alır (sınandı).
+  GstCameraSystem kareleri duvar saatiyle damgalar ve akışı duvar saatinde 30 kare/sn yapar (`videorate`): n. kare
+  videonun n/30. saniyesi, sim saati geldiği andaki saat (`kamera_kareler.csv`; Gazebo damgasından ortanca 60 ms geç). `--video 720p | 1080p | tam`: eski yol
+  (Gazebo'nun her karesi yeniden libx264; sim yavaşlar, Adım 45m'nin ölçümleri); `--video yok`.
+- `duz_alan.sdf` Gazebo oturumunu kaydeder (LogRecord; `record_path` yok: her oturum `~/.gz/sim/log/<tarih saat>/`).
+  Dron uçarken ~19 MB/sim-dk: her fizik adımında (250 Hz) değişen 9 varlık (dron gövdesi, 4 pervane ve eklemleri,
+  insan), ileti başına ~1,3 KB; `<record_period>` gz-sim 8.15'te bu konuyu seyreltmedi (denendi, 27.11).
+  Dünyada kendi sistemi olunca Gazebo `server.config`'in sistemlerini yüklemediği için (gz-sim 8.15
+  `SimulationRunner.cc:1762-1770`) PX4 v1.17.0'ın `server.config`'indeki 13 sistem dünyaya aynen yazıldı; test
+  ikisinin aynı kaldığını denetler.
+- Airframe 22001: `SDLOG_MODE 0` (ULog yalnız arm–disarm arası).
+- `ozet` (k1 prototipinden; sayıları k1'inkiyle aynı): rota ve 7 bölüm için gerçek değerlerden ölçümler, mod
+  geçişleri ve takipten düşüşün nedeni (yer istasyonunun mod komutundan hemen sonra = elle; rota bittikten sonra;
+  yoksa kayıp), ULog'dan AUTO FOLLOW (`auto_follow_status`) ya da Follow Target (`follow_target_estimator`) ölçümleri,
+  saat denetimi, varsa video ve Vision kayıtları. Ölçümdür; eşik m01'in işi.
+- `karsilastir`: Δ'lı tablo, sonuç cümleleri, yalnız farklı ayarlar, zaman ve bölüm grafikleri, tek sayfa
+  `rapor.html` / `rapor.pdf` (Chrome varsa), bütün ölçümler yan yana `karsilastirma.csv`, iki tabloyu kendisi yükleyen
+  PlotJuggler 3.17.2 düzeni (`-n -l plotjuggler_karsilastir.xml`), iki `kamera.mkv`'yi rotaların başından 5 s önceden
+  yan yana koyan `yan_yana.mp4` + en çok ayrıştıkları an `yan_yana_kare.png`. Çıktı
+  `~/auto_follow_kayitlar/karsilastirmalar/<ad1>__<ad2>/`.
+
 ## Kabul ölçütleri
 
 Ölçülen değerler `tasks.md`'deki adımlardandır; geçerli olan en son adımdaki sayıdır.
@@ -209,14 +289,24 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | Bölüm yüzdesi | gerçek süreden en çok 4,9 yüzde puanı sapma | Adım 17 |
 | `AF_LOS` | 30,3 mesaj/sn; sıra numarası hep +1; uzunluk 1,000000; NaN yok; kayıtla fark ≤ 0,000005 | Adım 22 |
 | `AF_LOS` gecikmesi (sim saatiyle; dron havada, `takip_testi`, 5208 mesaj) | ortanca (medyan) 8 ms, en çok 24 ms; PX4'ün aldığı değer aynı. Adım 22'deki 11 / 23 ms bilgisayarın saatiyle tahmindi | Adım 26 |
+| Kusursuz kutu (`sim_kutu_paylas`) | her karede bir mesaj: 5569 karenin 5569'u (karesiz kutu 0); damga = karenin damgası; `sim_yon_paylas`'ın aynı karedeki kutusundan fark yalnız float32 yuvarlaması (göreli ≤ 6e-8; Adım 46c'den önce 15 / 1818 karede ≤ 2,45 px); kutu görüntüden ortanca 16 ms önce gelir (sonra gelen 0); insan arkadayken boş kutu (423 kare) | Adım 46 |
+| `sim_kutu_paylas` açıkken sim hızı | kapalı / açık / kapalı / açık: 1,000 / 1,000 / 1,000 / 1,000 (iç içe, aynı oturumda, 30'ar sn; 1 dk yük ortalaması 0,12–0,41) | Adım 46 |
 | `--gecikme 80` | gerçek zaman hızında da, %70 hızla giden simde de 80,0 ms; sim 5 sn duraklatılınca 300 ms'lik gecikme en çok 304 ms | Adım 26 |
 | m15 ile kare alırken | gecikme yüzünden reddedilen mesaj 0 (düzeltmeden önce 89–90) | Adım 26 |
 | `FOLLOW_TARGET` | PX4 `follow_target` topic'inde konum görünür | Adım 19 |
 | İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
+| İnsanın boyu (`INSAN_BOYU`) | yan kamerada (bugünkü insan 1,714) 1,50 → 1,496, 1,72 (değişkensiz) → 1,719, 1,85 → 1,843, 2,00 → 2,006 / 1,992 m; tabanlar zeminde; geçersiz değerde (`abc`, `185`) uyarı satırı ve 1,72 m | Adım 44 |
+| Boy değişince ayak kayması (bugünkü insana göre fark, basan ayağın hızı) | 1,85 m'de yürürken +0,044 (kalça hızı ölçeklenmeseydi −0,098) m/s, koşarken +0,014 (ölçeklenmeseydi −0,272) m/s | Adım 44 |
+| Boy ve sim hızı | dron kamerası açıkken sim hızı eski eklentiyle 1,000, yenisiyle 1,000 (uçtan uca koşuda da 1,000 / 1,000) | Adım 44 |
+| `sim_yon_paylas` yeni boyu kullanır | `INSAN_BOYU=1.85` ile `İnsanın boyu 1.85 m (Gazebo'daki insan eklentisinin söylediği).`; kayıtta `person_height` 1.850, `person_z` ≈ 0 | Adım 44 |
+| Gazebo penceresi yeni boyu gösterir | pencerenin açılışta aldığı dünya durumunda insanın dört dosyası ölçekli kopyalar (penceresiz denetlendi); gözle: **Ahmet'le bakılacak** | Adım 44 |
+| Deneme kaydı | `sim_kayit` iki Follow Target denemesini kaydetti: ULog, gerçek değerler, kamera videosu (QGC'nin yayını, yeniden kodlanmadan), olaylar, Gazebo kaydı, kart; `ozet` ve `karsilastir` (rapor, PlotJuggler düzeni, yan yana video) çalıştı; k1'in iki koşusunda özet sayıları k1'inkiyle aynı (190 + 360 sayı) | Adım 45 |
+| Kaydın sim hızına etkisi | kaydedicinin işlemci payı ve sim hızı (iç içe, 27.11): yayın %8, 1,003; eski 720p libx264 yolu %142, 0,938 (kayıt açıkken 0,943 / 0,916 ölçülmüştü) | Adım 45 |
 | Testler ve stil | `sim_test` (`pytest tez/sim/testler`): 122 test geçer (Adım 40'ta kalkan üç komutun ve Gazebo korumasının 31 testi çıktı); `ruff check`, `ruff format --check`, `shellcheck`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30–40 |
-| Kısa komutlar | `kur.sh` 8 komutu `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın ve Adım 47'de adı değişen 8 komutun eski adlarının kırık kısayollarını siler, eski adla başka bir klonu gösterene dokunmaz (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40, 47 |
+| Testler ve stil (güncel) | 286 test (asıl dal 130; Adım 44: +54, 46: +12, 45: +87, 48: +3); `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz | Adım 44–48 |
+| Kısa komutlar | `kur.sh` 11 komutu (Adım 48'den beri; `sim_kutu_paylas`, `ozet`, `karsilastir` eklendi) `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın ve Adım 47'de adı değişen 8 komutun eski adlarının kırık kısayollarını siler, eski adla başka bir klonu gösterene dokunmaz (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40, 47 |
 | Terminal çökünce Gazebo | Terminator çökünce PX4 kapandı, Gazebo açık kaldı, dron otopilotsuz devrilip döndü (Adım 34). Adım 34–39'da `sim-ac` bunu önlüyordu (GNOME Terminal'in sunucusu çökünce Gazebo kapandı, Adım 36). Adım 40'ta `sim-ac` kalktı: PX4'ün standart davranışı geçerli (Ctrl+C Gazebo'yu da kapatır; terminal kapanırsa Gazebo kalır, `pkill -INT -f "gz sim"`). Simi açıp kapatan arayüz bu korumayı yeniden kuracak | Adım 34, 36, 40 |
 | `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim_yon_paylas) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim_yon_paylas saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim_yon_paylas` simden önce ya da onunla birlikte başlatılabilir; gerçek simde: **denenecek** | Adım 32, 33, 34 |
 | Kilit | `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM | Adım 21, 22, 24 |
@@ -275,6 +365,10 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
 - **`AF_LOS` mesajı.** Biçim m15'in Pi'den beklediği biçimdir (Pi ↔ Pixhawk ICD'si yazılmadı): `DEBUG_FLOAT_ARRAY`,
   ad `AF_LOS`, `data[0..5]` yukarıdaki gibi; "hedef var" eşiği insanın %50'si; hedef yokken son geçerli yön. ICD
   başka bir mesaj, frekans ya da "hedef yok" davranışı seçerse betik değişir.
+- **Kusursuz kutu konusu.** `/model/insan/kutu`, `gz.msgs.Float_V`, `data = [u_min, v_min, u_max, v_max,
+  görünen]` ya da `[]`: m12'nin önerdiği biçim (m12 spec'i, "Varsayımlar"); adı ve biçimi m06 belirler, Vision onu
+  `sim` profilinde değer olarak tutar. Kutu ayakta duran insan ölçülerinin (boy, omuz, kalça) kutusudur, insan
+  ağının ya da etiketçinin çizeceği kutu değil; algılama modelinin kutusu biraz farklı olabilir (m08/m10).
 - **Hedef noktası.** `AF_LOS` ve `range` insanın ortasına (ayak tabanından 0,86 m) göredir; m15 1,0 m kabul ediyor
   (K6).
 - **Birimler.** Kayıtta m, m/s, radyan; rota dosyasında derece ve derece/sn; gecikme ms; görüntü piksel.
@@ -284,8 +378,22 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
 - **Kamera montajı.** 9 cm önde, 3,5 cm altta, 35° aşağı: tahmindir, gerçek dronda ölçülecek. Lens bozulması ve
   gürültü yok (m09 kalibrasyonundan sonra eklenebilir).
 - **Araç.** Kütle ve atalet standart X500'dür (gerçek kütle m21'de ölçülecek). Simde rüzgâr yok.
-- **İnsan.** Boy 1,72 m, omuz eni 0,5 m, kalça 1,0 m (`sim_ortak.py`); kutu ve `visible` ayakta duran bu ölçülere
-  göredir.
+- **İnsan.** Boy açılışta seçilir (varsayılan 1,72 m); omuz eni 0,5 m ve kalça 1,0 m dosyalardaki 1,716 m'lik insanındır,
+  başka boyda aynı oranla büyür (`sim_ortak.person_of`); kutu ve `visible` ayakta duran bu ölçülere göredir.
+  `AF_TGT_HGT` 0,86 kalır (varsayılan boyun yarısı): gerçek uçuşta da insanın boyu bilinmez; başka boyda `sim_yon_paylas`
+  insanın gerçek ortasına nişan alır, Kurt'un modu 0,86 m'yi varsayar (1,85 m'de 0,065 m fark).
+- **Vision kayıtlarının dosya sözleşmesi** (m12 spec taslağının "Varsayımlar"ı ve gereksinim 10'u ile aynı; ortak
+  spec m05 kesinleştirir): zincir `--kayit <deneme klasörü>` (ya da `~/auto_follow_kayitlar/denemeler/aktif`) ile
+  başlatılırsa o klasöre yazar:
+  `algilama.csv` (kare başına): `kare_no, t_kare, t_bitti, t_duvar_gelis, t_duvar_bitti, model_ms, atlanan,
+  kutu_sayisi, secilen, guven, u_min, v_min, u_max, v_max, kutular, hata`;
+  `af_los.csv` (karar başına): `seq, t_kare, t_gonderim, t_duvar_gonderim, los_x, los_y, los_z, yas_ms, hedef, karar,
+  gonderildi, duvar_gecikme_ms, sec_ms, yon_ms`; `karar` ∈ {gonder, yok, bekle, eski, durdu} (durum JSON'u, UDP 5610);
+  `tarif.yaml` (`ad`, `algilayici: {model, sha256, guven}`, `vision_commit`); `olaylar.txt`'ye satır ekler:
+  `<t_sim>\tvision\t<olay>\t<not>` (dosyayı ekleme kipinde açar, `flock` alır, tek satır yazar).
+  `t_kare`, `t_bitti`, `t_gonderim` sim saatinde [s]; `t_duvar_*` duvar saatinde; kutu tam çözünürlükte piksel.
+  `ozet` yalnız bulduğu sütunları kullanır: yakalama (görünen ≥ 0,5 iken seçilen kutunun gerçek kutuyla IoU'su ≥ 0,3),
+  IoU, yanlış alarm, model süresi; AF_LOS'ta yön farkı (insanın tamamı görünürken), "hedef var" uyuşması, yaş, hız.
 
 ## Görsel tasarım
 

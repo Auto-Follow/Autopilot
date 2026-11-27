@@ -2047,11 +2047,11 @@ ve PX4 açılmadı)
   simi yavaşlatırdı (1. ölçümde görüntü dinlenirken RTF 0,909).
 
 **Ne görüldü (yalıtılmış, penceresiz sim; dron 9 m'de, `model_testi`)**
-- 1. ölçüm (24.11, 46c'den önce): 1818 karenin 1818'ine kutu; `sim_yon_paylas`'un kutusundan fark 15 karede en çok 2,45 px.
+- 1. ölçüm (24.11, 46c'den önce): 1818 karenin 1818'ine kutu; `sim_yon_paylas`'ın kutusundan fark 15 karede en çok 2,45 px.
   Neden: Gazebo poz mesajlarını ve kareleri ayrı iş parçacıklarından yolluyor; karenin 4 ms sonrasının poz mesajı
   bazen kareden önce geliyordu; `sim_yon_paylas` gelen en yeniyi, `sim_kutu_paylas` kareden geç olmayan en yeniyi alıyordu. 46c
   ikisini aynı kurala bağladı.
-- 2. ölçüm (27.11, 46c ile; dört koşu, 5569 kare): 5569 karenin 5569'una kutu, karesiz kutu 0. `sim_yon_paylas`'un aynı
+- 2. ölçüm (27.11, 46c ile; dört koşu, 5569 kare): 5569 karenin 5569'una kutu, karesiz kutu 0. `sim_yon_paylas`'ın aynı
   karedeki kutusundan fark en çok 1,2e-4 px; tek istisna insan neredeyse kameranın düzlemindeyken (değer 308474 px)
   1,5e-2 px. İkisi de `Float_V`'nin float32 yuvarlaması (göreli ≤ 6e-8): gerçek fark 0. Sonraki poz mesajı 8 karede
   yine kareden önce geldi; artık ikisi de aynı konumu aldı. Boş/dolu uyuşmazlığı 0.
