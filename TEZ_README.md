@@ -54,7 +54,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | Klasörü taşıdıktan/yeniden adlandırdıktan sonra `make px4_fmu-v6c_default` → `Kconfig ... not found` (eski yol) | NuttX kaynak klasörüne üretilen dosyalar eski yolu tutuyor: `(cd platforms/nuttx/NuttX/nuttx && git clean -fdX) && (cd platforms/nuttx/NuttX/apps && git clean -fdX) && rm -rf build` |
 | Klasör taşındıktan sonra SITL/Gazebo eski yolu arıyor | `rm -rf build && make px4_sitl` |
 | `INSAN_BOYU=... geçerli aralığın dışında` ya da `bir sayı değil` (simin terminalinde) | Boyu metre olarak 1,50 ile 2,00 arasında yazın (ör. `INSAN_BOYU=1.85`); sim bu arada 1,72 m'lik insanla açılmıştır |
-| `sim_yon_paylas` / `sim_konum_paylas` / `sim_kayit` / `sim-kutu`: `UYARI: Gazebo insanın boyunu söylemedi` | İnsan eklentisi eski: `sim_kur` çalıştırın, simi kapatıp yeniden açın. O ana dek 1,72 m kullanılır |
+| `sim_yon_paylas` / `sim_konum_paylas` / `sim_kayit` / `sim_kutu_paylas`: `UYARI: Gazebo insanın boyunu söylemedi` | İnsan eklentisi eski: `sim_kur` çalıştırın, simi kapatıp yeniden açın. O ana dek 1,72 m kullanılır |
 | `verify_pin` → "yerel submodule'lar kayitli commit'te degil" | `git submodule update --init --recursive` (**`--remote` DEĞİL**) |
 | `git status`'ta `Tools/setup/xtensa-esp-elf-*.tar.xz` | Repo dışına taşıyın; commit'lemeyin (GitHub 100 MB sınırı) |
 | `git status` → `modified: platforms/nuttx/NuttX/nuttx (untracked content)` | Pixhawk derlemesinin ürettiği `tools/jlink-nuttx`; zararsız, commit'e girmez, kilidi etkilemez |
@@ -71,9 +71,9 @@ make px4_sitl && make px4_fmu-v6c_default
 | Simülasyon (standart X500, Gazebo Harmonic) | `make px4_sitl gz_x500` |
 | Simülasyon (tezin düz alan dünyası) | Önce `bash ./tez/sim/kur.sh` (PX4 bir kez derlendikten sonra: `make px4_sitl`; ardından her `git pull`'dan sonra bir kez, kısaca `sim_kur`), sonra `make px4_sitl gz_x500_duz_alan` |
 | Simülasyon (35° aşağı bakan kameralı dron) | `make px4_sitl gz_x500_kamera_35_duz_alan` (önce `kur.sh`, üstteki satırdaki gibi) |
-| İnsanın boyu (sim açılırken seçilir) | `INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan`: 1,50–2,00 m (nokta ya da virgülle); yazılmazsa 1,72 m, herkeste aynı. Açık simde değişmez: Ctrl+C, sonra komutu yeni boyla yeniden yazın. `sim_yon_paylas`, `sim_konum_paylas`, `sim_kayit` ve `sim-kutu` boyu Gazebo'dan alır ve açılışta yazar; kayıtta `person_height` sütunu |
+| İnsanın boyu (sim açılırken seçilir) | `INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan`: 1,50–2,00 m (nokta ya da virgülle); yazılmazsa 1,72 m, herkeste aynı. Açık simde değişmez: Ctrl+C, sonra komutu yeni boyla yeniden yazın. `sim_yon_paylas`, `sim_konum_paylas`, `sim_kayit` ve `sim_kutu_paylas` boyu Gazebo'dan alır ve açılışta yazar; kayıtta `person_height` sütunu |
 | Kalkış, iniş, kapatma (simin terminalindeki `pxh>` satırında) | `commander takeoff` (9 m'ye, `MIS_TAKEOFF_ALT`), `commander land` (bulunduğu yere); simi kapatmak: Ctrl+C (Gazebo da kapanır) |
-| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | Ayrı terminallerde `sim_yon_paylas` ve `sim_konum_paylas` (ikisi PX4'ü kendisi bekler). Bir başka terminalde: `sim_rota <rota> [bölüm]`, `sim_dur` (insanı durdurur, rotayı keser), `sim_kare`, `sim_kayit`, `sim-kutu` (insanın kameradaki gerçek kutusunu her karede `/model/insan/kutu`'da yayınlar: Vision zincirinin kusursuz kutusu), `sim_test`, `sim_kur` (`kur.sh`) |
+| Simülasyon kısa komutları (`kur.sh` `~/.local/bin`'e koyar; her biri `--help` ile anlatır) | Ayrı terminallerde `sim_yon_paylas` ve `sim_konum_paylas` (ikisi PX4'ü kendisi bekler). Bir başka terminalde: `sim_rota <rota> [bölüm]`, `sim_dur` (insanı durdurur, rotayı keser), `sim_kare`, `sim_kayit`, `sim_kutu_paylas` (insanın kameradaki gerçek kutusunu her karede `/model/insan/kutu`'da yayınlar: Vision zincirinin kusursuz kutusu), `sim_test`, `sim_kur` (`kur.sh`) |
 | Pixhawk 6C firmware | `make px4_fmu-v6c_default` |
 | Gerçek araç airframe | `SYS_AUTOSTART = 4019` (Holybro X500 V2) |
 

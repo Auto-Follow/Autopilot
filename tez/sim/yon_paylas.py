@@ -121,7 +121,7 @@ class Simulation:
 
     def on_camera(self, message: CameraInfo) -> None:
         """Notes a frame of the camera with the places at that moment: those of the newest pose message not later
-        than the frame (places_of_frame; sim-kutu pairs them the same way)."""
+        than the frame (places_of_frame; sim_kutu_paylas pairs them the same way)."""
         # Gazebo sends this small message with every frame the camera takes, stamped as the picture; the picture
         # itself is not needed.
         with self.lock:

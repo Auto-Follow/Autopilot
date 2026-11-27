@@ -10,17 +10,17 @@ vision chain (Vision, m12): what a detector without any error would find. One me
                     edges), and the share of the person that is inside the picture (0 ... 1)
                     []: the person is (partly) behind the camera, there is no box
 
-The box is the one of sim-yon (seen_by_camera in sim_ortak.py, the same places of the same frame): the two always
+The box is the one of sim_yon_paylas (seen_by_camera in sim_ortak.py, the same places of the same frame): the two always
 agree. The person is as tall as the plugin of the person tells (INSAN_BOYU); nothing is published until the height
 is known (it comes within a second; told nothing for 3 s, the person of 1.72 m is taken and it is said).
 
 When the camera takes a frame is known from the small message camera_info, which Gazebo sends with every frame and
 stamps as the picture itself; the picture (2304 x 1296) is not listened to: taking it slows the simulation down.
 The places are those of the newest pose message (50 a second) not later than the frame (places_of_frame in
-sim_ortak.py, as sim-yon pairs them).
+sim_ortak.py, as sim_yon_paylas pairs them).
 
-It is a script of its own, not a part of sim-yon: the box is needed also while the vision chain itself shares the
-direction with PX4 and sim-yon is not running. Start it before or while the simulation runs:
+It is a script of its own, not a part of sim_yon_paylas: the box is needed also while the vision chain itself shares the
+direction with PX4 and sim_yon_paylas is not running. Start it before or while the simulation runs:
 
     python3 kutu_paylas.py
 

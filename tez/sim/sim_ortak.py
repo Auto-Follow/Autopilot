@@ -244,8 +244,8 @@ def places_of_frame(history: Sequence[tuple], t: float) -> tuple | None:
     `history` (the places of the pose messages, oldest first, each starting with its time) not later than t, or None
     if there is none. Never a later one, even if it has come before the frame: Gazebo sends the poses (50 a second)
     and the frames (30 a second) from different threads, and a pose message of up to 4 ms after a frame was seen to
-    come before it (15 of 1818 frames). With the stamp, not the order of arrival, sim-yon and sim-kutu pair every
-    frame with the same places, in any process and run after run."""
+    come before it (15 of 1818 frames). With the stamp, not the order of arrival, sim_yon_paylas and sim_kutu_paylas
+    pair every frame with the same places, in any process and run after run."""
     for places in reversed(history):
         if places[0] <= t + FRAME_TOLERANCE:
             return places

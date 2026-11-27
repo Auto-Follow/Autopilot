@@ -1,5 +1,5 @@
 """kutu_paylas.py: the messages of the box it publishes (one for every frame, stamped as the frame), the box itself
-(the one of sim-yon, not cut to the picture, empty behind the camera), and the height of the person it uses."""
+(the one of sim_yon_paylas, not cut to the picture, empty behind the camera), and the height of the person it uses."""
 
 import re
 import sys
@@ -136,7 +136,7 @@ def early_poses(events: list) -> tuple[list, int]:
 
 
 def test_the_box_is_the_one_of_sim_yon() -> None:
-    """The frames and the places sim-yon notes (yon_paylas.Simulation) are those the box is made of, also when a
+    """The frames and the places sim_yon_paylas notes (yon_paylas.Simulation) are those the box is made of, also when a
     pose message stamped after a frame comes before it: both pair the frame by its stamp (places_of_frame)."""
     events, moved = early_poses(sahte.scenario(2.0, hip))
     assert moved >= 5
