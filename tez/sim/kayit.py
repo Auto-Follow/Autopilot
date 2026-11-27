@@ -631,7 +631,14 @@ def main() -> int:
     parser.add_argument("--amac", default=None, help="denemenin amacı, karta yazılır")
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
     parser.add_argument("--px4", type=int, default=None, help="PX4'ün örnek numarası (birden çok PX4 açıksa)")
-    parser.add_argument("--video", default="720p", help="kamera videosu: 720p (varsayılan), 1080p, tam, yok")
+    parser.add_argument(
+        "--video", default="yayin",
+        help="kamera videosu: yayin (varsayılan: QGroundControl'ün aldığı yayın, yeniden kodlanmadan; sim yavaşlamaz), "
+        "720p, 1080p, tam (Gazebo'nun her karesi yeniden kodlanır; sim yavaşlar), yok",
+    )  # fmt: skip
+    parser.add_argument(
+        "--video-kapisi", type=int, default=5600, help="yayin: GstCameraSystem'in UDP kapısı (varsayılan 5600)"
+    )
     add_sim_arguments(parser)
     arguments = parser.parse_args()
     say: Callable[[str], None] = lambda text: print(text, flush=True)  # noqa: E731
@@ -699,7 +706,8 @@ def main() -> int:
          "--insan", arguments.insan],
     )  # fmt: skip
     if arguments.video != "yok":
-        video = [sys.executable, str(SIM / "kamera_kaydi.py"), "--klasor", str(folder), "--boyut", arguments.video]
+        video = [sys.executable, str(SIM / "kamera_kaydi.py"), "--klasor", str(folder), "--boyut", arguments.video,
+                 "--kapi", str(arguments.video_kapisi)]  # fmt: skip
         recording.start_child("kamera", [*video, *sim_options])
     say(f"Kayıt: {folder}\nDurdurmak için Ctrl+C.")
     warning = dk.storage_warning(arguments.kok)

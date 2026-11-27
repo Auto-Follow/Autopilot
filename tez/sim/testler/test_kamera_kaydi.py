@@ -3,6 +3,7 @@ video, and a real ffmpeg writing a small video whose frames are counted back wit
 
 import csv
 import shutil
+import socket
 import subprocess
 import time
 
@@ -61,7 +62,8 @@ def test_ffmpeg_scales_only_when_the_size_differs_and_writes_h264():
 
 
 @pytest.mark.parametrize(
-    ("text", "size"), [("720p", (1280, 720)), ("1080p", (1920, 1080)), ("tam", None), ("640x360", (640, 360))]
+    ("text", "size"),
+    [("yayin", "yayin"), ("720p", (1280, 720)), ("1080p", (1920, 1080)), ("tam", None), ("640x360", (640, 360))],
 )
 def test_the_size_of_the_video_is_given_by_name_or_in_pixels(text, size):
     assert kamera_kaydi.parse_size(text) == size
@@ -101,3 +103,92 @@ def test_a_frame_of_an_earlier_time_means_the_simulation_was_started_again(tmp_p
     recorder.on_image(sahte.image(2.0, width=16, height=8))
     assert recorder.restarted
     recorder.close()
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def send_like_gstcamerasystem(port: int, frames: int) -> None:
+    """What PX4's GstCameraSystem sends (x264enc, zerolatency, a key frame every 30, rtph264pay with SPS/PPS at every
+    key frame), to the broadcast address of the loopback as tez/sim/worlds/duz_alan.sdf has it."""
+    subprocess.run(
+        ["gst-launch-1.0", "-q", "videotestsrc", f"num-buffers={frames}", "!",
+         "video/x-raw,width=64,height=48,framerate=30/1", "!", "x264enc", "tune=zerolatency", "key-int-max=30", "!",
+         "rtph264pay", "config-interval=1", "!", "udpsink", "host=127.255.255.255", f"port={port}", "sync=true"],
+        check=True, timeout=30,
+    )  # fmt: skip
+
+
+def two_listeners_get_it(port: int) -> list[int]:
+    """How many packets each of two sockets on the port gets while the stream is sent (QGroundControl and the
+    recorder: both bind 0.0.0.0 with SO_REUSEADDR)."""
+    sockets = []
+    for _ in range(2):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("0.0.0.0", port))
+        s.setblocking(False)
+        sockets.append(s)
+    send_like_gstcamerasystem(port, 10)
+    counts = []
+    for s in sockets:
+        n = 0
+        while True:
+            try:
+                s.recv(65536)
+                n += 1
+            except BlockingIOError:
+                break
+        s.close()
+        counts.append(n)
+    return counts
+
+
+needs_gstreamer = pytest.mark.skipif(
+    shutil.which("gst-launch-1.0") is None or shutil.which("ffprobe") is None, reason="GStreamer ya da ffmpeg yok"
+)
+
+
+@needs_gstreamer
+def test_the_stream_to_the_broadcast_address_reaches_every_program_on_the_port():
+    counts = two_listeners_get_it(free_port())
+    assert counts[0] > 0 and counts[0] == counts[1]
+
+
+@needs_gstreamer
+def test_the_stream_of_gstcamerasystem_becomes_the_video_as_it_is_with_sim_times(tmp_path):
+    port = free_port()
+    recorder = kamera_kaydi.StreamRecorder(tmp_path, port)
+    recorder.start()
+    recorder.on_clock(sahte.clock(41.0))
+    time.sleep(0.3)  # the pipelines are playing
+    send_like_gstcamerasystem(port, 45)
+    time.sleep(0.3)
+    said = recorder.close()
+    assert said.startswith("Video: 45 kare") and "tamam" in said
+    with (tmp_path / dk.FRAMES).open() as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == 45 and {r["t_sim"] for r in rows} == {"41.000"} and {r["kopya"] for r in rows} == {"0"}
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+         "stream=codec_name,width,height,nb_read_frames", "-of", "csv=p=0", str(tmp_path / dk.VIDEO)],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+    assert probe == "h264,64,48,45"  # every frame, not encoded again (H.264 at the size it was sent)
+    duration = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(tmp_path / dk.VIDEO)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert float(duration) == pytest.approx(45 / kamera_kaydi.FPS, abs=0.05)  # frame n at n / FPS
+
+
+@needs_gstreamer
+def test_without_the_stream_no_video_is_written_and_it_says_why(tmp_path):
+    recorder = kamera_kaydi.StreamRecorder(tmp_path, free_port())
+    recorder.start()
+    assert recorder.close().startswith("Kamera yayını gelmedi")

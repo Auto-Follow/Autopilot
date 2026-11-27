@@ -263,7 +263,11 @@ def test_the_world_has_every_system_of_px4s_server_config_with_the_same_settings
     in_world = systems(world.findall("plugin"))
     in_config = systems(xml.etree.ElementTree.parse(config).getroot().findall("plugins/plugin"))
     assert len(in_config) == 13
-    assert in_world[: len(in_config)] == in_config  # all of them, in their order, with their settings
+    camera = ("libGstCameraSystem.so", "custom::GstCameraSystem", ())
+    assert camera in in_config
+    # the one setting the world adds: QGroundControl's video to the broadcast address (kamera_kaydi.py records it)
+    expected = [(*camera[:2], (("udpHost", "127.255.255.255"),)) if s == camera else s for s in in_config]
+    assert in_world[: len(in_config)] == expected  # all of them, in their order, with their settings
     assert in_world[len(in_config) :] == [("gz-sim-log-system", "gz::sim::systems::LogRecord", ())]
 
 
