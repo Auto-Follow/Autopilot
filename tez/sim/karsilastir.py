@@ -61,7 +61,7 @@ ROWS = [
     ("px4", "gecikme_ortanca_ms", "Gecikme, ortanca", " ms", 0, "az"),
     ("px4", "uzaklik_kestirimi_hatasi_ortanca_m", "Uzaklık kestirimi hatası", " m", 2, None),
     ("px4", "hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası, %95", " m", 2, "az"),
-    ("px4", "konum_mesaji_hizi_hz", "Gelen konum mesajı (Follow Target)", " Hz", 1, None),
+    ("px4", "konum_mesaji_hizi_hz", "ULog'daki konum mesajı (Follow Target, en çok 2 Hz)", " Hz", 1, None),
     ("px4", "gercek_hiz_en_cok_m_s", "PX4'ün ölçtüğü hız, en çok", " m/s", 2, None),
     ("algilama", "yakalama_yuzde", "Algılama: yakalama", " %", 1, "cok"),
     ("algilama", "model_ms_ortanca", "Algılama: model süresi, ortanca", " ms", 0, "az"),

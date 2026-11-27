@@ -670,7 +670,7 @@ FT_ROWS = [  # Follow Target
     ("hedef_konum_kestirimi_hatasi_ortanca_m", "İnsanın konum kestirimi hatası (takipte), ortanca", " m", 2),
     ("hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası (takipte), %95", " m", 2),
     ("kestirim_bayat_yuzde", "Kestirim bayat (konum gelmiyor)", " %", 1),
-    ("konum_mesaji_hizi_hz", "Gelen konum mesajı (FOLLOW_TARGET)", " Hz", 1),
+    ("konum_mesaji_hizi_hz", "ULog'daki konum mesajı (FOLLOW_TARGET, ULog en çok 2 Hz yazar)", " Hz", 1),
     ("gercek_hiz_ortanca_m_s", "PX4'ün ölçtüğü hız (takipte), ortanca", " m/s", 2),
     ("gercek_hiz_en_cok_m_s", "PX4'ün ölçtüğü hız (takipte), en çok", " m/s", 2),
 ]

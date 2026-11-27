@@ -14,8 +14,9 @@ second encoding, no second copy of the 9 MB frames out of Gazebo, so the simulat
 tez/sim/worlds/duz_alan.sdf sends the stream to the broadcast address of the loopback (127.255.255.255): every program
 listening on the port gets it, QGroundControl and this one (sent to 127.0.0.1, only the program bound last would).
 GstCameraSystem stamps the frames with the wall clock and makes the stream FPS frames a wall second (videorate), so
-the sim time of a frame is that of the clock when it arrived (later than the picture by the encoding, ~1-2 frames);
-a frame GstCameraSystem repeated is not told apart (kopya stays 0).
+the sim time of a frame is that of the clock when it arrived: later than the picture by the encoding (27.11, against
+Gazebo's own stamps: median 60 ms, 48-68 ms for 90 % of the frames); a frame GstCameraSystem repeated is not told
+apart (kopya stays 0).
 
 The other sizes: every frame Gazebo makes goes to ffmpeg (libx264); frame n of the video is FPS * (sim time - sim
 time of the first frame); a frame that comes late or is lost is filled with the frame before it (kopya 1 in the CSV).
