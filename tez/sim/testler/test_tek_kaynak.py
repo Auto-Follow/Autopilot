@@ -40,7 +40,7 @@ def test_the_camera_model_has_the_link_and_the_sensor() -> None:
     assert f'<sensor name="{sim_ortak.CAMERA_SENSOR}" type="camera">' in link
 
 
-def test_the_follow_mode_of_m15_gets_the_tilt_of_the_camera_and_the_point_sim_yon_aims_at() -> None:
+def test_the_follow_mode_of_m15_gets_the_tilt_of_the_camera_and_the_point_sim_yon_paylas_aims_at() -> None:
     airframe = (SIM / "airframes" / "22001_gz_x500_kamera_35").read_text()
     tilt = float(re.search(r"^param set-default -s AF_TRK_ANG (\S+)", airframe, re.MULTILINE).group(1))
     point = float(re.search(r"^param set-default -s AF_TGT_HGT (\S+)", airframe, re.MULTILINE).group(1))

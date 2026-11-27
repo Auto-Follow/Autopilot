@@ -1,4 +1,4 @@
-"""The short commands of tez/sim/komutlar (sim-rota, sim-dur, sim-kayit ...) and the part of kur.sh that links them
+"""The short commands of tez/sim/komutlar (sim_rota, sim_dur, sim_kayit ...) and the part of kur.sh that links them
 into ~/.local/bin.
 
 The commands run as programs, against stand-ins: a copy of a command (or of kur.sh) in a small made-up repository
@@ -22,9 +22,13 @@ SIM = Path(sim_ortak.__file__).resolve().parent
 COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
 # The commands with a help of their own; the others pass --help on to their Python script
-OWN_HELP = ["sim-dur", "sim-kur", "sim-rota", "sim-test"]
+OWN_HELP = ["sim_dur", "sim_kur", "sim_rota", "sim_test"]
 Result = subprocess.CompletedProcess[str]
-PYTHON_SCRIPTS = {"sim-kayit": "gercek_degerler.py", "sim-konum": "konum_paylas.py", "sim-yon": "yon_paylas.py"}
+PYTHON_SCRIPTS = {
+    "sim_kayit": "gercek_degerler.py",
+    "sim_konum_paylas": "konum_paylas.py",
+    "sim_yon_paylas": "yon_paylas.py",
+}
 
 
 def run(
@@ -112,17 +116,17 @@ def test_the_commands_find_the_repository_through_their_links(tmp_path):
     """kur.sh links them into ~/.local/bin; run from there they still use the files of the repository."""
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    (bin_folder / "sim-rota").symlink_to(COMMANDS / "sim-rota")
-    assert "  takip_testi: yerinde duz " in run(bin_folder / "sim-rota", "--help", home=tmp_path / "home").stdout
+    (bin_folder / "sim_rota").symlink_to(COMMANDS / "sim_rota")
+    assert "  takip_testi: yerinde duz " in run(bin_folder / "sim_rota", "--help", home=tmp_path / "home").stdout
 
 
-# --- sim-rota -------------------------------------------------------------------------------------------------------
+# --- sim_rota -------------------------------------------------------------------------------------------------------
 
 
 @pytest.fixture
 def repo_with_routes(tmp_path: Path) -> Path:
     """Two route files; the plugin reads only the word after "bolum" at the start of a line, before any "#"."""
-    repo = made_up_repo(tmp_path / "repo", "sim-rota")
+    repo = made_up_repo(tmp_path / "repo", "sim_rota")
     routes = repo / "tez" / "sim" / "models" / "insan" / "rotalar"
     routes.mkdir(parents=True)
     (routes / "kare.txt").write_text(
@@ -146,7 +150,7 @@ def gz(stubs: Path, log: Path, topics: list[str]) -> None:
 
 
 def test_sim_rota_reads_the_sections_as_the_plugin_reads_them(repo_with_routes, tmp_path):
-    result = run(command_of(repo_with_routes, "sim-rota"), "--help", home=tmp_path / "home")
+    result = run(command_of(repo_with_routes, "sim_rota"), "--help", home=tmp_path / "home")
     assert result.stdout.endswith("Rotalar ve bölümleri:\n  kare: ilk ikinci ucuncu\n  tek: son\n")
 
 
@@ -157,7 +161,7 @@ def test_sim_rota_lists_the_sections_of_the_real_route_files(tmp_path):
         sections = [w[1] for w in words if len(w) == 2 and w[0] == "bolum"]
         assert sections, route.name
         expected.append(f"  {route.stem}: {' '.join(sections)}")
-    result = run(COMMANDS / "sim-rota", "--help", home=tmp_path / "home")
+    result = run(COMMANDS / "sim_rota", "--help", home=tmp_path / "home")
     assert result.stdout.endswith("Rotalar ve bölümleri:\n" + "\n".join(expected) + "\n")
 
 
@@ -171,7 +175,7 @@ def test_sim_rota_lists_the_sections_of_the_real_route_files(tmp_path):
 )
 def test_sim_rota_lists_the_routes_when_the_route_is_wrong(repo_with_routes, tmp_path, args, error):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/model/insan/rota"])
-    result = run(command_of(repo_with_routes, "sim-rota"), *args, home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(command_of(repo_with_routes, "sim_rota"), *args, home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
     assert result.stdout.startswith(error + "\n")
     assert result.stdout.endswith("Rotalar ve bölümleri:\n  kare: ilk ikinci ucuncu\n  tek: son\n")
@@ -181,7 +185,7 @@ def test_sim_rota_lists_the_routes_when_the_route_is_wrong(repo_with_routes, tmp
 @pytest.mark.parametrize("section", ["yok", "il", "gizli", "not_bir_not"])
 def test_sim_rota_names_the_sections_when_the_section_is_wrong(repo_with_routes, tmp_path, section):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/model/insan/rota"])
-    sim_rota = command_of(repo_with_routes, "sim-rota")
+    sim_rota = command_of(repo_with_routes, "sim_rota")
     result = run(sim_rota, "kare", section, home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
     assert result.stdout == f'HATA: kare rotasında "{section}" adında bir bölüm yok.\nBölümleri: ilk ikinci ucuncu\n'
@@ -191,7 +195,7 @@ def test_sim_rota_names_the_sections_when_the_section_is_wrong(repo_with_routes,
 def test_sim_rota_stops_when_no_simulation_runs(repo_with_routes, tmp_path):
     """gz topic -p ends with 0 also when nobody listens: the plugin's topic has to be there first."""
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/bolum"])
-    result = run(command_of(repo_with_routes, "sim-rota"), "kare", home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(command_of(repo_with_routes, "sim_rota"), "kare", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
     assert result.stdout.startswith("HATA: sim açık değil (/model/insan/rota topic'i yok).")
     assert calls(tmp_path / "gz.log") == []
@@ -202,7 +206,7 @@ def test_sim_rota_stops_when_no_simulation_runs(repo_with_routes, tmp_path):
 )
 def test_sim_rota_sends_the_route_to_the_plugin(repo_with_routes, tmp_path, args, data):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/rota", "/model/insan/rota_2"])
-    result = run(command_of(repo_with_routes, "sim-rota"), *args, home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(command_of(repo_with_routes, "sim_rota"), *args, home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 0
     sent = ["topic", "-t", "/model/insan/rota", "-m", "gz.msgs.StringMsg", "-p", f'data: "{data}"']
     assert calls(tmp_path / "gz.log") == sent
@@ -210,18 +214,18 @@ def test_sim_rota_sends_the_route_to_the_plugin(repo_with_routes, tmp_path, args
 
 
 def test_sim_rota_uses_the_topic_of_the_plugin():
-    topic = re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim-rota").read_text(), re.MULTILINE).group(1)
+    topic = re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim_rota").read_text(), re.MULTILINE).group(1)
     assert topic == sim_ortak.person_topic("rota")
 
 
-# --- sim-dur --------------------------------------------------------------------------------------------------------
+# --- sim_dur --------------------------------------------------------------------------------------------------------
 
 STOP = ["topic", "-t", "/model/insan/cmd_vel", "-m", "gz.msgs.Twist", "-p", "linear: {x: 0} angular: {z: 0}"]
 
 
 def test_sim_dur_stops_when_no_simulation_runs(tmp_path):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/rota"])
-    result = run(COMMANDS / "sim-dur", home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(COMMANDS / "sim_dur", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
     assert result.stdout.startswith("HATA: sim açık değil (/model/insan/cmd_vel topic'i yok).")
     assert calls(tmp_path / "gz.log") == []
@@ -229,24 +233,24 @@ def test_sim_dur_stops_when_no_simulation_runs(tmp_path):
 
 def test_sim_dur_takes_nothing(tmp_path):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/model/insan/cmd_vel"])
-    result = run(COMMANDS / "sim-dur", "takip_testi", home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(COMMANDS / "sim_dur", "takip_testi", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
-    assert result.stdout == "HATA: sim-dur bir şey almaz (verilen: takip_testi).\nKullanım: sim-dur\n"
+    assert result.stdout == "HATA: sim_dur bir şey almaz (verilen: takip_testi).\nKullanım: sim_dur\n"
     assert calls(tmp_path / "gz.log") == []
 
 
 def test_sim_dur_sends_speed_0_to_the_plugin(tmp_path):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/cmd_vel", "/model/insan/rota"])
-    result = run(COMMANDS / "sim-dur", home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(COMMANDS / "sim_dur", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert (result.returncode, result.stderr) == (0, "")
     assert calls(tmp_path / "gz.log") == STOP
-    assert result.stdout == "Gönderildi: insan durur, rota kesildi. Yeniden yürütmek için: sim-rota <rota> [bölüm]\n"
+    assert result.stdout == "Gönderildi: insan durur, rota kesildi. Yeniden yürütmek için: sim_rota <rota> [bölüm]\n"
 
 
 def test_sim_dur_uses_the_command_that_drops_the_route():
     """InsanHareket drops the route on any command on cmd_vel and takes its speed (0: the person stops); speed 0 on
     cmd_yon (a key let go) leaves a route as it is."""
-    assert re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim-dur").read_text(), re.MULTILINE).group(1) == (
+    assert re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim_dur").read_text(), re.MULTILINE).group(1) == (
         sim_ortak.person_topic("cmd_vel")
     )
     plugin = (SIM / "plugins" / "insan_hareket" / "InsanHareket.cpp").read_text()
@@ -289,7 +293,7 @@ def test_sim_kare_uses_the_python_of_venv_tez(tmp_path):
     home = tmp_path / "home"
     python = python_with_opencv(venv_python(home), tmp_path / "python.log", True)
     python_with_opencv(tmp_path / "bin" / "python3", tmp_path / "python3.log", True)
-    result = run(COMMANDS / "sim-kare", "--klasor", "x", home=home, stubs=tmp_path / "bin")
+    result = run(COMMANDS / "sim_kare", "--klasor", "x", home=home, stubs=tmp_path / "bin")
     assert result.returncode == 0
     assert calls(tmp_path / "python.log") == [str(python), str(SIM / "kamera_karesi.py"), "--klasor", "x"]
     assert calls(tmp_path / "python3.log") == []
@@ -299,13 +303,13 @@ def test_sim_kare_uses_python3_if_venv_tez_has_no_opencv(tmp_path):
     home = tmp_path / "home"
     python_with_opencv(venv_python(home), tmp_path / "python.log", False)
     python3 = python_with_opencv(tmp_path / "bin" / "python3", tmp_path / "python3.log", True)
-    assert run(COMMANDS / "sim-kare", home=home, stubs=tmp_path / "bin").returncode == 0
+    assert run(COMMANDS / "sim_kare", home=home, stubs=tmp_path / "bin").returncode == 0
     assert calls(tmp_path / "python3.log") == [str(python3), str(SIM / "kamera_karesi.py")]
 
 
 def test_sim_kare_says_how_to_make_venv_tez_when_there_is_no_opencv(tmp_path):
     python_with_opencv(tmp_path / "bin" / "python3", tmp_path / "python3.log", False)
-    result = run(COMMANDS / "sim-kare", home=tmp_path / "home", stubs=tmp_path / "bin")
+    result = run(COMMANDS / "sim_kare", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
     assert result.stdout.startswith("HATA: OpenCV bulunamadı")
     assert f"python3 -m venv --system-site-packages {venv_python(tmp_path / 'home').parent.parent}\n" in result.stdout
@@ -315,35 +319,35 @@ def test_sim_kare_says_how_to_make_venv_tez_when_there_is_no_opencv(tmp_path):
 def test_sim_kare_and_the_test_script_look_for_the_same_python_environment():
     venv = re.compile(r'^VENV="(.+)"$', re.MULTILINE)
     calistir = (SIM / "testler" / "calistir.sh").read_text()
-    assert venv.findall((COMMANDS / "sim-kare").read_text()) == venv.findall(calistir) != []
+    assert venv.findall((COMMANDS / "sim_kare").read_text()) == venv.findall(calistir) != []
 
 
-# --- sim-test -------------------------------------------------------------------------------------------------------
+# --- sim_test -------------------------------------------------------------------------------------------------------
 
 
 def test_sim_test_passes_its_arguments_to_the_test_script(tmp_path):
-    repo = made_up_repo(tmp_path / "repo", "sim-test")
+    repo = made_up_repo(tmp_path / "repo", "sim_test")
     recorder(repo / "tez" / "sim" / "testler" / "calistir.sh", tmp_path / "calistir.log")
-    assert run(command_of(repo, "sim-test"), "-k", "rota", home=tmp_path / "home").returncode == 0
+    assert run(command_of(repo, "sim_test"), "-k", "rota", home=tmp_path / "home").returncode == 0
     assert calls(tmp_path / "calistir.log")[2:] == ["-k", "rota"]
-    assert run(command_of(repo, "sim-test"), "--help", home=tmp_path / "home").returncode == 0
+    assert run(command_of(repo, "sim_test"), "--help", home=tmp_path / "home").returncode == 0
     assert calls(tmp_path / "calistir.log")[2:] == ["-k", "rota"]  # the help is its own, the tests do not run
 
 
-# --- sim-kur --------------------------------------------------------------------------------------------------------
+# --- sim_kur --------------------------------------------------------------------------------------------------------
 
 
 def test_sim_kur_runs_kur_sh_of_its_repository(tmp_path):
-    repo = made_up_repo(tmp_path / "repo", "sim-kur")
+    repo = made_up_repo(tmp_path / "repo", "sim_kur")
     kur_sh = recorder(repo / "tez" / "sim" / "kur.sh", tmp_path / "kur.log")
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    (bin_folder / "sim-kur").symlink_to(command_of(repo, "sim-kur"))
-    assert run(bin_folder / "sim-kur", "a b", home=tmp_path / "home").returncode == 0
+    (bin_folder / "sim_kur").symlink_to(command_of(repo, "sim_kur"))
+    assert run(bin_folder / "sim_kur", "a b", home=tmp_path / "home").returncode == 0
     assert calls(tmp_path / "kur.log")[1:] == [str(kur_sh.resolve()), "a b"]
-    # its help tells how the first set-up goes, when sim-kur is not there yet; kur.sh does not run
+    # its help tells how the first set-up goes, when sim_kur is not there yet; kur.sh does not run
     (tmp_path / "kur.log").unlink()
-    result = run(bin_folder / "sim-kur", "--help", home=tmp_path / "home")
+    result = run(bin_folder / "sim_kur", "--help", home=tmp_path / "home")
     assert f"\n  bash {repo.resolve()}/tez/sim/kur.sh\n" in result.stdout
     assert calls(tmp_path / "kur.log") == []
 
@@ -408,20 +412,20 @@ def test_kur_sh_run_again_changes_nothing(repo_to_set_up, tmp_path):
 def test_kur_sh_leaves_a_file_or_a_link_of_the_same_name_alone(repo_to_set_up, tmp_path):
     bin_folder = tmp_path / "home" / ".local" / "bin"
     bin_folder.mkdir(parents=True)
-    other = tmp_path / "other_clone" / "tez" / "sim" / "komutlar" / "sim-kare"
+    other = tmp_path / "other_clone" / "tez" / "sim" / "komutlar" / "sim_kare"
     stub(other, "echo other")
-    (bin_folder / "sim-kare").symlink_to(other)  # another clone of the repository
-    (bin_folder / "sim-test").write_text("a program of the user\n")
-    (bin_folder / "sim-dur").symlink_to("/nowhere/a/tool/of/the/user")  # broken, but not a short command
+    (bin_folder / "sim_kare").symlink_to(other)  # another clone of the repository
+    (bin_folder / "sim_test").write_text("a program of the user\n")
+    (bin_folder / "sim_dur").symlink_to("/nowhere/a/tool/of/the/user")  # broken, but not a short command
     before = links(bin_folder)
     result = set_up(repo_to_set_up, tmp_path)
     assert result.returncode == 0
     after = links(bin_folder)
     assert {name: after[name] for name in before} == before
-    assert f"ATLANDI sim-kare: {bin_folder}/sim-kare başka bir yeri gösteriyor ({other}); dokunulmadı." in result.stdout
-    assert f"(rm {bin_folder}/sim-kare)" in result.stdout
-    assert f"ATLANDI sim-test: {bin_folder}'de bu adla bir dosya var; dokunulmadı" in result.stdout
-    assert "ATLANDI sim-dur: " in result.stdout
+    assert f"ATLANDI sim_kare: {bin_folder}/sim_kare başka bir yeri gösteriyor ({other}); dokunulmadı." in result.stdout
+    assert f"(rm {bin_folder}/sim_kare)" in result.stdout
+    assert f"ATLANDI sim_test: {bin_folder}'de bu adla bir dosya var; dokunulmadı" in result.stdout
+    assert "ATLANDI sim_dur: " in result.stdout
     installed = [name for name in NAMES if name not in before]
     assert f"--help): {' '.join(installed)}\n" in result.stdout
     assert all(after[name] == str(command_of(repo_to_set_up, name)) for name in installed)
@@ -434,19 +438,20 @@ def test_kur_sh_removes_broken_links_of_short_commands_only(repo_to_set_up, tmp_
     assert not any(command_of(repo_to_set_up, name).exists() for name in removed)
     for name in removed:
         (bin_folder / name).symlink_to(command_of(repo_to_set_up, name))
-    (bin_folder / "sim-yon").symlink_to("/old/place/Autopilot/tez/sim/komutlar/sim-yon")  # a clone that was moved
+    moved = "/old/place/Autopilot/tez/sim/komutlar/sim_yon_paylas"  # a clone that was moved
+    (bin_folder / "sim_yon_paylas").symlink_to(moved)
     (bin_folder / "my-tool").symlink_to("/nowhere/my-tool")  # broken, but the user's
     (bin_folder / "my-other-tool").symlink_to(stub(tmp_path / "my-other-tool", "exit 0"))
     result = set_up(repo_to_set_up, tmp_path)
     assert result.returncode == 0
     after = links(bin_folder)
     assert not any(name in after for name in removed)
-    assert after["sim-yon"] == str(command_of(repo_to_set_up, "sim-yon"))
+    assert after["sim_yon_paylas"] == str(command_of(repo_to_set_up, "sim_yon_paylas"))
     assert after["my-tool"] == "/nowhere/my-tool"
     assert after["my-other-tool"] == str(tmp_path / "my-other-tool")
     for name in removed:
         assert f"kısa komut silindi: {name} (gösterdiği dosya artık yok)\n" in result.stdout
-    assert "kısa komut silindi: sim-yon (gösterdiği dosya artık yok)\n" in result.stdout
+    assert "kısa komut silindi: sim_yon_paylas (gösterdiği dosya artık yok)\n" in result.stdout
     assert "my-tool" not in result.stdout
 
 

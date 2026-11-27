@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sim-rota <rota> [bölüm]: açık simde insanı bir rota dosyasındaki yolda yürütür (tez/sim/models/insan/rotalar).
+# sim_rota <rota> [bölüm]: açık simde insanı bir rota dosyasındaki yolda yürütür (tez/sim/models/insan/rotalar).
 set -e
 shopt -s nullglob
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
@@ -16,10 +16,10 @@ routes() {
         echo "  $(basename "$file" .txt): $(sections "$file" | paste -sd ' ')"
     done
 }
-fail() { echo "HATA: $1"; echo "Kullanım: sim-rota <rota> [bölüm]"; routes; exit 1; }
+fail() { echo "HATA: $1"; echo "Kullanım: sim_rota <rota> [bölüm]"; routes; exit 1; }
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
-    echo "Kullanım: sim-rota <rota> [bölüm]   (ör. sim-rota takip_testi donus)"
+    echo "Kullanım: sim_rota <rota> [bölüm]   (ör. sim_rota takip_testi donus)"
     echo "İnsanı rotanın başından ya da verilen bölümünden yürütür; rota yürürken verilirse o bölüme geçer."
     echo "İnsan başladığı noktada değilse önce oraya koşar (3,5 m/s), durur, sonra başlar; bu geçiş rotaya sayılmaz."
     routes
@@ -40,7 +40,7 @@ if ! gz topic -l | grep -qxF "$TOPIC"; then
     echo "HATA: sim açık değil ($TOPIC topic'i yok). Önce başka bir terminalde simi açın:"
     echo "  cd $REPO"
     echo "  make px4_sitl gz_x500_kamera_35_duz_alan"
-    echo "Gazebo penceresinde insan görününce yeniden sim-rota."
+    echo "Gazebo penceresinde insan görününce yeniden sim_rota."
     exit 1
 fi
 gz topic -t "$TOPIC" -m gz.msgs.StringMsg -p "data: \"$ROUTE${SECTION:+ $SECTION}\""

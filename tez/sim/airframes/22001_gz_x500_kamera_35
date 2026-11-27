@@ -29,7 +29,7 @@ param set-default FLW_TGT_MAX_VEL 2  # [m/s] how fast the drone may circle aroun
 # parameters stay as m15 sets them. -s: no error while the PX4 that is built has no auto_follow module (this branch
 # alone); once m15's code is in the same build they apply by themselves.
 param set-default -s AF_TRK_ANG 35     # [deg] tilt of this model's camera (x500_kamera_35: 0.610865 rad); m15's own: 30
-param set-default -s AF_TGT_HGT 0.86   # [m] the point sim-yon aims at: the middle of the 1.72 m person
+param set-default -s AF_TGT_HGT 0.86   # [m] the point sim_yon_paylas aims at: the middle of the 1.72 m person
                                        # (sim_ortak.py, PERSON_HEIGHT / 2); m15's own: 1.0
 
 # GStreamer (PX4's camera streaming plugin inside Gazebo) normally starts a short helper program when Gazebo opens.

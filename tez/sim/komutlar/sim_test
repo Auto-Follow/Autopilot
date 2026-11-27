@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# sim-test [pytest seçenekleri]: tez/sim betiklerinin testlerini çalıştırır; sim, PX4 ve donanım gerekmez.
+# sim_test [pytest seçenekleri]: tez/sim betiklerinin testlerini çalıştırır; sim, PX4 ve donanım gerekmez.
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
-    echo "Kullanım: sim-test [pytest seçenekleri]   (ör. sim-test -k rota)"
+    echo "Kullanım: sim_test [pytest seçenekleri]   (ör. sim_test -k rota)"
     echo "tez/sim/testler'deki testleri çalıştırır (tez/sim/testler/calistir.sh); sim, PX4 ve donanım gerekmez."
     echo "Seçenekler pytest'e gider: -k <ad> yalnız adında <ad> geçen testler, -q kısa çıktı."
     exit 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sim-kare [seçenekler]: açık simde dronun kamerasından bir kare alıp PNG olarak kaydeder (kamera_karesi.py).
+# sim_kare [seçenekler]: açık simde dronun kamerasından bir kare alıp PNG olarak kaydeder (kamera_karesi.py).
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
@@ -16,8 +16,8 @@ else
     echo "tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygulayın:"
     echo "  python3 -m venv --system-site-packages $VENV"
     echo "  $VENV/bin/pip install -r $REPO/tez/env/analiz-requirements.txt"
-    echo "Sonra yeniden sim-kare."
+    echo "Sonra yeniden sim_kare."
     exit 1
 fi
-# The script explains its options itself: sim-kare --help
+# The script explains its options itself: sim_kare --help
 exec "$PYTHON" "$REPO/tez/sim/kamera_karesi.py" "$@"
