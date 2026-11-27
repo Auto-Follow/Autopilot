@@ -1,0 +1,305 @@
+"""The block catalogue of the PX4 and sim side, tez/sim/bloklar/<slot>.yaml (the open blocks design, K12; m06 spec
+requirement 12): every file fits the schema, and what a card names is really there: the paths of the code, the short
+commands, the PX4 parameters (Yusuf Kurt's AF_* from his module.yaml), the limits of the settings, the routes and
+the video choices of the record. The card must not fall behind the code.
+
+The schema is the one of the m12 spec ("Varsayımlar", "Blok kataloğu"; H23) with three additions of m06 (row, params,
+the swap values). Vision's own reader (vision/zincir/katalog.py) is not imported: the repositories do not depend on
+each other (rule 7); the small checker below holds the same rules.
+
+Kurt's module is not on the m06 branch: its parameters are read from src/modules/auto_follow/module.yaml when it is
+in this tree, else from the file TEZ_AUTO_FOLLOW_YAML names (e.g. a merged trial tree); without either the test is
+skipped and says why.
+"""
+
+import functools
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+import kamera_kaydi
+import sim_ortak
+
+SIM = Path(__file__).resolve().parent.parent
+REPO = SIM.parent.parent
+FOLDER = SIM / "bloklar"
+KURT = Path("src/modules/auto_follow")
+KURT_ENV = "TEZ_AUTO_FOLLOW_YAML"
+KURT_BOOT_ONLY = {"AF_ENABLE"}  # starts the module on boot: not a setting of the following itself
+
+SLOTS = {  # slot: (order, row)
+    "takip_modu": (7, "pipeline"),
+    "dron": (8, "pipeline"),
+    "dunya_insan": (9, "sim"),
+    "rota": (10, "sim"),
+    "ground_truth": (11, "sim"),
+    "kayit": (12, "sim"),
+    "konum_kaynagi": (13, "konum"),
+}
+ROWS = ("pipeline", "sim", "konum")
+SWAPS = ("live", "restart", "build", "sim_restart")  # a card: how a change of option takes effect
+SETTING_SWAPS = ("live", "recipe", "restart", "sim_restart")
+ONLY = ("sim", "pi")
+
+# key -> (types, required): the m12 schema, and row
+CARD = {
+    "slot": ((str,), True),
+    "order": ((int,), True),
+    "row": ((str,), True),
+    "name": ((str,), True),
+    "code_name": ((str,), True),
+    "what": ((str,), True),
+    "input": ((dict,), True),
+    "output": ((dict,), True),
+    "swap": ((str,), True),
+    "options": ((list,), True),
+    "settings": ((dict,), True),
+    "metrics": ((dict,), True),
+}
+END = {"kind": ((str,), True), "text": ((str,), True)}
+OPTION = {
+    "option": ((str,), True),
+    "name": ((str,), True),
+    "owner": ((str,), True),
+    "item": ((str,), True),
+    "code": ((str,), True),
+    "only": ((str,), False),
+    "settings": ((list,), False),
+    "function": ((str,), False),
+    "params": ((dict,), False),
+}
+SETTING = {
+    "name": ((str,), True),
+    "default": ((int, float), True),
+    "min": ((int, float), True),
+    "max": ((int, float), True),
+    "step": ((int, float), True),
+    "unit": ((str,), True),
+    "swap": ((str,), True),
+    "what": ((str,), True),
+}
+METRIC = {
+    "name": ((str,), True),
+    "how": ((str,), True),
+    "unit": ((str,), True),
+    "ground_truth": ((bool,), True),
+}
+
+
+class CardError(ValueError):
+    """A card that does not fit the schema: the file and the field."""
+
+
+def check(file: str, where: str, data: Any, fields: dict[str, tuple]) -> None:
+    if not isinstance(data, dict):
+        raise CardError(f"{file}: {where or 'dosya'} 'anahtar: değer' bölümü olmalı")
+    for key in data:
+        if key not in fields:
+            raise CardError(f"{file}: {where}{key} bilinmeyen anahtar")
+    for key, (types, required) in fields.items():
+        if key not in data:
+            if required:
+                raise CardError(f"{file}: {where}{key} eksik")
+            continue
+        value = data[key]
+        if not isinstance(value, types) or (isinstance(value, bool) and bool not in types):
+            raise CardError(f"{file}: {where}{key} türü yanlış: {value!r}")
+
+
+def read_card(path: Path) -> dict[str, Any]:
+    """One card, checked against the schema. Raises CardError."""
+    file = path.name
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    check(file, "", data, CARD)
+    for end in ("input", "output"):
+        check(file, f"{end}.", data[end], END)
+    if data["row"] not in ROWS:
+        raise CardError(f"{file}: row şunlardan biri olmalı: {', '.join(ROWS)}")
+    if data["swap"] not in SWAPS:
+        raise CardError(f"{file}: swap şunlardan biri olmalı: {', '.join(SWAPS)}")
+    for i, option in enumerate(data["options"]):
+        check(file, f"options[{i}].", option, OPTION)
+        if option.get("only", "sim") not in ONLY:
+            raise CardError(f"{file}: options[{i}].only şunlardan biri olmalı: {', '.join(ONLY)}")
+        for name in option.get("settings", []):
+            if name not in data["settings"]:
+                raise CardError(f"{file}: options[{i}].settings: '{name}' settings'te yok")
+        for name, text in option.get("params", {}).items():
+            if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,15}", name) or not isinstance(text, str) or not text:
+                raise CardError(f"{file}: options[{i}].params: '{name}' bir PX4 parametresi ve açıklaması olmalı")
+    for name, setting in data["settings"].items():
+        check(file, f"settings.{name}.", setting, SETTING)
+        if setting["swap"] not in SETTING_SWAPS:
+            raise CardError(f"{file}: settings.{name}.swap şunlardan biri olmalı: {', '.join(SETTING_SWAPS)}")
+        if not setting["min"] <= setting["default"] <= setting["max"]:
+            raise CardError(f"{file}: settings.{name}.default min ile max arasında olmalı")
+    for name, metric in data["metrics"].items():
+        check(file, f"metrics.{name}.", metric, METRIC)
+    if data["slot"] != path.stem:
+        raise CardError(f"{file}: slot '{data['slot']}' dosyanın adıyla aynı olmalı")
+    return data
+
+
+def cards() -> dict[str, dict[str, Any]]:
+    return {path.stem: read_card(path) for path in sorted(FOLDER.glob("*.yaml"))}
+
+
+def options(slot: str | None = None) -> list[dict[str, Any]]:
+    return [option for name, card in cards().items() if slot in (None, name) for option in card["options"]]
+
+
+def kurt_module() -> Path:
+    """Kurt's module.yaml: in this tree, or the one TEZ_AUTO_FOLLOW_YAML names; else the test is skipped."""
+    here = REPO / KURT / "module.yaml"
+    if here.is_file():
+        return here
+    named = os.environ.get(KURT_ENV)
+    if named and Path(named).is_file():
+        return Path(named)
+    pytest.skip(
+        f"Kurt'un modülü ({KURT}) bu dalda yok (m15 ayrı dalda) ve {KURT_ENV} bir dosya göstermiyor: AF_* adları "
+        f"denetlenemedi. Birleşik bir ağacın module.yaml'ı ile: {KURT_ENV}=<yol> sim_test"
+    )
+
+
+def kurt_params() -> dict[str, dict[str, Any]]:
+    data = yaml.safe_load(kurt_module().read_text(encoding="utf-8"))
+    return {name: p for group in data["parameters"] for name, p in group["definitions"].items()}
+
+
+@functools.cache
+def px4_parameters() -> frozenset[str]:
+    """The parameters defined in PX4's modules: PARAM_DEFINE_* in the .c files, the keys under definitions in the
+    module.yaml files (read once)."""
+    names: set[str] = set()
+    for path in (REPO / "src" / "modules").rglob("*"):
+        if path.suffix == ".c":
+            names |= set(re.findall(r"PARAM_DEFINE_\w+\((\w+),", path.read_text(errors="replace")))
+        elif path.name == "module.yaml":
+            names |= set(re.findall(r"^\s+([A-Z][A-Z0-9_]+):", path.read_text(errors="replace"), re.MULTILINE))
+    return frozenset(names)
+
+
+def test_every_file_fits_the_schema() -> None:
+    found = cards()
+    assert set(found) == set(SLOTS)  # one card for every block of the PX4 side, the sim row and the position line
+    for slot, card in found.items():
+        assert (card["order"], card["row"]) == SLOTS[slot], slot
+        assert card["options"], slot
+        assert len({option["option"] for option in card["options"]}) == len(card["options"]), slot
+        for metric in card["metrics"].values():
+            assert metric["how"].strip(), slot
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        (lambda c: c.update(rengi="mavi"), "rengi bilinmeyen anahtar"),
+        (lambda c: c.pop("what"), "what eksik"),
+        (lambda c: c.update(row="yan"), "row şunlardan biri"),
+        (lambda c: c.update(swap="hemen"), "swap şunlardan biri"),
+        (lambda c: c.update(order="7"), "order türü yanlış"),
+        (lambda c: c["options"][0].update(only="laptop"), "only şunlardan biri"),
+        (lambda c: c["options"][0].update(params={"af_vel_max": "küçük harf"}), "bir PX4 parametresi"),
+        (lambda c: c["options"][0].update(settings=["yok_boyle"]), "'yok_boyle' settings'te yok"),
+        (lambda c: c["settings"]["insan_boyu"].update(default=2.5), "default min ile max arasında"),
+        (lambda c: c["settings"]["insan_boyu"].update(swap="hemen"), "insan_boyu.swap şunlardan biri"),
+        (lambda c: c["metrics"].update(x={"name": "x", "how": "y", "unit": "", "ground_truth": "evet"}), "türü yanlış"),
+        (lambda c: c.update(slot="dunya"), "dosyanın adıyla aynı"),
+    ],
+)
+def test_a_wrong_card_is_refused(tmp_path: Path, change: Any, error: str) -> None:
+    card = yaml.safe_load((FOLDER / "dunya_insan.yaml").read_text(encoding="utf-8"))
+    change(card)
+    path = tmp_path / "dunya_insan.yaml"
+    path.write_text(yaml.safe_dump(card, allow_unicode=True), encoding="utf-8")
+    with pytest.raises(CardError, match=re.escape(error)):
+        read_card(path)
+
+
+def test_the_paths_of_the_code_are_there() -> None:
+    """Every path a card names (tez/..., src/...) is in this repository; Kurt's folder only where his module is."""
+    checked = 0
+    for option in options():
+        for path in re.findall(r"(?<![\w/])((?:tez|src)/[\w./-]+)", option["code"]):
+            path = path.rstrip(".")
+            if Path(path).is_relative_to(KURT) and not (REPO / KURT).is_dir():
+                continue  # m15's own branch (test_the_parameters_of_kurts_mode_are_his)
+            assert (REPO / path).exists(), f"{option['option']}: {path}"
+            checked += 1
+    assert checked >= 20
+
+
+def test_the_short_commands_are_there() -> None:
+    """Every short command a card names (sim_..., ozet, karsilastir) is one of tez/sim/komutlar/."""
+    commands = {path.name for path in (SIM / "komutlar").iterdir()}
+    texts = [option["code"] for option in options()]
+    texts += [setting["what"] for card in cards().values() for setting in card["settings"].values()]
+    named = set()
+    for text in texts:
+        named |= set(re.findall(r"(?<![\w/.])(sim_[a-z_]+|ozet|karsilastir)(?![\w.])", text))
+    assert named >= {"sim_kutu_paylas", "sim_konum_paylas", "sim_kayit", "sim_rota"}
+    assert named <= commands, named - commands
+
+
+def test_the_px4_parameters_are_there() -> None:
+    """The parameters of Follow Target and of the flight control are defined in PX4's source, and in the build's
+    parameters.json when there is a build (the descriptions and limits the interface reads)."""
+    names = {name for option in options() for name in option.get("params", {}) if not name.startswith("AF_")}
+    assert {"FLW_TGT_DST", "MPC_XY_VEL_MAX"} <= names
+    assert names <= px4_parameters(), names - px4_parameters()
+    built = REPO / "build" / "px4_sitl_default" / "parameters.json"
+    if built.is_file():
+        known = {p["name"] for p in json.loads(built.read_text())["parameters"]}
+        assert names <= known, names - known
+
+
+def test_the_parameters_of_kurts_mode_are_his() -> None:
+    """The AF_* of the card are those of Kurt's module.yaml, every one of them but AF_ENABLE (boot only)."""
+    card = {name for option in options("takip_modu") for name in option.get("params", {}) if name.startswith("AF_")}
+    his = set(kurt_params())
+    assert card == his - KURT_BOOT_ONLY
+    # his folder holds the files the card names
+    folder = kurt_module().parent
+    (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
+    for file in re.findall(r"\b(\w+\.(?:cpp|hpp))\b", auto_follow["code"]):
+        assert (folder / file).is_file(), file
+
+
+def test_the_settings_are_those_of_the_code() -> None:
+    """The settings of the cards and their limits are the code's: a new setting needs a check here."""
+    settings = {name: s for card in cards().values() for name, s in card["settings"].items()}
+    assert set(settings) == {"insan_boyu", "hata"}
+
+    height = settings["insan_boyu"]
+    header = (SIM / "plugins" / "insan_hareket" / "InsanBoyu.hpp").read_text()
+
+    def constant(name: str) -> float:
+        return float(re.search(rf"^constexpr double {name} = (\S+);", header, re.MULTILINE).group(1))
+
+    assert (height["min"], height["max"]) == (constant("kMinHeight"), constant("kMaxHeight"))
+    assert height["default"] == sim_ortak.PERSON_HEIGHT == constant("kDefaultHeight")
+    assert "INSAN_BOYU" in height["what"] and "INSAN_BOYU" in header
+
+    error = settings["hata"]
+    script = (SIM / "konum_paylas.py").read_text()
+    default = re.search(r'"--hata", type=float, default=([\d.]+)', script)
+    assert default and error["default"] == float(default.group(1))
+    assert "--hata" in error["what"] and error["min"] == 0.0
+
+
+def test_the_routes_are_the_route_files() -> None:
+    routes = {path.stem for path in (SIM / "models" / "insan" / "rotalar").glob("*.txt")}
+    assert {option["option"] for option in options("rota")} == routes | {"klavye", "dosya"}
+
+
+def test_the_video_choices_are_those_of_sim_kayit() -> None:
+    choices = {kamera_kaydi.STREAM, *kamera_kaydi.SIZES, "tam", "yok"}
+    assert {option["option"] for option in options("kayit")} == choices
+    record = (SIM / "kayit.py").read_text()
+    assert 'arguments.video != "yok"' in record and 'default="yayin"' in record

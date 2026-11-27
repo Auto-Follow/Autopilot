@@ -1,0 +1,51 @@
+# Blok kartı: 13 · Konum kaynağı (konum_kaynagi), konum hattı. Açık bloklar tasarımı (K12) §3, §6; m06 spec gereksinim 9.
+slot: konum_kaynagi
+order: 13
+row: konum
+name: Konum kaynağı
+code_name: konum paylaşımı
+what: >-
+  İnsanın konumunu, QGroundControl çalıştıran bir telefonun yaptığı gibi FOLLOW_TARGET mesajıyla PX4'e paylaşır;
+  Follow Target modu bu konumu izler. Simde konum telefonun GPS'i gibi birkaç metre hatalıdır ve yavaşça kayar.
+input: {kind: position, text: "insanın gerçek konumu (sim) ya da telefonun GPS'i (gerçek)"}
+output: {kind: message, text: "FOLLOW_TARGET: enlem, boylam, yükseklik, hız; saniyede 4 mesaj, saniyede 1 yeni konum"}
+swap: restart
+options:
+  - option: sim_konum_paylas
+    name: sim_konum_paylas (telefon gibi, hatalı)
+    owner: Ahmet + Claude
+    item: m06
+    code: >-
+      Autopilot tez/sim/konum_paylas.py (sim_konum_paylas); hata dolaşma süresi 60 s, yeni konum 1 s'de bir, gönderim
+      0,25 s'de bir (betiğin başındaki sabitler); aynı --tohum aynı hata dizisini verir
+    only: sim
+    settings: [hata]
+  - option: qgc_telefon
+    name: QGroundControl'lü telefon
+    owner: QGroundControl
+    item: m06
+    code: telefondaki QGroundControl'ün Follow Me konum paylaşımı (kodu bizde değil)
+    only: pi
+settings:
+  hata:
+    name: Konum hatası
+    default: 3.0
+    min: 0.0
+    max: 10.0
+    step: 0.5
+    unit: m
+    swap: restart
+    what: >-
+      paylaşılan konumun ortalama hatası (sim_konum_paylas --hata); 0 = hatasız; betik yeniden başlar. Betik üst sınır
+      koymaz; 10 m kartın önerisi (bir telefonun GPS'i açık havada birkaç metre)
+metrics:
+  pos_err_median_m:
+    name: Konum hatası (ortanca)
+    how: paylaşılan konum ile ground truth konumu (insanın ayakları) arasındaki yatay uzaklık, ortanca
+    unit: m
+    ground_truth: true
+  msg_hz:
+    name: Mesaj hızı
+    how: bir saniyede PX4'e giden FOLLOW_TARGET mesajı
+    unit: 1/s
+    ground_truth: false
