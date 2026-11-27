@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sim_kutu_paylas [seçenekler]: insanın kameradaki gerçek kutusunu her karede yayınlar, /model/insan/kutu (kutu_paylas.py).
+# sim_kutu_paylas [seçenekler]: insanın kameradaki gerçek kutusunu ve yönünü her karede yayınlar, /model/insan/kutu (kutu_paylas.py).
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"

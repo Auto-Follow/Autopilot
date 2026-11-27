@@ -1,13 +1,20 @@
 """kutu_paylas.py: the messages of the box it publishes (one for every frame, stamped as the frame), the box itself
-(the one of sim_yon_paylas, not cut to the picture, empty behind the camera), and the height of the person it uses."""
+(the one of sim_yon_paylas, not cut to the picture, empty behind the camera), the ground truth direction next to it
+(the AF_LOS of sim_yon_paylas and the los_x/y/z of the record for the same places), and the height of the person it
+uses."""
 
+import argparse
+import csv
+import math
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import pytest
 from gz.msgs10.float_v_pb2 import Float_V
 
+import gercek_degerler
 import kutu_paylas
 import sahte
 import sim_ortak
@@ -51,6 +58,13 @@ def seen_at(t: float, where: Hip = hip, person: sim_ortak.Person = FILES_PERSON)
     )
 
 
+def angle_deg(a: Sequence[float], b: Sequence[float]) -> float:
+    """The angle between two directions [degrees] (atan2 of the cross and the dot product: exact also for tiny
+    angles, where acos of the dot product is not)."""
+    cross = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    return math.degrees(math.atan2(math.hypot(*cross), sum(x * y for x, y in zip(a, b, strict=True))))
+
+
 def places_time(frame: float) -> float:
     """The time of the newest pose message of the scenario not later than the frame: sahte.scenario steps every
     4 ms and sends the poses every fifth step (20 ms), before the frame of the same step."""
@@ -84,20 +98,24 @@ def test_one_message_for_every_frame_stamped_as_the_frame(
         t = sim_ortak.seconds(message.header.stamp)
         seen = seen_at(places_time(t))
         if t < 2.0:
-            assert len(message.data) == 5
-            u_min, v_min, u_max, v_max, visible = message.data
+            assert len(message.data) == 8
+            u_min, v_min, u_max, v_max, visible, *los = message.data
             assert (u_min, v_min, u_max, v_max) == pytest.approx(seen["picture"][2:], abs=1e-3)  # float32
             assert visible == pytest.approx(seen["visible"], abs=1e-6)
             assert u_min < u_max and v_min < v_max and 0 < visible <= 1
+            assert angle_deg(los, seen["los"]) < 1e-5  # the ground truth direction, float32
+            assert math.hypot(*los) == pytest.approx(1.0, abs=1e-6)
             in_picture += 1
         else:
             assert list(message.data) == []  # behind the camera: no box
             behind += 1
     assert in_picture == 60 and behind == 31
     out = capsys.readouterr().out
-    assert "Kutu /model/insan/kutu konusunda yayınlanacak" in out
+    assert "Kutu ve yön /model/insan/kutu konusunda yayınlanacak" in out
     assert re.search(r"insanın %100'i görüntüde   saniyede (29|30|31) kutu   konum karenin [ 1]\d ms öncesinden", out)
     assert "insan kameranın arkasında: boş kutu" in out
+    # the direction as sim_yon_paylas writes it: the person walks to the left, below the camera
+    assert re.search(r"yön +\d+\.\d° solda, +\d+\.\d° aşağıda   insanın %100'i görüntüde", out)
     assert "Kutu yayını durdu: 91 mesaj yayınlandı." in out
 
 
@@ -110,11 +128,12 @@ def test_the_box_is_not_cut_to_the_picture(monkeypatch: pytest.MonkeyPatch) -> N
     _, messages = run(monkeypatch, sahte.scenario(0.5, at_the_edge))
     assert messages
     for message in messages:
-        u_min, v_min, u_max, v_max, visible = message.data
+        u_min, v_min, u_max, v_max, visible, *los = message.data
         assert u_min < sahte.WIDTH < u_max  # not cut
         assert 0.2 < visible < 0.8
         seen = seen_at(places_time(sim_ortak.seconds(message.header.stamp)), at_the_edge)
         assert u_max == pytest.approx(seen["picture"][4], abs=1e-3)
+        assert angle_deg(los, seen["los"]) < 1e-5  # the direction also when only a part of the person is seen
 
 
 def early_poses(events: list) -> tuple[list, int]:
@@ -189,8 +208,66 @@ def test_the_places_are_not_later_than_the_frame() -> None:
 
 def test_box_of() -> None:
     seen = seen_at(0.0)
-    assert kutu_paylas.box_of(seen) == [*seen["picture"][2:], seen["visible"]]
+    assert kutu_paylas.box_of(seen) == [*seen["picture"][2:], seen["visible"], *seen["los"]]
     assert kutu_paylas.box_of({**seen, "picture": None, "visible": 0.4}) == []  # partly behind the camera
+
+
+def test_the_direction_is_there_also_outside_the_picture(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In front of the camera but out of the picture (none of the person seen): the box and the direction are
+    there, the visible share is 0; whether it is "in the picture" is for the reader to decide (sim_yon_paylas: at
+    least half of the person)."""
+
+    def far_to_the_side(t: float) -> tuple[float, float, float]:
+        return (13.0, -30.0, 1.0)  # 30 m to the right, 13 m ahead: beyond the right edge of the picture
+
+    _, messages = run(monkeypatch, sahte.scenario(0.3, far_to_the_side))
+    assert messages
+    for message in messages:
+        assert len(message.data) == 8 and message.data[4] == 0.0
+        seen = seen_at(places_time(sim_ortak.seconds(message.header.stamp)), far_to_the_side)
+        assert angle_deg(message.data[5:], seen["los"]) < 1e-5
+        assert message.data[6] > 0.8  # [forward, right, down]: well to the right
+
+
+def test_the_direction_is_that_of_sim_yon_paylas_and_of_the_record(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The same scenario through the three scripts: for every frame the direction of sim_kutu_paylas is the one
+    sim_yon_paylas sends as AF_LOS (data[0..2], matched by time_usec, the time of the places of the frame), and the
+    los_x/y/z of gercek_degerler.csv in the line of those places (written with 5 decimals)."""
+    events = sahte.scenario(3.0, hip)
+    _, boxes = run(monkeypatch, events)
+    sent = SahteSim(monkeypatch, yon_paylas, events)
+    monkeypatch.setattr(sys, "argv", ["yon_paylas.py"])
+    yon_paylas.main()
+    (link,) = sent.links
+    # sim_yon_paylas sends from the frames after it has found PX4 (sahte: after 1 s) and gz-transport (2 s)
+    af_los = {m.time_usec: m.data[0:3] for m in link.messages() if m.data[5] == 1.0}
+
+    names = argparse.Namespace(cikti=str(tmp_path / "kayit.csv"), dron=sim_ortak.DRONE, insan=sim_ortak.PERSON)
+    record = gercek_degerler.Recorder(names)
+    record.on_camera(sahte.camera_info())
+    record.height.on_height(sahte.height(sim_ortak.MESH_HEIGHT))
+    for _, topic, message in events:
+        if topic == sim_ortak.pose_topic(sim_ortak.WORLD) and message is not sahte.OPENS:
+            record.on_poses(message)
+    record.close()
+    with open(tmp_path / "kayit.csv", newline="") as file:
+        lines = {line["t"]: line for line in csv.DictReader(file)}
+
+    matched = 0
+    for box in boxes:
+        if not box.data:
+            continue
+        t = places_time(sim_ortak.seconds(box.header.stamp))
+        los = box.data[5:]
+        line = lines[f"{t:.3f}"]
+        recorded = [float(line[name]) for name in ("los_x", "los_y", "los_z")]
+        assert los == pytest.approx(recorded, abs=5.1e-6)  # the record rounds to 5 decimals
+        if round(t * 1e6) in af_los:  # sim_yon_paylas said "in the picture": the direction of this very frame
+            assert angle_deg(los, af_los[round(t * 1e6)]) < 1e-5  # both float32
+            matched += 1
+    assert matched == len(af_los) >= 10
 
 
 def test_the_box_is_that_of_a_person_of_the_height_the_plugin_tells(

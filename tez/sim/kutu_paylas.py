@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
-"""Publishes the true box of the person in every frame of the drone's camera, for the "perfect box" detector of the
-vision chain (Vision, m12): what a detector without any error would find. One message for every frame of the camera
+"""Publishes the ground truth of the person in every frame of the drone's camera, for the vision chain (Vision, m12):
+the true box, what a detector without any error would find (the "perfect box" detector), and the true direction to
+the person (the option "ground truth direction" of the slot pikselden_yon). One message for every frame of the camera
 (30 a second), on the topic /model/insan/kutu (BOX_TOPIC), as a gz.msgs.Float_V:
 
     header.stamp    the time of the simulation at which the camera took the frame: the stamp of the frame itself
                     (the chain matches the box with its frame by this stamp)
-    data            [u_min, v_min, u_max, v_max, visible]: the box around the person [pixels of the full picture,
-                    u from the left edge, v from the top edge], not cut to the picture (it may reach beyond its
-                    edges), and the share of the person that is inside the picture (0 ... 1)
-                    []: the person is (partly) behind the camera, there is no box
+    data            [u_min, v_min, u_max, v_max, visible, los_x, los_y, los_z]:
+                    the box around the person [pixels of the full picture, u from the left edge, v from the top
+                    edge], not cut to the picture (it may reach beyond its edges); the share of the person that is
+                    inside the picture (0 ... 1); and the direction camera -> middle of the person, length 1, in
+                    the body axes of PX4 (forward, right, down), whatever the share (whether the person counts as
+                    "in the picture" is for the reader: sim_yon_paylas says so from half of them)
+                    []: the person is (partly) behind the camera, there is no box and no direction
 
-The box is the one of sim_yon_paylas (seen_by_camera in sim_ortak.py, the same places of the same frame): the two always
-agree. The person is as tall as the plugin of the person tells (INSAN_BOYU); nothing is published until the height
-is known (it comes within a second; told nothing for 3 s, the person of 1.72 m is taken and it is said).
+The first five numbers are those of the messages before the direction was added (Adım 49): a reader of "at least
+five" reads both. The numbers are float32 (Float_V): the direction is off by less than 1e-5 degrees.
+
+The box and the direction are those of sim_yon_paylas (seen_by_camera in sim_ortak.py, the same places of the same
+frame): the direction is the one sim_yon_paylas sends for the frame as AF_LOS, and the one gercek_degerler.py writes
+as los_x/y/z for those places. The person is as tall as the plugin of the person tells (INSAN_BOYU); nothing is
+published until the height is known (it comes within a second; told nothing for 3 s, the person of 1.72 m is taken
+and it is said).
 
 When the camera takes a frame is known from the small message camera_info, which Gazebo sends with every frame and
 stamps as the picture itself; the picture (2304 x 1296) is not listened to: taking it slows the simulation down.
@@ -29,6 +38,7 @@ Stop it with Ctrl+C.
 
 import argparse
 import collections
+import math
 import signal
 import threading
 import time
@@ -68,12 +78,22 @@ HISTORY = 50  # pose messages kept (1 s of them): a frame is at most one of thei
 
 
 def box_of(seen: Seen) -> list[float]:
-    """The data of the message for what the camera sees: [u_min, v_min, u_max, v_max, visible], or [] when (a part
-    of) the person is behind the camera."""
+    """The data of the message for what the camera sees: [u_min, v_min, u_max, v_max, visible, los_x, los_y,
+    los_z], or [] when (a part of) the person is behind the camera."""
     if seen["picture"] is None:
         return []
     _, _, u_min, v_min, u_max, v_max = seen["picture"]
-    return [u_min, v_min, u_max, v_max, seen["visible"]]
+    return [u_min, v_min, u_max, v_max, seen["visible"], *seen["los"]]
+
+
+def direction_text(los: list[float]) -> str:
+    """The direction as sim_yon_paylas writes it on the screen: "yön  0.5° solda, 33.0° aşağıda"."""
+    right = math.degrees(math.atan2(los[1], los[0]))
+    down = math.degrees(math.atan2(los[2], math.hypot(los[0], los[1])))
+    return (
+        f"yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
+        f"{abs(down):4.1f}° {'aşağıda' if down >= 0 else 'yukarıda'}"
+    )
 
 
 class Boxes:
@@ -136,8 +156,8 @@ class Boxes:
 def main() -> None:
     """Publishes the box until Ctrl+C."""
     parser = argparse.ArgumentParser(
-        description=f"Simülasyondaki insanın kamera karesindeki gerçek kutusunu her karede {BOX_TOPIC} konusunda "
-        "yayınlar (Vision zincirinin kusursuz kutusu için)."
+        description=f"Simülasyondaki insanın kamera karesindeki gerçek kutusunu ve kameradan insana gerçek yönü her "
+        f"karede {BOX_TOPIC} konusunda yayınlar (Vision zincirinin ground truth kutusu ve ground truth yönü için)."
     )
     add_sim_arguments(parser)
     arguments = parser.parse_args()
@@ -153,7 +173,7 @@ def main() -> None:
     node.subscribe(Double, person_topic("boy"), boxes.height.on_height)  # always the actor insan of the world
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), boxes.on_camera)
     print(
-        f"Kamera kareleri bekleniyor (simülasyon açık olmalı). Kutu {BOX_TOPIC} konusunda yayınlanacak. "
+        f"Kamera kareleri bekleniyor (simülasyon açık olmalı). Kutu ve yön {BOX_TOPIC} konusunda yayınlanacak. "
         "Durdurmak için Ctrl+C.",
         flush=True,
     )
@@ -178,10 +198,10 @@ def main() -> None:
                 continue
             t, data, t_places = last
             if data:
-                u_min, v_min, u_max, v_max, visible = data
+                u_min, v_min, u_max, v_max, visible, *los = data
                 what = (
                     f"kutu u {u_min:6.0f} … {u_max:6.0f}, v {v_min:6.0f} … {v_max:6.0f} px   "
-                    f"insanın %{100 * visible:3.0f}'i görüntüde"
+                    f"{direction_text(los)}   insanın %{100 * visible:3.0f}'i görüntüde"
                 )
             else:
                 what = "insan kameranın arkasında: boş kutu"
