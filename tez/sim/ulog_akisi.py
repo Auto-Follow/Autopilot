@@ -101,6 +101,7 @@ class Decoder:
     def __init__(self, fields: list[Field], sizes: Callable[[str], int | None], wanted: set[str] | None = None) -> None:
         codes, self.names, self.counts, self.texts = ["<"], [], [], []
         self.size = 0
+        self.needed = 0  # [bytes] up to the end of the last field decoded: the logger leaves out what comes after
         for field in fields:
             code = BASIC.get(field.kind)
             if code is None:  # a nested format: only its size is needed
@@ -122,13 +123,20 @@ class Decoder:
                 codes.append(f"{field.count}{code}")
                 self.names.append(field.name)
                 self.counts.append(field.count)
+            if self.names and self.names[-1] == field.name:
+                self.needed = self.size
         self.struct = struct.Struct("".join(codes))
 
     def decode(self, data: bytes | bytearray, offset: int = 0, size: int | None = None) -> dict[str, object] | None:
-        """{field: value} of the message at offset (its size: the rest of data if not given); None if it is shorter
-        than its format."""
-        if (len(data) - offset if size is None else size) < self.struct.size:
+        """{field: value} of the message at offset (its size: the rest of data if not given); None if it ends before
+        the last field decoded. PX4's logger writes a topic without the padding at its end (logger.cpp:761,
+        o_size_no_padding) though its format names it (_padding0 ... "required for logger"): what is missing at the end
+        is taken as zeros, as pyulog does."""
+        size = len(data) - offset if size is None else size
+        if size < self.needed:
             return None
+        if size < self.struct.size:
+            data, offset = bytes(data[offset : offset + size]).ljust(self.struct.size, b"\0"), 0
         flat = self.struct.unpack_from(data, offset)
         out: dict[str, object] = {}
         i = 0
