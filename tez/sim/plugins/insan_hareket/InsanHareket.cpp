@@ -81,6 +81,8 @@ const double kWalkCycle = 5.792;     // [s] one cycle of walk_tez.dae at its own
 const double kRunCycle = 7.875;      // [s] ... of run_tez.dae
 
 const double kHeightPeriod = 1.0; // [s] of real time: the height is told this often on /model/<name of the actor>/boy
+const double kStatusPeriod = 0.5; // [s] of real time: the box Rota is told this often (sim_ortak.STATUS_PERIOD)
+const char *const kStatusTopic = "/auto_follow/sim_durum"; // the status of the SİM row (sim_ortak.STATUS_TOPIC)
 
 // The folder the scaled copies of the person go into, each height and clone of the repository in a folder of its
 // own (CopyFolderName): the cache folder of the user (XDG), as they are made again from the files of the repository
@@ -201,6 +203,9 @@ void InsanHareket::Configure(const Entity &_entity,
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/bolum";
 		_section_publisher = _node.Advertise<gz::msgs::StringMsg>(topic);
 		gzmsg << "InsanHareket: rotanın bölümü [" << topic << "] topic'inde duyuruluyor" << std::endl;
+
+		// The box Rota of the interface: on the topic of the status of the SİM row.
+		_status_publisher = _node.Advertise<gz::msgs::StringMsg>(kStatusTopic);
 	}
 
 	// The height of the person (INSAN_BOYU), before anything draws them.
@@ -350,6 +355,7 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 	_command_speed = std::max(0.0, _msg.linear().x()); // no walking backwards
 	_command_turn_rate = _msg.angular().z();
 	_direction = false;
+	_keyboard = true;
 
 	// A command from the keyboard takes over from the route.
 	if (!_route.empty()) {
@@ -366,6 +372,8 @@ void InsanHareket::OnDirection(const gz::msgs::CmdVel2D &_msg)
 		RejectCommand("cmd_yon"); // as in OnCommand; a NaN speed would also pass the "<= 0.0" below as a speed
 		return;
 	}
+
+	_keyboard = true;
 
 	if (_msg.velocity() <= 0.0) {
 		// the key was let go: the person stops (a route that is being followed is not touched)
@@ -425,108 +433,170 @@ void InsanHareket::DirectionCommand(double _dt, double &_speed_out, double &_tur
 
 void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 {
-	// The message: the name of the route file and, if wanted, the name of the section to start from.
+	// The message: the route (its name, or its file by the full path) and, if wanted, the section to start from.
 	std::istringstream message(_msg.data());
-	std::string name;
+	std::string asked;
 	std::string section;
-	message >> name >> section;
+	message >> asked >> section;
 
-	// Find the file the way Gazebo finds the files of a model (model://...).
-	const std::string uri = _route_folder + "/" + name + ".txt";
-	const std::string path = gz::common::findFile(uri);
-	std::ifstream file(path);
+	// The route of the repository of that name, found the way Gazebo finds the files of a model (model://...); then
+	// the user's own folder (FindRoute).
+	const std::string name = RouteName(asked);
+	const std::string repo_file = name.empty() ? "" : gz::common::findFile(_route_folder + "/" + name + ".txt");
+	const char *home = std::getenv("HOME");
+	const std::string own_folder = home != nullptr && *home != '\0' ? std::string(home) + "/" + kOwnRouteFolder : "";
+	const RouteLocation where = FindRoute(asked, repo_file, own_folder);
 
-	if (path.empty() || !file) {
-		gzerr << "InsanHareket: rota dosyası [" << uri << "] bulunamadı" << std::endl;
+	if (!where.error.empty()) {
+		RefuseRoute(_msg.data(), where.error);
 		return;
 	}
 
-	// Read it: one job per line; anything after a # is a note. A file with a line that cannot be read is not
-	// started at all.
-	std::vector<RouteJob> route;
-	std::size_t first_job = 0;            // the job to start from
-	bool section_found = section.empty(); // no section asked for: start from the first line
-	std::string current_section;          // the last "bolum" line read: the jobs after it belong to it
-	std::string line;
+	std::ifstream file(where.path);
 
-	for (int number = 1; std::getline(file, line); ++number) {
-		std::istringstream text(line.substr(0, line.find('#')));
-		std::string word;
-		std::string rest;
-		RouteJob job;
-		bool ok = true;
-		bool is_job = true;
+	if (!file) {
+		RefuseRoute(_msg.data(), "rota dosyası [" + where.path + "] okunamadı");
+		return;
+	}
 
-		if (!(text >> word)) {
-			continue; // an empty line or only a note
+	// Read it (RotaDosyasi.hpp): a file with a line that cannot be read is not started at all.
+	const RouteFile read = ReadRoute(file, kRouteDefaultTurn);
+
+	if (!read.error.empty()) {
+		RefuseRoute(_msg.data(), "[" + where.path + "] " + read.error);
+		return;
+	}
+
+	std::size_t first_job = 0; // the job to start from: the first, or where the last section of that name begins
+
+	if (!section.empty()) {
+		bool found = false;
+		std::string names;
+
+		for (const auto &[title, job] : read.sections) {
+			names += (names.empty() ? "" : " ") + title;
+
+			if (title == section) {
+				first_job = job;
+				found = true;
+			}
 		}
 
-		if (word == "git") {
-			job.kind = RouteJob::Kind::Go;
-			ok = static_cast<bool>(text >> job.x >> job.y >> job.speed) && job.speed > 0.0;
-
-		} else if (word == "don") {
-			double degrees = 0.0;
-			double rate = kRouteDefaultTurn;
-			job.kind = RouteJob::Kind::Turn;
-			ok = static_cast<bool>(text >> degrees);
-
-			if (ok && !(text >> rate)) {
-				text.clear(); // no rate given
-				rate = kRouteDefaultTurn;
-			}
-
-			job.angle = degrees * M_PI / 180.0;
-			job.rate = rate * M_PI / 180.0;
-			ok = ok && rate > 0.0;
-
-		} else if (word == "bekle") {
-			job.kind = RouteJob::Kind::Wait;
-			ok = static_cast<bool>(text >> job.duration) && job.duration >= 0.0;
-
-		} else if (word == "bolum") {
-			// The name of a section: not a job, only a mark on the job that comes after it.
-			std::string title;
-			is_job = false;
-			ok = static_cast<bool>(text >> title);
-			current_section = title;
-
-			if (ok && title == section) {
-				first_job = route.size();
-				section_found = true;
-			}
-
-		} else {
-			ok = false;
-		}
-
-		if (!ok || (text >> rest)) {
-			gzerr << "InsanHareket: [" << path << "] satır " << number << " okunamadı: " << line << std::endl;
+		if (!found) {
+			RefuseRoute(_msg.data(), "[" + where.path + "] dosyasında [" + section + "] bölümü yok (bölümleri: "
+				    + (names.empty() ? std::string("yok") : names) + ")");
 			return;
 		}
-
-		if (is_job) {
-			job.section = current_section;
-			route.push_back(job);
-		}
 	}
 
-	if (!section_found) {
-		gzerr << "InsanHareket: [" << path << "] dosyasında [" << section << "] bölümü yok" << std::endl;
-		return;
+	std::vector<RouteJob> route;
+
+	for (const RouteLine &line : read.jobs) {
+		RouteJob job;
+		job.kind = line.kind == RouteLine::Kind::Go ? RouteJob::Kind::Go
+			   : line.kind == RouteLine::Kind::Turn ? RouteJob::Kind::Turn : RouteJob::Kind::Wait;
+		job.x = line.x;
+		job.y = line.y;
+		job.speed = line.speed;
+		job.angle = line.angle;
+		job.rate = line.rate;
+		job.duration = line.duration;
+		job.section = line.section;
+		job.line = line.line;
+		job.text = line.text;
+		route.push_back(job);
 	}
 
 	// Start it. If a route is being followed, this one takes its place: the person goes on from where they are, to
 	// where this one begins (BeginRoute).
 	std::lock_guard<std::mutex> lock(_command_mutex);
 	_route = route;
-	_route_name = name;
+	_route_name = where.name;
+	_route_path = where.path;
+	_route_own = where.own;
+	_keyboard = false;
+	_request = _msg.data();
+	_request_result = "started";
+	_request_reason.clear();
 	_route_new = true;
 	_route_job = first_job;
 	_route_progress = 0.0;
 	_route_arrived = false;
-	gzmsg << "InsanHareket: rota [" << path << "] başladı: " << route.size() << " rota komutunun "
+	gzmsg << "InsanHareket: rota [" << where.path << "] başladı: " << route.size() << " rota komutunun "
 	      << first_job + 1 << ".'sinden" << std::endl;
+}
+
+void InsanHareket::RefuseRoute(const std::string &_request_text, const std::string &_why)
+{
+	gzerr << "InsanHareket: " << _why << std::endl;
+	std::lock_guard<std::mutex> lock(_command_mutex);
+	_request = _request_text;
+	_request_result = "error";
+	_request_reason = _why;
+}
+
+void InsanHareket::TellStatus(double _now)
+{
+	if (!_status_publisher) {
+		return; // no routes in this world
+	}
+
+	RouteStatus status;
+	status.t_sim = _now;
+	{
+		std::lock_guard<std::mutex> lock(_command_mutex);
+
+		if (_route_job < _route.size()) {
+			const RouteJob &job = _route[_route_job];
+			status.option = _route_own ? "dosya" : _route_name;
+			status.path = _route_path;
+			status.status = "running";
+			status.command = "rota";
+			status.route = _route_name;
+			status.section = job.section;
+			status.approach = job.approach;
+
+			// just started (BeginRoute has not run yet) or on the way to where it begins: no line, no percent
+			if (!_route_new && !job.approach) {
+				status.percent = static_cast<int>(std::floor(RoutePercent()));
+				status.line = job.line;
+				status.text = job.text;
+				status.job = job.kind == RouteJob::Kind::Go ? "git" : job.kind == RouteJob::Kind::Turn ? "don" : "bekle";
+			}
+
+		} else if (_keyboard) {
+			status.option = "klavye";
+			status.status = "running";
+			status.command = "klavye";
+
+		} else {
+			status.reason = "rota yok";
+		}
+
+		if (_request_result == "error") {
+			status.status = "warning";
+			status.reason = _request_reason;
+		}
+
+		status.request = _request;
+		status.request_result = _request_result;
+		status.request_reason = _request_reason;
+	}
+
+	// The line, the section or the state changed: told at once; else twice a second.
+	const std::string told = status.option + "|" + status.status + "|" + status.section + "|" + std::to_string(status.line)
+				 + "|" + (status.approach ? "1" : "0") + "|" + status.request + "|" + status.request_result;
+	const auto now = std::chrono::steady_clock::now();
+
+	if (told == _status_told && now - _status_at < Duration(kStatusPeriod)) {
+		return;
+	}
+
+	gz::msgs::StringMsg message;
+	message.set_data(StatusJson(status));
+	_status_publisher.Publish(message);
+	_status_told = told;
+	_status_at = now;
 }
 
 void InsanHareket::BeginRoute()
@@ -825,6 +895,9 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 		_height_publisher.Publish(message);
 		_height_told_at = std::chrono::steady_clock::now();
 	}
+
+	// The box Rota, also while the simulation is paused.
+	TellStatus(std::chrono::duration<double>(_info.simTime).count());
 
 	if (_info.paused) {
 		return;
