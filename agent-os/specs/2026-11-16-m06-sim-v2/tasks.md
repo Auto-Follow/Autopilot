@@ -2346,3 +2346,26 @@ zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 
 - Vision'ın profiline `127.0.0.1:5614` eklenmeden kartın Vision slotları "yok" (Vision'ın işi; bu dalda yapılmadı).
 - Yayın gecikmesi her denemede ölçülmüyor (Varsayımlar); GstCameraSystem değişirse yeniden ölçülür (H28).
 - Arayüz (m20) bu konuyu okuyacak (ar'a not raporda); PX4 köprüsü, Takip modu ve Dron kutuları ayrı iş.
+
+## Adım 52 — PX4 köprüsü: Takip modu ve Dron kutularının içi canlı (28.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §4.9, §5.6, §5.7)
+- Pipeline'ın 7. ve 8. kutusu (Takip modu, Dron) PX4'ün içinde: Kurt'un modunun (m15) içini bugün yalnız uçuştan sonra
+  ULog'dan görüyoruz. Tasarım simde ULog'un MAVLink üstünden canlı akışını (yol B) seçti, önce yarım günlük bir deneme
+  kapısıyla. kp'nin kapısı (28.11, `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor.md`): B çalışıyor
+  (`auto_follow_status` saniyede 50, dosya ULog'uyla birebir; RTF farkı yok; kopan parça < %0,01; hızlı okumayla köprü
+  işlemcisi %5,4), dört koşulla: STOP → ACCEPTED → START sırası ve geri çekilme, akış kalkıştan önce ve her başlangıç
+  olay olarak, soketten `struct` ile okuma, iki denemede tutmazsa tek mesajlık `px4-listener` (yol C).
+
+**Plan** (gereksinim 14; yerel dal `deney/m06-px4-kopru`, `f01675b9cd`'nin üstünde; her harf bir commit, testler önce)
+- 52a: spec (gereksinim 14; Varsayımlar: köprünün mesajı, istek kanalı, olay satırları; H25, H27) ve bu plan.
+- 52b: `.post` (tek ek MAVLink bağlantısı) ve `kur.sh`'ın onu yalnız derlemenin airframe klasörüne bağlaması; test.
+- 52c: `ulog_akisi.py` (MAVLink çerçeveleri, parçaların birleştirilmesi, ULog iletileri, konuların çözülmesi) ve
+  testleri (sahte ULog: başlık + veri, sıra boşluğu, yeniden yakalama, iç içe biçim, parametreler).
+- 52d: `px4_kopru.py` ve `sim_px4_kopru`: sıra ve geri çekilme, yol C, Kurt'un alanlarının adımlara eşlemesi,
+  metrikler, arayüze mesaj (5613), istek kanalı (5612), olaylar; testleri (sahte PX4).
+- 52e: `ozet`: PX4 ULog'undaki delikler ve köprünün olaylarıyla nedenleri; test.
+- 52f: kısa başsız sim denemesi (Kurt'un modlu birleşik ağacın ikilisi, `takip_testi`, AUTO FOLLOW, `sim_yon_paylas`,
+  Follow Target isteği, `sim_kayit`'in kaydediciyi yeniden başlatması): mesaj hızı, `auto_follow_status` Hz, köprünün
+  işlemcisi, RTF (iç içe A/B, `uptime`), dosya ULog'unun delikleri; bu bölümün "Ne görüldü"sü, Kabul ölçütleri,
+  TEZ_README.

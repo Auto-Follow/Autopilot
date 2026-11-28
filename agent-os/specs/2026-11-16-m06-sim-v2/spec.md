@@ -386,6 +386,97 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   **Dünya ve insan**: insanın boyu `/model/insan/boy`'dan (zaten var).
 - Testler önce yazılır (sahte sim, `sahte.py`); katalog ↔ kod uyumu `test_bloklar.py`'de.
 
+**14. PX4 köprüsü: Takip modu ve Dron kutularının içi canlı** (Adım 52; karar K12, tasarım §4.9, §5.6, §5.7; kp'nin
+deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor.md`: "B, dört koşulla")
+- Amaç: pipeline'ın 7. ve 8. kutusu (Takip modu, Dron) simde canlı: Kurt'un modunun (m15) her çevrimde yazdığı
+  `auto_follow_status`'un bütün alanları dört adımına ve durum makinesine ayrılmış, Follow Target'ın konuları, dronun
+  eğimi, açısal hızı, istenen ve ölçülen hızı, son 30 sim-sn'nin metrikleri. Kaynak PX4'ün kendi ULog'unun MAVLink
+  üstünden canlı akışıdır (yol B; `MAV_CMD_LOGGING_START`, PX4'ün `Tools/mavlink_ulog_streaming.py`'sinin yolu); Kurt'un
+  koduna ve kilitli PX4 dosyalarına dokunulmaz. Gerçek uçuşta yok (telsiz ~5 KB/sn, akış ~300 KB/sn): orada tasarım
+  §5.6'nın A + D'si (standart mesajlar canlı, ULog uçuştan sonra) değişmeden geçerli.
+- **Bağlantı (`.post`).** `tez/sim/airframes/22001_gz_x500_kamera_35.post` tek satır:
+  `mavlink start -u $((14560+px4_instance)) -r 4000000 -m minimal -o $((24560+px4_instance))`. PX4 `rcS` onu
+  `px4-rc.mavlink`'ten sonra, kaydediciden önce okur (`rcS:360-372`); adında nokta olan dosyayı airframe saymaz
+  (`rcS:223`). `-r 4000000`: `LOGGING_START` en az 5000 B/sn ister (`mavlink_receiver.cpp:735`); `-m minimal`: kalp
+  atışı, ATTITUDE 10/sn ve birkaç yavaş mesaj; `-f` yok (bu bağlantıdan başka bağlantıya iletme yok), `-x` (FTP) yok;
+  köprü kalp atışı yollamaz (yer istasyonu sayılmaz, K11). Portlar: PX4 14560 + örnek dinler, 24560 + örnek'e yollar
+  (QGC 14550, `sim_yon_paylas` 14540, yük 14030, GCS yereli 18570 ile çakışmaz). Bu bağlantının tek sahibi köprüdür:
+  PX4 bir UDP bağlantısının karşı adresini ona ilk yazana bağlar (`mavlink_receiver.cpp:3203-3216`); arayüz MAVLink
+  açmaz (H27).
+- **`kur.sh`** `.post`'u yalnız derlemenin airframe klasörüne bağlar (`build/px4_sitl_default/etc/init.d-posix/
+  airframes/`, PX4'ün açılırken baktığı yer), PX4'ün `ROMFS/.../airframes/`'ına bağlamaz: gz köprüsünün CMake'i oradaki
+  `*_gz_*` dosyalarından make hedefi üretir (`gz_bridge/CMakeLists.txt:41, 97-99`) ve `.post`'tan
+  `gz_x500_kamera_35.post_duz_alan` gibi sahte hedefler çıkardı. Test.
+- **Program:** `tez/sim/px4_kopru.py` (bağlantı, sıra, eşleme, mesaj, istek, olaylar) + `tez/sim/ulog_akisi.py` (saf
+  standart kütüphane: MAVLink çerçeveleri, parçaların birleştirilmesi, ULog iletileri, konuların çözülmesi), kısa
+  komut **`sim_px4_kopru`** (`python3`, `sim_yon_paylas` gibi: pymavlink ve Gazebo'nun Python modülleri sistemde).
+  Ad: terim "PX4 köprüsü" (K13 listesinde Türkçe kalanlardan), bütün komutlarımız gibi `sim_` önekli ve alt çizgili;
+  yalnız "köprü" denmedi, çünkü simde PX4'ün kendi Gazebo köprüsü (`gz_bridge`) de var.
+- **Davranış: kp'nin dört koşulu.**
+  1. *Sıra.* PX4'ün kalp atışı ve saati (bağlantıdaki ATTITUDE'un `time_boot_ms`'i) gelince `LOGGING_STOP`;
+     `COMMAND_ACK` ACCEPTED gelene kadar beklenir (IN_PROGRESS: eski bir akışın son parçaları, onaylanır; 5 sn yanıt
+     yoksa yine devam), sonra `LOGGING_START`. Her `LOGGING_DATA_ACKED`'e hemen `LOGGING_ACK`. Kapanışta
+     `LOGGING_STOP` (en çok 1 sn yanıtı beklenir). Gerekçe: STOP bitmeden gelen START kaybolur ve kaydedici 2,5 sn
+     takılır (kp F1: 63 sn'lik ULog'un 47 sn'si delik; düzeltilmiş sırayla G1'de 3,8 sn).
+  2. *Zaman.* Akış PX4 konuşur konuşmaz istenir (kalkıştan önce; airframe'in `SDLOG_MODE 0`'ı ile dosya ULog'u ancak
+     arm'da açıldığından uçuşun ULog'una delik düşmez, kp M1). Akış sürerken 5 sim-sn parça gelmezse (kaydedici yeniden
+     başladı: `sim_kayit`) yeniden istenir. Bir deneme tutmazsa (START ACCEPTED değil ya da 10 sim-sn içinde veri
+     parçası yok) 10, 20, 40, 40 … sim-sn beklenir. PX4'ten 3 sn (duvar) hiç mesaj gelmezse (sim duraklatıldı ya da PX4
+     kapandı) deneme yapılmaz; PX4'ün saati geri giderse (PX4 yeniden açıldı) baştan. Süreler PX4'ün saatiyle (SITL'de
+     sim saati): yavaş ya da duraklatılmış sim yeniden istemeyi tetiklemez; kaydedicinin kendi beklemesi de bu saatle.
+     Her akış başlangıcı ve durması sim saatiyle olay olarak yazılır (aşağıda).
+  3. *Okuma.* Köprü UDP soketini kendisi okur; parçalar `struct` ile açılır (`ulog_akisi.frames`), öbür çerçeveler
+     pymavlink'le (kp H1: işlemci %10,7 → %5,4).
+  4. *Geri dönüş (yol C).* Üst üste iki deneme tutmazsa `px4-listener auto_follow_status` tek mesajlık çağrıyla (`-n`
+     yok: çok mesajlı biçimi başsız PX4'te bir çekirdeği yiyip hiç yazmıyor, kp C1) 0,2 sn arayla (saniyede ~4,7);
+     kutular `warning`, "canlı akış yok". B denemeleri 40 sn arayla sürer; tutunca C durur.
+- **Çözülen konular** (yalnız bunlar, örnek 0; biçimleri ULog'un kendi "F" iletilerinden, Kurt'un depo dosyasına
+  bağımlılık yok): `auto_follow_status` (bütün alanları), `vehicle_attitude` (q), `vehicle_angular_velocity` (xyz),
+  `vehicle_local_position` (vx, vy, vz), `trajectory_setpoint` (velocity), `vehicle_status` (nav_state,
+  arming_state), `follow_target`, `follow_target_estimator`, `follow_target_status` (bütün alanları); ve kartlardaki
+  PX4 parametrelerinin değerleri (ULog'un "P" iletileri: başlıkta hepsi, uçarken değişen). Bu üç konu tasarımın
+  listesine eklendi: ölçülen hız (Dron kartı), açısal hız (en büyük açısal hız, g1'in hesabı), uçuş modu.
+- **Takip modu kartı için eşleme** (`px4_kopru.STEPS`; Kurt'un mesajındaki adlarla, onun koduna yazmadan):
+
+  | adım (tasarım §4.9) | `auto_follow_status` alanları |
+  |---|---|
+  | `check` (1 · denetle) | `los_timestamp`, `los_frd`, `los_age`, `los_seq`, `los_target`, `check_result`, `accept_count`, `reject_*_count` (8), `no_target_count`, `latency` |
+  | `geometry` (2 · geometri) | `los_ned`, `depression`, `height_diff`, `range_meas`, `target_meas_ned` |
+  | `filter` (3 · süzgeç) | `target_est_ned`, `target_vel_ned`, `filter_updated` |
+  | `guidance` (4 · yönlendirme) | `range_est`, `range_desired`, `vel_cmd_law`, `vel_cmd`, `yaw_cmd`, `yaw_frozen`, `alt_hold_z` |
+  | `state_machine` (durum makinesi) | `mode_nav_state`, `mode_active`, `state`, `time_since_valid`, `lost_time`, `hold_request_count` |
+
+  `state` ve `check_result`'ın adları (`STATE_TAKIP`, `CHECK_AGE` …) onun mesajındaki sabitlerden. Tabloda olmayan bir
+  alan `other`'a düşer (Kurt yeni alan eklerse kaybolmaz). Test, tabloyu onun `AutoFollowStatus.msg`'siyle
+  karşılaştırır (depoda yoksa `TEZ_AUTO_FOLLOW_MSG` ile gösterilen dosyayla; ikisi de yoksa atlanır).
+- **Arayüze mesaj** (şema "Varsayımlar"da): UDP `127.0.0.1:5613` (`--arayuz`), tek satır JSON; SİM kutularının durum
+  mesajının zarfı ve slot anahtarları (gereksinim 13; dört Türkçe alan adı), bir mesaj bir slot: `takip_modu` ve `dron`,
+  her biri saniyede 10. Metrikler son 30 sim-sn, saniyede 2 hesaplanır; adları katalogdaki gibi
+  (`takip_modu.yaml`, `dron.yaml`; test):
+  - Takip modu: `in_view_share` (takip modu açıkken insanın en az yarısı görüntüde, %; ground truth:
+    `sim_kutu_paylas`'ın `/model/insan/kutu`'sundaki görünen pay), `lost_count` (TAKIP → KAYIP_BEKLE geçişi; g1'in
+    "kayıp geçişi"), `lost_max_s`, `range_err_m` (TAKIP'te `range_est` − ground truth yatay uzaklığı, ortanca; ground
+    truth Gazebo'nun `pose/info`'sundan, `gercek_degerler.csv`'nin `ground_distance`'ı gibi), `tilt_max_deg` (g1:
+    gövdenin z ekseniyle düşey arasındaki açı), `rate_max_dps` (g1: `vehicle_angular_velocity`'nin büyüklüğü),
+    `hold_count`.
+  - Dron: `vel_err_median` (istenen ↔ ölçülen yatay hızın farkının büyüklüğü, ortanca), `tilt_max_deg`.
+  Ground truth gelmiyorsa (sim_kutu_paylas kapalı) ground truth'lu metrikler `null`, `gercek` false. Kartın grafiği
+  için Takip modu mesajı son mesajdan beri `auto_follow_status`'un her örneğini (saniyede 50) kısa diziler olarak
+  taşır: 0,06 sn'lik bir fren de görünür; arayüz son 10 sn'yi kendisi biriktirir.
+- **İstek kanalı:** UDP `127.0.0.1:5612` (`--istek-kapisi`): `{"request": "mode", "mode": "follow_target"}` →
+  köprünün bağlantısından `MAV_CMD_DO_SET_MODE` (1, 4, 8); cevap isteği yollayan adrese, PX4'ün `COMMAND_ACK`'inden
+  sonra (3 sn'de gelmezse `no_answer`). Yalnız Follow Target: AUTO FOLLOW ve Hold `px4-commander`'la kalır (m20 spec).
+- **Olaylar:** terminale ve kayıt sürüyorsa (`~/auto_follow_kayitlar/denemeler/aktif`) kaydın `olaylar.txt`'sine
+  (`deneme_klasoru.add_events`: ekleme kipi, `flock`, tek satır; kaynak `kopru`): akış başladı (sim saati = PX4'ün akışa
+  yazdığı başlangıç; notunda dosya ULog'undaki deliğin aralığı), kesildi, istenemedi, yol C / yol B, durduruldu, Follow
+  Target isteği ve cevabı.
+- **`ozet`:** PX4 ULog'undaki delikleri (`vehicle_local_position`'da ≥ 0,3 sn ara) gösterir; köprünün olayına denk
+  geleni "delik (köprü akışı başladı)" ya da "delik (köprü akışı durdu)", öbürleri "delik (nedeni bilinmiyor)"
+  (`ozet.json` `px4.ulog_delikleri`, `ozet.txt`'de bir satır). Ölçümler değişmez.
+- Testler önce (Kurt'un modülü olmadan): sahte ULog parçaları (başlık + veri, sıra boşluğu, yeniden yakalama, yeniden
+  başlama, ACK zaman aşımı), sıra ve geri çekilme, yol C'ye düşme ve dönüş, eşleme, metrikler, mesaj boyutu, istek,
+  olaylar, `ozet`'in delikleri, `kur.sh`'ın `.post`'u.
+
 ## Kabul ölçütleri
 
 Ölçülen değerler `tasks.md`'deki adımlardandır; geçerli olan en son adımdaki sayıdır.
@@ -536,6 +627,56 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   `msg_hz`, `frames_without_box`, `empty_share`, `target_share`. `kayit`: `output {recording, folder, video,
   duration_s, wall_s, files {<dosya adı>: MB | null}, rtf}`; metrikler `size_mb`, `duration_s`, `files_ok`. Okuyan
   (arayüz) her slotun son mesajını tutar; 2 sn mesaj gelmezse kutu "bilgi yok" (gri): betik çalışmıyor.
+- **PX4 köprüsünün mesajı, sürüm 1** (gereksinim 14; **H23** ile aynı yere taşınır). UDP `127.0.0.1:5613`, bir
+  datagram bir slot, tek satır JSON (UTF-8, ≤ 4 KB; NaN'lar `null`). Zarf ve gövde SİM kutularının mesajıyla aynı
+  anahtarlar (`surum` 1, `program` `sim_px4_kopru`, `t_sim` = PX4'ün son bilinen saati [s] (SITL'de sim saati), `slot`,
+  `option`, `name` `px4_kopru.py`, `status`, `reason`, `hz`, `ms` `null`, `input`, `output`, `ayarlar`, `metrikler`,
+  `gercek`). `status`: `running` (akış geliyor), `warning` (yol C ya da Kurt'un konusu yok), `no_data` (PX4 bekleniyor,
+  akış başlıyor), `stopped` (PX4 3 sn'dir susuyor), `off` (köprü kapanıyor). `hz`: slotun ana konusunun son 2 sn'de
+  saniyedeki örneği (`auto_follow_status`, `vehicle_local_position`). `option`: o anki uçuş modu kataloğun seçeneği
+  olarak (`auto_follow` = nav_state Kurt'un `mode_nav_state`'i ya da 23, `follow_target` = 19, `hold` = 4; başka bir
+  modda `yok`, adı `output.mode`'da). `ayarlar`: o seçeneğin kartındaki PX4 parametrelerinin ULog'daki değerleri
+  (Dron'da `dron.yaml`'ınkiler). Takip modu (sayılar örnek, kısaltılmış):
+  ```json
+  {"surum": 1, "program": "sim_px4_kopru", "t_sim": 152.36, "slot": "takip_modu", "option": "auto_follow",
+   "name": "px4_kopru.py", "status": "running", "reason": null, "hz": 50.0, "ms": null,
+   "input": {"los_seq": 3381, "los_age": 16.0, "los_target": true},
+   "output": {"source": "ulog_akisi", "mode": "AUTO FOLLOW", "nav_state": 23, "armed": true,
+     "auto_follow": {"state_name": "STATE_TAKIP", "check_name": "CHECK_OK",
+       "check": {"check_result": 0, "accept_count": 3301, "no_target_count": 52, "latency": 20.0, "...": "..."},
+       "geometry": {"depression": 0.571, "height_diff": 8.37, "range_meas": 11.9, "...": "..."},
+       "filter": {"target_est_ned": [41.2, 13.0], "target_vel_ned": [1.4, 0.1], "filter_updated": true},
+       "guidance": {"range_est": 11.8, "range_desired": 11.9, "vel_cmd": [1.38, 0.12], "yaw_frozen": false, "...": "..."},
+       "state_machine": {"mode_active": true, "state": 1, "lost_time": 0.0, "hold_request_count": 0, "...": "..."},
+       "other": {}},
+     "follow_target": null,
+     "series": {"t": [152.28, 152.30, 152.32, 152.34, 152.36], "speed_cmd": [1.39, 1.39, 1.38, 1.38, 1.38],
+                "tilt_deg": [6.1, 6.1, 6.0, 6.0, 6.0], "state": [1, 1, 1, 1, 1]},
+     "last_request": null},
+   "ayarlar": {"AF_VEL_MAX": 5.0, "AF_K_FF": 1.0, "AF_TRK_ANG": 35.0, "...": "..."},
+   "metrikler": {"window_s": 30, "in_view_share": 96.4, "lost_count": 2, "lost_max_s": 0.18, "range_err_m": -0.31,
+                 "tilt_max_deg": 14.2, "rate_max_dps": 88.0, "hold_count": 0}, "gercek": true}
+  ```
+  `output.follow_target` Follow Target'ın konuları akışta varken `{"target": {...}, "estimator": {...}, "status":
+  {...}}` (alanlar PX4'ün adlarıyla), yoksa `null`. `output.series`: son mesajdan beri gelen her `auto_follow_status`
+  örneğinin sim saati, istenen yatay hızı [m/s], o anın eğimi [°] ve durumu. Dron: `input {vel_sp [m/s, NED] | null}`
+  (`trajectory_setpoint`), `output {source, mode, nav_state, armed, vel [m/s, NED], speed_sp, speed, tilt_deg,
+  rate_dps}`, metrikler `vel_err_median`, `tilt_max_deg`. Birimler: Kurt'un alanları onun birimleriyle (açılar
+  radyan, uzaklık m, gecikme ms), eksen NED; türetilenler (eğim, açısal hız) derece. Okuyan (arayüz) her slotun son
+  mesajını tutar; 1 sn mesaj gelmezse "köprü çalışmıyor" (gri). Yol C'de `output.source` `px4_listener`, `ayarlar` boş,
+  Follow Target'ın konuları ve `trajectory_setpoint` yok; eğim ve açısal hız bağlantının ATTITUDE'undan, ölçülen hız
+  GLOBAL_POSITION_INT'ten.
+- **Köprünün istek kanalı.** UDP `127.0.0.1:5612`, tek satır JSON. İstek `{"request": "mode", "mode":
+  "follow_target"}`; cevap isteği yollayan adrese `{"request": "mode", "mode": "follow_target", "result": "accepted" |
+  "rejected" | "no_answer" | "no_link" | "unsupported", "reason": <Türkçe> | null, "t_sim": ...}` (ACK'in sonucu:
+  0 → accepted, öbürleri rejected; PX4 bağlantısı yoksa no_link). Son istek ve cevabı Takip modu mesajında
+  `output.last_request`. Portlar Vision'ın 5610 (durum) / 5611 (ayar) ve `sim_kayit`'in 5614'üyle çakışmaz; m20'nin
+  "öneri 5613"ü.
+- **Köprünün olay satırları** (`olaylar.txt`, kaynak `kopru`; `t_sim` PX4'ün saati): `ULog akışı başladı` (not:
+  `PX4'ün ULog dosyasında delik <başı>–<sonu> s (<süre> s); başlık <n> parça`), `ULog akışı kesildi` (`<s> s parça
+  yok; yeniden isteniyor`), `ULog akışı istenemedi` (nedeni), `yol C: canlı akış yok` / `yol B: canlı akış yeniden
+  var`, `ULog akışı durduruldu` (`LOGGING_STOP; PX4'ün ULog dosyasında ~0,2 s delik`), `istek: Follow Target`
+  (cevabı). `ozet` deliği notun sayılarından değil, ULog'un kendisinden ölçer; olay yalnız nedenini söyler.
 - **Yayın gecikmesi deneme başına ölçülmüyor.** Ölçmek için yayın karesini aynı anın Gazebo karesiyle eşlemek gerekir
   (k2'nin yöntemi: iki video, en benzer kare); kayıt sırasında Gazebo'nun 9 MB'lık karelerini almak simi yavaşlatır.
   Bu yüzden kart k2'nin aynı yayın yolundaki ölçümünü yazar ve kaynağını söyler (`saat.yayin_gecikmesi_kaynagi`).
@@ -665,8 +806,15 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
   mü); m06'nın kataloğundaki üç ek (`row`, `params`, `swap` değerleri) o gün oraya yazılır (gereksinim 12).
   SİM kutularının durum mesajı (`/auto_follow/sim_durum`, gereksinim 13) da aynı yere.
 - Vision'ın profiline `sim_kayit`'in durum adresi (`127.0.0.1:5614`) eklensin mi (gereksinim 13; Vision'ın işi).
+- **H27**: simde airframe'in `.post`'unda tek ek MAVLink bağlantısı, sahibi PX4 köprüsü (gereksinim 14);
+  köprünün portları (5613 durum, 5612 istek) öneri; mesajının şeması H23 ile aynı yere.
 
 **Yusuf Kurt'a bildirilecekler** (m15; onun kodu, bu dalda değişmez)
+- **H25**: simde ULog akışıyla `auto_follow_status`'un bütün alanları saniyede 50 canlı geliyor (gereksinim 14;
+  modunda değişiklik gerekmedi). Gerçek uçuşta telsizden canlı görmek isterse birkaç alanı (durum, uzaklık tahmini,
+  hız isteği, kayıp sayacı) PX4'ün standart `DEBUG_VECT` / `NAMED_VALUE_FLOAT`'ıyla saniyede birkaç kez yayınlamak
+  yeterli (konu akışın yalnız %2,9'u); karar ve kod onun. Takip modu kartının adım eşlemesi (`px4_kopru.STEPS`) ona
+  okutulur.
 - `AF_TRK_ANG 35`, `AF_VEL_MAX 5`, `AF_K_FF 1` ayarıyla iki denemenin ikisinde de `donus` → `slalom`
   geçişinde Hold: insan 3,5 m/s ile drona doğru koşunca görüntünün altından çıkıyor (uzaklık 3,6–4,6 m), 1 sn "hedef
   yok" → Hold.
