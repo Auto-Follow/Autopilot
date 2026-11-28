@@ -188,7 +188,8 @@ def test_the_label_of_the_side_by_side_video_is_the_route_clock_from_where_it_be
     command = karsilastir.side_by_side_writer(["a", "b"], [640, 640], -4.56, dk.ROOT / "y.mp4")
     graph = command[command.index("-vf") + 1]
     assert graph.count("drawtext") == 2 and "x=10:" in graph and "x=650:" in graph
-    assert "floor(t-4.560)" in graph and "t_rota" in graph
+    # a millisecond more: the frame of t_rota 2 s must not say 1 for a rounding of the start (seen on yan_yana_kare)
+    assert "floor(t-4.560+0.001)" in graph and "t_rota" in graph
     assert command[command.index("-s") + 1] == "1280x360" and command[command.index("-framerate") + 1] == "30"
 
 

@@ -216,5 +216,6 @@ def test_a_stream_video_has_no_copies_counted_not_none_of_them(tmp_path):
     assert camera["kopya_kare"] is None and camera["kopya_yuzde"] is None and "kopya kare yok" in camera["kopya_notu"]
     assert camera["kare_hizi_sim_hz"] == pytest.approx(30.0) and camera["eksik_kare"] == 2
     text = ozet.text_report(s)
-    assert "kopya kare yok (yayın: GstCameraSystem kare tekrarlamaz; ölçülmez), Gazebo'nun karesine göre eksik 2" in text
+    said = "kopya kare yok (yayın: GstCameraSystem kare tekrarlamaz; ölçülmez), Gazebo'nun karesine göre eksik 2"
+    assert said in text
     assert "%0" not in text.split("Kamera videosu")[1].split("\n")[0]

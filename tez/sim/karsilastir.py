@@ -498,7 +498,7 @@ def side_by_side_writer(labels: list[str], widths: list[int], begin: float, path
         for label, width in zip(labels, widths, strict=True):
             texts.append(
                 f"drawtext=fontfile={FONT}:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6"
-                f":x={x + 10}:y=10:text='{dk.clean_name(label)}   t_rota %{{eif\\:floor(t{begin:+.3f})\\:d}} s'"
+                f":x={x + 10}:y=10:text='{dk.clean_name(label)}   t_rota %{{eif\\:floor(t{begin:+.3f}+0.001)\\:d}} s'"
             )
             x += width
     return [
