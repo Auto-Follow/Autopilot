@@ -2530,6 +2530,12 @@ kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu d
   (`kayit.restart_if_appeared`), köprü onu `logger on`'suz çağırır (SDLOG_MODE neyse o). `logger_topics.txt`
   seçilmedi (bütün varsayılan listeyi değiştirir). 3 test: kayıt yokken bir kez, `sim_kayit` sürerken hiç, Follow
   Target dışında hiç.
+- 53v (köprü denemesinde bulundu): 53t'den sonra da `output.follow_target` boştu. PX4'ün kaydedicisi konuyu sondaki
+  dolgusu olmadan yazar (`logger.cpp:761`, `o_size_no_padding`), biçim dolguyu adıyla taşır; `ulog_akisi.Decoder`
+  biçimden kısa mesajı reddediyordu. Artık son çözülen alana dek uzanan mesaj çözülür. Gerçek ULog'lar akış gibi
+  verilince (eski / yeni / pyulog): `vehicle_attitude` 0 / 65012 / 65012, `vehicle_status` 0 / 525 / 525, Follow
+  Target'ın konuları 0 / 78–184 / aynı; `auto_follow_status` 13032 ve `trajectory_setpoint` 1305 her üçünde aynı
+  (kb'nin 50/sn ve istenen hız eşitliği etkilenmedi; eğim MAVLink ATTITUDE'undan 10/sn gelmişti).
 
 **Benim tespitlerim ve kararlar**
 - rv'nin Y1 mekanizması yanlış, bulgu doğru: GstCameraSystem'in `videorate`'i drop-only (en çok 30 kare/duvar-sn) ve
@@ -2569,7 +2575,7 @@ kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu d
     `calisti_sim_s`'i [242,6, 309,9].
   - Y1, iki RTF yan yana (rota boyunca 4917 kare): etiket hatası eski 1,69 / 1,68 sn, yeni 0,06 / 0,05 sn; iki yarının
     anı arası eski 0,08 sn (ikisi de aynı %1 kayıyor), yeni 0,06 sn.
-- Testler 436 (Adım 53: +24), 2'si atlanır (Kurt'un dosyaları yok); `ruff check`, `ruff format --check`,
+- Testler 437 (Adım 53: +25), 2'si atlanır (Kurt'un dosyaları yok); `ruff check`, `ruff format --check`,
   `shellcheck`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz.
 
 **Açık**

@@ -452,7 +452,9 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
      görülmemişti). Köprü akışın ortasında başka başlangıç zamanlı bir dosya başlığı görünce ayrıştırmayı baştan kurar
      (yeni biçimler, konular, parametreler), bir şey istemez, başlangıcı olay olarak yazar.
   3. *Okuma.* Köprü UDP soketini kendisi okur; parçalar `struct` ile açılır (`ulog_akisi.frames`), öbür çerçeveler
-     pymavlink'le (kp H1: işlemci %10,7 → %5,4).
+     pymavlink'le (kp H1: işlemci %10,7 → %5,4). PX4'ün kaydedicisi bir konuyu sondaki dolgusu olmadan yazar
+     (`logger.cpp:761`); çözücü son çözülen alana dek uzanan mesajı alır, eksik sonu sıfır sayar (Adım 53v; önceden
+     `vehicle_attitude`, `vehicle_status` ve Follow Target'ın konuları akıştan hiç çözülmüyordu).
   4. *Geri dönüş (yol C).* Üst üste iki deneme tutmazsa `px4-listener auto_follow_status` tek mesajlık çağrıyla (`-n`
      yok: çok mesajlı biçimi headless PX4'te bir çekirdeği yiyip hiç yazmıyor, kp C1) 0,2 sn arayla (saniyede ~4,7);
      kutular `warning`, "canlı akış yok". B denemeleri 40 sn arayla sürer; tutunca C durur.
