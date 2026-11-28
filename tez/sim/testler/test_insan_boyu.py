@@ -161,12 +161,17 @@ def test_a_file_without_a_unit_is_not_copied(driver: Path, tmp_path: Path, text:
     assert not (tmp_path / "out.dae").exists()
 
 
-def test_each_height_and_each_clone_has_a_folder_of_its_own(driver: Path) -> None:
+def test_each_height_and_each_clone_has_a_folder_of_its_own(driver: Path, tmp_path: Path) -> None:
     def folder(height: str, *sources: str) -> str:
         return run(driver, "folder", height, *sources).stdout.strip()
 
-    here = [str(MESHES / name) for name in ("walk.dae", "stand_tez.dae", "walk_tez.dae", "run_tez.dae")]
-    other_clone = [path.replace("/Autopilot", "/Autopilot-baska") for path in here]
+    names = ("walk.dae", "stand_tez.dae", "walk_tez.dae", "run_tez.dae")
+    here = [str(MESHES / name) for name in names]
+    # another clone: its files at another path, whatever this clone's folder is called (rv's D6: a path without
+    # "/Autopilot" in it made the two the same)
+    other_clone = [
+        str(tmp_path / "baska_klon" / "tez" / "sim" / "models" / "insan" / "meshes" / name) for name in names
+    ]
     name = folder("1.85", *here)
     assert name.startswith("1850_") and len(name) == 5 + 16
     assert folder("1.85", *here) == name  # the same every time
