@@ -8,7 +8,8 @@ Made from the k1 prototype (24.11.2026).
     karsilastir ft_yavas ft_hizli    # by name (the newest of that name), folder name or path
 
 The first trial is the reference: Δ = other − first. ozet.py is run on every trial first. Output (default
-~/auto_follow_kayitlar/karsilastirmalar/<ad1>__<ad2>/): karsilastirma.txt, zaman.png, bolumler.png, rapor.html,
+~/auto_follow_kayitlar/karsilastirmalar/<folder1>__<folder2>/, the trial folders' names; what an earlier run wrote
+there is written again or deleted): karsilastirma.txt, zaman.png, bolumler.png, rapor.html,
 rapor.pdf, karsilastirma.csv (every measurement side by side), plotjuggler_karsilastir.xml (opens both trials' tables
 in PlotJuggler: PlotJuggler-3.17.2-x86_64.AppImage -n -l plotjuggler_karsilastir.xml), yan_yana.mp4 and
 yan_yana_kare.png (one frame of it).
@@ -17,6 +18,7 @@ yan_yana_kare.png (one frame of it).
 import argparse
 import base64
 import contextlib
+import hashlib
 import html
 import os
 import shutil
@@ -44,6 +46,10 @@ VIDEO_HEIGHT = 360  # [px] of each video in the side-by-side one (16:9 -> 640 x 
 VIDEO_FPS = ozet.VIDEO_FPS  # frames a second of kamera.mkv (of its video time) and of yan_yana.mp4 (of sim time)
 TOLERANCE = 1e-6  # [s] a picture of this little after a moment is of the moment (times written to the millisecond)
 PLOTJUGGLER = "~/Applications/PlotJuggler-3.17.2-x86_64.AppImage"  # tez/env/VERSIONS.md
+OUTPUTS = (  # the files a comparison writes into its folder
+    "karsilastirma.txt", "zaman.png", "bolumler.png", "rapor.html", "rapor.pdf", "karsilastirma.csv",
+    "plotjuggler_karsilastir.xml", "yan_yana.mp4", "yan_yana_kare.png",
+)  # fmt: skip
 
 # (where, key, label, unit, decimals, better) — where: "genel" (ground truth), "px4", "algilama" or "af_los" (the
 # Vision chain); better: "az" | "cok" | None
@@ -629,8 +635,8 @@ def block_name(card: dict[str, Any], block: str) -> str:
     return str(entry.get("ad", "–")) if isinstance(entry, dict) else (str(entry) if entry else "–")
 
 
-def html_report(summaries: list[dict[str, Any]], verdict_lines: list[str], out: Path) -> str:
-    """rapor.html: one A4 page."""
+def html_report(summaries: list[dict[str, Any]], verdict_lines: list[str], out: Path, still: Path | None) -> str:
+    """rapor.html: one A4 page; still: the frame of the side-by-side video made by this run, or None."""
     names = [s["deneme"] for s in summaries]
     head = "".join(
         f'<th><span class=dot style="background:{COLORS[i]}"></span>{html.escape(n)}</th>' for i, n in enumerate(names)
@@ -661,8 +667,8 @@ def html_report(summaries: list[dict[str, Any]], verdict_lines: list[str], out: 
     )
     rows["px4"].append(f"<tr class=set><th>Farklı ayarlar</th>{settings}<td></td></tr>")
     height = (same.get("sim") or {}).get("insan_boyu_m")
-    still = out / "yan_yana_kare.png"
-    picture = f'<img src="{img(still)}" alt="Yan yana video karesi" style="margin-top:1mm">' if still.is_file() else ""
+    shown = still is not None and still.is_file()
+    picture = f'<img src="{img(still)}" alt="Yan yana video karesi" style="margin-top:1mm">' if shown else ""
     return f"""<!doctype html><html lang="tr"><head><meta charset="utf-8">
 <title>Deneme karşılaştırması</title>
 <style>
@@ -728,6 +734,17 @@ def to_pdf(html_path: Path, pdf_path: Path) -> bool:
     return done.returncode == 0 and pdf_path.is_file()
 
 
+def output_name(folders: list[Path]) -> str:
+    """The name of the output folder: the trial folders' names (with their dates and times, so that two pairs of
+    trials of one name, as sim_kayit's default "deneme", never share a folder); shortened with a hash of the whole
+    if it would be too long for a folder name."""
+    name = "__".join(f.name for f in folders)
+    if len(name.encode()) <= 200:
+        return name
+    digest = hashlib.sha1(name.encode()).hexdigest()[:10]
+    return "__".join(f.name[:19] for f in folders) + "_" + digest
+
+
 def find_folders(names: list[str], root: Path) -> list[Path]:
     """The trial folders the command was given (by name, folder name or path), or the two newest."""
     if not names:
@@ -747,7 +764,7 @@ def main() -> int:
         "denemeler", nargs="*", help="deneme adları, klasör adları ya da yolları (verilmezse en yeni iki)"
     )
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
-    parser.add_argument("--cikti", type=Path, help=f"çıktı klasörü (varsayılan {dk.COMPARISONS}/<ad1>__<ad2>)")
+    parser.add_argument("--cikti", type=Path, help=f"çıktı klasörü (varsayılan {dk.COMPARISONS}/<klasör1>__<klasör2>)")
     parser.add_argument("--pdf-yok", action="store_true", help="PDF üretme (yalnız HTML)")
     parser.add_argument("--video-yok", action="store_true", help="yan yana video üretme")
     arguments = parser.parse_args()
@@ -767,8 +784,10 @@ def main() -> int:
         return 1
     trials = [ozet.read_trial(f, with_ulog=True) for f in folders]
     tables = [ozet.merged_table(t) for t in trials]
-    out = arguments.cikti or dk.COMPARISONS / "__".join(dk.clean_name(s["deneme"]) for s in summaries)
+    out = arguments.cikti or dk.COMPARISONS / output_name(folders)
     out.mkdir(parents=True, exist_ok=True)
+    for name in OUTPUTS:  # what an earlier comparison into this folder made: never shown as this one's
+        (out / name).unlink(missing_ok=True)
     style()
     plot_time(summaries, tables, out / "zaman.png")
     plot_sections(summaries, trials, out / "bolumler.png")
@@ -781,7 +800,8 @@ def main() -> int:
     )  # fmt: skip
     video = None if arguments.video_yok else side_by_side(trials, tables, out)
     lines = verdict(summaries, tables)
-    (out / "rapor.html").write_text(html_report(summaries, lines, out), encoding="utf-8")
+    still = out / "yan_yana_kare.png" if video else None
+    (out / "rapor.html").write_text(html_report(summaries, lines, out, still), encoding="utf-8")
     pdf = False if arguments.pdf_yok else to_pdf(out / "rapor.html", out / "rapor.pdf")
     print(text)
     print("Sonuç:")

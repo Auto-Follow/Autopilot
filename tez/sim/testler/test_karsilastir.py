@@ -240,3 +240,26 @@ def test_every_setting_that_differs_is_a_line_of_its_own_in_the_report(two, tmp_
     assert "<td class=s>FLW_TGT_DST 11.4<br>FLW_TGT_MAX_VEL 2</td>" in page
     assert "<td class=s>FLW_TGT_DST 8<br>FLW_TGT_MAX_VEL 5</td>" in page
     assert "overflow-wrap: anywhere" in page and "Rota boyunca (ground truth)" in page
+
+
+def test_two_pairs_of_trials_of_one_name_get_two_folders_and_no_old_picture(tmp_path, monkeypatch):
+    """rv's O4 (b5): sim_kayit names every trial "deneme" unless told; the output folder was <ad1>__<ad2>, so a second
+    pair wrote over the first, and rapor.html showed the frame of the videos of the first pair."""
+    root = tmp_path / "denemeler"
+    a, b, c, d = (ornek_deneme.make(root, "deneme", minute=m) for m in (1, 2, 3, 4))
+    monkeypatch.setattr(dk, "COMPARISONS", tmp_path / "karsilastirmalar")
+
+    def compare(*folders):
+        monkeypatch.setattr("sys.argv", ["karsilastir", *map(str, folders), "--kok", str(root), "--pdf-yok",
+                                         "--video-yok"])  # fmt: skip
+        assert karsilastir.main() == 0
+
+    compare(a, b)
+    (first,) = (tmp_path / "karsilastirmalar").iterdir()
+    assert first.name == f"{a.name}__{b.name}"
+    (first / "yan_yana_kare.png").write_bytes(b"a frame of the videos of a and b")
+    compare(c, d)
+    assert sorted(p.name for p in (tmp_path / "karsilastirmalar").iterdir()) == [first.name, f"{c.name}__{d.name}"]
+    compare(a, b)  # the same pair again, into its own folder: what it made before is made again or gone
+    assert not (first / "yan_yana_kare.png").exists()
+    assert "Yan yana video karesi" not in (first / "rapor.html").read_text(encoding="utf-8")
