@@ -120,3 +120,50 @@ def test_the_ulogs_of_a_trial_are_joined_topic_by_topic_in_time_order():
     assert joined["vehicle_status"].timestamp.tolist() == [1, 2, 3, 4]  # the row both have, once
     assert joined["vehicle_status"].nav_state.tolist() == [4, 19, 19, 4]
     assert joined["follow_target_estimator"].valid.tolist() == [1, 1]
+
+
+def trial_with_a_ulog(tmp_path, gaps, events):
+    """The made-up trial with a ULog of vehicle_local_position at 50 Hz that has these gaps [(start, length)] and these
+    events in olaylar.txt."""
+    folder = ornek_deneme.make(tmp_path, "delik")
+    dk.add_events(folder, events)
+    trial = ozet.read_trial(folder, with_ulog=False)
+    t = [trial.route_start - 20.0 + 0.02 * i for i in range(4000)]
+    for start, length in gaps:
+        t = [x for x in t if not start < x < start + length]
+    lp = pd.DataFrame({"t": t, "timestamp": [round(x * 1e6) for x in t]})
+    for column in ("x", "y", "vx", "vy"):
+        lp[column] = 0.0
+    trial.ulog = {"vehicle_local_position": lp}
+    return trial
+
+
+def test_the_holes_of_the_ulog_are_named_by_the_events_of_the_bridge(tmp_path):
+    probe = ozet.read_trial(ornek_deneme.make(tmp_path / "x", "x"), with_ulog=False)
+    r = probe.route_start
+    events = [
+        dk.Event(r - 10.0, dk.BRIDGE, dk.BRIDGE_STARTED, "PX4'ün ULog dosyasında delik ..."),
+        dk.Event(r + 5.0, "kayit", dk.LOGGER_RESTARTED + ": yeni konular ULog'a girsin", "follow_target"),
+        dk.Event(r + 20.0, dk.BRIDGE, dk.BRIDGE_STOPPED, "LOGGING_STOP"),
+    ]
+    trial = trial_with_a_ulog(tmp_path, [(r - 10.01, 1.7), (r + 5.0, 0.5), (r + 20.0, 0.25), (r + 30.0, 0.6)], events)
+    holes = ozet.ulog_holes(trial)
+    assert [(round(h["basi_t_rota_s"]), h["neden"]) for h in holes] == [
+        (-10, "delik (köprü akışı başladı)"),
+        (5, "delik (kaydedici yeniden başladı)"),
+        (30, "delik (nedeni bilinmiyor)"),
+    ]  # the stop's 0.25 s (+ one sample) is under HOLE_MIN_S
+    assert holes[0]["sure_s"] == pytest.approx(1.72, abs=0.03)
+    s = ozet.summarize(trial)
+    assert s["px4"]["ulog_delikleri"] == holes
+    assert "delik (köprü akışı başladı)" in ozet.text_report(ozet.clean(s))
+
+
+def test_a_hole_of_the_stop_of_the_bridge_is_named_too(tmp_path):
+    probe = ozet.read_trial(ornek_deneme.make(tmp_path / "x", "x"), with_ulog=False)
+    r = probe.route_start
+    trial = trial_with_a_ulog(tmp_path, [(r + 20.0, 0.4)], [dk.Event(r + 20.1, dk.BRIDGE, dk.BRIDGE_STOPPED, "")])
+    assert [h["neden"] for h in ozet.ulog_holes(trial)] == ["delik (köprü akışı durdu)"]
+    assert "PX4 ULog'unda delik yok" in ozet.text_report(
+        ozet.clean(ozet.summarize(trial_with_a_ulog(tmp_path / "y", [], [])))
+    )

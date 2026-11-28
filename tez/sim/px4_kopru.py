@@ -73,7 +73,7 @@ INTERFACE = ("127.0.0.1", 5613)  # where the messages of the boxes go (m20 spec:
 REQUEST_PORT = 5612  # where the bridge takes requests (Vision: 5610 state, 5611 settings; sim_kayit 5614)
 SYSTEM = 245  # the bridge's MAVLink system id (kp's gate); component: onboard computer, as the sim's other scripts
 COMPONENT = mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER
-EVENT_SOURCE = "kopru"  # kaynak of its lines in olaylar.txt
+EVENT_SOURCE = dk.BRIDGE  # kaynak of its lines in olaylar.txt
 
 MESSAGE_PERIOD = 0.1  # [s of real time] between two messages of a box
 METRICS_PERIOD = 0.5  # [s of real time] the metrics are counted again
@@ -317,7 +317,7 @@ class StreamControl:
 
     def close(self, t: float) -> list[str]:
         if self.phase in (self.STOPPING, self.STARTING, self.STREAMING):
-            self.events.append((t, "ULog akışı durduruldu", "LOGGING_STOP; PX4'ün ULog dosyasında ~0,2 s delik"))
+            self.events.append((t, dk.BRIDGE_STOPPED, "LOGGING_STOP; PX4'ün ULog dosyasında ~0,2 s delik"))
             self.phase = self.WAIT
             return ["stop"]
         return []
@@ -690,7 +690,7 @@ class Bridge:
         if not self.announced and stream.header_done and stream.first_data_us and stream.started_us:
             self.announced = True
             a, b = stream.started_us * 1e-6, stream.first_data_us * 1e-6
-            self.event(a, "ULog akışı başladı",
+            self.event(a, dk.BRIDGE_STARTED,
                        f"PX4'ün ULog dosyasında delik {a:.3f}–{b:.3f} s ({b - a:.2f} s); başlık {stream.header_chunks} "
                        "parça")  # fmt: skip
             self.live.parameters = stream.parameters

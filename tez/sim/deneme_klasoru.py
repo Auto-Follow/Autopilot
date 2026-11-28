@@ -74,14 +74,16 @@ LOS_COLUMNS = [
 
 # olaylar.txt: one event per line, columns separated by a tab, in this order. t_sim [s] sim time (in the simulation
 # also PX4's clock: the ULog and every CSV are on it); kaynak: who saw it (ulog = PX4's own log, exact; kayit = the
-# recording; gazebo = a message in the simulation; vision = the Vision chain); olay: what (ARM, mod: <name>, komut:
-# ..., parametre: NAME = value, rota: ..., kayıt başladı ...); not: why or more, may be empty.
+# recording; gazebo = a message in the simulation; vision = the Vision chain; kopru = the PX4 bridge, px4_kopru.py);
+# olay: what (ARM, mod: <name>, komut: ..., parametre: NAME = value, rota: ..., kayıt başladı ...); not: why or more,
+# may be empty.
 EVENT_COLUMNS = ["t_sim", "kaynak", "olay", "not"]
 EVENTS_HEADER = (
     "# olaylar.txt: denemede olanlar, sim saatiyle. Sütunlar sekmeyle ayrılır; satır ekleyen her program dosyayı\n"
     "# ekleme kipinde açar, kilitler (flock) ve tek satır yazar.\n"
     "#   t_sim   [s] sim saati (simde PX4'ün saati de budur: ULog, gercek_degerler.csv, kamera aynı eksende)\n"
-    "#   kaynak  ulog = PX4'ün kaydı (kesin); kayit = kayıt komutu; gazebo = simdeki mesaj; vision = Vision zinciri\n"
+    "#   kaynak  ulog = PX4'ün kaydı (kesin); kayit = kayıt komutu; gazebo = simdeki mesaj; vision = Vision zinciri;\n"
+    "#           kopru = PX4 köprüsü (sim_px4_kopru)\n"
     "#   olay    ARM, DISARM, mod: <ad>, komut: <ad>, parametre: AD = değer, rota: ..., kayıt başladı / durdu\n"
     "#   not     ayrıntı; boş olabilir\n"
 )
@@ -94,6 +96,12 @@ NAV_STATES = {
     23: "AUTO FOLLOW",
 }  # fmt: skip
 FOLLOW_MODES = ("AUTO FOLLOW", "Follow Target")  # the modes that follow the person
+# The PX4 bridge (px4_kopru.py) writes these: the start of its stream leaves a hole of ~1.7 s in PX4's ULog file (the
+# logger waits for the acknowledgements of the header), its stop one of ~0.2 s (kp's gate, 28.11); ozet names them
+BRIDGE = "kopru"
+BRIDGE_STARTED = "ULog akışı başladı"
+BRIDGE_STOPPED = "ULog akışı durduruldu"
+LOGGER_RESTARTED = "PX4 kaydedicisi yeniden başlatıldı"  # the beginning of the events of kayit.py that say so
 # The parameters the card lists for the follower (all of them are in the ULog anyway)
 CARD_PARAMETERS = re.compile(r"^(AF_|FLW_)|^(MIS_TAKEOFF_ALT|MPC_XY_VEL_MAX|SDLOG_MODE|SDLOG_PROFILE)$")
 # Parameters SITL sets by itself at every start (sensor ids, the system number of the instance ...): never a choice of

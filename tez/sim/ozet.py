@@ -47,6 +47,8 @@ ULOG_TOPICS = [
     "auto_follow_status", "vehicle_local_position", "vehicle_status", "follow_target_estimator", "follow_target",
 ]  # fmt: skip
 CAMERA_SIZE = (2304, 1296)  # [px] the camera of x500_kamera_35, if the card does not tell it
+HOLE_MIN_S = 0.3  # [s] a gap at least this long in vehicle_local_position (logged at 10-125 Hz) is a hole of the ULog
+HOLE_EVENT_S = 0.5  # [s] an event this long before a hole begins (or inside it) is taken as its cause
 
 
 @dataclass
@@ -361,6 +363,35 @@ def time_match(trial: Trial) -> dict[str, Any]:
     }
 
 
+def ulog_holes(trial: Trial) -> list[dict[str, Any]]:
+    """The holes of the trial's PX4 ULog: gaps of at least HOLE_MIN_S between two samples of vehicle_local_position,
+    each with its cause if an event tells it: the PX4 bridge started its stream (the logger waited for the header's
+    acknowledgements, ~1.7 s) or stopped it (~0.2 s), or sim_kayit started the logger again (between two ULogs)."""
+    lp = trial.ulog.get("vehicle_local_position") if trial.ulog else None
+    if lp is None or len(lp) < 2:
+        return []
+    t = lp.t.to_numpy()
+    causes = {
+        dk.BRIDGE_STARTED: "delik (köprü akışı başladı)",
+        dk.BRIDGE_STOPPED: "delik (köprü akışı durdu)",
+    }
+    out = []
+    for i in np.flatnonzero(np.diff(t) >= HOLE_MIN_S):
+        a, b = float(t[i]), float(t[i + 1])
+        reason = "delik (nedeni bilinmiyor)"
+        for e in trial.events:
+            if not a - HOLE_EVENT_S <= e.t_sim <= b:
+                continue
+            if e.kaynak == dk.BRIDGE and e.olay in causes:
+                reason = causes[e.olay]
+                break
+            if e.kaynak == "kayit" and e.olay.startswith(dk.LOGGER_RESTARTED):
+                reason = "delik (kaydedici yeniden başladı)"
+        start = {"basi_sim_s": round(a, 3), "basi_t_rota_s": round(a - trial.route_start, 2)}
+        out.append(start | {"sure_s": round(b - a, 3), "neden": reason})
+    return out
+
+
 def drop_reason(trial: Trial, event: dk.Event) -> str:
     """Why the drone left a follow mode at this event: the note of the event if it has one (the k1 prototype wrote
     them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route; else "kayip" (the
@@ -562,6 +593,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
             "genel": part(trial.route_start, trial.route_end),
             "bolumler": {},
             "zaman_eslemesi": time_match(trial),
+            "ulog_delikleri": ulog_holes(trial),
         }
         for s in SECTIONS:
             p = route[route.section == s]
@@ -743,6 +775,17 @@ def text_report(s: dict[str, Any]) -> str:
             f"{fmt(z['konum_farki_rms_m_kaydirmasiz'], ' m', 2)} (rms) farklı; en iyi kaydırma "
             f"{fmt(z['en_iyi_kaydirma_s'], ' s', 2)} → {fmt(z['en_iyi_kaydirmada_konum_farki_rms_m'], ' m', 2)}."
         )
+        holes = px4.get("ulog_delikleri") or []
+        if holes:
+            lines.append(
+                f"PX4 ULog'unda delik (≥ {fmt(HOLE_MIN_S, ' s')}): "
+                + "; ".join(
+                    f"t_rota {fmt(h['basi_t_rota_s'])} s'de {fmt(h['sure_s'], ' s', 2)} {h['neden']}" for h in holes
+                )
+                + ". O aralıkta ULog'a bağlı ölçümlerde örnek yok."
+            )
+        else:
+            lines.append(f"PX4 ULog'unda delik yok (≥ {fmt(HOLE_MIN_S, ' s')}).")
     lines += extra_lines(s)
     if s["uyarilar"]:
         lines.append("")
