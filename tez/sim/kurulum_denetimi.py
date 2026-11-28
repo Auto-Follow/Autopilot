@@ -304,10 +304,11 @@ def check_commands(repo: Repo, home: Path, path_variable: str) -> list[Check]:
             problems.append(f"yok: {', '.join(missing)}")
         if broken:
             problems.append(f"kırık kısayol (gösterdiği dosya yok): {', '.join(broken)}")
-        fix += [
-            "kur.sh onları kurar (kırık kısayolları da siler):",
-            rerun(repo, home) if not repo.worktree else main_kur,
-        ]
+        if not elsewhere:  # else the fix of those (below) sets these up too
+            fix += [
+                "kur.sh onları kurar (kırık kısayolları da siler):",
+                rerun(repo, home) if not repo.worktree else main_kur,
+            ]
     if only_here:
         status = "warning" if status == "ok" else status
         problems.append(f"bu dalda olup asıl klonda olmayan: {', '.join(only_here)}; kısa komutu yok (asıl dal bu "
@@ -327,8 +328,8 @@ def check_commands(repo: Repo, home: Path, path_variable: str) -> list[Check]:
         where = ", ".join(tilde(place, home) for place in places)
         problems.append(f"{len(elsewhere)} kısa komut {kind} gösteriyor: {where}; asıl klon {tilde(repo.main, home)}. "
                         "Kısa komutlar orada ne varsa onu çalıştırır")  # fmt: skip
-        fix += [
-            "Kısa komutların kısayollarını silin (yalnız onları), sonra asıl klonun kur.sh'ı yeniden kurar:",
+        fix[:0] = [
+            "Kısa komutların kısayollarını silin (yalnız onları), sonra asıl klonun kur.sh'ı hepsini yeniden kurar:",
             "find ~/.local/bin -lname '*/tez/sim/komutlar/*' -delete",
             main_kur,
         ]
@@ -440,12 +441,15 @@ def check_gazebo_log(home: Path, limit_mb: float) -> list[Check]:
             total += info.st_size
             if info.st_nlink > 1:
                 shared += info.st_size
-    details = {"path": str(log), "sessions": len(sessions), "bytes": total, "shared_bytes": shared,
+    recorded = [path for path in sessions if (path / "state.tlog").is_file()]
+    details = {"path": str(log), "sessions": len(sessions), "recorded": len(recorded), "bytes": total,
+               "shared_bytes": shared,
                "oldest": sessions[0].name if sessions else None, "newest": sessions[-1].name if sessions else None,
                "limit_mb": limit_mb}  # fmt: skip
     where = tilde(log, home)
     if sessions:
-        text = (f"Gazebo oturum kaydı {where}: {total / 1e6:.1f} MB, {len(sessions)} oturum (en eski "
+        text = (f"Gazebo oturum kaydı {where}: {total / 1e6:.1f} MB, {len(sessions)} oturum, {len(recorded)}'inde "
+                f"kayıt (state.tlog; öbürlerinde yalnız Gazebo'nun konsol yazıları) (en eski "
                 f"{sessions[0].name[:10]}, en yeni {sessions[-1].name[:10]}); {shared / 1e6:.1f} MB'ı bir denemeyle "
                 "paylaşılıyor (sim_kayit'in gazebo/state.tlog'u)")  # fmt: skip
     else:

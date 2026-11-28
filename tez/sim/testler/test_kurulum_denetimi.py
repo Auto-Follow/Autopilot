@@ -262,6 +262,11 @@ def test_short_commands_of_a_worktree_are_shown_with_the_fix(tmp_path):
     assert "find ~/.local/bin -lname '*/tez/sim/komutlar/*' -delete" in result.stdout
     entry = by_name(as_json(main, home))["kisa_komutlar"]
     assert entry["status"] == "warning"
+    # one of them missing too: the same two lines set all of them up, they are not given twice
+    (home / ".local" / "bin" / "sim_kare").unlink()
+    missing = by_name(as_json(main, home))["kisa_komutlar"]
+    assert missing["status"] == "error" and missing["fix"] == entry["fix"]
+    (home / ".local" / "bin" / "sim_kare").symlink_to(worktree / "tez" / "sim" / "komutlar" / "sim_kare")
     assert entry["fix"][-2:] == [
         "find ~/.local/bin -lname '*/tez/sim/komutlar/*' -delete",
         f"bash {main}/tez/sim/kur.sh",
@@ -355,6 +360,7 @@ def test_the_gazebo_session_log_is_measured_and_nothing_is_deleted(setup, tmp_pa
     assert entry["status"] == "ok"
     details = entry["details"]
     assert details["sessions"] == 2 and details["bytes"] == 8000 and details["shared_bytes"] == 5000
+    assert details["recorded"] == 2
     assert details["oldest"] == "2026-11-20T10:00:00.1" and details["newest"] == "2026-11-28T04:25:01.8"
     text = check(repo, home).stdout
     assert "✓ Gazebo oturum kaydı ~/.gz/sim/log: 0.0 MB, 2 oturum" in text
