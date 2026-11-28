@@ -255,3 +255,31 @@ def test_the_list_of_files_does_not_read_a_folder_it_is_told_to_leave(tmp_path, 
     monkeypatch.setattr(dk, "sha256", lambda path: hashed.append(path.name) or real(path))
     files = dk.file_list(tmp_path, skip=("gazebo",))
     assert list(files) == [dk.TRUTH] and hashed == [dk.TRUTH]
+
+
+@pytest.mark.parametrize(
+    ("times", "kept"),
+    [
+        ([10_500_000, 63_400_000], [10.5, 63.4]),  # the first command 0.5 s after the start is of the trial
+        ([9_700_000, 9_900_000, 10_500_000], [10.5]),  # two of before the start (the logger's queue): not
+    ],
+)
+def test_only_the_commands_from_before_the_start_of_the_ulog_are_left_out(times, kept, monkeypatch, tmp_path):
+    """rv's D9: the first vehicle_command row of a ULog was left out if it was in its first second. A new logger
+    writes the topic's last value(s) from before it started, with their own stamps (7 real ULogs, 29.11: the first
+    row 0.3-40 s before the start, unchanged; bi's px4_2 begins with px4's DO_SET_MODE of 75.904 s); a real first
+    command in the first second is of the trial."""
+
+    class CommandsULog(FakeULog):
+        def __init__(self, path, topics=None, parse_header_only=False):
+            super().__init__(path, topics, parse_header_only)
+            n = len(times)
+            self.data_list[1] = FakeData(
+                "vehicle_command",
+                {"timestamp": times, "command": [176] * n, "param1": [1.0] * n, "param2": [4.0] * n,
+                 "param3": [8.0] * n, "source_system": [255] * n, "source_component": [190] * n},
+            )  # fmt: skip
+
+    monkeypatch.setitem(sys.modules, "pyulog", types.SimpleNamespace(ULog=CommandsULog))
+    events = dk.ulog_events(tmp_path / "px4.ulg")
+    assert [round(e.t_sim, 6) for e in events if e.olay.startswith("komut")] == kept

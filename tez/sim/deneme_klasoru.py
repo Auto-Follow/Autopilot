@@ -446,8 +446,10 @@ def ulog_events(path: Path, continued: bool = False) -> list[Event]:
             d = data.data
             for i in range(len(d["timestamp"])):
                 t = d["timestamp"][i] * 1e-6
-                if i == 0 and t < ulog.start_timestamp * 1e-6 + 1.0:
-                    continue  # the topic's last value from before the log began: not a command of this trial
+                if d["timestamp"][i] < ulog.start_timestamp:
+                    # the topic's last values from before the log began, which a new logger writes with their own
+                    # stamps (7 real ULogs, 29.11: 0.3-40 s before the start): not commands of this trial
+                    continue
                 number = int(d["command"][i])
                 params = [d[f"param{k}"][i] for k in range(1, 4)]
                 shown = " ".join(f"{p:g}" for p in params if math.isfinite(p))
