@@ -16,6 +16,7 @@ yan_yana_kare.png (one frame of it).
 
 import argparse
 import base64
+import contextlib
 import html
 import os
 import shutil
@@ -40,6 +41,8 @@ CHROME_PROFILE = Path(tempfile.gettempdir()) / "karsilastir-chrome"  # a throwaw
 FONT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")  # for the names written on the side-by-side video
 BEFORE_ROUTE_S = 5.0  # [s] the side-by-side video begins this long before the routes begin
 VIDEO_HEIGHT = 360  # [px] of each video in the side-by-side one (16:9 -> 640 x 360)
+VIDEO_FPS = ozet.VIDEO_FPS  # frames a second of kamera.mkv (of its video time) and of yan_yana.mp4 (of sim time)
+TOLERANCE = 1e-6  # [s] a picture of this little after a moment is of the moment (times written to the millisecond)
 PLOTJUGGLER = "~/Applications/PlotJuggler-3.17.2-x86_64.AppImage"  # tez/env/VERSIONS.md
 
 # (where, key, label, unit, decimals, better) — where: "genel" (ground truth), "px4", "algilama" or "af_los" (the
@@ -422,59 +425,156 @@ def plotjuggler_layout(
 # --- the videos side by side ----------------------------------------------------------------------------------------
 
 
-def video_start(s: dict[str, Any]) -> float | None:
-    """[s] into kamera.mkv where the side-by-side video takes it from: BEFORE_ROUTE_S before its route begins."""
-    camera = s.get("kamera")
-    if not camera or not (Path(s["klasor"]) / dk.VIDEO).is_file():
+def picture_times(trial: ozet.Trial) -> np.ndarray | None:
+    """[s] sim time of the picture of every frame of kamera.mkv (row n of kamera_kareler.csv is frame n): its t_sim
+    less the stream delay of the card (yayin: the sim time is that of the clock when the frame arrived, ~60 ms after
+    the picture; the other sizes: Gazebo's stamp, delay 0). None without the video or its frame times."""
+    frames = trial.frames
+    if frames is None or not (trial.folder / dk.VIDEO).is_file():
         return None
-    return max(0.0, camera["rota_basi_video_s"] - BEFORE_ROUTE_S)
+    delay_ms = dk.card_stream_delay(trial.card)[0] or 0.0
+    order = np.argsort(frames.kare_no.to_numpy(), kind="stable")
+    return frames.t_sim.to_numpy(dtype=float)[order] - delay_ms / 1000.0
 
 
-def side_by_side_command(summaries: list[dict[str, Any]], starts: list[float], seconds: float, path: Path) -> list[str]:
-    """The ffmpeg command for yan_yana.mp4: every kamera.mkv from its start, scaled to VIDEO_HEIGHT, its trial's name
-    and the route clock written on it, side by side; H.264 (libx264)."""
-    inputs, chains = [], []
-    for i, (s, start) in enumerate(zip(summaries, starts, strict=True)):
-        inputs += ["-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(Path(s["klasor"]) / dk.VIDEO)]
-        text = ""
-        if FONT.is_file():
-            label = dk.clean_name(s["deneme"])
-            text = (
-                f",drawtext=fontfile={FONT}:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6"
-                f":x=10:y=10:text='{label}   t_rota %{{eif\\:t-{BEFORE_ROUTE_S:g}\\:d}} s'"
-            )
-        chains.append(f"[{i}:v]scale=-2:{VIDEO_HEIGHT},setsar=1{text}[v{i}]")
-    stack = "".join(f"[v{i}]" for i in range(len(summaries))) + f"hstack=inputs={len(summaries)}[out]"
+def side_by_side_plan(trials: list[ozet.Trial]) -> tuple[float, list[np.ndarray]] | None:
+    """Which frame of every trial's kamera.mkv each frame of the side-by-side video shows. Frame k of it stands for
+    the route time begin + k / FPS (t_rota, on the sim clock): of every trial the frame whose picture is the newest
+    not later than that moment (of frames with one sim time the last; frame n of kamera.mkv is at n / FPS seconds of
+    the video, but a video second is not a sim second: the stream has Gazebo's 30.3 frames a sim second, Adım 53).
+    begin: BEFORE_ROUTE_S before the routes, or where the later video begins. (begin, [frame numbers of each trial]),
+    None if a trial has no video or they share less than a second."""
+    pictures = [picture_times(t) for t in trials]
+    if any(p is None or len(p) < 2 for p in pictures):
+        return None
+    on_route = [p - t.route_start for p, t in zip(pictures, trials, strict=True)]
+    begin = max(-BEFORE_ROUTE_S, *(float(r[0]) for r in on_route))
+    end = min(float(r[-1]) for r in on_route)
+    count = int(np.floor((end - begin) * VIDEO_FPS + 1e-6)) + 1
+    if count < VIDEO_FPS:
+        return None
+    moments = begin + np.arange(count) / VIDEO_FPS
+    return begin, [np.searchsorted(r, moments + TOLERANCE, side="right") - 1 for r in on_route]
+
+
+def video_width(path: Path) -> int | None:
+    """[px] the width of a video scaled to VIDEO_HEIGHT (even), None if ffprobe cannot read it."""
+    done = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+         str(path)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    try:
+        width, height = (int(x) for x in done.stdout.strip().split(",")[:2])
+    except ValueError:
+        return None
+    return 2 * round(VIDEO_HEIGHT * width / height / 2)
+
+
+def side_by_side_reader(path: Path, first: int, width: int) -> list[str]:
+    """ffmpeg giving the frames of a kamera.mkv from frame `first` on, scaled, as raw RGB, one by one (every frame
+    once: frame n is at n / FPS of the video, the seek half a frame before it)."""
+    seek = ["-ss", f"{(first - 0.5) / VIDEO_FPS:.4f}"] if first > 0 else []
     return [
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *inputs,
-        "-filter_complex", ";".join([*chains, stack]), "-map", "[out]",
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *seek, "-i", str(path), "-an",
+        "-vf", f"scale={width}:{VIDEO_HEIGHT},setsar=1", "-pix_fmt", "rgb24", "-fps_mode", "passthrough",
+        "-f", "rawvideo", "pipe:1",
+    ]  # fmt: skip
+
+
+def side_by_side_writer(labels: list[str], widths: list[int], begin: float, path: Path) -> list[str]:
+    """ffmpeg writing yan_yana.mp4 from raw RGB frames side by side, FPS a second on the sim clock; every half gets
+    its trial's name and the route time written on it (begin + the time of the frame in the video); H.264."""
+    texts = []
+    if FONT.is_file():
+        x = 0
+        for label, width in zip(labels, widths, strict=True):
+            texts.append(
+                f"drawtext=fontfile={FONT}:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6"
+                f":x={x + 10}:y=10:text='{dk.clean_name(label)}   t_rota %{{eif\\:floor(t{begin:+.3f})\\:d}} s'"
+            )
+            x += width
+    return [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", f"{sum(widths)}x{VIDEO_HEIGHT}", "-framerate", f"{VIDEO_FPS:g}", "-i", "pipe:0",
+        *(["-vf", ",".join(texts)] if texts else []),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", str(path),
     ]  # fmt: skip
 
 
-def side_by_side(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], out: Path) -> str | None:
-    """yan_yana.mp4 (the videos at the same moment of their routes) and yan_yana_kare.png (its frame where the share
-    of the person in the picture differs most between the trials); what was made, or None."""
-    starts = [video_start(s) for s in summaries]
-    if any(start is None for start in starts) or shutil.which("ffmpeg") is None:
+def write_side_by_side(trials: list[ozet.Trial], plan: tuple[float, list[np.ndarray]], path: Path) -> str | None:
+    """Writes yan_yana.mp4 by the plan (side_by_side_plan): every trial's video read once from its first frame on,
+    a frame kept until the plan asks for a later one; None when done, else what went wrong."""
+    begin, numbers = plan
+    videos = [t.folder / dk.VIDEO for t in trials]
+    widths = [video_width(v) for v in videos]
+    if any(w is None for w in widths):
+        return "ffprobe videonun boyunu okuyamadı"
+    sizes = [w * VIDEO_HEIGHT * 3 for w in widths]
+    with tempfile.TemporaryFile() as errors:
+        readers = [
+            subprocess.Popen(side_by_side_reader(v, int(n[0]), w), stdout=subprocess.PIPE, stderr=errors)
+            for v, n, w in zip(videos, numbers, widths, strict=True)
+        ]
+        names = [t.name for t in trials]
+        writer = subprocess.Popen(side_by_side_writer(names, widths, begin, path), stdin=subprocess.PIPE, stderr=errors)
+        shown = [int(n[0]) - 1 for n in numbers]
+        current: list[np.ndarray | None] = [None] * len(trials)
+        failed = None
+        try:
+            for k in range(len(numbers[0])):
+                for i, reader in enumerate(readers):
+                    while shown[i] < numbers[i][k]:
+                        data = reader.stdout.read(sizes[i])
+                        if len(data) < sizes[i]:
+                            raise EOFError(f"{videos[i].parent.name}: video {shown[i] + 1}. karede bitti")
+                        current[i] = np.frombuffer(data, dtype=np.uint8).reshape(VIDEO_HEIGHT, widths[i], 3)
+                        shown[i] += 1
+                writer.stdin.write(np.hstack(current).tobytes())
+        except (EOFError, BrokenPipeError, OSError) as error:
+            failed = str(error)
+        finally:
+            for reader in readers:
+                reader.kill()
+                reader.wait()
+            with contextlib.suppress(OSError):
+                writer.stdin.close()
+            code = writer.wait()
+        errors.seek(0)
+        said = errors.read().decode(errors="replace").strip()
+    if failed or code != 0:
+        return f"{failed or f'ffmpeg hata kodu {code}'} {said[-400:]}".strip()
+    return None
+
+
+def side_by_side(trials: list[ozet.Trial], tables: list[pd.DataFrame], out: Path) -> str | None:
+    """yan_yana.mp4 (the videos at the same moments of their routes, on the sim clock) and yan_yana_kare.png (its
+    frame where the share of the person in the picture differs most between the trials); what was made, or None."""
+    plan = None if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None else side_by_side_plan(trials)
+    if plan is None:
         return None
-    lengths = [s["kamera"]["sure_s"] - start for s, start in zip(summaries, starts, strict=True)]
-    seconds = max(1.0, min(lengths))
     video = out / "yan_yana.mp4"
-    done = subprocess.run(side_by_side_command(summaries, starts, seconds, video), capture_output=True, text=True)
-    if done.returncode != 0:
-        print(f"UYARI: yan yana video yazılamadı: {done.stderr.strip()[-500:]}", file=sys.stderr)
+    failed = write_side_by_side(trials, plan, video)
+    if failed:
+        print(f"UYARI: yan yana video yazılamadı: {failed}", file=sys.stderr)
+        video.unlink(missing_ok=True)
         return None
-    grid = np.arange(0.0, min(s["rota"]["sure_s"] for s in summaries), 0.5)
+    begin, numbers = plan
+    count = len(numbers[0])
+    grid = np.arange(0.0, min(t.route_end - t.route_start for t in trials), 0.5)
     shares = [np.interp(grid, t.t_rota, t.gorunen_yuzde) for t in tables]
     at = float(grid[int(np.argmax(np.ptp(np.vstack(shares), axis=0)))]) if len(grid) else 0.0
-    moment = min(at + BEFORE_ROUTE_S, seconds - 0.1)
+    frame = int(np.clip(round((at - begin) * VIDEO_FPS), 0, count - 1))
     subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-ss", f"{moment:.2f}", "-i", str(video),
-         "-frames:v", "1", str(out / "yan_yana_kare.png")],
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+         *(["-ss", f"{(frame - 0.5) / VIDEO_FPS:.4f}"] if frame > 0 else []), "-i", str(video), "-frames:v", "1",
+         str(out / "yan_yana_kare.png")],
         capture_output=True, check=False,
     )  # fmt: skip
-    return f"yan_yana.mp4 ({seconds:.0f} s), yan_yana_kare.png (t_rota {at:.1f} s)"
+    return (
+        f"yan_yana.mp4 ({count / VIDEO_FPS:.0f} s, sim saatiyle), yan_yana_kare.png "
+        f"(t_rota {begin + frame / VIDEO_FPS:.1f} s)"
+    )
 
 
 # --- the report -----------------------------------------------------------------------------------------------------
@@ -679,7 +779,7 @@ def main() -> int:
         summaries, prefixes_for(summaries), tables, out / "plotjuggler_karsilastir.xml",
         max(s["rota"]["sure_s"] for s in summaries) + 3,
     )  # fmt: skip
-    video = None if arguments.video_yok else side_by_side(summaries, tables, out)
+    video = None if arguments.video_yok else side_by_side(trials, tables, out)
     lines = verdict(summaries, tables)
     (out / "rapor.html").write_text(html_report(summaries, lines, out), encoding="utf-8")
     pdf = False if arguments.pdf_yok else to_pdf(out / "rapor.html", out / "rapor.pdf")

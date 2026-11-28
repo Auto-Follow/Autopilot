@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import xml.etree.ElementTree
 
+import numpy as np
+import pandas as pd
 import pytest
 
 import deneme_klasoru as dk
@@ -90,23 +92,104 @@ def test_the_plotjuggler_layout_loads_both_tables_with_their_names_as_prefixes(t
     assert root.find("use_relative_time_offset").get("enabled") == "0"
 
 
-def test_the_side_by_side_video_begins_before_the_route_of_each_trial():
-    summaries = [
-        {"deneme": "a", "klasor": "/x/a", "kamera": {"rota_basi_video_s": 12.0, "sure_s": 100.0}},
-        {"deneme": "b", "klasor": "/x/b", "kamera": {"rota_basi_video_s": 3.0, "sure_s": 100.0}},
-    ]
-    command = karsilastir.side_by_side_command(summaries, [7.0, 0.0], 50.0, dk.ROOT / "y.mp4")
-    assert command[command.index("-ss") + 1] == "7.000"
-    assert command.count("-i") == 2 and "/x/a/kamera.mkv" in command and "/x/b/kamera.mkv" in command
-    graph = command[command.index("-filter_complex") + 1]
-    assert "hstack=inputs=2" in graph and "scale=-2:360" in graph
+# --- The videos side by side on the sim clock (Adım 53, rv's Y1) ------------------------------------------------------
+# A test video whose every frame shows its own number: BITS stripes in its lower half, white for a 1, black for a 0
+SMALL = (320, 180)
+BITS = 12
 
 
-def test_video_start_is_five_seconds_before_the_route_and_never_before_the_video(tmp_path):
-    (tmp_path / dk.VIDEO).write_bytes(b"x")
-    assert karsilastir.video_start({"klasor": str(tmp_path), "kamera": {"rota_basi_video_s": 12.0}}) == 7.0
-    assert karsilastir.video_start({"klasor": str(tmp_path), "kamera": {"rota_basi_video_s": 2.0}}) == 0.0
-    assert karsilastir.video_start({"klasor": str(tmp_path), "kamera": None}) is None
+def numbered_video(path, count):
+    """A video of `count` frames, 30 a second of video as kamera.mkv is (frame n at n / 30 s); frame n shows n."""
+    width, height = SMALL
+    frames = np.zeros((count, height, width, 3), dtype=np.uint8)
+    for n in range(count):
+        for bit in range(BITS):
+            if n >> bit & 1:
+                frames[n, 100:170, 16 + 24 * bit : 16 + 24 * bit + 24] = 255
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
+         "-framerate", "30", "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "10", "-g", "30", str(path)],
+        input=frames.tobytes(), check=True,
+    )  # fmt: skip
+
+
+def numbers_shown(video, halves):
+    """The number every frame of the side-by-side video shows in each half (each half 640 x 360)."""
+    raw = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", str(video), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    frames = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 360, 640 * halves)
+    scale = 360 / SMALL[1]
+    row = int(135 * scale)
+    columns = [int((16 + 24 * bit + 12) * scale) for bit in range(BITS)]
+    return np.array([
+        [sum(1 << bit for bit, x in enumerate(columns) if frame[row, 640 * h + x] > 128) for h in range(halves)]
+        for frame in frames
+    ])  # fmt: skip
+
+
+def frame_times(folder, t_sim, delay_ms=None):
+    """kamera_kareler.csv with these sim times (one frame each), and the card's stream delay."""
+    pd.DataFrame({"kare_no": range(len(t_sim)), "t_sim": np.round(t_sim, 3), "t_duvar": 0.0, "kopya": 0}).to_csv(
+        folder / dk.FRAMES, index=False
+    )
+    if delay_ms is not None:
+        card = dk.read_card(folder)
+        card["saat"] = {"yayin_gecikmesi_ms": delay_ms}
+        dk.write_card(folder, card)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg yok")
+def test_the_videos_side_by_side_show_the_same_moment_of_their_routes_whatever_the_rtf(tmp_path, monkeypatch):
+    """Frame n of kamera.mkv is at n / 30 s of the video, but its picture is of the sim time its row of
+    kamera_kareler.csv tells (minus the stream delay of the card): the side-by-side video shows, at every one of its
+    frames, the frame of each trial whose picture is the newest not later than the same moment of the route. One trial
+    has 30 frames a sim second (as 720p, delay 0), the other more (a video 30 frames a wall second at RTF 0.9, delay
+    60 ms) and three frames of the same sim time (the stale clock of the recorder, kept as it was written)."""
+    root = tmp_path / "denemeler"
+    one = ornek_deneme.make(root, "a", minute=1)
+    two = ornek_deneme.make(root, "b", minute=2)
+    count = 12 * 30
+    times = {
+        one: 4.0 + np.arange(count) / 30,
+        two: 4.5 + 0.9 * np.arange(count) / 30,
+    }
+    times[one][100:103] = times[one][100]  # three frames with one sim time
+    for folder, delay in ((one, None), (two, 60.0)):
+        numbered_video(folder / dk.VIDEO, count)
+        frame_times(folder, times[folder], delay)
+    code, out = run(tmp_path, monkeypatch, "a", "b", video=True)
+    assert code == 0
+    shown = numbers_shown(out / "yan_yana.mp4", 2)
+    route = 5.0  # the made-up trials' routes begin at sim time 5
+    pictures = [np.round(times[one], 3) - route, np.round(times[two], 3) - 0.060 - route]
+    begin = max(-karsilastir.BEFORE_ROUTE_S, pictures[0][0], pictures[1][0])  # the later video begins later
+    assert begin == pytest.approx(4.5 - 0.06 - route)
+    moments = begin + np.arange(len(shown)) / 30
+    for half, picture in enumerate(pictures):
+        expected = np.searchsorted(picture, moments + 1e-6, side="right") - 1
+        assert (shown[:, half] == expected).all(), f"yarı {half}: {np.flatnonzero(shown[:, half] != expected)[:5]}"
+        assert (picture[shown[:, half]] <= moments + 1e-6).all()  # never a picture of later than the moment
+        later = np.append(picture[1:], np.inf)[shown[:, half]]
+        assert (later > moments + 1e-6).all()  # ... and the newest one: the next frame's picture is later
+    # the two halves show the same moment, within one frame of each video (but where the three frames of one sim
+    # time are: their picture is held for three frames)
+    held = (moments >= pictures[0][100]) & (moments < pictures[0][103])
+    apart = np.abs(pictures[0][shown[:, 0]] - pictures[1][shown[:, 1]])
+    assert apart[~held].max() < 1 / 30 + 1e-6 and apart[held].max() < 3 / 30 + 1e-6
+    assert len(shown) == int((min(p[-1] for p in pictures) - begin) * 30 + 1e-6) + 1
+    # of three frames with one sim time the last is shown (its picture is the newest of that moment)
+    assert 102 in shown[:, 0] and 100 not in shown[:, 0] and 101 not in shown[:, 0]
+    assert (np.diff(shown, axis=0) >= 0).all()  # never back in time
+
+
+def test_the_label_of_the_side_by_side_video_is_the_route_clock_from_where_it_begins():
+    command = karsilastir.side_by_side_writer(["a", "b"], [640, 640], -4.56, dk.ROOT / "y.mp4")
+    graph = command[command.index("-vf") + 1]
+    assert graph.count("drawtext") == 2 and "x=10:" in graph and "x=650:" in graph
+    assert "floor(t-4.560)" in graph and "t_rota" in graph
+    assert command[command.index("-s") + 1] == "1280x360" and command[command.index("-framerate") + 1] == "30"
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg yok")
