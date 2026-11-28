@@ -641,7 +641,7 @@ TEXT_ROWS = [  # (key, label, unit, decimals)
     ("uzaklik_p5_m", "  %5", " m", 1),
     ("uzaklik_p95_m", "  %95", " m", 1),
     ("istenen_uzaklik_ortanca_m", "İstenen uzaklık, ortanca", " m", 1),
-    ("uzaklik_hatasi_ortanca_m", "Uzaklık hatası (gerçek − istenen), ortanca", " m", 1),
+    ("uzaklik_hatasi_ortanca_m", "Uzaklık hatası (ground truth − istenen), ortanca", " m", 1),
     ("uzaklik_hatasi_mutlak_p95_m", "Uzaklık hatası, |%95|", " m", 1),
     ("yon_hatasi_mutlak_ortalama_derece", "Burna göre yön hatası, |ortalama|", "°", 1),
     ("yon_hatasi_mutlak_p95_derece", "Burna göre yön hatası, |%95|", "°", 1),
@@ -658,10 +658,10 @@ PX4_ROWS = [  # AUTO FOLLOW (m15)
     ("istenen_hiz_ortanca_m_s", "İstenen hız (vel_cmd), ortanca", " m/s", 2),
     ("istenen_hiz_en_cok_m_s", "İstenen hız, en çok", " m/s", 2),
     ("gercek_hiz_ortanca_m_s", "PX4'ün ölçtüğü hız, ortanca", " m/s", 2),
-    ("hiz_farki_mutlak_p95_m_s", "|İstenen − gerçek hız|, %95", " m/s", 2),
+    ("hiz_farki_mutlak_p95_m_s", "|İstenen − ölçülen hız|, %95", " m/s", 2),
     ("hiz_kirpma_yuzde", "Hız isteği AF_VEL_MAX'ta kırpılmış", " %", 1),
     ("gecikme_ortanca_ms", "Gecikme (latency), ortanca", " ms", 0),
-    ("uzaklik_kestirimi_hatasi_ortanca_m", "Uzaklık kestirimi hatası (range_est − gerçek), ortanca", " m", 2),
+    ("uzaklik_kestirimi_hatasi_ortanca_m", "Uzaklık kestirimi hatası (range_est − ground truth), ortanca", " m", 2),
     ("hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası, %95", " m", 2),
     ("hedef_yok_mesaji", "'Hedef yok' mesajı", "", 0),
     ("hold_istegi", "Hold isteği (rota içinde)", "", 0),
@@ -697,7 +697,7 @@ def text_report(s: dict[str, Any]) -> str:
     sim = card.get("sim") or {}
     if sim.get("insan_boyu_m"):
         lines.append(
-            f"İnsan boyu: {fmt(sim['insan_boyu_m'], ' m', 2)}   sim hızı (ortalama): "
+            f"İnsan boyu: {fmt(sim['insan_boyu_m'], ' m', 2)}   RTF (ortalama): "
             f"{fmt(sim.get('sim_hizi_ortalama'), '', 2)}"
         )
     lines.append("")
@@ -727,7 +727,7 @@ def text_report(s: dict[str, Any]) -> str:
             row += "".join(fmt((parts.get(k) or {}).get(key), unit, nd).rjust(10) for k in s["bolumler"])
             lines.append(row)
 
-    table("Ölçümler (gerçek değerlerden)", TEXT_ROWS, s["genel"], s["bolumler"])
+    table("Ölçümler (ground truth'tan)", TEXT_ROWS, s["genel"], s["bolumler"])
     px4 = s["px4"]
     if px4:
         lines.append("")

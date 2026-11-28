@@ -142,3 +142,18 @@ def test_an_old_card_and_a_card_with_the_slots_side_by_side(two):
     differ = dict(karsilastir.differing_settings(summaries))
     assert differ["bloklar.yuvalar.konum_kaynagi.option"] == ["–", "sim_konum_paylas"]
     assert not any(key.endswith(".kaynak") for key in differ)
+
+
+def test_every_setting_that_differs_is_a_line_of_its_own_in_the_report(two, tmp_path, monkeypatch):
+    """Two long parameter names in the cell "Farklı ayarlar" ran into each other: one a line, and a long name may
+    break."""
+    slow, fast = two
+    card = dk.read_card(fast)
+    card["bloklar"]["takipci"]["px4_parametreleri"]["FLW_TGT_DST"] = 8.0
+    dk.write_card(fast, card)
+    code, out = run(tmp_path, monkeypatch, "yavas", "hizli")
+    assert code == 0
+    page = (out / "rapor.html").read_text(encoding="utf-8")
+    assert "<td class=s>FLW_TGT_DST 11.4<br>FLW_TGT_MAX_VEL 2</td>" in page
+    assert "<td class=s>FLW_TGT_DST 8<br>FLW_TGT_MAX_VEL 5</td>" in page
+    assert "overflow-wrap: anywhere" in page and "Rota boyunca (ground truth)" in page

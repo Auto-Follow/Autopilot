@@ -555,7 +555,9 @@ def html_report(summaries: list[dict[str, Any]], verdict_lines: list[str], out: 
     warn = " ".join(f"{html.escape(s['deneme'])}: {html.escape(u)}." for s in summaries for u in s["uyarilar"])
     diff = differing_settings(summaries)
     settings = "".join(
-        f"<td class=s>{html.escape(', '.join(f'{k} {v[i]}' for k, v in diff))}</td>" for i in range(len(summaries))
+        # one setting a line: two long names side by side (FLW_TGT_MAX_VEL ...) ran into each other
+        f"<td class=s>{'<br>'.join(html.escape(f'{k} {v[i]}') for k, v in diff)}</td>"
+        for i in range(len(summaries))
     )
     rows["px4"].append(f"<tr class=set><th>Farklı ayarlar</th>{settings}<td></td></tr>")
     height = (same.get("sim") or {}).get("insan_boyu_m")
@@ -579,7 +581,8 @@ th, td {{ padding: 0.3mm 1.2mm; border-bottom: 1px solid var(--line); text-align
 th {{ text-align: left; font-weight: normal; color: var(--ink2); }}
 thead th {{ font-weight: bold; color: var(--ink); text-align: right; border-bottom: 1.5px solid var(--muted); }}
 thead th:first-child {{ text-align: left; }}
-td.b {{ font-weight: bold; }} td.d {{ color: var(--ink2); }} td.s {{ font-size: 7pt; text-align: left; }}
+td.b {{ font-weight: bold; }} td.d {{ color: var(--ink2); }}
+td.s {{ font-size: 7pt; text-align: left; overflow-wrap: anywhere; }}
 .m {{ color: var(--muted); }}
 .dot {{ display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }}
 img {{ width: 100%; display: block; }}
@@ -593,7 +596,7 @@ img {{ width: 100%; display: block; }}
 · zaman ekseni: rotanın başından beri saniye</div>
 <div class=verdict><ol>{"".join(f"<li>{v}</li>" for v in verdict_lines)}</ol></div>
 <div class=two>
-<table><thead><tr><th>Rota boyunca (gerçek değerler)</th>{head}<th>Δ</th></tr></thead>
+<table><thead><tr><th>Rota boyunca (ground truth)</th>{head}<th>Δ</th></tr></thead>
 <tbody>{"".join(rows["genel"])}</tbody></table>
 <table><thead><tr><th>PX4 kaydından ve Vision'dan (– = yok)</th>{head}<th></th></tr></thead>
 <tbody>{"".join(rows["px4"])}</tbody></table>

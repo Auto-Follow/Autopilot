@@ -797,10 +797,10 @@ def status_line(recording: Recording, started: float) -> str:
     parts = [
         f"kayıt {int(wall // 60):02d}:{int(wall % 60):02d}",
         f"sim {recording.t_sim or 0.0:.1f} s",
-        f"hız ×{speed:.2f}" if speed is not None else "hız ×?",
+        f"RTF {speed:.2f}" if speed is not None else "RTF ?",
         f"video {frames} kare",
         f"ULog {size_text(log) if log else '-'}",
-        f"gerçek değerler {size_text(recording.folder / dk.TRUTH)}",
+        f"ground truth {size_text(recording.folder / dk.TRUTH)}",
         recording.told,
     ]
     return "  ".join(parts)
@@ -889,7 +889,7 @@ def summarize(folder: Path, say: Callable[[str], None]) -> None:
 def main() -> int:
     """Records until Ctrl+C; 0 when the trial is in its folder, 1 if it could not start."""
     parser = argparse.ArgumentParser(
-        description="Açık simin bir denemesini kendi klasörüne kaydeder: PX4 ULog, gerçek değerler, kamera videosu, "
+        description="Açık simin bir denemesini kendi klasörüne kaydeder: PX4 ULog, ground truth, kamera videosu, "
         "olaylar, Gazebo kaydına başvuru, deneme kartı; durunca özet. Ctrl+C ile durur."
     )
     parser.add_argument("ad", nargs="?", default="deneme", help="denemenin adı (klasör adının sonu), ör. ft_hizli")

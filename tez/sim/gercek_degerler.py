@@ -273,7 +273,7 @@ class Recorder:
 def main() -> int | None:
     """Records until Ctrl+C (or until the simulation starts again); 1 if the file is there already."""
     default = pathlib.Path.home() / "auto_follow_kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
-    parser = argparse.ArgumentParser(description="Simülasyondaki gerçek değerleri (insan, dron, kamera) kaydeder.")
+    parser = argparse.ArgumentParser(description="Simülasyonun ground truth'unu (insan, dron, kamera) kaydeder.")
     parser.add_argument("--cikti", default=str(default), help="yazılacak CSV dosyası")
     add_sim_arguments(parser)
     arguments = parser.parse_args()

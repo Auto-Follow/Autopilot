@@ -243,8 +243,8 @@ class Boxes:
 def main() -> None:
     """Publishes the box until Ctrl+C."""
     parser = argparse.ArgumentParser(
-        description=f"Simülasyondaki insanın kamera karesindeki gerçek kutusunu ve kameradan insana gerçek yönü her "
-        f"karede {BOX_TOPIC} konusunda yayınlar (Vision zincirinin ground truth kutusu ve ground truth yönü için)."
+        description="Simülasyondaki insanın kamera karesindeki ground truth kutusunu ve kameradan insana ground truth "
+        f"yönünü her karede {BOX_TOPIC} konusunda yayınlar (Vision zincirinin ground truth kutusu ve yönü için)."
     )
     parser.add_argument(
         "--gorunen", type=float, default=VISIBLE,
