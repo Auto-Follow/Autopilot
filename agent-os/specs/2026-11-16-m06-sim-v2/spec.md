@@ -628,7 +628,7 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   duration_s, wall_s, files {<dosya adı>: MB | null}, rtf}`; metrikler `size_mb`, `duration_s`, `files_ok`. Okuyan
   (arayüz) her slotun son mesajını tutar; 2 sn mesaj gelmezse kutu "bilgi yok" (gri): betik çalışmıyor.
 - **PX4 köprüsünün mesajı, sürüm 1** (gereksinim 14; **H23** ile aynı yere taşınır). UDP `127.0.0.1:5613`, bir
-  datagram bir slot, tek satır JSON (UTF-8, ≤ 4 KB; NaN'lar `null`). Zarf ve gövde SİM kutularının mesajıyla aynı
+  datagram bir slot, tek satır JSON (UTF-8, ≤ 8 KB, Vision zincirinin durumu gibi; NaN'lar `null`). Zarf ve gövde SİM kutularının mesajıyla aynı
   anahtarlar (`surum` 1, `program` `sim_px4_kopru`, `t_sim` = PX4'ün son bilinen saati [s] (SITL'de sim saati), `slot`,
   `option`, `name` `px4_kopru.py`, `status`, `reason`, `hz`, `ms` `null`, `input`, `output`, `ayarlar`, `metrikler`,
   `gercek`). `status`: `running` (akış geliyor), `warning` (yol C ya da Kurt'un konusu yok), `no_data` (PX4 bekleniyor,

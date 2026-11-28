@@ -27,6 +27,7 @@ Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {
     "sim_konum_paylas": "konum_paylas.py",
     "sim_kutu_paylas": "kutu_paylas.py",
+    "sim_px4_kopru": "px4_kopru.py",
     "sim_yon_paylas": "yon_paylas.py",
 }
 # The commands that need the analysis packages (tez/sim/analiz_python.sh chooses their Python)

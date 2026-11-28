@@ -472,11 +472,12 @@ def _finite(value: object) -> object:
     return value
 
 
-def status_text(entry: Mapping[str, object]) -> str:
-    """The message as one line of JSON (Turkish letters as they are). Raises ValueError above STATUS_LIMIT bytes."""
+def status_text(entry: Mapping[str, object], limit: int = STATUS_LIMIT) -> str:
+    """The message as one line of JSON (Turkish letters as they are). Raises ValueError above limit bytes (the PX4
+    bridge's messages, on UDP, may be longer than the SİM boxes' on the gz topic)."""
     text = json.dumps(_finite(dict(entry)), ensure_ascii=False, separators=(", ", ": "), allow_nan=False)
-    if len(text.encode()) > STATUS_LIMIT:
-        raise ValueError(f"durum mesajı {len(text.encode())} bayt, en çok {STATUS_LIMIT}")
+    if len(text.encode()) > limit:
+        raise ValueError(f"durum mesajı {len(text.encode())} bayt, en çok {limit}")
     return text
 
 
