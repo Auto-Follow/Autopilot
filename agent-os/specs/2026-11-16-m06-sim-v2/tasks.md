@@ -2470,3 +2470,73 @@ testler önce; Kamera yayını ve rv'nin öbür bulguları Adım 53'te, ayrı da
 - 54f: kısa headless sim denemesi (kendi rota dosyasıyla `sim_rota`, Rota slotunun Hz'i ve satırın doğruluğu, sahte
   HOME'la `kur.sh` + bozulmuş bağla denetim, Gazebo kaydının dronsuz boyu, `LogRecord`'u çalışırken ekleme denemesi);
   bu bölümün "Ne görüldü"sü, Kabul ölçütleri, TEZ_README.
+- (eklendi) 54f: `duz_alan.sdf`'in yorum satırları (54e'nin satırları uzundu); 54g: denemenin gösterdiği iki düzeltme
+  (aşağıda); 54h: bu not, Kabul ölçütleri, TEZ_README.
+
+**Ne yapıldı** (yerel dal `deney/m06-kapali-kutular`, `842159e805`'in üstünde)
+- 54a spec (gereksinim 15; Varsayımlar: Rota slotunun mesajı, kurulum ve rota denetiminin JSON'u).
+- 54b `tez/sim/kurulum_denetimi.py` + `kur.sh --denetle` (`sim_kur --denetle`): her şeyden önce çalışır (PX4 derlemesi
+  yokken de), yalnız standart kütüphane, hiçbir şeyi değiştirmez; satırlar `✓` / `uyarı` / `HATA` + ne yapılmalı;
+  `--json`; HATA'da çıkış 1.
+- 54c `plugins/insan_hareket/RotaDosyasi.hpp` (Gazebo'suz C++, testler g++ `-Werror` ile derler): rota dosyasının
+  okunması (her iş satır numarası ve metniyle; BOM ve Windows satır sonu okunur; okunamayan satır numarası ve beklenen
+  biçimiyle), istenen rotanın dosyası (depo → `~/auto_follow_rotalar` ya da tam yol; çakışan ad reddedilir), Rota
+  slotunun JSON'u. `InsanHareket` onu `/auto_follow/sim_durum`'a yollar; `/model/insan/bolum` değişmedi.
+- 54d `tez/sim/rota.py` + `sim_rota` (ince bash): kendi rota dosyası, tam yol, `--denetle [--json]`, göndermeden önce
+  denetim. Python ↔ C++ çapraz testi (36 satır) bir fark buldu: eklentinin `>>`'ı `don 90 +`'yı varsayılan hızla
+  alıyordu; eklenti artık sayıları tam kelime okuyor (`from_chars`), ikisi aynı.
+- 54e `bloklar/rota.yaml` (yürünen satır, kendi dosya, metrik yok gerekçesi; test) ve `duz_alan.sdf`'in kayıt yorumu
+  (uçuşta ~19 MB/sim-dk, dronsuz ~3,5).
+- 54g denetimde: kısa komutların bir kısmı eksik bir kısmı worktree'yi gösterince düzeltme iki kez verilmiyordu → tek
+  düzeltme önce; Gazebo oturumlarından kaç tanesinde gerçekten kayıt (`state.tlog`) olduğu sayılıyor.
+
+**Ne görüldü** (29.11, 01:23–01:27; yalıtılmış, penceresiz, dronsuz sim: `GZ_PARTITION=claude_k6`, sahte HOME; PX4
+gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapali_kutular_m06/sp_yedek_2911/`)
+- Sahte HOME'la `kur.sh` (çıkış 0, eklenti bu dalın koduyla derlendi, uyarısız) → `sim_kur --denetle`: 12 ✓, 2 uyarı.
+  Uyarılardan biri tam 27.11'in sorunu: kısa komutlar worktree'yi (`Autopilot-birlesim`) gösteriyor, asıl klon
+  `~/Desktop/Projects/Auto-Follow/Autopilot`; öbürü sahte HOME'da `.venv-tez` yok. Bilerek bozulmuş bağ (dünyanın
+  kısayolu `/nowhere`'e) ve silinmiş bir kısa komutla: 2 HATA, çıkış 1; `kur.sh`'tan sonra yine 0 HATA.
+- Gerçek kurulumda (yalnız okuyarak, gerçek HOME): `Autopilot-birlesim`'in derlemesinde `.post` bağı yoktu (HATA;
+  kb kendi kopyasıyla denemişti), `sim_px4_kopru` asıl klonda olmadığı için kısa komutu yok (uyarı), `.venv-tez`'in 56
+  sabit sürümü tutuyor. `~/.gz/sim/log`: 84,9 MB, 1110 oturum klasörü, yalnız 1'inde kayıt (`state.tlog`, 58 MB,
+  28.11); öbürleri Gazebo'nun her oturumda açtığı konsol yazıları (`server_console.log`, LogRecord'dan bağımsız).
+- Rota slotu: 96,7 sn'de 206 mesaj (2,13/sn; iki mesaj arası ortanca 500 ms, en çok 504 ms; satır değişince 4 ms'de
+  ek mesaj), en büyük 1152 bayt (sınır 2048). Sim 5 sn duraklatılınca 9 mesaj (1,87/sn), `t_sim` 46,7'de sabit.
+  `/model/insan/bolum`: 97 mesajın hepsi eski biçimde.
+- Kendi rota dosyası (`~/auto_follow_rotalar/k6_deneme.txt`, `sim_rota k6_deneme` ve `... ikinci`): 88 mesajın
+  88'inde metin dosyadaki satırla aynı; aynı satırdaki ardışık 66 mesaj çiftinin hiçbirinde hareket satıra ters
+  değil (`git`'te noktaya yaklaşıyor, `don`/`bekle`'de yerinde). Satır geçişlerinde insan: duracağı `git` noktasına
+  0,26 m / 0,05 m, durmadan geçtiği köşede 1,5–1,6 m (yürüyüş) ve 4,0 m (koşu) önce döner (eklentinin köşe
+  kavisi, Adım 10). İlk satır (`git 13 0`) atlandı: insan zaten oradaydı (K10).
+- Hatalı istekler: okunamayan dosya `sim_rota`'dan gönderilmedi (iki HATA satırı, numaralarıyla); doğrudan eklentiye
+  gidince Rota slotu `warning`, `reason` eklentinin satır numaralı hatası; depodakiyle aynı adlı kendi dosya `sim_rota`
+  tarafından reddedildi. `option`'lar sırayla: `yok` → `dosya` → `yok` (uyarı) → `takip_testi` → `klavye`
+  (`sim_dur`).
+- Gazebo oturum kaydı dronsuz: 91 sim-sn'de 5,21 MB (~3,4 MB/sim-dk; uçuştaki ~19 MB/sim-dk Adım 45'in).
+- **LogRecord'u çalışan dünyaya eklemek** (kayıtsız dünya kopyası): gz-sim 8.15'in `/world/duz_alan/entity/system/add`
+  servisi (`gz.msgs.EntityPlugin_V`, `record_path` ile) `true` döndü; kayıt eklendiği andan yazmaya başladı (20 sn'de
+  1,15 MB, verilen klasöre) ve `gz sim --playback` onu açıp konumları yayınladı. Kaldırmanın servisi yok (sim
+  kapanana dek yazar) ve bir süreçte tek LogRecord olabilir ("A LogRecord instance has already been started").
+- Testler: 500 (Adım 52: 406; Adım 54 +94: kurulum denetimi 19, eklentinin okuyucusu ve mesajı 57 (36 çapraz satır
+  dahil), `rota.py` ve katalog 18; `sim_rota`'nın eski 14 testi değişmeden geçiyor; Kurt'un dosyaları yokken 2'si atlanır);
+  `ruff check`, `ruff format --check`, `shellcheck -x`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz.
+
+**Gazebo oturum kaydını yalnız `sim_kayit` sırasında açmak** (rv O5; araştırıldı, uygulanmadı)
+- A — bugünkü gibi (dünyada LogRecord) + denetimde boyut: her oturum kayıtlı (sonradan oynatmaya karar verilebilir);
+  uçuşta saatte ~1,1 GB birikir, silmek kullanıcıda.
+- B — iki dünya (kayıtlı / kayıtsız, iki make hedefi): standart ve basit; ama simi açarken karar vermek gerekir,
+  kayıt için sim yeniden açılır; iki dosya aynı kalmalı (test).
+- C — `sim_kayit` başlarken LogRecord'u servisle eklemek (`record_path` = deneme klasörü): kayıt doğrudan denemenin
+  klasörüne, yalnız denemeden sonrası. Ama kaldırılamıyor (sim kapanana dek yazar) ve aynı simde ikinci `sim_kayit`
+  ikinci bir LogRecord ekleyemez (ilkinin klasörüne yazmayı sürdürür); dünya kayıtsız olmalı, yani A'dan vazgeçilir.
+- D — en eski oturumları kendiliğinden silmek: dosya siler, karar Ahmet'in.
+- Öneri: bugün A + denetim (bu adım). Kayıttan oynatmanın Gazebo kaydı gerçekten kullanılınca C (`sim_kayit`'in işi,
+  `kayit.py` rd'de): deneme başına bir sim açılışıyla tek kayıt kuralı yazılır; o güne dek gerçek HOME'da birikme
+  küçük (1 kayıt, 58 MB: Ahmet'in asıl dalının dünyasında LogRecord yok, birleşim dallarında var).
+
+**Açık**
+- Arayüz (m20, ar2) Rota kutusunu `/auto_follow/sim_durum`'un `rota` slotundan okuyacak (rapor §"Arayüz bunu böyle
+  okur"); Yardım → Kurulum denetimi `sim_kur --denetle --json`.
+- Ö3 (eklentinin rota kataloğunu konuda duyurması) yapılmadı: arayüz depo klasörünü ve `~/auto_follow_rotalar`'ı
+  okur ya da `sim_rota --denetle <rota> --json`'u çağırır.
+- Kamera yayını satırı (tasarım §6) Adım 53'te (rd).
