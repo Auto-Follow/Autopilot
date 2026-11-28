@@ -3,11 +3,17 @@
 # visible to PX4 and builds the Gazebo plugins in tez/sim/plugins/, so that `make px4_sitl gz_<model>_<world>`
 # works. Puts the short commands of tez/sim/komutlar/ (sim_rota, sim_dur, sim_kayit ...) into ~/.local/bin, so that
 # they run in every terminal, from any folder. Run after cloning the repository and building PX4 once
-# (make px4_sitl), and after every `git pull`.
+# (make px4_sitl), and after every `git pull`. With --denetle it changes nothing and checks the set-up instead.
 set -e
 shopt -s nullglob  # a folder with nothing to link gives no names, not the pattern itself ("*.sdf")
 
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+# kur.sh --denetle (sim_kur --denetle): only looks at what this script sets up and says what is wrong
+# (tez/sim/kurulum_denetimi.py); it changes nothing and needs no PX4 build, so it comes before anything else.
+if [ "${1:-}" = --denetle ]; then
+    shift
+    exec python3 -B "$REPO/tez/sim/kurulum_denetimi.py" "$@"
+fi
 OUR_WORLDS="$REPO/tez/sim/worlds"
 PX4_WORLDS="$REPO/Tools/simulation/gz/worlds"
 OUR_MODELS="$REPO/tez/sim/models"
