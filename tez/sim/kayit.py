@@ -50,7 +50,7 @@ from gz.msgs10.twist_pb2 import Twist
 from gz.transport13 import Node
 
 import deneme_klasoru as dk
-from kamera_kaydi import FPS
+from kamera_kaydi import FPS, SIZES, STREAM
 from sim_ortak import (
     PERSON_HEIGHT,
     STATUS_PERIOD,
@@ -98,6 +98,7 @@ VISION_STATUS_PORT = 5614  # [UDP] where the Vision chain may send its status fo
 STALL = 5.0  # [s] of real time a file that should grow does not: the live state warns
 SLOW = 0.9  # a sim speed (RTF) below this over 10 s is a warning
 APPROACH = "başına gidiyor"  # what the plugin of the person tells while it goes to where a route begins
+VIDEO_CHOICES = (STREAM, *SIZES, "tam", "yok")  # --video: the options of the catalogue (bloklar/kayit.yaml)
 
 
 # --- PX4 ------------------------------------------------------------------------------------------------------------
@@ -1055,7 +1056,7 @@ def main() -> int:
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
     parser.add_argument("--px4", type=int, default=None, help="PX4'ün örnek numarası (birden çok PX4 açıksa)")
     parser.add_argument(
-        "--video", default="yayin",
+        "--video", default="yayin", choices=VIDEO_CHOICES,
         help="kamera videosu: yayin (varsayılan: QGroundControl'ün aldığı yayın, yeniden kodlanmadan; sim yavaşlamaz), "
         "720p, 1080p, tam (Gazebo'nun her karesi yeniden kodlanır; sim yavaşlar), yok",
     )  # fmt: skip

@@ -581,3 +581,14 @@ def test_after_the_late_restart_of_the_logger_the_live_state_follows_the_new_ulo
     assert "ULog 0.1 MB" in kayit.status_line(recording, 100.0)
     write(tmp_path / dk.TRUTH, 20000)
     assert state.entry(116.0)["warnings"] == ["PX4 ULog'u 7 sn'dir büyümüyor"]  # the new one stops: said
+
+
+@pytest.mark.parametrize("video", ["720", "yayın", "640x480"])
+def test_a_video_option_that_is_not_one_is_refused_before_anything_starts(video, tmp_path, monkeypatch, capsys):
+    """rv's D1: --video 720 started the recording; kamera_kaydi.py died at once and the card said 720."""
+    monkeypatch.setattr(kayit.Px4, "running", staticmethod(lambda proc=None: []))  # never a real PX4
+    monkeypatch.setattr("sys.argv", ["sim_kayit", "--video", video, "--kok", str(tmp_path / "denemeler")])
+    with pytest.raises(SystemExit) as stopped:
+        kayit.main()
+    assert stopped.value.code == 2 and "--video" in capsys.readouterr().err
+    assert not (tmp_path / "denemeler").exists()
