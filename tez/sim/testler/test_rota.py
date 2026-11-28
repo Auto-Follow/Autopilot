@@ -255,3 +255,21 @@ def test_the_help_lists_the_own_routes_too(repo, home, tmp_path):
         "  kare: (depodaki bir rotanın adı: kullanılmaz, adını değiştir)\n  takip_testi: x\n"
     )
     assert "~/auto_follow_rotalar/<ad>.txt" in result.stdout
+
+
+def test_the_catalogue_names_what_the_box_rota_tells():
+    """bloklar/rota.yaml: the options the plugin tells in its message (a route of the repository, dosya, klavye;
+    yok for nothing) and where the own files are."""
+    import yaml
+
+    card = yaml.safe_load((SIM / "bloklar" / "rota.yaml").read_text(encoding="utf-8"))
+    options = {option["option"]: option for option in card["options"]}
+    assert set(options) == {path.stem for path in rota.ROUTES.glob("*.txt")} | {"dosya", "klavye"}
+    assert (
+        f"~/{rota.OWN_FOLDER}/<ad>.txt" in options["dosya"]["code"] and "sim_rota --denetle" in options["dosya"]["code"]
+    )
+    source = (SIM / "plugins" / "insan_hareket" / "InsanHareket.cpp").read_text()
+    told = set(re.findall(r'status\.option = "(\w+)";', source)) | set(re.findall(r'\? "(\w+)" : _route_name', source))
+    assert told == {"dosya", "klavye"}
+    assert 'std::string option{"yok"};' in HEADER
+    assert "/auto_follow/sim_durum" in card["output"]["text"]
