@@ -2232,3 +2232,21 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
 - Kataloğun şeması (H23) ve Kurt'un kart metni (H26): Hüseyin'e ve Kurt'a.
 - Arayüz (m20) iki kataloğu tek okuyucuyla okumak isterse `row`, `params` ve `swap` değerleri m12'nin şemasına da
   yazılmalı.
+
+## Adım 50 — Dört alan adı Türkçe (Ahmet, 28.11.2026)
+
+**Ne yapıldı** (yerel dal `deney/m06-alan-adlari`, `bb5e1304af`'nin üstünde)
+- Ahmet'in kararı (28.11 ~03:08; `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/terimler_2811.md` "Kod ve
+  veri adları"): katalog dosyalarında ve durum mesajında dört alan adı Türkçe: `slots` → `yuvalar`, `metrics` →
+  `metrikler`, `ground_truth` → `gercek`, `settings` → `ayarlar`. Öbür alanlar (`slot`, `option`, `name`, `what`,
+  `swap`, `row`, `params`, metrik adları ...) İngilizce kalır.
+- 50a: `tez/sim/bloklar/` 7 kart: kartın ve seçeneğin `ayarlar`'ı, kartın `metrikler`'i, metriğin `gercek`'i.
+  `yuvalar` yalnız Vision zincirinin durum mesajında (kataloğumuzda yok). Slot kimliği `ground_truth` ve çıkışın
+  `kind: ground_truth`'u değer olduğu için aynı kaldı. `test_bloklar.py`'nin denetleyicisi yeni adları ister, eskisini
+  (`settings`) bilinmeyen anahtar diye reddeder (1 yeni test).
+- 50b: spec.md "Varsayımlar"daki şema maddesi ve bu not. Vision tarafını ps ajanı yapıyor (dal `deney/m12-presetler`);
+  şema iki yanda aynı adlarla.
+
+**Ne görüldü**
+- 309 test (Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `test_eski_adlar.py`,
+  `verify_pin.sh --worktree`: temiz.

@@ -355,7 +355,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 | Deneme kaydı | `sim_kayit` iki Follow Target denemesini kaydetti: ULog, gerçek değerler, kamera videosu (QGC'nin yayını, yeniden kodlanmadan), olaylar, Gazebo kaydı, kart; `ozet` ve `karsilastir` (rapor, PlotJuggler düzeni, yan yana video) çalıştı; k1'in iki koşusunda özet sayıları k1'inkiyle aynı (190 + 360 sayı) | Adım 45 |
 | Kaydın sim hızına etkisi | kaydedicinin işlemci payı ve sim hızı (iç içe, 27.11): yayın %8, 1,003; eski 720p libx264 yolu %142, 0,938 (kayıt açıkken 0,943 / 0,916 ölçülmüştü) | Adım 45 |
 | Testler ve stil | `sim_test` (`pytest tez/sim/testler`): 122 test geçer (Adım 40'ta kalkan üç komutun ve Gazebo korumasının 31 testi çıktı); `ruff check`, `ruff format --check`, `shellcheck`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30–40 |
-| Testler ve stil (güncel) | 308 test (asıl dal 130; Adım 44: +54, 46: +12, 45: +87, 48: +3, 49: +22; Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz | Adım 44–49 |
+| Testler ve stil (güncel) | 309 test (asıl dal 130; Adım 44: +54, 46: +12, 45: +87, 48: +3, 49: +22, 50: +1; Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz | Adım 44–50 |
 | Kısa komutlar | `kur.sh` 11 komutu (Adım 48'den beri; `sim_kutu_paylas`, `ozet`, `karsilastir` eklendi) `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın ve Adım 47'de adı değişen 8 komutun eski adlarının kırık kısayollarını siler, eski adla başka bir klonu gösterene dokunmaz (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40, 47 |
 | Terminal çökünce Gazebo | Terminator çökünce PX4 kapandı, Gazebo açık kaldı, dron otopilotsuz devrilip döndü (Adım 34). Adım 34–39'da `sim-ac` bunu önlüyordu (GNOME Terminal'in sunucusu çökünce Gazebo kapandı, Adım 36). Adım 40'ta `sim-ac` kalktı: PX4'ün standart davranışı geçerli (Ctrl+C Gazebo'yu da kapatır; terminal kapanırsa Gazebo kalır, `pkill -INT -f "gz sim"`). Simi açıp kapatan arayüz bu korumayı yeniden kuracak | Adım 34, 36, 40 |
 | `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim_yon_paylas) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim_yon_paylas saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim_yon_paylas` simden önce ya da onunla birlikte başlatılabilir; gerçek simde: **denenecek** | Adım 32, 33, 34 |
@@ -423,8 +423,12 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   ağının ya da etiketçinin çizeceği kutu değil; algılama modelinin kutusu biraz farklı olabilir (m08/m10).
 - **Blok kataloğunun şeması** (gereksinim 12; **H23**: şema m20 spec'inin eki mi, çatıda m03 mü, karar bekliyor; o
   gün oraya taşınır). m12 spec'inin "Varsayımlar"ındaki şemanın anahtarları, türleri ve kuralları (`slot` dosya adıyla
-  aynı, bilinmeyen anahtar hata, varsayılan en az ile en çok arasında, seçeneğin `settings`'i kartın `settings`'inde)
-  aynen; `order` 7–13 (Vision 1–6). m06'nın üç eki, Vision kataloğunda yok:
+  aynı, bilinmeyen anahtar hata, varsayılan en az ile en çok arasında, seçeneğin `ayarlar`'ı kartın `ayarlar`'ında)
+  aynen; `order` 7–13 (Vision 1–6). Dört alan adı Türkçe (Ahmet, 28.11, Adım 50; öbürleri İngilizce): kartta ve
+  seçenekte `ayarlar` (eski `settings`), kartta `metrikler` (`metrics`), metrikte `gercek` (`ground_truth`: ground
+  truth'a göre mi); dördüncüsü `yuvalar` (`slots`) yalnız zincirin durum mesajında. Slot kimliği `ground_truth`
+  (dosya adı) bir değerdir, alan adı değil: değişmez. m06'nın üç eki (Vision'ın okuyucusu vb'nin dalında `row` ve
+  `params`'ı da tanıyor):
   - `row` (zorunlu): `pipeline` (şeritteki 7. ve 8. kutu), `sim` (SİM satırı), `konum` (konum hattı); tasarım §4.2.
   - seçenekte `params` (isteğe bağlı): PX4 parametresinin adı → bir satırlık Türkçe açıklama. Açıklama, birim, en az,
     en çok, varsayılan derlemenin `parameters.json`'undan; değer PX4'ten (tasarım §5.3: kopyalanmaz).
