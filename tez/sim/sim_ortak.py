@@ -1,6 +1,7 @@
 """What the scripts of the simulation share, written in one place: the names of things in the world, the size of
-the person (and the height the plugin of the person tells), the topics of Gazebo, the time of the simulation, and
-the geometry of what the camera of the drone sees.
+the person (and the height the plugin of the person tells), the topics of Gazebo, the time of the simulation, the
+geometry of what the camera of the drone sees, and the message of the live state of the boxes of the SİM row
+(status_entry: what sim_konum_paylas, sim_kutu_paylas and sim_kayit publish on STATUS_TOPIC).
 
 gercek_degerler.py, yon_paylas.py, konum_paylas.py and kamera_karesi.py import it by its plain name. Python looks
 for it in the folder of the script that runs, so it is found both when a script is started from the root of the
@@ -11,9 +12,11 @@ a simulation (tez/sim/testler). The functions that take a message of Gazebo only
 """
 
 import argparse
+import collections
+import json
 import math
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import NamedTuple, Protocol, TypedDict
 
 # --- Names in the simulation ----------------------------------------------------------------------------------------
@@ -399,3 +402,135 @@ def seen_by_camera(
         "picture": picture,
         "visible": inside / total,
     }
+
+
+# --- The live state of the boxes of the SİM row (m06 spec requirement 13) -------------------------------------------
+# The box of the SİM row and of the position line that a script is (its slot in tez/sim/bloklar/) tells its live state
+# on one topic, twice a second: one JSON line in a gz.msgs.StringMsg, with the keys of a slot of the Vision chain's
+# status version 2 (yuvalar in the m12 spec) behind three of its own. The interface (m20) keeps the last message of
+# every slot; none for 2 s and the box is "no information". Only in the simulation: these scripts do not fly.
+
+STATUS_TOPIC = "/auto_follow/sim_durum"
+STATUS_VERSION = 1  # surum of the message
+STATUS_PERIOD = 0.5  # [s] of real time between two messages of a script
+STATUS_WINDOW = 30.0  # [s] of sim time the metrics count (as the live metrics of the Vision chain)
+STATUS_LIMIT = 2048  # [bytes] a message is at most this long
+RATE_WINDOW = 2.0  # [s] of real time the rate (hz) counts, as the Vision chain's
+STATUSES = ("running", "warning", "no_data", "stopped", "off")
+
+
+def status_entry(
+    program: str,
+    t_sim: float | None,
+    slot: str,
+    option: str,
+    name: str | None,
+    status: str,
+    *,
+    reason: str | None = None,
+    hz: float | None = None,
+    input: object = None,  # noqa: A002 - the key of the message
+    output: object = None,
+    ayarlar: Mapping[str, object] | None = None,
+    metrikler: Mapping[str, object] | None = None,
+    gercek: bool = False,
+    **extra: object,
+) -> dict[str, object]:
+    """One message of the live state: the envelope (surum, program, t_sim) and the keys of a slot of the Vision
+    chain's status version 2, always all of them, in its order; extra keys (warnings of the record) after them."""
+    if status not in STATUSES:
+        raise ValueError(f"status {status!r}: one of {', '.join(STATUSES)}")
+    entry: dict[str, object] = {
+        "surum": STATUS_VERSION,
+        "program": program,
+        "t_sim": t_sim,
+        "slot": slot,
+        "option": option,
+        "name": name,
+        "status": status,
+        "reason": reason,
+        "hz": hz,
+        "ms": None,  # these scripts do no work per frame worth timing
+        "input": input,
+        "output": output,
+        "ayarlar": dict(ayarlar or {}),
+        "metrikler": {"window_s": round(STATUS_WINDOW), **(metrikler or {})},
+        "gercek": gercek,
+    }
+    entry.update(extra)
+    return entry
+
+
+def _finite(value: object) -> object:
+    """The value with every number that is not finite (NaN, inf) made None, in lists and dicts too: JSON has none."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_finite(item) for item in value]
+    return value
+
+
+def status_text(entry: Mapping[str, object]) -> str:
+    """The message as one line of JSON (Turkish letters as they are). Raises ValueError above STATUS_LIMIT bytes."""
+    text = json.dumps(_finite(dict(entry)), ensure_ascii=False, separators=(", ", ": "), allow_nan=False)
+    if len(text.encode()) > STATUS_LIMIT:
+        raise ValueError(f"durum mesajı {len(text.encode())} bayt, en çok {STATUS_LIMIT}")
+    return text
+
+
+def rounded(value: float | None, digits: int) -> float | None:
+    """A number for the message: rounded, None if there is none or it is not finite."""
+    if value is None or not math.isfinite(value):
+        return None
+    return round(value, digits)
+
+
+def quantile(values: Iterable[float], percent: float) -> float | None:
+    """The percentile of the finite values, linear between two (as numpy.percentile); None if there are none."""
+    data = sorted(v for v in values if math.isfinite(v))
+    if not data:
+        return None
+    place = (len(data) - 1) * percent / 100
+    low = math.floor(place)
+    high = min(low + 1, len(data) - 1)
+    return data[low] + (data[high] - data[low]) * (place - low)
+
+
+class Window:
+    """The values of the last `span` seconds of sim time, oldest first. A time earlier than the last one means the
+    simulation was started again: what was kept is forgotten."""
+
+    def __init__(self, span: float = STATUS_WINDOW) -> None:
+        self.span = span
+        self.items: collections.deque[tuple[float, object]] = collections.deque()
+
+    def add(self, t: float, value: object) -> None:
+        if self.items and t < self.items[-1][0]:
+            self.items.clear()
+        self.items.append((t, value))
+        while self.items[0][0] < t - self.span:
+            self.items.popleft()
+
+    def values(self) -> list:
+        return [value for _, value in self.items]
+
+
+class RateCounter:
+    """How many things a second happened over the last RATE_WINDOW seconds of real time (time.monotonic())."""
+
+    def __init__(self) -> None:
+        self.times: collections.deque[float] = collections.deque()
+
+    def tick(self, now: float) -> None:
+        self.times.append(now)
+        self._forget(now)
+
+    def per_second(self, now: float) -> float:
+        self._forget(now)
+        return len(self.times) / RATE_WINDOW
+
+    def _forget(self, now: float) -> None:
+        while self.times and self.times[0] <= now - RATE_WINDOW:
+            self.times.popleft()
