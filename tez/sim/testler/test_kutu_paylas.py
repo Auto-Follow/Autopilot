@@ -386,3 +386,14 @@ def test_without_frames_the_state_says_why(monkeypatch: pytest.MonkeyPatch) -> N
     waiting = [s for s in status if s["status"] == "no_data" and s["metrikler"]["frames"]]
     assert waiting and "boyu" in waiting[0]["reason"]
     assert waiting[-1]["metrikler"]["frames_without_box"] == waiting[-1]["metrikler"]["frames"]
+
+
+def test_the_message_rate_counts_the_time_of_the_messages_only() -> None:
+    """rv's D4: the span of msg_hz was that of every frame of the window, the messages only those published: a
+    window whose first second had no messages yet (the height not known) gave ~29 instead of 30."""
+    boxes = kutu_paylas.Boxes("dron", "insan", lambda message: None, sim_ortak.HeightListener(lambda text: None))
+    for n in range(300):  # 10 s of frames, 30 a second; in the first second no box yet
+        boxes.window.add(n / 30, (n >= 30, False, True))
+    metrics = boxes.live_state(0.0)["metrikler"]
+    assert metrics["frames"] == 300 and metrics["frames_without_box"] == 30
+    assert metrics["msg_hz"] == pytest.approx(30.0)

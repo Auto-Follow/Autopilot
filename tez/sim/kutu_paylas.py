@@ -225,7 +225,8 @@ class Boxes:
             }
             input_ = {"t": rounded(t_places, 4), "age_ms": rounded(1000 * (t - t_places), 1)}
         published = [f for f in frames if f[0]]
-        span = times[-1] - times[0] if len(times) > 1 else 0.0
+        sent = [t for t, f in zip(times, frames, strict=True) if f[0]]  # the span of the messages, not of every frame
+        span = sent[-1] - sent[0] if len(sent) > 1 else 0.0
         metrics = {
             "frames": len(frames),
             "msg_hz": rounded((len(published) - 1) / span, 2) if span > 0 and published else None,
