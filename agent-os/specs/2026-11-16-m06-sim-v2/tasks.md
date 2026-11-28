@@ -2250,3 +2250,28 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
 **Ne görüldü**
 - 309 test (Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `test_eski_adlar.py`,
   `verify_pin.sh --worktree`: temiz.
+
+## Adım 51 — SİM satırının kutuları canlı: durum mesajı (28.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §3, §4.2, §6, §7.1)
+- Açık bloklar tasarımında SİM satırının kutuları (Dünya ve insan, Rota, Ground truth, Kayıt) ve konum hattındaki
+  Konum kaynağı da açık kutu: ayarları, canlı durumu ve metrikleri arayüzde görünmeli. Bugün `sim_konum_paylas`,
+  `sim_kutu_paylas` ve `sim_kayit` yalnız terminale yazıyor; konum hatasının modeli (~3 m, 60 sn'de dolaşan, saniyede
+  bir yeni konum, hız gürültüsü) betiğin içinde gizli.
+
+**Plan** (gereksinim 13; yerel dal `deney/m06-sim-kutulari`, `5f429727a5`'in üstünde; her harf bir commit, testler önce)
+- 51a: spec (gereksinim 13, Varsayımlar: SİM durum mesajının şeması, yayın gecikmesi, Vision durumunun kayda gelmesi)
+  ve bu plan.
+- 51b: `sim_ortak.py`'ye durum mesajının ortak parçaları (konu adı, zarf, JSON, son 30 sim-sn'nin penceresi,
+  ortanca / p95); testleri.
+- 51c: `sim_konum_paylas`: hata modeli adlandırılmış ayarlarla (`--dolasma`, `--guncelleme`, `--hiz-gurultusu`;
+  `--hata`, `--tohum` aynı), durum mesajı (ayarlar, ground truth ↔ paylaşılan konum, konum hatası metrikleri);
+  `konum_kaynagi.yaml` ayarlarla aynı; testler (eski davranış aynı tohumla aynı).
+- 51d: `sim_kutu_paylas`: `--gorunen` ve durum mesajı (son kutu, yön, uzaklık, hedef var; metrikler);
+  `ground_truth.yaml`'a ayar ve metrik; testler.
+- 51e: `sim_kayit`: durum mesajı (dosyalar, MB, uyarılar, son mesaj `off`); kartta `saat.yayin_gecikmesi_ms` ve
+  `bloklar.yuvalar` (Vision durumu `--vision-durum` portundan, SİM slotları `/auto_follow/sim_durum`'dan); eski
+  kartların okunması (geriye uyum testi); `kayit.yaml` ve `rota.yaml` notları.
+- 51f: kısa başsız sim denemesi (dört betik birlikte: `sim_konum_paylas`, `sim_kutu_paylas`, `sim_kayit`,
+  `sim_rota`): durum mesajları geliyor mu (hız, boyut), konum hatası metriği betiğin kendi hatasıyla tutarlı mı,
+  sim hızı (iç içe A/B, `uptime`); bu bölümün "Ne görüldü"sü, Kabul ölçütleri, TEZ_README.

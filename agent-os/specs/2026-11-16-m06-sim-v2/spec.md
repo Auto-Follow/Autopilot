@@ -316,6 +316,76 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   `InsanBoyu.hpp`'nin 1,50–2,00'si, konum hatasının varsayılanı `konum_paylas.py`'ninki); rota seçenekleri rota
   dosyalarıyla, kayıt seçenekleri `sim_kayit --video`'nun değerleriyle aynı.
 
+**13. SİM satırının kutuları canlı: durum mesajı** (Adım 51; tasarım §3 SİM satırı ve konum hattı, §4.2, §6
+"Projedeki öbür kapalı kutular", §7.1 m06 satırı)
+- Amaç: SİM satırındaki kutular (Dünya ve insan, Rota, Ground truth, Kayıt) ve konum hattındaki Konum kaynağı da açık
+  kutu olur: arayüz (m20) her birinin ne yaptığını (katalog, gereksinim 12), ayarlarını, canlı durumunu ve
+  metriklerini gösterir. Bugün `sim_konum_paylas`, `sim_kutu_paylas` ve `sim_kayit` yalnız terminale yazıyor. PX4
+  köprüsü, Takip modu ve Dron kutuları bu adıma girmez (deneme kapısını bekliyor).
+- **Yol (karar):** tek gz konusu **`/auto_follow/sim_durum`**, `gz.msgs.StringMsg`, içinde tek satır JSON. Her betik
+  kendi slotunun mesajını yayınlar: saniyede 2 kez (duvar saatiyle 0,5 sn'de bir) ve kapanırken bir son mesaj
+  (`status: off`). Gerekçe:
+  - Arayüz gz konularını zaten okuyor (kamera, `pose/info`, `/model/insan/*`; m20 spec "Varsayımlar"); yeni port,
+    yeni bağlantı yok. Bir konunun dinleyicisi çok olabilir (arayüz, `sim_kayit`, terminalde
+    `gz topic -e -t /auto_follow/sim_durum`): UDP'deki gibi "son bağlanan alır" sorunu yok (zincirin 5610'u tek
+    dinleyicilidir: ikinci bir dinleyici arayüzün paketlerini çalar).
+  - Sim hızına etkisi yok: üç betikten saniyede 6 küçük mesaj (her biri ≤ 2 KB, test), metrikler saniyede 2 kez
+    hesaplanır; dinleyen yoksa gz-transport hiçbir yere göndermez.
+  - Gerçek uçuşta bu konu yok: Gazebo yok, bu betikler yalnız simde çalışır. Vision'ın UDP'si gerçek uçuşta da
+    gerekiyor (Pi → yer bilgisayarı); SİM kutularınınki gerekmiyor.
+  - Tek konu, slot başına ayrı konu değil: arayüz bir kez abone olur, `slot`'a göre son mesajı tutar; yeni bir SİM
+    kutusu yeni konu istemez.
+- **Biçim** (şema "Varsayımlar"da): Vision'ın durum mesajı sürüm 2'sindeki bir `yuvalar` öğesinin anahtarlarının
+  aynısı (`slot`, `option`, `name`, `status`, `reason`, `hz`, `ms`, `input`, `output`, `ayarlar`, `metrikler`,
+  `gercek`), önüne üç zarf alanı (`surum`, `program`, `t_sim`). Dört alan adı Türkçe (`yuvalar` burada yok;
+  `ayarlar`, `metrikler`, `gercek`), öbürleri İngilizce (terimler 28.11). Slot kimlikleri katalogdaki gibi
+  (`konum_kaynagi`, `ground_truth`, `kayit`); arayüz kartın sabit metnini katalogdan, canlı kısmını bu mesajdan alır.
+- **Konum kaynağı** (`sim_konum_paylas`, `konum_paylas.py`): gizli hata modeli adlandırılmış ayarlara çıkar; eski
+  `--hata` ve `--tohum` aynı anlamla kalır, varsayılanlarla davranış ve aynı tohumla hata dizisi değişmez.
+
+  | ayar (seçenek) | ne | varsayılan |
+  |---|---|---|
+  | `hata` (`--hata`) | paylaşılan konumun ortalama hatası [m] (eksen başına σ = hata/√2; 0 = hatasız) | 3,0 |
+  | `dolasma` (`--dolasma`) | hatanın dolaşma süresi [s]: bu kadar sonra başka bir hata | 60 |
+  | `guncelleme` (`--guncelleme`) | "telefonun" yeni konum ölçme aralığı [s] | 1,0 |
+  | `hiz_gurultusu` (`--hiz-gurultusu`) | bildirilen hızın gürültüsü [m/s, konum hatasının metresi başına] | 0,03 |
+  | `tohum` (`--tohum`) | aynı sayı aynı hata dizisini verir; yoksa her seferinde başka | yok |
+
+  Gönderim aralığı (0,25 sn, QGC'nin saniyede 4 mesajı) ve "durgun" hız eşiği (0,3 m/s) QGC'nin davranışıdır,
+  sabit kalır. Durum mesajında: ayarlar, `input` = ground truth konumu (insanın ayakları, dünya ekseninde doğu /
+  kuzey), `output` = paylaşılan konum, bildirilen hız, o anki model hatası; metrikler (son 30 sim-sn): **konum
+  hatası** ortanca ve p95 (her gönderilen mesajda paylaşılan ↔ o anki ground truth konumu, yatay; PX4'ün gördüğü:
+  modelin hatası + konumun en çok `guncelleme` kadar eskiliği), modelin kendi hatası (ölçme anında, ortanca),
+  mesaj hızı. PX4 bulunana kadar `status: no_data`, `reason` "PX4 bekleniyor". Katalogdaki `konum_kaynagi.yaml`'ın
+  ayarları ve metrikleri bunlarla aynı (test).
+- **Ground truth** (`sim_kutu_paylas`): yeni ayar `gorunen_esigi` (`--gorunen`, varsayılan 0,5; `sim_yon_paylas
+  --gorunen` ve Vision'ın `algilayici.gorunen_esigi`'yle aynı kural): **"hedef var" = insanın en az bu kadarı
+  görüntüde**. Ayar yayınlanan kutuyu değiştirmez (kutu ve görünen pay her karede aynı gider; karar okuyanın); kartta
+  ve metrikte kuralın kendisi görünsün diye. Durum: son karenin kutusu, görünen payı, yönü (`right_deg`,
+  `down_deg`), uzaklığı, "hedef var" kararı; mesaj hızı; metrikler (son 30 sim-sn): mesaj/sn, mesajsız kare, boş
+  mesaj payı, hedef var payı. Kare gelmiyorsa ya da insanın boyu bilinmiyorsa `no_data`.
+- **Kayıt** (`sim_kayit`): durum: kayıtta mı, süre (sim ve duvar), klasör, video seçeneği, yazılan dosyalar ve MB'leri
+  (`px4.ulg` (PX4'ün yazdığı ULog), `kamera.mkv`, `gercek_degerler.csv`, `olaylar.txt`; zincir kayda yazıyorsa
+  `algilama.csv`, `af_los.csv`), sim hızı (son 10 sn), uyarılar (Türkçe liste; ör. "video yayını gelmiyor", "ULog
+  yazılmıyor", disk). Durunca son mesaj `status: off`.
+- **Deneme kartı** (`deneme.yaml`) iki yeni alan:
+  - `saat.yayin_gecikmesi_ms`, `saat.yayin_gecikmesi_kaynagi`: videonun karesine yazılan sim saatinin görüntünün
+    gerçek anından ne kadar geç olduğu (kayıttan oynatma bunu düşer, tasarım §5.5, H28). `yayin`: 60 ms (k2'nin
+    27.11 ölçümü: 412 kare, ortanca 60, %90'ı 48–68 ms; aynı yayın yolu); `720p`, `1080p`, `tam`: 0 (kare Gazebo'nun
+    damgasıyla yazılır); `yok`: `null`. Her denemede yeniden ölçülmez (aşağıda "Varsayımlar").
+  - `bloklar.yuvalar`: hangi slotta hangi seçenek, katalogların ve durum mesajlarının adlarıyla (slot → `option`,
+    `name`, `kaynak`; varsa `ayarlar`), 13 slotun hepsi. Vision'ın 6 slotu zincirin durum mesajından (sürüm 2'nin
+    `yuvalar`'ı; `sim_kayit` onu `--vision-durum` UDP portunda dinler, varsayılan 5614); hiç gelmezse altısı da
+    `option: yok`. SİM ve PX4 slotları kaydın kendi bildiklerinden ve `/auto_follow/sim_durum`'dan.
+  - Eski kartlar (bu alanlar yokken yazılmış) `ozet`, `karsilastir` ve `deneme_klasoru`'nun okuyucularıyla okunmaya
+    devam eder; eski kartta yayın gecikmesi videonun seçeneğinden çıkarılır (`yayin` → 60, kaynağı "eski kart"),
+    slot listesi boş (test).
+- **Rota** kutusu için yeni kod yok: canlı kısım eklentinin `/model/insan/bolum`'u (`<rota> <bölüm> %<yüzde>`,
+  saniyede bir; zaten var), rota satırları rota dosyalarından (`tez/sim/models/insan/rotalar/`, arayüz Autopilot
+  klasörünü biliyor). Eklentiye C++ değişikliği gerekmiyor; rota kataloğunu konuda duyurmak (Ö3) ayrı iş.
+  **Dünya ve insan**: insanın boyu `/model/insan/boy`'dan (zaten var).
+- Testler önce yazılır (sahte sim, `sahte.py`); katalog ↔ kod uyumu `test_bloklar.py`'de.
+
 ## Kabul ölçütleri
 
 Ölçülen değerler `tasks.md`'deki adımlardandır; geçerli olan en son adımdaki sayıdır.
@@ -436,6 +506,40 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
     yeniden derlenir) | `sim_restart` (sim kapanıp yeniden açılır); ayarda `live` | `recipe` | `restart` |
     `sim_restart`. `only`: `sim` | `pi` (Vision'daki gibi; `pi` = gerçek uçuş).
   Arayüz iki kataloğu tek okuyucuyla okumak isterse bu üç ek m12'nin şemasına da yazılır (H23 kararıyla birlikte).
+- **SİM kutularının durum mesajı, sürüm 1** (gereksinim 13; **H23** ile aynı yere taşınır: zincirin durum mesajı
+  sürüm 2'si ve katalogla birlikte). Konu `/auto_follow/sim_durum`, `gz.msgs.StringMsg`, `data` tek satır JSON
+  (UTF-8, ≤ 2 KB). Bir mesaj bir slot. Zarf: `surum` (1; Vision'ın zarfındaki adla), `program` (yayınlayan kısa
+  komut: `sim_konum_paylas` | `sim_kutu_paylas` | `sim_kayit`), `t_sim` [s] (betiğin bildiği son sim saati ya da
+  `null`). Gövde: Vision sürüm 2'deki bir `yuvalar` öğesinin bütün anahtarları, hep aynı anahtarlarla: `slot`
+  (katalogdaki kimlik), `option` (katalogdaki seçenek), `name` (betiğin dosyası ya da kaydın klasörü), `status`
+  (`running` | `warning` | `no_data` | `stopped` | `off`), `reason` (Türkçe ya da `null`), `hz` (son 2 sn'de
+  saniyedeki çıktı, duvar saatiyle, ya da `null`), `ms` (`null`: bu betiklerde kare başına iş süresi ölçülmüyor),
+  `input`, `output` (küçük özet ya da `null`), `ayarlar` (o anki değerler), `metrikler` (en az `window_s`, son 30
+  sim-sn), `gercek` (bool: metrikler ground truth'a göre mi). Ek anahtar yalnız `kayit`'ta: `warnings` (Türkçe
+  uyarıların listesi; `reason` ilki). Birimler: konum [m] Gazebo dünyasının ekseninde (x doğu, y kuzey), açı [°],
+  hız [m/s], boyut [MB], süre [s]. Örnek (sayılar örnek):
+  ```json
+  {"surum": 1, "program": "sim_konum_paylas", "t_sim": 118.25, "slot": "konum_kaynagi",
+   "option": "sim_konum_paylas", "name": "konum_paylas.py", "status": "running", "reason": null, "hz": 4.0,
+   "ms": null, "input": {"t": 118.24, "position": [21.31, 4.02]},
+   "output": {"position": [19.12, 5.77], "speed": [1.48, 0.03], "model_error_m": 2.61},
+   "ayarlar": {"hata": 3.0, "dolasma": 60.0, "guncelleme": 1.0, "hiz_gurultusu": 0.03, "tohum": 7},
+   "metrikler": {"window_s": 30, "messages": 120, "msg_hz": 4.0, "pos_err_median_m": 2.9,
+                 "pos_err_p95_m": 4.1, "model_err_median_m": 2.6}, "gercek": true}
+  ```
+  `ground_truth`: `input {t, age_ms}` (karenin eşlendiği konumların yaşı), `output {box [u_min, v_min, u_max,
+  v_max] | null, visible, direction [x, y, z] | null, right_deg, down_deg, range_m, target}`; metrikler `frames`,
+  `msg_hz`, `frames_without_box`, `empty_share`, `target_share`. `kayit`: `output {recording, folder, video,
+  duration_s, wall_s, files {<dosya adı>: MB | null}, rtf}`; metrikler `size_mb`, `duration_s`, `files_ok`. Okuyan
+  (arayüz) her slotun son mesajını tutar; 2 sn mesaj gelmezse kutu "bilgi yok" (gri): betik çalışmıyor.
+- **Yayın gecikmesi deneme başına ölçülmüyor.** Ölçmek için yayın karesini aynı anın Gazebo karesiyle eşlemek gerekir
+  (k2'nin yöntemi: iki video, en benzer kare); kayıt sırasında Gazebo'nun 9 MB'lık karelerini almak simi yavaşlatır.
+  Bu yüzden kart k2'nin aynı yayın yolundaki ölçümünü yazar ve kaynağını söyler (`saat.yayin_gecikmesi_kaynagi`).
+  GstCameraSystem ya da kodlama ayarı değişirse yeniden ölçülür (H28).
+- **Vision durumunun kayda gelmesi.** Zincirin durumu profildeki adres listesine gider (varsayılan `127.0.0.1:5610`,
+  arayüz dinler). `sim_kayit` 5610'u dinlemez (UDP'de ikinci dinleyici paketleri arayüzden çalar); kendi portunu
+  dinler (`--vision-durum`, varsayılan 5614). Zincirin profiline bu adres eklenince (`durum.adresler: [...5610,
+  ...5614]`; Vision'ın işi, bu dalda yapılmadı) kart Vision slotlarını yazar; eklenmezse "yok".
 - **Hedef noktası.** `AF_LOS` ve `range` insanın ortasına (ayak tabanından 0,86 m) göredir; m15 1,0 m kabul ediyor
   (K6).
 - **Birimler.** Kayıtta m, m/s, radyan; rota dosyasında derece ve derece/sn; gecikme ms; görüntü piksel.
@@ -555,6 +659,8 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 - TEZ_README'ye dizinleyici / syslog / uçuş kaydı maddesi; Hawkeye; claude-mem / graphify.
 - **H23**: blok kataloğunun ve durum mesajı sürüm 2'nin şeması nerede kesinleşir (m20 spec'inin eki mi, çatıda m03
   mü); m06'nın kataloğundaki üç ek (`row`, `params`, `swap` değerleri) o gün oraya yazılır (gereksinim 12).
+  SİM kutularının durum mesajı (`/auto_follow/sim_durum`, gereksinim 13) da aynı yere.
+- Vision'ın profiline `sim_kayit`'in durum adresi (`127.0.0.1:5614`) eklensin mi (gereksinim 13; Vision'ın işi).
 
 **Yusuf Kurt'a bildirilecekler** (m15; onun kodu, bu dalda değişmez)
 - `AF_TRK_ANG 35`, `AF_VEL_MAX 5`, `AF_K_FF 1` ayarıyla iki denemenin ikisinde de `donus` → `slalom`
