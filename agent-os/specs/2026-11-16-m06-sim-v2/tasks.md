@@ -2369,3 +2369,82 @@ zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 
   Follow Target isteği, `sim_kayit`'in kaydediciyi yeniden başlatması): mesaj hızı, `auto_follow_status` Hz, köprünün
   işlemcisi, RTF (iç içe A/B, `uptime`), dosya ULog'unun delikleri; bu bölümün "Ne görüldü"sü, Kabul ölçütleri,
   TEZ_README.
+- (eklendi) 52g: K13 terimleri; 52h: Dron kutusunun istenen hızı (ar2'nin bulgusu); 52i: Gazebo'nun konumları
+  saniyede 10; 52j: bu not, Kabul ölçütleri, Varsayımlar, TEZ_README.
+
+**Ne yapıldı** (yerel dal `deney/m06-px4-kopru`, `f01675b9cd`'nin üstünde)
+- 52a spec (gereksinim 14, Varsayımlar: köprünün mesajı, istek kanalı, olay satırları; H27).
+- 52b `tez/sim/airframes/22001_gz_x500_kamera_35.post`: `mavlink start -u $((14560+px4_instance)) -r 4000000 -m minimal
+  -o $((24560+px4_instance))`; `kur.sh` onu yalnız derlemenin airframe klasörüne bağlar (ROMFS'a bağlanınca gz
+  köprüsünün CMake'i `.post`'tan sahte make hedefleri üretiyordu); test.
+- 52c `ulog_akisi.py` (yalnız standart kütüphane): datagramdaki MAVLink çerçeveleri, LOGGING_DATA(_ACKED)'in `struct`
+  ile açılması, parçaların sıra numarasıyla birleşmesi (boşlukta `first_message_offset`'ten yeniden yakalama, geç ya da
+  iki kez gelen parça), ULog iletileri (F, A, P, D; iç içe biçimler boyuyla atlanır), istenen konuların ve alanların
+  çözülmesi (yalnız örnek 0).
+- 52d `px4_kopru.py` + `sim_px4_kopru`: `StreamControl` (kp'nin dört koşulu), `Live` (son değerler, 30 sim-sn'lik
+  pencereler, metrikler, iki slotun mesajı), `STEPS` (Kurt'un alanları → dört adım + durum makinesi; tabloda olmayan
+  `other`'a), `Truth` (ground truth: `/model/insan/kutu`, `pose/info`), `Record` (olaylar `olaylar.txt`'ye), istek
+  kanalı, yol C (`Listener`: `px4-listener` tek mesajlık).
+- 52e `ozet`: PX4 ULog'undaki delikler (`vehicle_local_position`'da ≥ 0,3 sn) ve köprünün olaylarıyla nedenleri.
+- 52f (deneme 1'in bulgusu) `sim_kayit` kaydediciyi yeniden başlatınca yeni kaydedici `vehicle_command`'daki son
+  komutu (köprünün `LOGGING_START`'ı) yeniden işleyip akışı kendisi yeniden başlatıyor; 52d'nin köprüsü bu yeni
+  başlığı tanımadan ~10 sn yanlış çözüyordu → akışın ortasında başka başlangıç zamanlı dosya başlığı = yeni akış
+  (biçimler, konu numaraları, parametreler baştan). Parça başına daha az iş: hızlı konular 20 ms'de bir çözülür,
+  istenmeyen iletiler kopyasız atlanır, tik 20 ms.
+- 52g K13 terimleri (TEZ_README "ground truth değerleri"; spec ve tasks'ta "headless").
+- 52h (ar2'nin bulgusu) deneme 1'de Dron kutusunun `speed_sp`'si AUTO FOLLOW boyunca 0'dı. Ahmet'in 27.11 ULog'larında
+  AUTO FOLLOW'da `trajectory_setpoint.velocity` Kurt'un `vel_cmd`'si (z NaN): konu doğru. Nedeni 52f'nin hatası:
+  kaydedici yeniden başladıktan sonra `trajectory_setpoint`'in yeni numarası alınmamış, kutu Hold'un son değerinde
+  kalmıştı. Yeni akışta başka numaralı konularla test; ayrıca 1 sim-sn'den (`FRESH_S`) eski istek gösterilmez (`null`).
+- 52i deneme 3'te köprü rota boyunca bir çekirdeğin %10,4'ünü kullandı (ölçüt < %10): ana iş parçacığı %6,0, Gazebo'nun
+  `pose/info`'sunun (dünyanın bütün link'leri) Python çağrısı %2,4 → `SubscribeOptions.msgs_per_sec` 10 (uzaklık
+  hatası metriği her örneğe 0,1 sn içinde bir konum bulur; test).
+
+**Kararlar**
+- Okuma kp'nin H1'i gibi soketten ve `struct` ile; pymavlink yalnız öbür çerçeveler için. Konu biçimleri ULog'un
+  kendi F iletilerinden (Kurt'un depo dosyasına bağımlılık yok).
+- Arayüze UDP 5613, SİM kutularının zarfıyla (aynı ayrıştırıcı); gz konusu seçilmedi: Takip modu mesajı ~2 KB ve
+  saniyede 10, arayüz zaten Vision'ın UDP durumunu okuyor (m20 spec'iyle uyumlu, H27).
+- Yeniden isteme kp'nin kuralıyla en az 5 sim-sn sessizlikten sonra; kaydedici yeniden başlayınca daha erken istemek
+  (PX4'ün `[logger]` STATUSTEXT'i) kp'nin koşulunu değiştirir: yapılmadı, açık.
+- Olaylar ve delik nedenleri `olaylar.txt` üstünden (`ozet` başka bir kaynağa bakmaz).
+
+**Ne görüldü** (yalıtılmış, penceresiz sim: `GZ_PARTITION=claude_kb`, PX4 örneği 17; Kurt'un modlu birleşik ağacın
+ikilisi (yalnız okundu), bu dalın airframe'i ve `.post`'u; `AF_VEL_MAX 5`, `AF_K_FF 1`. Deneme 1 28.11 04:32–04:39
+(52d/e), deneme 2 29.11 00:18–00:24 (52f: iç içe B1 A1 B2 A2 B3 A3 B4, 30'ar sim-sn, havada; `sim_kayit`; `kill -9`),
+deneme 3 00:27–00:31 (52h: `sim_kayit`, AUTO FOLLOW `takip_testi`, Follow Target isteği), deneme 4 00:43–00:48 (52i; deneme 3'ün aynısı))
+- `.post` tuttu: `mode: Minimal, data rate: 4000000 B/s on udp port 14577 remote port 24577`. Akış PX4 konuşur
+  konuşmaz (arm'dan önce) başladı; başlık 415–424 parça; `running` iken `auto_follow_status` saniyede 50 (ortanca);
+  her slot saniyede 9,6–10,4 mesaj; Takip modu ortanca 1,8–2,2 KB, Dron ~0,6 KB. Kopan parça bir akışta 3–26,
+  neredeyse hepsi başlıktan sonraki ilk saniyelerde.
+- RTF (deneme 2, iç içe): B1 / A1 / B2 / A2 / B3 / A3 / B4 = 0,943 / 0,956 / 0,902 / 0,912 / 0,982 / 1,000 / 1,000;
+  köprü açık ortalama 0,957, kapalı 0,956; 1 dk yük 6,1–9,1 (başka ajanların işleri). Köprünün ölçülebilir etkisi yok;
+  yükün oynattığı fark (0,90–1,00) daha büyük.
+- Köprünün işlemcisi (bir çekirdeğin %'si): deneme 2 havada 9,1–9,8 (ana iş parçacığı 5,1–5,4; Gazebo çağrısı
+  2,1–2,3; ZMQ ~2); deneme 3 rota boyunca 10,4 (6,0; 2,4; yük 8–11); deneme 4 (52i: Gazebo'nun konumları saniyede 10) rota boyunca 8,2 (5,3; Gazebo çağrısı 2,4 → ~0,9; yük 6,8);
+  Gazebo `pose/info`'yu saniyede 50,8 kez (78 konum) yayınlıyor. Uzaklık hatası metriği 52i'den sonra da her AUTO
+  FOLLOW mesajında dolu (924 / 924, ortanca −0,44 m; deneme 3'te de −0,44). Deneme 1 (52d) 10,0–11,4.
+- Dosya ULog'unun delikleri: akış dosya açıkken başlarsa 1,65–1,70 sn, durunca 0,19–0,20 sn (deneme 1–3, bütün olaylar;
+  köprünün olayındaki aralık dosyayla ±5 ms). Arm'dan önce başlayan akışın uçuşun ULog'unda deliği yok (deneme 2).
+- `sim_kayit` kaydediciyi yeniden başlatınca: son komut köprünün `LOGGING_START`'ıysa PX4 akışı kendisi yeniden
+  başlattı (deneme 2'de 2/2, deneme 3'te kaydın sonunda 1/1); köprü yeni başlığı okudu, bir şey istemedi, olayı yazdı;
+  kaydın ULog'u ~1,6 sn geç başladı (içinde delik yok). Son komut başkasıysa (kalkış, DO_SET_MODE) akış durdu; köprü
+  5,1 sn sonra yeniden istedi; delik kaydın ULog'unun içine düştü ve `ozet` "delik (köprü akışı başladı)" dedi
+  (deneme 3: t_rota −7,2 sn ve Follow Target'a geçince `sim_kayit`'in yeni konular için yeniden başlatmasında
+  t_rota 170,5 sn).
+- `kill -9`: yeni köprü 2 sn sonra; STOP (eski akış sürüyordu) → START; dosyada 0,19 + 1,69 sn; arayüz en uzun
+  2,3 sn mesajsız, 4,7 sn sonra yine `running`.
+- Dron kutusu (deneme 3, 52h): AUTO FOLLOW'da 1230 mesajın `speed_sp`'si dosya ULog'unun `trajectory_setpoint`'iyle
+  aynı (fark ortanca 0,002 m/s, %95 0,005; 0,1'den büyük olan 1154 / 1154); `vel_err_median` her mesajda dolu (ortanca
+  0,52 m/s). Follow Target'a geçince akış ~6,7 sn yokken `speed_sp` `null` (219 mesajın 54'ü): eski değer gösterilmedi.
+- Follow Target isteği köprüden: deneme 1'de 2 ms, deneme 3'te 1 ms `accepted`; `olaylar.txt`'de `istek: Follow Target`.
+- Testler: 406 (Adım 51: 345; Adım 52 +61: `px4_kopru` 40, `ulog_akisi` 15, kısa komut ve `.post` 4, `ozet` 2;
+  Kurt'un dosyaları (`TEZ_AUTO_FOLLOW_MSG`, `TEZ_AUTO_FOLLOW_YAML`) yokken 2'si atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `test_eski_adlar.py`,
+  `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru/`.
+
+**Açık**
+- Yol C simde denenmedi (B hep tuttu); testlerde ve kp'nin C2 ölçümünde.
+- Kaydedici yeniden başlayınca (ör. `sim_kayit` Follow Target'ın konuları için) canlı kutular ~6,7 sn veri almıyor;
+  PX4'ün `[logger]` STATUSTEXT'iyle hemen yeniden istemek kp'nin "en az 5 sn" koşulunu değiştirir (kp'ye / ana oturuma).
+- PX4 akışı kendisi yeniden başlatınca deliğin ~1,7 sn'si boyunca kutular `running` kalıyor (son değerler).
+- Arayüz (m20, ar2) Takip modu ve Dron kartlarını bu mesajdan okuyacak (rapor §7).

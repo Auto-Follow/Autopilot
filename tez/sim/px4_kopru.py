@@ -144,8 +144,9 @@ FOLLOW_TARGET, HOLD = 19, 4  # nav_states (dk.NAV_STATES)
 ARMED = 2  # vehicle_status.arming_state
 HALF = 0.5  # share of the person in the picture that counts as "in view" (ozet.HALF, sim_yon_paylas)
 MATCH_S = 0.1  # [s] a value of another topic is used for an instant if it is this near to it
-POSES_PER_S = 10  # Gazebo's pose/info (every link of the world) taken this often: its Python callback cost ~2.4 %
-# of a core at the physics rate (29.11); the range error needs one pose MATCH_S near each sample of Kurt's topic
+POSES_PER_S = 10  # Gazebo's pose/info (every link of the world) taken this often: at its own ~51 a second (78
+# poses each) the Python callback cost ~2.4 % of a core (29.11); the range error needs one pose MATCH_S near each
+# sample of Kurt's topic
 
 # PX4's custom mode in a HEARTBEAT (main, sub) -> nav_state (px4_custom_mode.h), for path C (no vehicle_status)
 HEARTBEAT_MODES = {
