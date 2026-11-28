@@ -2365,7 +2365,7 @@ zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 
 - 52d: `px4_kopru.py` ve `sim_px4_kopru`: sıra ve geri çekilme, yol C, Kurt'un alanlarının adımlara eşlemesi,
   metrikler, arayüze mesaj (5613), istek kanalı (5612), olaylar; testleri (sahte PX4).
 - 52e: `ozet`: PX4 ULog'undaki delikler ve köprünün olaylarıyla nedenleri; test.
-- 52f: kısa başsız sim denemesi (Kurt'un modlu birleşik ağacın ikilisi, `takip_testi`, AUTO FOLLOW, `sim_yon_paylas`,
+- 52f: kısa headless sim denemesi (Kurt'un modlu birleşik ağacın ikilisi, `takip_testi`, AUTO FOLLOW, `sim_yon_paylas`,
   Follow Target isteği, `sim_kayit`'in kaydediciyi yeniden başlatması): mesaj hızı, `auto_follow_status` Hz, köprünün
   işlemcisi, RTF (iç içe A/B, `uptime`), dosya ULog'unun delikleri; bu bölümün "Ne görüldü"sü, Kabul ölçütleri,
   TEZ_README.

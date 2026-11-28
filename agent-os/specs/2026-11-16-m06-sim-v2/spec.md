@@ -432,7 +432,7 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
   3. *Okuma.* Köprü UDP soketini kendisi okur; parçalar `struct` ile açılır (`ulog_akisi.frames`), öbür çerçeveler
      pymavlink'le (kp H1: işlemci %10,7 → %5,4).
   4. *Geri dönüş (yol C).* Üst üste iki deneme tutmazsa `px4-listener auto_follow_status` tek mesajlık çağrıyla (`-n`
-     yok: çok mesajlı biçimi başsız PX4'te bir çekirdeği yiyip hiç yazmıyor, kp C1) 0,2 sn arayla (saniyede ~4,7);
+     yok: çok mesajlı biçimi headless PX4'te bir çekirdeği yiyip hiç yazmıyor, kp C1) 0,2 sn arayla (saniyede ~4,7);
      kutular `warning`, "canlı akış yok". B denemeleri 40 sn arayla sürer; tutunca C durur.
 - **Çözülen konular** (yalnız bunlar, örnek 0; biçimleri ULog'un kendi "F" iletilerinden, Kurt'un depo dosyasına
   bağımlılık yok): `auto_follow_status` (bütün alanları), `vehicle_attitude` (q), `vehicle_angular_velocity` (xyz),
