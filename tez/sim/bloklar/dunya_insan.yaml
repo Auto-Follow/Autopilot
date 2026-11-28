@@ -19,8 +19,8 @@ options:
       Autopilot tez/sim/worlds/duz_alan.sdf, tez/sim/models/insan/, tez/sim/models/x500_kamera_35/,
       tez/sim/plugins/insan_hareket/ (InsanHareket eklentisi, boy InsanBoyu.hpp); make px4_sitl gz_x500_kamera_35_duz_alan
     only: sim
-    settings: [insan_boyu]
-settings:
+    ayarlar: [insan_boyu]
+ayarlar:
   insan_boyu:
     name: İnsanın boyu
     default: 1.72
@@ -32,4 +32,4 @@ settings:
     what: >-
       sim açılırken INSAN_BOYU ile seçilir (INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan); kutu, yön ve
       kayıt bu boyla hesaplanır; aralık dışı değerde uyarı ve 1,72 m
-metrics: {}
+metrikler: {}

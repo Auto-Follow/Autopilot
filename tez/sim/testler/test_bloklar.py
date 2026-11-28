@@ -4,8 +4,10 @@ commands, the PX4 parameters (Yusuf Kurt's AF_* from his module.yaml), the limit
 the video choices of the record. The card must not fall behind the code.
 
 The schema is the one of the m12 spec ("Varsayımlar", "Blok kataloğu"; H23) with three additions of m06 (row, params,
-the swap values). Vision's own reader (vision/zincir/katalog.py) is not imported: the repositories do not depend on
-each other (rule 7); the small checker below holds the same rules.
+the swap values). Three of its keys are Turkish (Ahmet, 28.11, Adım 50; the fourth, yuvalar, is one of the status
+message of the chain): ayarlar (settings, of a card and of an option), metrikler (metrics) and gercek (ground truth,
+of a metric); the others are English. Vision's own reader (vision/zincir/katalog.py) is not imported: the
+repositories do not depend on each other (rule 7); the small checker below holds the same rules.
 
 Kurt's module is not on the m06 branch: its parameters are read from src/modules/auto_follow/module.yaml when it is
 in this tree, else from the file TEZ_AUTO_FOLLOW_YAML names (e.g. a merged trial tree); without either the test is
@@ -58,8 +60,8 @@ CARD = {
     "output": ((dict,), True),
     "swap": ((str,), True),
     "options": ((list,), True),
-    "settings": ((dict,), True),
-    "metrics": ((dict,), True),
+    "ayarlar": ((dict,), True),
+    "metrikler": ((dict,), True),
 }
 END = {"kind": ((str,), True), "text": ((str,), True)}
 OPTION = {
@@ -69,7 +71,7 @@ OPTION = {
     "item": ((str,), True),
     "code": ((str,), True),
     "only": ((str,), False),
-    "settings": ((list,), False),
+    "ayarlar": ((list,), False),
     "function": ((str,), False),
     "params": ((dict,), False),
 }
@@ -87,7 +89,7 @@ METRIC = {
     "name": ((str,), True),
     "how": ((str,), True),
     "unit": ((str,), True),
-    "ground_truth": ((bool,), True),
+    "gercek": ((bool,), True),
 }
 
 
@@ -126,20 +128,20 @@ def read_card(path: Path) -> dict[str, Any]:
         check(file, f"options[{i}].", option, OPTION)
         if option.get("only", "sim") not in ONLY:
             raise CardError(f"{file}: options[{i}].only şunlardan biri olmalı: {', '.join(ONLY)}")
-        for name in option.get("settings", []):
-            if name not in data["settings"]:
-                raise CardError(f"{file}: options[{i}].settings: '{name}' settings'te yok")
+        for name in option.get("ayarlar", []):
+            if name not in data["ayarlar"]:
+                raise CardError(f"{file}: options[{i}].ayarlar: '{name}' ayarlar'da yok")
         for name, text in option.get("params", {}).items():
             if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,15}", name) or not isinstance(text, str) or not text:
                 raise CardError(f"{file}: options[{i}].params: '{name}' bir PX4 parametresi ve açıklaması olmalı")
-    for name, setting in data["settings"].items():
-        check(file, f"settings.{name}.", setting, SETTING)
+    for name, setting in data["ayarlar"].items():
+        check(file, f"ayarlar.{name}.", setting, SETTING)
         if setting["swap"] not in SETTING_SWAPS:
-            raise CardError(f"{file}: settings.{name}.swap şunlardan biri olmalı: {', '.join(SETTING_SWAPS)}")
+            raise CardError(f"{file}: ayarlar.{name}.swap şunlardan biri olmalı: {', '.join(SETTING_SWAPS)}")
         if not setting["min"] <= setting["default"] <= setting["max"]:
-            raise CardError(f"{file}: settings.{name}.default min ile max arasında olmalı")
-    for name, metric in data["metrics"].items():
-        check(file, f"metrics.{name}.", metric, METRIC)
+            raise CardError(f"{file}: ayarlar.{name}.default min ile max arasında olmalı")
+    for name, metric in data["metrikler"].items():
+        check(file, f"metrikler.{name}.", metric, METRIC)
     if data["slot"] != path.stem:
         raise CardError(f"{file}: slot '{data['slot']}' dosyanın adıyla aynı olmalı")
     return data
@@ -192,7 +194,7 @@ def test_every_file_fits_the_schema() -> None:
         assert (card["order"], card["row"]) == SLOTS[slot], slot
         assert card["options"], slot
         assert len({option["option"] for option in card["options"]}) == len(card["options"]), slot
-        for metric in card["metrics"].values():
+        for metric in card["metrikler"].values():
             assert metric["how"].strip(), slot
 
 
@@ -206,10 +208,11 @@ def test_every_file_fits_the_schema() -> None:
         (lambda c: c.update(order="7"), "order türü yanlış"),
         (lambda c: c["options"][0].update(only="laptop"), "only şunlardan biri"),
         (lambda c: c["options"][0].update(params={"af_vel_max": "küçük harf"}), "bir PX4 parametresi"),
-        (lambda c: c["options"][0].update(settings=["yok_boyle"]), "'yok_boyle' settings'te yok"),
-        (lambda c: c["settings"]["insan_boyu"].update(default=2.5), "default min ile max arasında"),
-        (lambda c: c["settings"]["insan_boyu"].update(swap="hemen"), "insan_boyu.swap şunlardan biri"),
-        (lambda c: c["metrics"].update(x={"name": "x", "how": "y", "unit": "", "ground_truth": "evet"}), "türü yanlış"),
+        (lambda c: c["options"][0].update(ayarlar=["yok_boyle"]), "'yok_boyle' ayarlar'da yok"),
+        (lambda c: c["ayarlar"]["insan_boyu"].update(default=2.5), "default min ile max arasında"),
+        (lambda c: c["ayarlar"]["insan_boyu"].update(swap="hemen"), "insan_boyu.swap şunlardan biri"),
+        (lambda c: c["metrikler"].update(x={"name": "x", "how": "y", "unit": "", "gercek": "evet"}), "türü yanlış"),
+        (lambda c: c.update(settings=c.pop("ayarlar")), "settings bilinmeyen anahtar"),  # the English names of 49c
         (lambda c: c.update(slot="dunya"), "dosyanın adıyla aynı"),
     ],
 )
@@ -239,7 +242,7 @@ def test_the_short_commands_are_there() -> None:
     """Every short command a card names (sim_..., ozet, karsilastir) is one of tez/sim/komutlar/."""
     commands = {path.name for path in (SIM / "komutlar").iterdir()}
     texts = [option["code"] for option in options()]
-    texts += [setting["what"] for card in cards().values() for setting in card["settings"].values()]
+    texts += [setting["what"] for card in cards().values() for setting in card["ayarlar"].values()]
     named = set()
     for text in texts:
         named |= set(re.findall(r"(?<![\w/.])(sim_[a-z_]+|ozet|karsilastir)(?![\w.])", text))
@@ -273,7 +276,7 @@ def test_the_parameters_of_kurts_mode_are_his() -> None:
 
 def test_the_settings_are_those_of_the_code() -> None:
     """The settings of the cards and their limits are the code's: a new setting needs a check here."""
-    settings = {name: s for card in cards().values() for name, s in card["settings"].items()}
+    settings = {name: s for card in cards().values() for name, s in card["ayarlar"].items()}
     assert set(settings) == {"insan_boyu", "hata"}
 
     height = settings["insan_boyu"]

@@ -26,15 +26,15 @@ options:
       MPC_TILTMAX_AIR: havadaki en büyük eğim açısı
       MPC_XY_P: konum hatasını hıza çeviren kazanç
       MPC_XY_VEL_P_ACC: hız hatasını ivmeye çeviren kazanç
-settings: {}
-metrics:
+ayarlar: {}
+metrikler:
   vel_err_median:
     name: Hız farkı (ortanca)
     how: istenen yatay hız (trajectory_setpoint) ile ölçülen yatay hız (vehicle_local_position) farkının büyüklüğü, ortanca
     unit: m/s
-    ground_truth: false
+    gercek: false
   tilt_max_deg:
     name: En büyük eğim
     how: dronun tutumundan (vehicle_attitude) yataya göre en büyük eğim açısı
     unit: "°"
-    ground_truth: false
+    gercek: false

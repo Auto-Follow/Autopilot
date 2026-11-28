@@ -41,20 +41,20 @@ options:
     item: m06
     code: Autopilot tez/sim/kayit.py (sim_kayit --video yok)
     only: sim
-settings: {}
-metrics:
+ayarlar: {}
+metrikler:
   size_mb:
     name: Klasörün boyu
     how: deneme klasöründeki dosyaların toplam boyu
     unit: MB
-    ground_truth: false
+    gercek: false
   duration_s:
     name: Süre
     how: kaydın sim saatiyle süresi (ilk ve son ground truth satırı arası)
     unit: s
-    ground_truth: false
+    gercek: false
   files_ok:
     name: Dosyalar tamam
     how: ULog, gercek_degerler.csv, kamera.mkv, olaylar.txt ve deneme.yaml'ın kaçı yazıldı (5 üzerinden)
     unit: dosya
-    ground_truth: false
+    gercek: false

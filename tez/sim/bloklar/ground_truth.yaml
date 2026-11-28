@@ -26,20 +26,20 @@ options:
     owner: Ahmet + Claude
     item: m06
     code: sim_kutu_paylas çalışmıyor; Vision'ın ground truth seçenekleri "veri yok" der, metrikler ground truth'suz kalır
-settings: {}
-metrics:
+ayarlar: {}
+metrikler:
   msg_hz:
     name: Mesaj hızı
     how: /model/insan/kutu'ya bir sim saniyesinde yayınlanan mesaj (kamera 30 FPS)
     unit: 1/s
-    ground_truth: false
+    gercek: false
   frames_without_box:
     name: Mesajsız kare
     how: camera_info'su gelip mesajı yayınlanmayan kare sayısı
     unit: kare
-    ground_truth: false
+    gercek: false
   empty_share:
     name: Boş mesaj payı
     how: insanın bir kısmı kameranın arkasındayken gelen boş ([]) mesajların payı
     unit: "%"
-    ground_truth: false
+    gercek: false

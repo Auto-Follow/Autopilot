@@ -35,5 +35,5 @@ options:
     item: m06
     code: tez/sim/models/insan/rotalar/<ad>.txt (aynı satır biçimi; dosyanın başındaki açıklama); sim_rota <ad>
     only: sim
-settings: {}
-metrics: {}
+ayarlar: {}
+metrikler: {}

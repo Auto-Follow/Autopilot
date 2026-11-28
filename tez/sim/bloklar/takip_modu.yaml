@@ -60,40 +60,40 @@ options:
     owner: PX4
     item: m06
     code: Autopilot src/modules/navigator/loiter.cpp (PX4'ün kendi kodu, kilitli); px4-commander mode auto:loiter
-settings: {}
-metrics:
+ayarlar: {}
+metrikler:
   in_view_share:
     name: İnsanın en az yarısı görüntüde
     how: modun açık olduğu sürede ground truth'un görünen payı (visible) ≥ 0,5 olan sürenin payı
     unit: "%"
-    ground_truth: true
+    gercek: true
   lost_count:
     name: Kayıp sayısı
     how: auto_follow_status'ta TAKIP → KAYIP_BEKLE geçişlerinin sayısı
     unit: kez
-    ground_truth: false
+    gercek: false
   lost_max_s:
     name: En uzun kayıp
     how: KAYIP_BEKLE'de kesintisiz geçen en uzun süre
     unit: s
-    ground_truth: false
+    gercek: false
   range_err_m:
     name: Uzaklık hatası (ortanca)
     how: modun tahmini uzaklığı (range_est) ile ground truth yatay uzaklık (dron ↔ insan) arasındaki fark, ortanca
     unit: m
-    ground_truth: true
+    gercek: true
   tilt_max_deg:
     name: En büyük eğim
     how: dronun tutumundan (vehicle_attitude) yataya göre en büyük eğim açısı
     unit: "°"
-    ground_truth: false
+    gercek: false
   rate_max_dps:
     name: En büyük açısal hız
     how: dronun açısal hızının (vehicle_angular_velocity) büyüklüğünün en büyüğü
     unit: °/s
-    ground_truth: false
+    gercek: false
   hold_count:
     name: Hold'a düşüş
     how: auto_follow_status'taki hold_request_count'un artışı
     unit: kez
-    ground_truth: false
+    gercek: false

@@ -19,14 +19,14 @@ options:
       Autopilot tez/sim/konum_paylas.py (sim_konum_paylas); hata dolaşma süresi 60 s, yeni konum 1 s'de bir, gönderim
       0,25 s'de bir (betiğin başındaki sabitler); aynı --tohum aynı hata dizisini verir
     only: sim
-    settings: [hata]
+    ayarlar: [hata]
   - option: qgc_telefon
     name: QGroundControl'lü telefon
     owner: QGroundControl
     item: m06
     code: telefondaki QGroundControl'ün Follow Me konum paylaşımı (kodu bizde değil)
     only: pi
-settings:
+ayarlar:
   hata:
     name: Konum hatası
     default: 3.0
@@ -38,14 +38,14 @@ settings:
     what: >-
       paylaşılan konumun ortalama hatası (sim_konum_paylas --hata); 0 = hatasız; betik yeniden başlar. Betik üst sınır
       koymaz; 10 m kartın önerisi (bir telefonun GPS'i açık havada birkaç metre)
-metrics:
+metrikler:
   pos_err_median_m:
     name: Konum hatası (ortanca)
     how: paylaşılan konum ile ground truth konumu (insanın ayakları) arasındaki yatay uzaklık, ortanca
     unit: m
-    ground_truth: true
+    gercek: true
   msg_hz:
     name: Mesaj hızı
     how: bir saniyede PX4'e giden FOLLOW_TARGET mesajı
     unit: 1/s
-    ground_truth: false
+    gercek: false
