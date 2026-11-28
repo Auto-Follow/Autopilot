@@ -253,11 +253,19 @@ class FakeLink:
         self.sim, self.device = sim, device
         self.sent = io.BytesIO()
         self.mav = mavutil.mavlink.MAVLink(self.sent, srcSystem=source_system, srcComponent=source_component)
+        self.found_at: float | None = None  # [s] of the virtual clock: when PX4's first heartbeat comes
 
-    def wait_heartbeat(self) -> None:
-        """PX4 is found after one second; the simulation goes on meanwhile."""
-        for _ in range(100):
+    def wait_heartbeat(self, timeout: float | None = None) -> object | None:
+        """PX4 is found one second after the first call; the simulation goes on meanwhile. As pymavlink: the
+        heartbeat, or None if `timeout` seconds went by first."""
+        if self.found_at is None:
+            self.found_at = self.sim.now + 1.0
+        start = self.sim.now
+        while self.sim.now < self.found_at - 1e-9:
+            if timeout is not None and self.sim.now - start >= timeout - 1e-9:
+                return None
             self.sim.sleep(0.01)
+        return "HEARTBEAT"
 
     def recv_match(self, blocking: bool = False) -> None:
         """PX4 sends nothing the scripts need."""

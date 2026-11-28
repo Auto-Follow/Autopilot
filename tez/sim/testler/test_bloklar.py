@@ -14,6 +14,7 @@ in this tree, else from the file TEZ_AUTO_FOLLOW_YAML names (e.g. a merged trial
 skipped and says why.
 """
 
+import argparse
 import functools
 import json
 import os
@@ -25,6 +26,7 @@ import pytest
 import yaml
 
 import kamera_kaydi
+import konum_paylas
 import sim_ortak
 
 SIM = Path(__file__).resolve().parent.parent
@@ -277,7 +279,7 @@ def test_the_parameters_of_kurts_mode_are_his() -> None:
 def test_the_settings_are_those_of_the_code() -> None:
     """The settings of the cards and their limits are the code's: a new setting needs a check here."""
     settings = {name: s for card in cards().values() for name, s in card["ayarlar"].items()}
-    assert set(settings) == {"insan_boyu", "hata"}
+    assert set(settings) == {"insan_boyu", "hata", "dolasma", "guncelleme", "hiz_gurultusu"}
 
     height = settings["insan_boyu"]
     header = (SIM / "plugins" / "insan_hareket" / "InsanBoyu.hpp").read_text()
@@ -289,11 +291,24 @@ def test_the_settings_are_those_of_the_code() -> None:
     assert height["default"] == sim_ortak.PERSON_HEIGHT == constant("kDefaultHeight")
     assert "INSAN_BOYU" in height["what"] and "INSAN_BOYU" in header
 
-    error = settings["hata"]
+    # the error model of sim_konum_paylas: every setting of the card is an option of the script with the same default,
+    # and the live state tells the same settings (and the seed, which is no slider)
+    position = cards()["konum_kaynagi"]["ayarlar"]
     script = (SIM / "konum_paylas.py").read_text()
-    default = re.search(r'"--hata", type=float, default=([\d.]+)', script)
-    assert default and error["default"] == float(default.group(1))
-    assert "--hata" in error["what"] and error["min"] == 0.0
+    defaults = {
+        "hata": konum_paylas.POSITION_ERROR,
+        "dolasma": konum_paylas.DRIFT_TIME,
+        "guncelleme": konum_paylas.FIX_PERIOD,
+        "hiz_gurultusu": konum_paylas.SPEED_NOISE,
+    }
+    assert set(position) == set(defaults)
+    for name, setting in position.items():
+        option = "--" + name.replace("_", "-")
+        assert re.search(rf'"{option}", type=float, default=[A-Z_]+', script), option
+        assert setting["default"] == defaults[name] and option in setting["what"], name
+    arguments = argparse.Namespace(**defaults, tohum=None)
+    assert set(konum_paylas.settings_of(arguments)) == set(position) | {"tohum"}
+    assert position["hata"]["min"] == 0.0
 
 
 def test_the_routes_are_the_route_files() -> None:

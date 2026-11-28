@@ -1,6 +1,7 @@
 """konum_paylas.py: the FOLLOW_TARGET messages it sends (packed by pymavlink, read back by its parser), how often it
 sends them, and the error of the shared position, which --tohum makes the same in every run."""
 
+import json
 import math
 import sys
 import xml.etree.ElementTree
@@ -132,3 +133,95 @@ def test_the_soles_of_a_person_of_another_height_are_on_the_ground(monkeypatch: 
 
     messages = run(monkeypatch, "--hata", "0", events=sahte.scenario(3.0, tall_hip, person_height=1.85))
     assert {round(message.alt - origin()[2], 4) for message in messages} == {0.0}
+
+
+# --- The settings of the error model and the live state (Adım 51, m06 spec requirement 13) ---------------------------
+
+
+def run_with_status(
+    monkeypatch: pytest.MonkeyPatch, *options: str, events: list[sahte.Event] | None = None
+) -> tuple[list, list[dict]]:
+    """The FOLLOW_TARGET messages and the messages of the live state (as dicts) of a run."""
+    sim = SahteSim(monkeypatch, konum_paylas, sahte.scenario(6.0, hip) if events is None else events)
+    monkeypatch.setattr(sys, "argv", ["konum_paylas.py", *options])
+    konum_paylas.main()
+    publisher = sim.node.publishers[sim_ortak.STATUS_TOPIC]
+    return sim.links[0].messages(), [json.loads(message.data) for message in publisher.messages]
+
+
+def test_the_defaults_are_the_named_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The error model of before Adım 51 is the default of the settings: naming them changes nothing."""
+    default = [(m.lat, m.lon, tuple(m.vel)) for m in run(monkeypatch, "--tohum", "5")]
+    named = run(monkeypatch, "--tohum", "5", "--dolasma", "60", "--guncelleme", "1", "--hiz-gurultusu", "0.03")
+    assert default == [(m.lat, m.lon, tuple(m.vel)) for m in named]
+    assert (konum_paylas.DRIFT_TIME, konum_paylas.FIX_PERIOD, konum_paylas.SPEED_NOISE) == (60.0, 1.0, 0.03)
+
+
+def test_the_update_interval_is_a_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--guncelleme 0.5: a new position twice a second (still four messages a second)."""
+    messages = run(monkeypatch, "--hata", "0", "--guncelleme", "0.5")
+    on_plan(times_of(messages))
+    positions = [(m.lat, m.lon) for m in messages]
+    changes = sum(a != b for a, b in zip(positions, positions[1:], strict=False))
+    assert changes == pytest.approx(2 * (len(messages) / 4), abs=2)  # every second message is a new position
+
+
+def test_the_wander_time_and_the_speed_noise_are_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A very long --dolasma keeps the error as it is; --hiz-gurultusu 0 reports the true speed."""
+    _, status = run_with_status(monkeypatch, "--hata", "3", "--tohum", "2", "--dolasma", "1e9", "--hiz-gurultusu", "0")
+    errors = [s["output"]["model_error_m"] for s in status if s["status"] == "running"]
+    assert max(errors) - min(errors) < 0.01  # the same error at every fix (it moves by ~1e-4 m)
+    speeds = [s["output"]["speed"] for s in status if s["status"] == "running" and s["output"]["speed"] != [0, 0]]
+    assert speeds and all(speed == pytest.approx([SPEED, 0.0], abs=1e-6) for speed in speeds)
+
+
+@pytest.mark.parametrize(
+    "option", [("--hata", "-1"), ("--dolasma", "0"), ("--guncelleme", "0"), ("--hiz-gurultusu", "-0.1")]
+)
+def test_a_wrong_setting_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, option) -> None:
+    SahteSim(monkeypatch, konum_paylas, [])
+    monkeypatch.setattr(sys, "argv", ["konum_paylas.py", *option])
+    with pytest.raises(SystemExit):
+        konum_paylas.main()
+    assert option[0] in capsys.readouterr().err
+
+
+def test_the_live_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twice a second on /auto_follow/sim_durum, with the keys of a slot of the Vision chain: first PX4 is waited
+    for (no_data), then the shared and the true position, the settings and the metrics; off when it stops."""
+    messages, status = run_with_status(monkeypatch, "--hata", "3", "--tohum", "4")
+    assert status[0]["status"] == "no_data" and status[0]["reason"] == "PX4 bekleniyor"
+    assert status[-1]["status"] == "off"
+    running = [s for s in status if s["status"] == "running"]
+    assert len(running) >= 9  # 6 s of the scenario, two a second, after PX4 was found (1 s)
+    last = running[-1]
+    assert (last["surum"], last["program"], last["slot"], last["option"]) == (
+        1, "sim_konum_paylas", "konum_kaynagi", "sim_konum_paylas"
+    )  # fmt: skip
+    assert last["ayarlar"] == {"hata": 3.0, "dolasma": 60.0, "guncelleme": 1.0, "hiz_gurultusu": 0.03, "tohum": 4}
+    assert last["gercek"] is True and last["hz"] == pytest.approx(4.0, abs=0.5)
+    t, east, north = last["input"]["t"], *last["input"]["position"]
+    assert (east, north) == pytest.approx(hip(t)[:2], abs=0.01)
+    metrics = status[-1]["metrikler"]  # the last one, sent when it stopped, counts every message
+    assert metrics["window_s"] == 30 and metrics["messages"] == len(messages)
+    assert metrics["msg_hz"] == pytest.approx(4.0, abs=0.05)
+    for s in status:
+        assert len(sim_ortak.status_text(s).encode()) <= sim_ortak.STATUS_LIMIT
+
+
+def test_the_position_error_metric(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--hata 0: the shared position is the true one of the last fix, so its error is only how far the person walked
+    since (1.5 m/s, a fix a second, messages at 0, 0.25, 0.5 and 0.75 s after it); the model's error is 0. With an
+    error that does not wander, the model's error is that error, and the position error is about it."""
+    _, status = run_with_status(monkeypatch, "--hata", "0")
+    metrics = status[-1]["metrikler"]
+    assert metrics["model_err_median_m"] == 0.0
+    walked = [SPEED * after for after in (0.0, 0.26, 0.5, 0.76)]  # the messages: the first pose at or after the plan
+    assert walked[1] - 1e-3 <= metrics["pos_err_median_m"] <= walked[2] + 1e-3  # the middle of the four
+    assert walked[2] < metrics["pos_err_p95_m"] <= walked[3] + 1e-3
+
+    _, status = run_with_status(monkeypatch, "--hata", "3", "--tohum", "9", "--dolasma", "1e9")
+    last = [s for s in status if s["status"] == "running"][-1]
+    error = last["output"]["model_error_m"]
+    assert last["metrikler"]["model_err_median_m"] == pytest.approx(error, abs=1e-3)
+    assert abs(last["metrikler"]["pos_err_median_m"] - error) <= SPEED  # at most a second of walking off
