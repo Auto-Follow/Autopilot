@@ -548,7 +548,9 @@ class Live:
     def drone_entry(self, t_sim: float | None, wall: float, status: str, reason: str | None) -> dict[str, object]:
         with self.lock:
             sp = self.latest.get("trajectory_setpoint")
-            asked = list(sp[1]["velocity"]) if sp else None
+            # an old one is not shown as if it were still asked (no mode publishes one, or the stream lost it)
+            fresh = sp is not None and t_sim is not None and t_sim - sp[0] <= FRESH_S
+            asked = list(sp[1]["velocity"]) if fresh else None
             output = self.mode()
             output.update({
                 "vel": compact(self.last_velocity, 3),

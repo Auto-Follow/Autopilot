@@ -571,3 +571,44 @@ def test_a_stream_px4_begins_again_by_itself_is_followed_and_told(tmp_path):
     px4.clock.now += 0.2
     px4.bridge.tick()
     assert px4.last("takip_modu")["input"]["los_seq"] == 109  # the samples of the new stream
+
+
+def test_after_the_logger_starts_again_the_drone_box_has_the_speed_of_the_new_stream():
+    """ar2's finding in the trial of 28.11 (52d's bridge): after sim_kayit started the logger again, the speed asked
+    of the drone stayed at Hold's last 0 all through AUTO FOLLOW. The new logger numbers its topics anew; the bridge
+    must take the new numbers (52f), and trajectory_setpoint's velocity is Kurt's vel_cmd (z NaN: altitude held)."""
+    px4 = FakePx4()
+    px4.start_stream(flight(n=10))
+    again = FakeUlog(start_us=30_500_000)
+    for topic in ("trajectory_setpoint", "vehicle_status", "vehicle_local_position", "auto_follow_status"):
+        again.topic(topic)  # another order: other msg_ids than the first stream's
+    again.header()
+    for i in range(10):
+        t = 31_000_000 + 20_000 * i
+        again.data("vehicle_status", timestamp=t, nav_state=23, arming_state=2)
+        again.data("vehicle_local_position", timestamp=t, vx=0.0, vy=3.9, vz=0.0)
+        again.data("trajectory_setpoint", timestamp=t, velocity=[0.0, 4.0, math.nan])
+        again.data("auto_follow_status", timestamp=t, mode_nav_state=23, mode_active=True, state=1,
+                   vel_cmd=[0.0, 4.0], los_seq=500 + i)  # fmt: skip
+    px4.t = 31.4
+    for frame in px4.chunks(again, first_sequence=0):
+        px4.send(frame)
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    drone = px4.last("dron")
+    assert drone["input"]["vel_sp"] == [0.0, 4.0, None]
+    assert drone["output"]["speed_sp"] == 4.0 and drone["output"]["speed"] == 3.9
+    assert px4.last("takip_modu")["output"]["auto_follow"]["guidance"]["vel_cmd"] == [0.0, 4.0]
+
+
+def test_a_speed_asked_more_than_a_second_ago_is_not_shown():
+    """A trajectory_setpoint that no longer comes (no mode publishes one, or the bridge lost its number) is not shown
+    as if it were still asked: the box says nothing (null) rather than an old value."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("dron")["output"]["speed_sp"] == 1.5  # its last sample (29.98 s) is 0.22 s old
+    px4.wait(1.0)  # no new chunk: 1.22 s old
+    drone = px4.last("dron")
+    assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None
