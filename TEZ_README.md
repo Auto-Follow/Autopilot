@@ -54,7 +54,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | Klasörü taşıdıktan/yeniden adlandırdıktan sonra `make px4_fmu-v6c_default` → `Kconfig ... not found` (eski yol) | NuttX kaynak klasörüne üretilen dosyalar eski yolu tutuyor: `(cd platforms/nuttx/NuttX/nuttx && git clean -fdX) && (cd platforms/nuttx/NuttX/apps && git clean -fdX) && rm -rf build` |
 | Klasör taşındıktan sonra SITL/Gazebo eski yolu arıyor | `rm -rf build && make px4_sitl` |
 | `INSAN_BOYU=... geçerli aralığın dışında` ya da `bir sayı değil` (simin terminalinde) | Boyu metre olarak 1,50 ile 2,00 arasında yazın (ör. `INSAN_BOYU=1.85`); sim bu arada 1,72 m'lik insanla açılmıştır |
-| `sim_yon_paylas` / `sim_konum_paylas` / `sim_kayit` / `sim_kutu_paylas`: `UYARI: Gazebo insanın boyunu söylemedi` | İnsan eklentisi eski: `sim_kur` çalıştırın, simi kapatıp yeniden açın. O ana dek 1,72 m kullanılır |
+| `sim_yon_paylas` / `sim_konum_paylas` / `sim_kutu_paylas`: `UYARI: Gazebo insanın boyunu söylemedi`; `sim_kayit`'te kartta `insan_boyu_kaynagi: varsayılan ...`, uyarı denemenin `terminal/gercek_degerler.txt`'sinde | İnsan eklentisi eski: `sim_kur` çalıştırın, simi kapatıp yeniden açın. O ana dek 1,72 m kullanılır |
 | `verify_pin` → "yerel submodule'lar kayitli commit'te degil" | `git submodule update --init --recursive` (**`--remote` DEĞİL**) |
 | `git status`'ta `Tools/setup/xtensa-esp-elf-*.tar.xz` | Repo dışına taşıyın; commit'lemeyin (GitHub 100 MB sınırı) |
 | `git status` → `modified: platforms/nuttx/NuttX/nuttx (untracked content)` | Pixhawk derlemesinin ürettiği `tools/jlink-nuttx`; zararsız, commit'e girmez, kilidi etkilemez |
