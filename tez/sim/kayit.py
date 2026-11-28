@@ -936,7 +936,7 @@ def finish_card(
         if vision.packets
         else f"yok ({vision.reason or f'UDP {vision.port}'})"
     )
-    card["dosyalar"] = {k: v for k, v in dk.file_list(folder).items() if not k.startswith("gazebo/")}
+    card["dosyalar"] = dk.file_list(folder, skip=("gazebo",))  # the session's Gazebo log: not read for its sha256
 
 
 def write_gazebo_reference(folder: Path, gz_log: Path, span: tuple[float | None, float | None]) -> str:

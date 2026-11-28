@@ -242,3 +242,16 @@ def test_a_card_of_before_adim_51_is_read_on(tmp_path):
            "bloklar": {"yuvalar": {"kayit": {"option": "720p"}}}}  # fmt: skip
     assert dk.card_stream_delay(new) == (0.0, "Gazebo'nun damgası")
     assert dk.card_slots(new) == {"kayit": {"option": "720p"}}
+
+
+def test_the_list_of_files_does_not_read_a_folder_it_is_told_to_leave(tmp_path, monkeypatch):
+    """rv's D8: the card's list of files read the whole Gazebo log of the session (gazebo/state.tlog, ~1.1 GB an
+    hour of flying) for its sha256, then left it out."""
+    (tmp_path / "gazebo").mkdir()
+    (tmp_path / "gazebo" / "state.tlog").write_bytes(b"x" * 100)
+    (tmp_path / dk.TRUTH).write_text("t\n1\n")
+    hashed = []
+    real = dk.sha256
+    monkeypatch.setattr(dk, "sha256", lambda path: hashed.append(path.name) or real(path))
+    files = dk.file_list(tmp_path, skip=("gazebo",))
+    assert list(files) == [dk.TRUTH] and hashed == [dk.TRUTH]

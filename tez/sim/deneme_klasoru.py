@@ -217,11 +217,15 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def file_list(folder: Path) -> dict[str, dict[str, Any]]:
-    """Size and sha256 of every file of a trial (not the card itself, not the files ozet.py makes again)."""
+def file_list(folder: Path, skip: Iterable[str] = ()) -> dict[str, dict[str, Any]]:
+    """Size and sha256 of every file of a trial (not the card itself, not the files ozet.py makes again, not those
+    in the folders of `skip`, which are not read: gazebo/ holds the Gazebo log of the whole session)."""
     made_later = {CARD, SUMMARY_JSON, SUMMARY_TEXT}
+    left = set(skip)
     out: dict[str, dict[str, Any]] = {}
     for path in sorted(folder.rglob("*")):
+        if path.relative_to(folder).parts[0] in left:
+            continue
         if path.is_file() and not path.is_symlink() and path.name not in made_later:
             out[str(path.relative_to(folder))] = {"boyut_bayt": path.stat().st_size, "sha256": sha256(path)}
     return out
