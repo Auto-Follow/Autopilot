@@ -880,14 +880,25 @@ def slot_list(
     return {slot: slots[slot] for slot in SLOTS}
 
 
-def restart_for_late_topics(px4: Px4, late: list[str], recording: Recording) -> list[str]:
-    """Starts PX4's logger again if a topic of LATE_TOPICS it started without has appeared, so that the topic goes
-    into the ULog: the trial then has a second ULog from that moment on (px4_2.ulg), which ozet joins to the first.
-    The topics still missing."""
+def restart_if_appeared(px4: Px4, late: list[str], now: bool) -> tuple[list[str], tuple[bool, str] | None]:
+    """The one way PX4's logger is made to take a topic of `late` (of LATE_TOPICS) that appeared after it started:
+    PX4 lists the topics it logs once, when the logger starts (logged_topics.cpp:70-72, 463; logger.cpp:598), so a
+    LOGGING_START of the live stream does not add them, only `logger stop` + `logger start` does. If any of them is
+    published now, the logger is started again (Px4.restart_logger; now: and told to log at once, armed or not).
+    sim_kayit (restart_for_late_topics) and the PX4 bridge (px4_kopru.LateTopics, when no trial is recorded) use it.
+    (the topics that appeared, (done, what PX4 said) if the logger was started again, else None)."""
     appeared = [t for t in late if px4.has_topic(t)]
-    if not appeared:
+    return appeared, (px4.restart_logger(now=now) if appeared else None)
+
+
+def restart_for_late_topics(px4: Px4, late: list[str], recording: Recording) -> list[str]:
+    """Starts PX4's logger again if a topic of LATE_TOPICS it started without has appeared (restart_if_appeared), so
+    that the topic goes into the ULog: the trial then has a second ULog from that moment on (px4_2.ulg), which ozet
+    joins to the first. The topics still missing."""
+    appeared, restarted = restart_if_appeared(px4, late, now=True)
+    if restarted is None:
         return late
-    done, said = px4.restart_logger(now=True)
+    done, said = restarted
     with (recording.folder / dk.TERMINAL / "px4_logger.txt").open("a", encoding="utf-8") as file:
         file.write(said + "\n")
     new = px4.log_file()

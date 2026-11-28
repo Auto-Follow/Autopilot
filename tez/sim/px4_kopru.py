@@ -657,6 +657,7 @@ class Bridge:
         self.sent = collections.Counter()  # messages sent to the interface, by slot
         self.chunks_line = 0
         self.closing = False  # close() was called: no new try
+        self.late_done = False  # the logger was started again for Follow Target's late topics (LateTopics), this boot
 
     def ready(self) -> bool:
         """PX4 talks and its system id is known: the stream can be asked for."""
@@ -674,6 +675,7 @@ class Bridge:
             self.event(t, "PX4 yeniden başladı", f"saati {self.t:.1f} s → {t:.1f} s; akış baştan istenecek")
             self.control.restart()
             self.stream = None
+            self.late_done = False
             self.t = t
         elif self.t is None or t > self.t:
             self.t = t
@@ -771,6 +773,32 @@ class Bridge:
         self.say(f"{t:8.1f} s  {olay}: {not_}")
         if self.record is not None:
             self.record.add([dk.Event(t, EVENT_SOURCE, olay, not_)])
+
+    # -- Follow Target's late topics (LateTopics)
+
+    def late_topics_missing(self) -> list[str]:
+        """Follow Target's topics that its logger leaves out while it runs (kayit.LATE_TOPICS not in the stream's
+        header), if the bridge is to start the logger again: in Follow Target, the stream's header read, no trial
+        recorded (sim_kayit starts the logger again itself), not done yet since PX4 started. [] otherwise."""
+        from kayit import LATE_TOPICS
+
+        stream = self.stream
+        if self.late_done or stream is None or not stream.header_done or self.live.nav_state != FOLLOW_TARGET:
+            return []
+        if self.record is not None and self.record.folder() is not None:
+            return []
+        logged = set(stream.topics.values())
+        return [topic for topic in LATE_TOPICS if topic not in logged]
+
+    def late_restarted(self, appeared: list[str], done: bool, said: str) -> None:
+        """The logger was started again for them: said once; the stream then comes again (PX4 restarts it by itself,
+        or it is asked for again after 5 s of silence), its header with the topics."""
+        self.late_done = True
+        if done:
+            self.event(self.t or 0.0, "Follow Target'ın konuları geldi: kaydedici yeniden başlatıldı",
+                       f"{', '.join(appeared)}; uçuşun ULog'u iki dosya")  # fmt: skip
+        else:
+            self.event(self.t or 0.0, "Follow Target'ın konuları geldi: kaydedici başlatılamadı", said[-200:])
 
     # -- from the interface
 
@@ -907,6 +935,43 @@ class Listener(threading.Thread):
             self.bridge.say(text)
 
 
+class LateTopics(threading.Thread):
+    """Follow Target's estimator and status appear only once the mode runs, and PX4's logger takes an optional topic
+    only if it is there when the logger starts (logged_topics.cpp:70-72, 463); a LOGGING_START of the stream does not
+    make it look again (logger.cpp:598). Without sim_kayit, which starts the logger again itself, the inside of Follow
+    Target was never in the stream (ar2, 29.11). Every LATE_EVERY seconds: if Bridge.late_topics_missing() names some
+    and they are published now, the logger is started again once, the way sim_kayit does (kayit.restart_if_appeared),
+    with PX4's own options (SDLOG_MODE: the flight's ULog goes on in a second file). find: the PX4 (kayit.Px4)."""
+
+    def __init__(self, bridge: Bridge, find: Callable[[], Any], stop: threading.Event | None = None) -> None:
+        super().__init__(daemon=True)
+        self.bridge, self.find, self.stop = bridge, find, stop or threading.Event()
+
+    def run(self) -> None:
+        from kayit import LATE_EVERY
+
+        while not self.stop.wait(LATE_EVERY):
+            self.look()
+
+    def look(self) -> None:
+        from kayit import restart_if_appeared
+
+        missing = self.bridge.late_topics_missing()
+        px4 = self.find() if missing else None
+        if px4 is None:
+            return
+        appeared, restarted = restart_if_appeared(px4, missing, now=False)
+        if restarted is not None:
+            self.bridge.late_restarted(appeared, *restarted)
+
+
+def px4_of(instance: int) -> Any:
+    """The PX4 SITL of this instance that runs (kayit.Px4: through /proc), None if there is none."""
+    from kayit import Px4
+
+    return next((p for p in Px4.running() if p.instance == instance), None)
+
+
 # --- The ground truth of the simulation -----------------------------------------------------------------------------
 
 
@@ -1006,6 +1071,7 @@ def main() -> int:
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: stop.set())
     Listener(bridge, arguments.px4, stop).start()
+    LateTopics(bridge, lambda: px4_of(arguments.px4), stop).start()
     node = None
     try:
         from gz.msgs10.float_v_pb2 import Float_V

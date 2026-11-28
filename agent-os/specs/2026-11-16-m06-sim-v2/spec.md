@@ -456,6 +456,16 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
   4. *Geri dönüş (yol C).* Üst üste iki deneme tutmazsa `px4-listener auto_follow_status` tek mesajlık çağrıyla (`-n`
      yok: çok mesajlı biçimi headless PX4'te bir çekirdeği yiyip hiç yazmıyor, kp C1) 0,2 sn arayla (saniyede ~4,7);
      kutular `warning`, "canlı akış yok". B denemeleri 40 sn arayla sürer; tutunca C durur.
+- **Follow Target'ın geç gelen konuları** (Adım 53t; ar2'nin gerçek simde bulgusu: Follow Target uçarken
+  `output.follow_target` boştu). Kaydedici isteğe bağlı bir konuyu yalnız kendisi başlarken varsa alır
+  (`logged_topics.cpp:70-72, 463`), akışın `LOGGING_START`'ı listeyi tazelemez (`logger.cpp:598`): tazeleyen yalnız
+  `logger stop` + `logger start`. Follow Target çalışırken, tahmincisi ve durumu akışın başlığında yoksa ve kayıt
+  sürmüyorsa (`denemeler/aktif` yok; kayıt sürerken bunu `sim_kayit` kendisi yapar), köprü bu konular uORB'de
+  görünür görünmez kaydediciyi `sim_kayit`'ın yoluyla (`kayit.restart_if_appeared`, tek işlev) PX4'ün kendi
+  seçenekleriyle bir kez yeniden başlatır (`logger on` yok: SDLOG_MODE neyse o; uçuşun dosya ULog'u iki dosya olur),
+  olay yazar ("Follow Target'ın konuları geldi: kaydedici yeniden başlatıldı"). Akış sonra yine gelir (PX4 onu
+  kendisi yeniden başlatır ya da 5 sn sessizlik kuralı ister); kp'nin sırası değişmez. Bir PX4 açılışında bir kez.
+  `logger_topics.txt` seçilmedi: varsayılan listenin tamamını değiştirir.
 - **Çözülen konular** (yalnız bunlar, örnek 0; biçimleri ULog'un kendi "F" iletilerinden, Kurt'un depo dosyasına
   bağımlılık yok): `auto_follow_status` (bütün alanları), `vehicle_attitude` (q), `vehicle_angular_velocity` (xyz),
   `vehicle_local_position` (vx, vy, vz), `trajectory_setpoint` (velocity), `vehicle_status` (nav_state,
@@ -634,7 +644,7 @@ kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı
 | Deneme kaydı | `sim_kayit` iki Follow Target denemesini kaydetti: ULog, gerçek değerler, kamera videosu (QGC'nin yayını, yeniden kodlanmadan), olaylar, Gazebo kaydı, kart; `ozet` ve `karsilastir` (rapor, PlotJuggler düzeni, yan yana video) çalıştı; k1'in iki koşusunda özet sayıları k1'inkiyle aynı (190 + 360 sayı) | Adım 45 |
 | Kaydın sim hızına etkisi | kaydedicinin işlemci payı ve sim hızı (iç içe, 27.11): yayın %8, 1,003; eski 720p libx264 yolu %142, 0,938 (kayıt açıkken 0,943 / 0,916 ölçülmüştü) | Adım 45 |
 | Testler ve stil | `sim_test` (`pytest tez/sim/testler`): 122 test geçer (Adım 40'ta kalkan üç komutun ve Gazebo korumasının 31 testi çıktı); `ruff check`, `ruff format --check`, `shellcheck`: temiz; değişiklikten önceki betiklerle 77 çıktının 77'si bayt bayt aynı (Adım 27) | Adım 27, 30–40 |
-| Testler ve stil (güncel) | 500 test (asıl dal 130; Adım 44: +54, 46: +12, 45: +87, 48: +3, 49: +22, 50: +1, 51: +36, 52: +61, 54: +94; Kurt'un dosyaları (`TEZ_AUTO_FOLLOW_MSG`, `TEZ_AUTO_FOLLOW_YAML`) yokken 2'si atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz | Adım 44–54 |
+| Testler ve stil (güncel) | 520 test (asıl dal 130; Adım 44: +54, 46: +12, 45: +87, 48: +3, 49: +22, 50: +1, 51: +36, 52: +61, 53: +20, 54: +94; Kurt'un dosyaları (`TEZ_AUTO_FOLLOW_MSG`, `TEZ_AUTO_FOLLOW_YAML`) yokken 2'si atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz | Adım 44–54 |
 | Kısa komutlar | `kur.sh` 11 komutu (Adım 48'den beri; `sim_kutu_paylas`, `ozet`, `karsilastir` eklendi) `~/.local/bin`'e kurar, ikinci çalıştırma aynı, yabancı dosyaya dokunmaz, kalkan `sim-ac`, `sim-baslat`, `sim-in`, `sim-kalk` ve `sim-kapat`'ın ve Adım 47'de adı değişen 8 komutun eski adlarının kırık kısayollarını siler, eski adla başka bir klonu gösterene dokunmaz (geçici `HOME`'la); simde `sim_rota` 23.11 provasında kullanıldı; `sim_dur`: **denenecek** | Adım 30, 31, 34, 36, 37, 40, 47 |
 | Terminal çökünce Gazebo | Terminator çökünce PX4 kapandı, Gazebo açık kaldı, dron otopilotsuz devrilip döndü (Adım 34). Adım 34–39'da `sim-ac` bunu önlüyordu (GNOME Terminal'in sunucusu çökünce Gazebo kapandı, Adım 36). Adım 40'ta `sim-ac` kalktı: PX4'ün standart davranışı geçerli (Ctrl+C Gazebo'yu da kapatır; terminal kapanırsa Gazebo kalır, `pkill -INT -f "gz sim"`). Simi açıp kapatan arayüz bu korumayı yeniden kuracak | Adım 34, 36, 40 |
 | `Waiting for Gazebo world` | nedeni: yalnız `/world/<dünya>/clock`'a abone olan süreç (sim_yon_paylas) varken PX4 dünyayı açık sanıp Gazebo'yu başlatmıyor (ayrı gz bölümünde gösterildi). Adım 33'ten beri sim_yon_paylas saate yalnız dünya açıkken abone: dünya yokken ve kapandıktan sonra PX4'ün denetimi boş (gerçek gz-transport, sahte dünya ve PX4 ile); bu yüzden `sim_yon_paylas` simden önce ya da onunla birlikte başlatılabilir; gerçek simde: **denenecek** | Adım 32, 33, 34 |

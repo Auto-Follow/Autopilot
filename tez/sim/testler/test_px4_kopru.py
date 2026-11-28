@@ -102,7 +102,7 @@ class FakePx4:
             self.send(frame)
 
 
-def flight(n: int = 50, t0_us: int = 29_000_000, **values: object) -> FakeUlog:
+def flight(n: int = 50, t0_us: int = 29_000_000, nav_state: int = 23, **values: object) -> FakeUlog:
     """A stream of n samples of auto_follow_status and PX4's topics at 50 Hz, AUTO FOLLOW following; it began 0.5 s
     before its first sample (the hole its header leaves). PX4's clock (FakePx4.t) is ahead of the samples, as in
     PX4: the logger writes what was published before."""
@@ -113,7 +113,7 @@ def flight(n: int = 50, t0_us: int = 29_000_000, **values: object) -> FakeUlog:
     ulog.header(AF_VEL_MAX=5.0, AF_K_FF=1.0, MPC_XY_VEL_MAX=12.0, SDLOG_MODE=0)
     for i in range(n):
         t = t0_us + 20_000 * i
-        ulog.data("vehicle_status", timestamp=t, nav_state=23, arming_state=2)
+        ulog.data("vehicle_status", timestamp=t, nav_state=nav_state, arming_state=2)
         ulog.data("vehicle_attitude", timestamp=t, q=[math.cos(0.05), math.sin(0.05), 0.0, 0.0])  # 5.73° roll
         ulog.data("vehicle_angular_velocity", timestamp=t, xyz=[0.0, 0.0, 0.5])
         ulog.data("vehicle_local_position", timestamp=t, vx=1.0, vy=0.0, vz=0.0)
@@ -627,3 +627,69 @@ def test_ten_poses_a_second_are_enough_for_the_range_error():
             live.truth_distance(t + 0.013, 11.0)
     live.count_metrics(0.5)
     assert live.metrics["takip_modu"]["range_err_m"] == pytest.approx(1.0)
+
+
+# --- Follow Target's late topics (Adım 53t) ---------------------------------------------------------------------------
+
+
+def logger_px4(folder: Path) -> tuple[object, list[tuple], set[str]]:
+    """PX4's client programs as kayit.Px4 runs them: px4-listener knows the topics published, the logger answers."""
+    import kayit
+
+    client = kayit.Px4(1, 17, folder, folder)
+    calls, published = [], set()
+
+    def run(module, *arguments):
+        calls.append((module, *arguments))
+        if module == "listener":
+            return "TOPIC" if arguments[0] in published else "never published\n"
+        if module == "param":
+            return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
+        return "INFO  [logger] Running in mode: all" if arguments[:1] == ("status",) else ""
+
+    client.run = run
+    return client, calls, published
+
+
+def test_follow_targets_late_topics_start_the_logger_again_once_when_no_trial_records(tmp_path):
+    """The logger takes an optional topic only if it is there when it starts (logged_topics.cpp:70-72, 463; a
+    LOGGING_START does not make it look again, logger.cpp:598): without sim_kayit the inside of Follow Target was never
+    in the stream (ar2, 29.11: output.follow_target null). In Follow Target, its estimator not in the stream, no trial
+    recorded: once the topics are there the bridge starts the logger again as sim_kayit does, with PX4's own options
+    (no `logger on`), and says so; once."""
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight(nav_state=px4_kopru.FOLLOW_TARGET))
+    client, calls, published = logger_px4(tmp_path)
+    late = px4_kopru.LateTopics(px4.bridge, lambda: client)
+    late.look()  # Follow Target runs, its estimator not published yet: nothing
+    assert ("logger", "stop") not in calls
+    published.update({"follow_target_estimator", "follow_target_status"})
+    late.look()
+    assert ("logger", "stop") in calls and ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
+    assert ("logger", "on") not in calls  # SDLOG_MODE as PX4 has it: the flight's ULog goes on in a second file
+    told = [line for line in px4.said if "Follow Target'ın konuları geldi" in line]
+    assert len(told) == 1 and "kaydedici yeniden başlatıldı" in told[0] and "iki dosya" in told[0]
+    calls.clear()
+    late.look()
+    assert calls == []  # once
+
+
+def test_while_sim_kayit_records_the_bridge_leaves_the_logger_alone(tmp_path):
+    folder = tmp_path / "2026-11-29_01-00-00_deneme"
+    folder.mkdir()
+    (tmp_path / dk.ACTIVE).symlink_to(folder.name)
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight(nav_state=px4_kopru.FOLLOW_TARGET))
+    client, calls, published = logger_px4(tmp_path)
+    published.update({"follow_target_estimator", "follow_target_status"})
+    px4_kopru.LateTopics(px4.bridge, lambda: client).look()
+    assert calls == []  # sim_kayit starts the logger again itself (kayit.restart_for_late_topics)
+
+
+def test_outside_follow_target_the_logger_is_left_alone(tmp_path):
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight())  # AUTO FOLLOW
+    client, calls, published = logger_px4(tmp_path)
+    published.update({"follow_target_estimator", "follow_target_status"})
+    px4_kopru.LateTopics(px4.bridge, lambda: client).look()
+    assert calls == []
