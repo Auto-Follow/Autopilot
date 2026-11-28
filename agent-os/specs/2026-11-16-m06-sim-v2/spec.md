@@ -424,7 +424,11 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
      parçası yok) 10, 20, 40, 40 … sim-sn beklenir. PX4'ten 3 sn (duvar) hiç mesaj gelmezse (sim duraklatıldı ya da PX4
      kapandı) deneme yapılmaz; PX4'ün saati geri giderse (PX4 yeniden açıldı) baştan. Süreler PX4'ün saatiyle (SITL'de
      sim saati): yavaş ya da duraklatılmış sim yeniden istemeyi tetiklemez; kaydedicinin kendi beklemesi de bu saatle.
-     Her akış başlangıcı ve durması sim saatiyle olay olarak yazılır (aşağıda).
+     Her akış başlangıcı ve durması sim saatiyle olay olarak yazılır (aşağıda). Kaydedici yeniden başlayınca PX4
+     akışı kendiliğinden de yeniden başlatabiliyor: yeni kaydedici `vehicle_command`'daki son komutları (köprünün
+     `LOGGING_START`'ı dahil) yeniden işliyor (28.11 denemesi; kp'nin G1'inde son komut DO_SET_MODE olduğu için
+     görülmemişti). Köprü akışın ortasında başka başlangıç zamanlı bir dosya başlığı görünce ayrıştırmayı baştan kurar
+     (yeni biçimler, konular, parametreler), bir şey istemez, başlangıcı olay olarak yazar.
   3. *Okuma.* Köprü UDP soketini kendisi okur; parçalar `struct` ile açılır (`ulog_akisi.frames`), öbür çerçeveler
      pymavlink'le (kp H1: işlemci %10,7 → %5,4).
   4. *Geri dönüş (yol C).* Üst üste iki deneme tutmazsa `px4-listener auto_follow_status` tek mesajlık çağrıyla (`-n`

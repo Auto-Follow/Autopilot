@@ -17,7 +17,7 @@ version, the time it started [µs]); then messages of 2 bytes size, 1 byte type,
 """
 
 import struct
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import NamedTuple
 
 LOGGING_DATA = 266  # MAVLink message ids
@@ -41,9 +41,10 @@ class Chunk(NamedTuple):
     data: bytes  # its `length` bytes
 
 
-def frames(datagram: bytes) -> Iterable[Chunk | bytes]:
+def frames(datagram: bytes) -> list[Chunk | bytes]:
     """The MAVLink frames of one UDP datagram, in their order: a chunk of the ULog unpacked, any other frame as its
     bytes. Bytes that start no frame are skipped (as a MAVLink parser does)."""
+    out: list[Chunk | bytes] = []
     pos, n = 0, len(datagram)
     while pos < n:
         start = datagram[pos]
@@ -55,16 +56,17 @@ def frames(datagram: bytes) -> Iterable[Chunk | bytes]:
                 # MAVLink 2 cuts the zeros at the end of a payload: put them back
                 payload = datagram[pos + 10 : pos + 10 + size].ljust(CHUNK_PAYLOAD, b"\0")
                 sequence, _, _, length, offset = struct.unpack_from("<HBBBB", payload)
-                yield Chunk(msgid == LOGGING_DATA_ACKED, sequence, offset, payload[6 : 6 + length])
+                out.append(Chunk(msgid == LOGGING_DATA_ACKED, sequence, offset, payload[6 : 6 + length]))
             else:
-                yield datagram[pos:end]
+                out.append(datagram[pos:end])
             pos = end
         elif start == 0xFE and n - pos >= 8:  # MAVLink 1 (PX4 talks MAVLink 2, but a frame of 1 is not an error)
             end = pos + 8 + datagram[pos + 1]
-            yield datagram[pos:end]
+            out.append(datagram[pos:end])
             pos = end
         else:
             pos += 1
+    return out
 
 
 # --- Formats and the decoding of a topic ----------------------------------------------------------------------------
@@ -122,11 +124,12 @@ class Decoder:
                 self.counts.append(field.count)
         self.struct = struct.Struct("".join(codes))
 
-    def decode(self, data: bytes) -> dict[str, object] | None:
-        """{field: value}; None if the message is shorter than its format."""
-        if len(data) < self.struct.size:
+    def decode(self, data: bytes | bytearray, offset: int = 0, size: int | None = None) -> dict[str, object] | None:
+        """{field: value} of the message at offset (its size: the rest of data if not given); None if it is shorter
+        than its format."""
+        if (len(data) - offset if size is None else size) < self.struct.size:
             return None
-        flat = self.struct.unpack_from(data)
+        flat = self.struct.unpack_from(data, offset)
         out: dict[str, object] = {}
         i = 0
         for name, count in zip(self.names, self.counts, strict=True):
@@ -165,31 +168,60 @@ Sample = Callable[[str, dict[str, object]], None]  # (topic, values) of a decode
 class Stream:
     """One stream, from one LOGGING_START: joins its chunks by sequence number (a gap is told, and the next message
     found again by first_message_offset), parses the ULog messages and decodes the data of the wanted topics
-    (instance 0 only). wanted: topic -> the fields to decode (None: all)."""
+    (instance 0 only). wanted: topic -> the fields to decode (None: all).
 
-    def __init__(self, wanted: dict[str, set[str] | None], on_sample: Sample) -> None:
+    A new file header in the middle (another start time) is a new stream PX4 began on this link by itself: a logger
+    started again (sim_kayit does) handles the last commands of vehicle_command again, the bridge's LOGGING_START among
+    them (seen 28.11). The stream then begins again: its formats, topics and parameters are the new ones (restarts)."""
+
+    def __init__(
+        self, wanted: dict[str, set[str] | None], on_sample: Sample, intervals: dict[str, float] | None = None
+    ) -> None:
+        """intervals: topic -> [s] samples closer than this to the last decoded one are skipped undecoded (a topic
+        PX4 logs faster than the bridge needs it)."""
         self.wanted, self.on_sample = wanted, on_sample
+        self.intervals = {topic: round(s * 1e6) for topic, s in (intervals or {}).items()}
+        self.parameters: dict[str, float] = {}
+        self.problems: list[str] = []  # wanted topics that could not be decoded, and why
+        self.buffer = bytearray()
+        self.chunks = self.missing = self.gaps = self.again = self.reordered = self.restarts = 0
+        self.data_messages = 0
+        self.begin()
+
+    def begin(self) -> None:
+        """What belongs to one stream (from its file header on)."""
         self.started_us: int | None = None  # the timestamp of the file header: when PX4 started the stream
         self.formats: dict[str, list[Field]] = {}
         self.topics: dict[int, str] = {}  # msg_id -> topic, of the wanted topics (multi_id 0)
         self.decoders: dict[int, Decoder] = {}
-        self.parameters: dict[str, float] = {}
-        self.problems: list[str] = []  # wanted topics that could not be decoded, and why
-        self.buffer = bytearray()
+        self.every: dict[
+            int, int
+        ] = {}  # msg_id -> [µs] its interval (self.intervals), for topics that begin with timestamp
+        self.last_us: dict[int, int] = {}  # msg_id -> timestamp of its last decoded sample
+        self.parameters.clear()  # the same dictionary: who keeps it sees the new values
+        self.buffer.clear()
         self.last_sequence: int | None = None
         self.seen: set[int] = set()  # sequence numbers of the last chunks: an acked chunk PX4 sent again
         self.lost_sync = False  # after a gap: no message begins in the chunks yet
-        self.chunks = self.header_chunks = self.missing = self.gaps = self.again = self.reordered = 0
-        self.data_messages = 0
+        self.header_chunks = self.data_chunks = 0
         self.first_data_us: int | None = None  # the timestamp of the first data message of a wanted topic
 
     @property
     def header_done(self) -> bool:
         """The header has come (PX4 sends data chunks only after it)."""
-        return self.chunks > self.header_chunks
+        return self.data_chunks > 0
 
     def add(self, chunk: Chunk) -> None:
         """One chunk, in the order it came."""
+        if (
+            chunk.acked
+            and self.started_us is not None
+            and chunk.data[: len(MAGIC)] == MAGIC
+            and len(chunk.data) >= FILE_HEADER
+            and struct.unpack_from("<Q", chunk.data, 8)[0] != self.started_us
+        ):
+            self.restarts += 1
+            self.begin()
         if chunk.sequence in self.seen:
             self.again += 1  # PX4 sent an acked chunk again (our ack was late): it is here already
             return
@@ -206,6 +238,7 @@ class Stream:
         self.seen.add(chunk.sequence)
         self.chunks += 1
         self.header_chunks += chunk.acked
+        self.data_chunks += not chunk.acked
         data = chunk.data
         offset = chunk.first_message_offset
         if self.started_us is None:  # the stream has to begin with the file header
@@ -236,19 +269,28 @@ class Stream:
             if n - pos < size + 3:
                 break
             kind = buf[pos + 2]
-            body = bytes(buf[pos + 3 : pos + 3 + size])
+            start = pos + 3
             pos += size + 3
-            if kind == 0x44:  # D: data
-                msg_id = body[0] | body[1] << 8
+            if kind == 0x44:  # D: data; most are of topics not wanted: skipped without a copy
+                msg_id = buf[start] | buf[start + 1] << 8
                 decoder = self.decoders.get(msg_id)
-                if decoder is not None:
-                    values = decoder.decode(body[2:])
-                    if values is not None:
-                        self.data_messages += 1
-                        if self.first_data_us is None and isinstance(values.get("timestamp"), int):
-                            self.first_data_us = values["timestamp"]
-                        self.on_sample(self.topics[msg_id], values)
-            elif kind == 0x46:  # F: format
+                if decoder is None:
+                    continue
+                every = self.every.get(msg_id)
+                if every is not None and size >= 10:
+                    stamp = struct.unpack_from("<Q", buf, start + 2)[0]
+                    if stamp - self.last_us.get(msg_id, -every) < every:
+                        continue
+                    self.last_us[msg_id] = stamp
+                values = decoder.decode(buf, start + 2, size - 2)
+                if values is not None:
+                    self.data_messages += 1
+                    if self.first_data_us is None and isinstance(values.get("timestamp"), int):
+                        self.first_data_us = values["timestamp"]
+                    self.on_sample(self.topics[msg_id], values)
+                continue
+            body = bytes(buf[start:pos])
+            if kind == 0x46:  # F: format
                 name, fields = parse_format(body.decode("ascii", "replace"))
                 self.formats[name] = fields
             elif kind == 0x41:  # A: a topic is subscribed: multi_id, msg_id, name
@@ -270,6 +312,8 @@ class Stream:
             self.problems.append(f"{name}: {error}")
             return
         self.topics[msg_id] = name
+        if name in self.intervals and fields and fields[0] == Field("uint64_t", "timestamp", 1):
+            self.every[msg_id] = self.intervals[name]
 
     def size_of_format(self, name: str) -> int | None:
         fields = self.formats.get(name)

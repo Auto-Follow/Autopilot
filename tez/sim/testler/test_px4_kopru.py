@@ -551,3 +551,23 @@ def test_the_message_of_a_full_box_stays_under_its_limit():
     live.count_metrics(0.0)
     text = px4_kopru.status_text(live.follow_entry(1.0, 0.0, "running", None), px4_kopru.MESSAGE_LIMIT)
     assert len(text.encode()) <= px4_kopru.MESSAGE_LIMIT
+
+
+def test_a_stream_px4_begins_again_by_itself_is_followed_and_told(tmp_path):
+    """sim_kayit starts the logger again; the new logger handles the bridge's last LOGGING_START again and sends a
+    new header without being asked (seen 28.11): the bridge reads the new header, asks nothing, tells the hole."""
+    folder = tmp_path / "2026-11-28_05-00-00_deneme"
+    folder.mkdir()
+    (tmp_path / dk.ACTIVE).symlink_to(folder.name)
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight())
+    again = flight(n=10, t0_us=31_000_000)
+    for frame in px4.chunks(again, first_sequence=0):
+        px4.send(frame)
+    assert px4.commands() == [px4_kopru.LOGGING_STOP, px4_kopru.LOGGING_START]
+    events = [e for e in dk.read_events(folder / dk.EVENTS) if e.olay == dk.BRIDGE_STARTED]
+    assert [round(e.t_sim, 1) for e in events] == [28.5, 30.5]
+    assert "kendisi yeniden başlattı" in events[1].not_
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["input"]["los_seq"] == 109  # the samples of the new stream

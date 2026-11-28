@@ -171,3 +171,42 @@ def test_a_second_instance_of_a_topic_is_not_decoded():
     ulog.header()
     feed(stream, ulog.chunks())
     assert stream.topics == {}
+
+
+def test_a_new_header_in_the_middle_of_a_stream_begins_it_again():
+    """sim_kayit starts PX4's logger again; the new logger handles the last commands of vehicle_command again (the
+    bridge's LOGGING_START among them) and sends a new header on the same link without being asked (seen 28.11)."""
+    stream, got = recording({"auto_follow_status": None})
+    first = stream_with_samples(5).chunks()
+    second = FakeUlog(start_us=60_000_000).topic("vehicle_attitude").topic("auto_follow_status").header(AF_K_FF=0.5)
+    for i in range(5):
+        second.data("auto_follow_status", timestamp=61_000_000 + i, accept_count=900 + i)
+    feed(stream, first)
+    feed(stream, [first[0]])  # the first chunk of this stream sent again (a late ack): not a new stream
+    assert stream.restarts == 0
+    feed(stream, second.chunks(first_sequence=first[-1][1] + 1))
+    assert stream.restarts == 1 and stream.started_us == 60_000_000
+    assert stream.parameters == {"AF_K_FF": 0.5}
+    assert [v["accept_count"] for _, v in got] == [100, 101, 102, 103, 104, 900, 901, 902, 903, 904]
+    assert stream.first_data_us == 61_000_000 and stream.header_done
+
+
+def test_a_new_stream_may_count_its_chunks_from_zero():
+    stream, got = recording({"auto_follow_status": None})
+    feed(stream, stream_with_samples(5).chunks(first_sequence=500))
+    second = FakeUlog(start_us=60_000_000).topic("auto_follow_status").header()
+    second.data("auto_follow_status", timestamp=61_000_000, accept_count=7)
+    feed(stream, second.chunks(first_sequence=0))
+    assert stream.restarts == 1 and stream.reordered == 0
+    assert got[-1][1]["accept_count"] == 7
+
+
+def test_a_topic_faster_than_needed_is_decoded_every_interval_only():
+    stream = Stream({"vehicle_attitude": None}, lambda topic, values: got.append(values["timestamp"]),
+                    {"vehicle_attitude": 0.02})  # fmt: skip
+    got: list = []
+    ulog = FakeUlog().topic("vehicle_attitude").header()
+    for i in range(25):  # 250 a second
+        ulog.data("vehicle_attitude", timestamp=1_000_000 + 4_000 * i, q=[1.0, 0.0, 0.0, 0.0])
+    feed(stream, ulog.chunks())
+    assert got == [1_000_000 + 20_000 * k for k in range(5)]

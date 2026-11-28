@@ -81,6 +81,7 @@ WINDOW_S = 30.0  # [s of sim time] the metrics count (as the SİM boxes)
 MESSAGE_LIMIT = 8192  # [bytes] a message is at most this long (UDP, as the Vision chain's state; the gz topic's 2048)
 SERIES_MAX = 50  # samples of auto_follow_status a message carries at most (5 at 50 Hz and 10 messages a second)
 LINE_PERIOD = 5.0  # [s of real time] between two lines in the terminal
+TICK_PERIOD = 0.02  # [s of real time] the main loop lets time pass (tick) at most this often, however many datagrams
 
 # kp's conditions, in PX4's seconds (the sim clock) unless said
 SILENCE_S = 5.0  # no chunk this long while PX4 talks: the logger was started again, ask again
@@ -113,6 +114,10 @@ TOPICS: dict[str, set[str] | None] = {
     "follow_target_estimator": None,
     "follow_target_status": None,
 }
+# PX4 logs these faster than the cards need (with SDLOG_PROFILE's estimator replay vehicle_attitude 250 a second):
+# one sample every 20 ms is decoded, the rate of the default logging profile (g1 measured on those). Kurt's topic
+# (50 a second) is decoded whole.
+INTERVALS = {"vehicle_attitude": 0.02, "vehicle_angular_velocity": 0.02, "vehicle_local_position": 0.02}
 FOLLOW_TARGET_TOPICS = {"follow_target": "target", "follow_target_estimator": "estimator",
                         "follow_target_status": "status"}  # fmt: skip
 
@@ -638,6 +643,7 @@ class Bridge:
         self.live = Live(card_parameters() if cards is None else cards)
         self.stream: ulog_akisi.Stream | None = None
         self.announced = False  # the start of this stream was told
+        self.restarts_told = 0  # the stream's own restarts that were told (ulog_akisi.Stream.restarts)
         self.target: int | None = None  # PX4's system id
         self.t: float | None = None  # PX4's clock [s] (the sim clock), as far as the bridge knows
         self.heard: float | None = None  # real time of the last message of PX4
@@ -675,7 +681,6 @@ class Bridge:
             else:
                 for message in self.mav.parse_buffer(frame) or []:
                     self.message(message)
-        self.run(self.control.tick(self.t, self.ready()))
 
     def chunk(self, chunk: ulog_akisi.Chunk) -> None:
         if chunk.acked and self.target is not None:  # at once, also those of an old stream (kp's condition 1)
@@ -687,12 +692,19 @@ class Bridge:
         if self.control.chunk(chunk.acked, self.t or 0.0):
             self.say(f"ULog akışı geliyor: başlık {self.stream.header_chunks} parça")
         stream = self.stream
+        if stream.restarts != self.restarts_told:  # PX4 began a new stream by itself (a logger started again)
+            self.restarts_told = stream.restarts
+            self.announced = False
+            self.say(
+                "ULog akışı PX4'te kendiliğinden yeniden başladı (kaydedici yeniden başladı): yeni başlık okunuyor"
+            )
         if not self.announced and stream.header_done and stream.first_data_us and stream.started_us:
             self.announced = True
             a, b = stream.started_us * 1e-6, stream.first_data_us * 1e-6
+            itself = "; PX4 akışı kendisi yeniden başlattı (kaydedici yeniden başladı)" if stream.restarts else ""
             self.event(a, dk.BRIDGE_STARTED,
                        f"PX4'ün ULog dosyasında delik {a:.3f}–{b:.3f} s ({b - a:.2f} s); başlık {stream.header_chunks} "
-                       "parça")  # fmt: skip
+                       f"parça{itself}")  # fmt: skip
             self.live.parameters = stream.parameters
             for problem in stream.problems:
                 self.say(f"UYARI: {problem}")
@@ -739,8 +751,9 @@ class Bridge:
             if self.target is None:
                 continue
             if action == "start":
-                self.stream = ulog_akisi.Stream(TOPICS, self.on_sample)
+                self.stream = ulog_akisi.Stream(TOPICS, self.on_sample, INTERVALS)
                 self.announced = False
+                self.restarts_told = 0
                 command = LOGGING_START
             else:
                 command = LOGGING_STOP
@@ -824,7 +837,8 @@ class Bridge:
             self.next_metrics = now + METRICS_PERIOD
             self.live.count_metrics(now)
         if now >= self.next_message:
-            self.next_message = now + MESSAGE_PERIOD
+            # on the beat (ten a second), not ten a second plus the time of the work; after a pause, from now
+            self.next_message = max(self.next_message + MESSAGE_PERIOD, now - MESSAGE_PERIOD)
             follow, follow_reason, drone, drone_reason = self.status()
             for entry in (self.live.follow_entry(self.t, now, follow, follow_reason),
                           self.live.drone_entry(self.t, now, drone, drone_reason)):  # fmt: skip
@@ -1003,6 +1017,7 @@ def main() -> int:
         f"{PX4_PORT + arguments.px4}), arayüze {arguments.arayuz[0]}:{arguments.arayuz[1]}, istekler "
         f"{arguments.istek_kapisi if requests else 'yok'}. Durdurmak için Ctrl+C.")  # fmt: skip
     sockets = [s for s in (link, requests) if s is not None]
+    next_tick = 0.0
     while not stop.is_set():
         readable, _, _ = select.select(sockets, [], [], 0.02)
         for s in readable:
@@ -1018,7 +1033,10 @@ def main() -> int:
                     bridge.datagram(data)
                 else:
                     bridge.request(data, lambda answer, to=sender: requests.sendto(answer, to))
-        bridge.tick()
+        now = time.monotonic()
+        if now >= next_tick:
+            next_tick = now + TICK_PERIOD
+            bridge.tick()
     bridge.close()
     deadline = time.monotonic() + CLOSE_WAIT_S
     while time.monotonic() < deadline:  # the answer to LOGGING_STOP, and the last acked chunks of the stream
