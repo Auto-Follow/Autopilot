@@ -130,6 +130,8 @@ def test_the_commands_find_the_repository_through_their_links(tmp_path):
 def repo_with_routes(tmp_path: Path) -> Path:
     """Two route files; the plugin reads only the word after "bolum" at the start of a line, before any "#"."""
     repo = made_up_repo(tmp_path / "repo", "sim_rota")
+    for script in ("rota.py", "sim_ortak.py"):  # sim_rota's script (Adım 54) and what it imports
+        shutil.copy2(SIM / script, repo / "tez" / "sim" / script)
     routes = repo / "tez" / "sim" / "models" / "insan" / "rotalar"
     routes.mkdir(parents=True)
     (routes / "kare.txt").write_text(
@@ -137,12 +139,12 @@ def repo_with_routes(tmp_path: Path) -> Path:
         "bolum ilk\n"
         "git 1 2 1.6   # bolum degil\n"
         "   bolum\tikinci   # girintili, notlu\n"
-        "bolumler 3\n"
+        "bekle 3   # bolumler degil\n"
         "#bolum gizli\n"
         "bolum ucuncu#bitisik not\n"
         "bekle 1\n"
     )
-    (routes / "tek.txt").write_text("git 1 1 1\nbolum son\n")
+    (routes / "tek.txt").write_text("git 1 1 1\nbolum son\nbekle 1\n")
     return repo
 
 
@@ -217,8 +219,10 @@ def test_sim_rota_sends_the_route_to_the_plugin(repo_with_routes, tmp_path, args
 
 
 def test_sim_rota_uses_the_topic_of_the_plugin():
-    topic = re.search(r"^TOPIC=(\S+)", (COMMANDS / "sim_rota").read_text(), re.MULTILINE).group(1)
-    assert topic == sim_ortak.person_topic("rota")
+    import rota  # sim_rota's script
+
+    assert rota.TOPIC == sim_ortak.person_topic("rota") == "/model/insan/rota"
+    assert 'exec python3 -B "$REPO/tez/sim/rota.py" "$@"' in (COMMANDS / "sim_rota").read_text()
 
 
 # --- sim_dur --------------------------------------------------------------------------------------------------------

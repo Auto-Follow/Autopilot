@@ -6,6 +6,8 @@
 // it on its own; tez/sim/rota.py (sim_rota --denetle) reads the files by the same rules (the tests give both the same
 // lines).
 
+#include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -67,6 +69,37 @@ inline std::string ExpectedForm(const std::string &_word)
 	return "bilinmeyen komut \"" + _word + "\": git, don, bekle ya da bolum";
 }
 
+// A number as the route files write one: the whole word, decimal (an optional sign, digits with an optional point,
+// an optional exponent), finite. False if the word is no such number. Stricter than ">>" of a stream, which takes
+// "+" alone or the "3" of "3x" and leaves the rest; tez/sim/rota.py (sim_rota --denetle) has the same rule.
+inline bool ParseNumber(const std::string &_word, double &_value)
+{
+	const char *first = _word.data();
+	const char *last = first + _word.size();
+
+	if (first != last && *first == '+') {
+		++first; // from_chars takes a "-" but not a "+"
+
+		if (first != last && *first == '-') {
+			return false;
+		}
+	}
+
+	if (first == last || !(std::isdigit(static_cast<unsigned char>(*first)) || *first == '.' || *first == '-')) {
+		return false; // no "inf", "nan"
+	}
+
+	const auto [end, error] = std::from_chars(first, last, _value, std::chars_format::general);
+	return error == std::errc() && end == last && std::isfinite(_value);
+}
+
+// A line without the white space at its start and end.
+inline std::string Trimmed(const std::string &_line)
+{
+	const std::size_t first = _line.find_first_not_of(" \t\r");
+	return first == std::string::npos ? "" : _line.substr(first, _line.find_last_not_of(" \t\r") + 1 - first);
+}
+
 // Reads a route file: one job per line; anything after a # is a note; empty lines are skipped; a UTF-8 byte order
 // mark at the start (some editors write one) is skipped. A file with a line that cannot be read is not read at all:
 // error_line and error tell which line and what it should look like. _default_rate: [deg/s] of "don" without a rate.
@@ -82,66 +115,66 @@ inline RouteFile ReadRoute(std::istream &_in, double _default_rate)
 		}
 
 		std::istringstream text(line.substr(0, line.find('#')));
-		std::string word;
-		std::string rest;
-		RouteLine job;
-		bool ok = true;
-		bool is_job = true;
+		std::vector<std::string> words;
 
-		if (!(text >> word)) {
+		for (std::string word; text >> word;) {
+			words.push_back(word);
+		}
+
+		if (words.empty()) {
 			continue; // an empty line or only a note
 		}
 
+		const std::string &word = words[0];
+		const std::size_t given = words.size() - 1;
+		double values[3] = {0.0, 0.0, 0.0};
+		bool numbers = given <= 3;
+
+		for (std::size_t i = 0; numbers && i < given; ++i) {
+			numbers = ParseNumber(words[i + 1], values[i]);
+		}
+
+		RouteLine job;
+		bool ok = false;
+
 		if (word == "git") {
 			job.kind = RouteLine::Kind::Go;
-			ok = static_cast<bool>(text >> job.x >> job.y >> job.speed) && job.speed > 0.0;
+			job.x = values[0];
+			job.y = values[1];
+			job.speed = values[2];
+			ok = given == 3 && numbers && job.speed > 0.0;
 
 		} else if (word == "don") {
-			double degrees = 0.0;
-			double rate = _default_rate;
+			const double rate = given == 2 ? values[1] : _default_rate;
 			job.kind = RouteLine::Kind::Turn;
-			ok = static_cast<bool>(text >> degrees);
-
-			if (ok && !(text >> rate)) {
-				text.clear(); // no rate given
-				rate = _default_rate;
-			}
-
-			job.angle = degrees * M_PI / 180.0;
+			job.angle = values[0] * M_PI / 180.0;
 			job.rate = rate * M_PI / 180.0;
-			ok = ok && rate > 0.0;
+			ok = (given == 1 || given == 2) && numbers && rate > 0.0;
 
 		} else if (word == "bekle") {
 			job.kind = RouteLine::Kind::Wait;
-			ok = static_cast<bool>(text >> job.duration) && job.duration >= 0.0;
+			job.duration = values[0];
+			ok = given == 1 && numbers && job.duration >= 0.0;
 
-		} else if (word == "bolum") {
+		} else if (word == "bolum" && given == 1) {
 			// The name of a section: not a job, only a mark on the job that comes after it.
-			is_job = false;
-			ok = static_cast<bool>(text >> current_section);
-
-			if (ok) {
-				out.sections.emplace_back(current_section, out.jobs.size());
-			}
-
-		} else {
-			ok = false;
+			current_section = words[1];
+			out.sections.emplace_back(current_section, out.jobs.size());
+			continue;
 		}
 
-		if (!ok || (text >> rest)) {
+		if (!ok) {
 			out = RouteFile{};
 			out.error_line = number;
-			out.error = "satır " + std::to_string(number) + " okunamadı: " + line.substr(0, line.find_last_not_of(" \t\r") + 1)
+			out.error = "satır " + std::to_string(number) + " okunamadı: " + Trimmed(line)
 				    + " (beklenen: " + ExpectedForm(word) + ")";
 			return out;
 		}
 
-		if (is_job) {
-			job.section = current_section;
-			job.line = number;
-			job.text = line.substr(0, line.find_last_not_of(" \t\r") + 1);
-			out.jobs.push_back(job);
-		}
+		job.section = current_section;
+		job.line = number;
+		job.text = line.substr(0, line.find_last_not_of(" \t\r") + 1);
+		out.jobs.push_back(job);
 	}
 
 	if (out.jobs.empty()) {

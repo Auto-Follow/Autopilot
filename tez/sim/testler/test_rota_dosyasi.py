@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import rota
 import sim_ortak
 
 SIM = Path(sim_ortak.__file__).resolve().parent
@@ -348,3 +349,34 @@ def test_the_plugin_tells_the_box_on_the_topic_of_the_sim_row():
     # also while the simulation is paused: before PreUpdate returns for a pause
     pre_update = source[source.index("void InsanHareket::PreUpdate") :]
     assert pre_update.index("TellStatus(") < pre_update.index("if (_info.paused)")
+
+
+# --- The plugin and sim_rota read alike -------------------------------------------------------------------------------
+
+SAME = [
+    "git 1 2 1.6", "git .5 +2 6", "git 1e3 -4 1.", "git 1 2", "git 1 2 0", "git 1 2 -1.6", "git 1 2 3 4", "git a 2 3",
+    "git 1 2 nan", "git 1 2 inf", "git 1 2 1e400", "git 1,5 2 3", "git 1 2 3x", "git 1 2 0x10", "git 1 2 1.5e",
+    "don 90", "don -90 45", "don", "don 90 0", "don 90 abc", "don 90 120 5", "don 90 +", "bekle 0", "bekle 1.5",
+    "bekle -1", "bekle", "bolum a", "bolum", "bolum a b", "zipla 3", "GIT 1 2 3", "git 1 2 3#not", "  \tgit 1 2 3 ",
+    "bolum a#not", "# git 1 2", "",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("line", SAME)
+def test_the_plugin_and_sim_rota_take_and_refuse_the_same_lines(driver, tmp_path, line):
+    text = f"bolum s\ngit 13 0 1.6\n{line}\nbekle 1\n"
+    jobs, sections, error = read_text(driver, tmp_path, text)
+    py_jobs, py_sections, py_errors = rota.read(text)
+    assert (error[0] == 0) == (py_errors == []), (line, error, py_errors)
+    if py_errors:
+        assert error[0] == py_errors[0].line == 3
+        assert error[1].split(" (beklenen: ")[1] == py_errors[0].text.split(" (beklenen: ")[1]
+        return
+    assert [int(job[0]) for job in jobs] == [job.line for job in py_jobs]
+    assert [job[1] for job in jobs] == [job.job for job in py_jobs]
+    assert [job[8] for job in jobs] == [job.section or "" for job in py_jobs]
+    for job, py in zip(jobs, py_jobs, strict=True):
+        numbers = {"git": [py.x, py.y, py.speed], "don": [py.degrees, py.rate], "bekle": [py.seconds]}[py.job]
+        given = {"git": job[2:5], "don": job[5:7], "bekle": job[7:8]}[py.job]
+        assert [float(v) for v in given] == pytest.approx(numbers)
+    assert [(name, index) for name, index in sections] == [(s["name"], s["job"]) for s in py_sections]
