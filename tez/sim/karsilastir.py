@@ -75,7 +75,7 @@ ROWS = [
     ("algilama", "yakalama_yuzde", "Algılama: yakalama", " %", 1, "cok"),
     ("algilama", "model_ms_ortanca", "Algılama: model süresi, ortanca", " ms", 0, "az"),
     ("af_los", "yon_farki_p95_derece", "AF_LOS yön farkı, %95", "°", 2, "az"),
-    ("af_los", "yas_ortanca_ms", "AF_LOS yaşı, ortanca", " ms", 0, "az"),
+    ("af_los", "yas_ortanca_ms", "AF_LOS gecikmesi (yas_ms), ortanca", " ms", 0, "az"),
 ]
 PJ_PLOTS = [  # (title, column) — the PlotJuggler layout and zaman.png show the same four
     ("Dron–insan uzaklığı [m]", "uzaklik_m"),

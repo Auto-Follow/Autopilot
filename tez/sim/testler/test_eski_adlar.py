@@ -148,3 +148,15 @@ def test_the_guard_skips_the_history_of_tasks_md_only():
     )
     found = [hit for line, text in steps_after_the_renaming(tasks) for hit in old_names_in(text, line, "t")]
     assert found == ["t:2: sim-yon -> sim_yon_paylas", "t:9: sim-kare -> sim_kare", "t:13: sim-test -> sim_test"]
+
+
+def test_what_the_scripts_show_says_gecikme_not_yas():
+    """K13 (28.11): the age of a message is its delay, "gecikme", in what a person reads; rv's D5 found two "yaş"
+    left after Adım 51i. Column and key names (yas_ms, yas_ortanca_ms) stay as they are: written as yas, not yaş."""
+    found = [
+        f"{path.name}:{number}"
+        for path in sorted((REPO / "tez" / "sim").glob("*.py"))
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if re.search(r"(?i)\byaş", line)
+    ]
+    assert found == []

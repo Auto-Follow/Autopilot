@@ -835,7 +835,7 @@ def extra_lines(s: dict[str, Any]) -> list[str]:
             f"AF_LOS (af_los.csv, {los['karar']} karar, {los['gonderilen']} gönderildi, "
             f"{fmt(los['gonderim_hizi_hz'], ' Hz')}): yön farkı ortanca "
             f"{fmt(los['yon_farki_ortanca_derece'], '°', 2)}, %95 {fmt(los['yon_farki_p95_derece'], '°', 2)}; "
-            f"'hedef var' uyuşması %{fmt(los['hedef_uyusmasi_yuzde'])}; yaş ortanca "
+            f"'hedef var' uyuşması %{fmt(los['hedef_uyusmasi_yuzde'])}; gecikme (yas_ms) ortanca "
             f"{fmt(los['yas_ortanca_ms'], ' ms', 0)}, %95 {fmt(los['yas_p95_ms'], ' ms', 0)}.",
         ]
     return lines
