@@ -537,3 +537,47 @@ def test_a_step_of_the_ending_that_fails_does_not_stop_the_others(tmp_path):
     )  # fmt: skip
     assert ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
     assert dk.read_card(folder)["deneme"]["durum"] == "bitti"
+
+
+def test_after_the_late_restart_of_the_logger_the_live_state_follows_the_new_ulog(tmp_path):
+    """rv's O1 (b1): Follow Target's topics come late, the logger is started again and writes a second ULog; the
+    live state went on watching the first, closed one: "PX4 ULog'u N sn'dir büyümüyor" until the end, and its MB."""
+    (tmp_path / dk.TERMINAL).mkdir()
+    logs = tmp_path / "log"
+    current = {"file": "a.ulg"}
+    published = set()
+    write(logs / "a.ulg", 100)
+    px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
+
+    def run(module, *a):
+        if module == "listener":
+            return "TOPIC" if a[0] in published else "never published\n"
+        if module == "param":
+            return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[a[1]]
+        if module == "logger" and a[0] == "start":
+            current["file"] = "b.ulg"
+            write(logs / "b.ulg", 10)
+        if a and a[0] == "status":
+            return f"INFO Running in mode: all\nINFO Log file: ./log/{current['file']}\n"
+        return ""
+
+    px4.run = run
+    px4.log_file_seen = px4.log_file()
+    recording = kayit.Recording(tmp_path, arguments("yok"), px4, print)
+    recording.on_clock(sahte.clock(10.0))
+    state = kayit.RecordState(recording, started=100.0, t_start=10.0)
+    write(tmp_path / dk.TRUTH, 100)
+    write(tmp_path / dk.EVENTS, 10)
+    assert state.entry(101.0)["status"] == "running"
+    published.add("follow_target_estimator")
+    kayit.restart_for_late_topics(px4, list(kayit.LATE_TOPICS), recording)
+    assert px4.log_file_seen == logs / "b.ulg"
+    for now, size in ((103.0, 5000), (109.0, 90000)):
+        write(logs / "b.ulg", size)
+        write(tmp_path / dk.TRUTH, int(now * 100))
+        entry = state.entry(now)
+        assert entry["status"] == "running" and entry["warnings"] == [], now
+        assert entry["output"]["files"][dk.ULOG] == pytest.approx((100 + size) / 1e6)  # both ULogs of the trial
+    assert "ULog 0.1 MB" in kayit.status_line(recording, 100.0)
+    write(tmp_path / dk.TRUTH, 20000)
+    assert state.entry(116.0)["warnings"] == ["PX4 ULog'u 7 sn'dir büyümüyor"]  # the new one stops: said

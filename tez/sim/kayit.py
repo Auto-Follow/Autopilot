@@ -124,7 +124,8 @@ class Px4:
 
     def __init__(self, pid: int, instance: int, folder: Path, programs: Path) -> None:
         self.pid, self.instance, self.folder, self.programs = pid, instance, folder, programs
-        self.log_file_seen: Path | None = None  # the ULog the logger wrote when the recording started
+        self.log_file_seen: Path | None = None  # the ULog the logger writes for the recording now
+        self.earlier_logs: list[Path] = []  # the recording's ULogs before it (the logger was started again)
 
     @staticmethod
     def running(proc: Path = Path("/proc")) -> list["Px4"]:
@@ -603,9 +604,10 @@ class VisionStatus:
             self.socket = None
 
 
-def recorded_files(folder: Path, ulog: Path | None) -> dict[str, float | None]:
-    """[MB] the files of the trial so far (None: not there): the ULog PX4 writes now (copied into the folder when the
-    recording stops), the video, the ground truth, the events, and the files of the Vision chain if it records."""
+def recorded_files(folder: Path, ulog: Path | None, earlier: list[Path] | None = None) -> dict[str, float | None]:
+    """[MB] the files of the trial so far (None: not there): the ULogs PX4 writes for it (the one now and the earlier
+    ones of the trial, together; put into the folder when the recording stops), the video, the ground truth, the
+    events, and the files of the Vision chain if it records."""
     paths = {
         dk.ULOG: ulog,
         dk.VIDEO: folder / dk.VIDEO,
@@ -620,7 +622,17 @@ def recorded_files(folder: Path, ulog: Path | None) -> dict[str, float | None]:
             sizes[name] = round(path.stat().st_size / 1e6, 4) if path is not None else None
         except OSError:
             sizes[name] = None
+    if sizes[dk.ULOG] is not None:
+        sizes[dk.ULOG] = round(sizes[dk.ULOG] + sum(size_of(p) for p in earlier or []) / 1e6, 4)
     return sizes
+
+
+def size_of(path: Path) -> int:
+    """[bytes] of a file, 0 if it is not there."""
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
 
 
 class RecordState:
@@ -630,7 +642,9 @@ class RecordState:
 
     def __init__(self, recording: Recording, started: float, t_start: float | None, storage: str | None = None) -> None:
         self.recording, self.started, self.t_start, self.storage = recording, started, t_start, storage
-        self.grown: dict[str, tuple[int, float]] = {}  # file -> (size, real time it was first that size)
+        # file -> (path, size, real time it was first that size): another path (the logger started again, a new
+        # ULog) counts as grown
+        self.grown: dict[str, tuple[Path | None, int, float]] = {}
 
     def stalled(self, name: str, path: Path | None, now: float) -> float | None:
         """[s] for how long the file has not grown (from the start of the recording if it is not there), None if it
@@ -640,10 +654,10 @@ class RecordState:
         except OSError:
             size = -1
         before = self.grown.get(name)
-        if before is None or before[0] != size:
-            self.grown[name] = (size, now if before is not None or size >= 0 else self.started)
+        if before is None or before[:2] != (path, size):
+            self.grown[name] = (path, size, now if before is not None or size >= 0 else self.started)
             return None
-        quiet = now - before[1]
+        quiet = now - before[2]
         return quiet if quiet >= STALL else None
 
     def warnings(self, now: float) -> list[str]:
@@ -676,7 +690,7 @@ class RecordState:
         """The message of the live state at the real time now; status "off" once the recording has stopped."""
         recording = self.recording
         folder, video = recording.folder, recording.arguments.video
-        files = recorded_files(folder, recording.px4.log_file_seen)
+        files = recorded_files(folder, recording.px4.log_file_seen, recording.px4.earlier_logs)
         warnings = self.warnings(now) if status is None else []
         if status is None:
             status, reason = ("warning", warnings[0]) if warnings else ("running", None)
@@ -757,6 +771,10 @@ def restart_for_late_topics(px4: Px4, late: list[str], recording: Recording) -> 
     with (recording.folder / dk.TERMINAL / "px4_logger.txt").open("a", encoding="utf-8") as file:
         file.write(said + "\n")
     new = px4.log_file()
+    if new is not None and new != px4.log_file_seen:  # the live state follows the new ULog, not the closed one
+        if px4.log_file_seen is not None:
+            px4.earlier_logs.append(px4.log_file_seen)
+        px4.log_file_seen = new
     recording.note(
         "kayit",
         "PX4 kaydedicisi yeniden başlatıldı: yeni konular ULog'a girsin" if done else "PX4 kaydedicisi başlatılamadı",
@@ -793,13 +811,15 @@ def status_line(recording: Recording, started: float) -> str:
     speed = recording.speed(10.0)
     frames_file = recording.folder / dk.FRAMES
     frames = max(0, sum(1 for _ in frames_file.open(encoding="utf-8")) - 1) if frames_file.exists() else 0
-    log = recording.px4.log_file_seen
+    px4 = recording.px4
+    log = px4.log_file_seen
+    ulog = sum(size_of(p) for p in [log, *px4.earlier_logs] if p is not None) / 1e6
     parts = [
         f"kayıt {int(wall // 60):02d}:{int(wall % 60):02d}",
         f"sim {recording.t_sim or 0.0:.1f} s",
         f"RTF {speed:.2f}" if speed is not None else "RTF ?",
         f"video {frames} kare",
-        f"ULog {size_text(log) if log else '-'}",
+        f"ULog {ulog:.1f} MB" if log else "ULog -",
         f"ground truth {size_text(recording.folder / dk.TRUTH)}",
         recording.told,
     ]
