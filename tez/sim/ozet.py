@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 import deneme_klasoru as dk
+from sim_ortak import FRAME_TOLERANCE, place_index
 
 SECTIONS = ["yerinde", "duz", "dur_kalk", "donus", "slalom", "daire", "geri"]
 SECTION_NAMES = {
@@ -39,7 +40,8 @@ HALF = 0.5  # share of the person in the picture that counts as "at least half" 
 FULL = 0.999  # ... as "all of them"
 LOSS_MIN_S = 0.3  # [s] a stretch below HALF shorter than this is not counted as a loss (K4's tolerance)
 IOU_MIN = 0.3  # a box of the Vision chain that overlaps the true box at least this much has found the person
-FRAME_MATCH_S = 0.03  # [s] a frame is matched to the line of the ground truth nearest to it, if that is this near
+FRAME_MATCH_S = 0.02  # [s] a frame is paired with the newest line of the ground truth not later than it, if that is
+# at most this much before it: one pose period (50 lines a second); a frame further from its line is not paired
 COMMAND_BEFORE_S = 2.0  # [s] a mode command of a ground station this long before a drop out of a follow mode: by hand
 VIDEO_FPS = 30.0  # kamera_kaydi.FPS (not imported: that module needs Gazebo's Python modules)
 KURT_SCRIPT = Path(__file__).resolve().parents[1] / "analiz" / "af_log_analiz.py"  # m15's, once it is merged
@@ -453,12 +455,22 @@ def mode_summary(trial: Trial) -> dict[str, Any]:
     }
 
 
-def nearest_truth(trial: Trial, times: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """For every sim time: the index of the nearest line of the ground truth, and whether it is FRAME_MATCH_S near."""
-    t = trial.truth.t.to_numpy()
-    i = np.clip(np.searchsorted(t, times), 1, len(t) - 1)
-    i = np.where(np.abs(t[i - 1] - times) <= np.abs(t[i] - times), i - 1, i)
-    return i, np.abs(t[i] - times) <= FRAME_MATCH_S
+def truth_rows(times: list[float], frames: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """For every frame (its sim time): the line of the ground truth (times: its column t) it is paired with, by the
+    rule of sim_yon_paylas and sim_kutu_paylas (sim_ortak.place_index: the newest line not later than the frame; -1
+    if none), and whether that line is at most FRAME_MATCH_S before the frame (else the frame is not paired: a line
+    was lost, or the frame is outside the record)."""
+    index = np.array([place_index(times, float(f)) for f in frames], dtype=int)
+    t = np.asarray(times, dtype=float)
+    before = frames - t[np.clip(index, 0, None)] if len(t) else np.full(len(frames), np.inf)
+    return index, (index >= 0) & (before <= FRAME_MATCH_S + FRAME_TOLERANCE)
+
+
+def paired_truth(trial: Trial, frames: np.ndarray) -> tuple[pd.DataFrame, np.ndarray]:
+    """The lines of the ground truth the frames are paired with (truth_rows; the first line for a frame that is not
+    paired, which `near` then leaves out), and whether each is paired."""
+    index, near = truth_rows(trial.truth.t.tolist(), frames)
+    return trial.truth.iloc[np.clip(index, 0, None)].reset_index(drop=True), near
 
 
 def camera_metrics(trial: Trial) -> dict[str, Any] | None:
@@ -495,8 +507,7 @@ def detection_metrics(trial: Trial) -> dict[str, Any] | None:
     d = trial.detections
     if d is None:
         return None
-    index, near = nearest_truth(trial, d.t_kare.to_numpy(dtype=float))
-    tr = trial.truth.iloc[index].reset_index(drop=True)
+    tr, near = paired_truth(trial, d.t_kare.to_numpy(dtype=float))
     camera = (trial.card.get("sim") or {}).get("kamera") or {}
     width, height = camera.get("genislik", CAMERA_SIZE[0]), camera.get("yukseklik", CAMERA_SIZE[1])
     true_box = np.column_stack([
@@ -528,8 +539,7 @@ def los_metrics(trial: Trial) -> dict[str, Any] | None:
     a = trial.los
     if a is None:
         return None
-    index, near = nearest_truth(trial, a.t_kare.to_numpy(dtype=float))
-    tr = trial.truth.iloc[index].reset_index(drop=True)
+    tr, near = paired_truth(trial, a.t_kare.to_numpy(dtype=float))
     sent = a.gonderildi.astype(bool).to_numpy() if "gonderildi" in a else np.ones(len(a), dtype=bool)
     target = a.hedef.astype(bool).to_numpy()
     mine = a[["los_x", "los_y", "los_z"]].to_numpy(dtype=float)

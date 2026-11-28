@@ -4,12 +4,14 @@ tables cell by cell; Deneme/kayit/rapor.md); the measurements here are the same 
 
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 
 import deneme_klasoru as dk
 import ornek_deneme
 import ozet
+import sim_ortak
 
 
 @pytest.fixture
@@ -76,6 +78,39 @@ def test_the_records_of_a_perfect_vision_chain_are_read_if_they_are_there(tmp_pa
     assert los["gonderilen"] == 300 and los["yas_ortanca_ms"] == 40.0
     assert los["kararlar"] == {"gonder": 270, "yok": 30}
     assert (camera["kare"], camera["kopya_kare"], camera["rota_basi_video_s"]) == (360, 3, 1.0)
+
+
+def test_a_frame_is_paired_with_the_ground_truth_as_the_ground_truth_preset_pairs_it(tmp_path):
+    """rv's O2: sim_yon_paylas and sim_kutu_paylas pair a frame with the newest pose not later than it
+    (places_of_frame); ozet paired it with the nearest line of gercek_degerler.csv, the next one for a third of the
+    frames. A chain that gives back the ground truth of its own frames (the ground truth preset) must get no
+    direction error and IoU 1 while the drone turns (60°/s) and the box moves (2000 px/s); the frames are 30 a second
+    on the 4 ms steps of the physics, the poses 50 a second."""
+    truth = ornek_deneme.truth()
+    t = truth.t.to_numpy()
+    turn = np.radians(60.0) * t
+    truth["los_x"], truth["los_y"], truth["los_z"] = np.cos(turn), np.sin(turn), 0.0
+    truth["box_u_min"], truth["box_u_max"] = 100 + 100 * t, 200 + 100 * t
+    truth["visible"] = 1.0
+    frames = np.round(np.round(np.arange(5.0, 14.9, 1 / 30) / 0.004) * 0.004, 3)
+    history = [(float(x),) for x in t]
+    rows = truth.iloc[[history.index(sim_ortak.places_of_frame(history, f)) for f in frames]].reset_index(drop=True)
+    los = pd.DataFrame({"t_kare": frames, "los_x": rows.los_x, "los_y": rows.los_y, "los_z": rows.los_z, "hedef": 1,
+                        "yas_ms": 0.0, "gonderildi": 1, "karar": "gonder"})  # fmt: skip
+    found = pd.DataFrame({"t_kare": frames, "u_min": rows.box_u_min, "v_min": rows.box_v_min, "u_max": rows.box_u_max,
+                          "v_max": rows.box_v_max, "kutu_sayisi": 1, "model_ms": 0.0, "atlanan": 0})  # fmt: skip
+    trial = ozet.Trial(tmp_path, {}, truth, [], 5.0, 14.98, los=los, detections=found)
+    direction, boxes = ozet.los_metrics(trial), ozet.detection_metrics(trial)
+    assert direction["yon_farki_en_cok_derece"] == pytest.approx(0.0, abs=1e-6)
+    assert boxes["iou_ortanca"] == pytest.approx(1.0) and boxes["kare_eslesen"] == len(frames)
+    assert boxes["yakalama_yuzde"] == pytest.approx(100.0)
+
+
+def test_a_frame_without_a_line_of_the_ground_truth_in_the_pose_period_before_it_is_not_paired():
+    times = [0.0, 0.02, 0.04, 0.10]  # the lines of 0.06 and 0.08 were lost
+    index, near = ozet.truth_rows(times, np.array([-0.01, 0.0, 0.039, 0.0400005, 0.07, 0.085]))
+    assert index.tolist() == [-1, 0, 1, 2, 2, 2]
+    assert near.tolist() == [False, True, True, True, False, False]
 
 
 def test_without_the_vision_records_their_parts_are_empty(summary):

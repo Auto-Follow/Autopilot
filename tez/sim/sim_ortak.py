@@ -12,12 +12,13 @@ a simulation (tez/sim/testler). The functions that take a message of Gazebo only
 """
 
 import argparse
+import bisect
 import collections
 import json
 import math
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import NamedTuple, Protocol, TypedDict
+from typing import Any, NamedTuple, Protocol, TypedDict
 
 # --- Names in the simulation ----------------------------------------------------------------------------------------
 # The defaults of --dunya, --dron and --insan, and the names of the links of the drone. Each one is also written in
@@ -243,17 +244,23 @@ def seconds(stamp: Time) -> float:
 FRAME_TOLERANCE = 1e-6
 
 
+def place_index(entries: Sequence, t: float, key: Callable[[Any], float] | None = None) -> int:
+    """The one rule that pairs a frame of the camera taken at the time t [s] of the simulation with a moment of the
+    poses: the index of the newest of `entries` (in the order of their times, oldest first; their times, or key gives
+    them) not later than t, -1 if there is none. Never a later one, even if it has come before the frame: Gazebo
+    sends the poses (50 a second) and the frames (30 a second) from different threads, and a pose message of up to
+    4 ms after a frame was seen to come before it (15 of 1818 frames). With the stamp, not the order of arrival,
+    sim_yon_paylas and sim_kutu_paylas pair every frame with the same places, in any process and run after run, and
+    ozet pairs it with the same line of gercek_degerler.csv (one line a pose message): the ground truth preset of the
+    Vision chain then has no error at all (Adım 53, rv's O2)."""
+    return bisect.bisect_right(entries, t + FRAME_TOLERANCE, key=key) - 1
+
+
 def places_of_frame(history: Sequence[tuple], t: float) -> tuple | None:
-    """The places a frame of the camera taken at the time t [s] of the simulation is paired with: the newest entry of
-    `history` (the places of the pose messages, oldest first, each starting with its time) not later than t, or None
-    if there is none. Never a later one, even if it has come before the frame: Gazebo sends the poses (50 a second)
-    and the frames (30 a second) from different threads, and a pose message of up to 4 ms after a frame was seen to
-    come before it (15 of 1818 frames). With the stamp, not the order of arrival, sim_yon_paylas and sim_kutu_paylas
-    pair every frame with the same places, in any process and run after run."""
-    for places in reversed(history):
-        if places[0] <= t + FRAME_TOLERANCE:
-            return places
-    return None
+    """The places a frame of the camera taken at the time t [s] of the simulation is paired with (place_index): of
+    `history` (the places of the pose messages, oldest first, each starting with its time), or None."""
+    i = place_index(history, t, key=lambda places: places[0])
+    return history[i] if i >= 0 else None
 
 
 def camera_of(info: CameraInfo) -> Camera:
