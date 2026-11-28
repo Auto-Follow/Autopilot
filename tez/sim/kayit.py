@@ -96,6 +96,7 @@ SLOTS = (
 FOLLOWERS = {"AUTO FOLLOW": "auto_follow", "Follow Target": "follow_target"}  # mode -> option of takip_modu
 VISION_STATUS_PORT = 5614  # [UDP] where the Vision chain may send its status for the record too (the interface: 5610)
 STALL = 5.0  # [s] of real time a file that should grow does not: the live state warns
+START_LATE = 3.0  # [s] of sim time: a box first heard later than this after the recording began started in it
 SLOW = 0.9  # a sim speed (RTF) below this over 10 s is a warning
 APPROACH = "başına gidiyor"  # what the plugin of the person tells while it goes to where a route begins
 VIDEO_CHOICES = (STREAM, *SIZES, "tam", "yok")  # --video: the options of the catalogue (bloklar/kayit.yaml)
@@ -296,6 +297,30 @@ def block_programs(partition: str | None, proc: Path = Path("/proc")) -> dict[st
     return blocks
 
 
+class BlockWatch:
+    """The block programs (BLOCK_PROGRAMS) seen running with this Gazebo partition while the trial is recorded
+    (looked for every LATE_EVERY seconds and at its end), each with the sim times it was first and last seen
+    (calisti_sim_s): one stopped before the end, or started in the middle, is on the card as it ran."""
+
+    def __init__(self, partition: str | None, proc: Path = Path("/proc")) -> None:
+        self.partition, self.proc = partition, proc
+        self.seen: dict[str, list[dict[str, Any]]] = {}
+
+    def look(self, t_sim: float | None) -> None:
+        t = rounded(t_sim, 1)
+        for block, programs in block_programs(self.partition, self.proc).items():
+            known = self.seen.setdefault(block, [])
+            for program in programs:
+                entry = next((e for e in known if {k: e[k] for k in program} == program), None)
+                if entry is None:
+                    known.append(program | {"calisti_sim_s": [t, t]})
+                else:
+                    entry["calisti_sim_s"][1] = t
+
+    def blocks(self) -> dict[str, list[dict[str, Any]]]:
+        return self.seen
+
+
 # --- The card -------------------------------------------------------------------------------------------------------
 
 
@@ -434,7 +459,7 @@ class Recording:
         self.person_command = 0.0  # [s] of real time: the last cmd_vel
         self.pending: list[dk.Event] = []  # events of Gazebo's thread, written by the main loop
         self.children: dict[str, subprocess.Popen[bytes]] = {}
-        self.sim_states = SimStates()  # the live state of the other boxes of the SİM row
+        self.sim_states = SimStates(lambda: self.t_sim)  # the live state of the other boxes of the SİM row
 
     # Gazebo calls these from its own thread
     def on_clock(self, message: Clock) -> None:
@@ -534,11 +559,15 @@ class Recording:
 
 class SimStates:
     """The last message of every other box of the SİM row on /auto_follow/sim_durum (Gazebo's thread calls
-    on_message): which scripts ran, with which settings."""
+    on_message): which scripts ran, with which settings; and when (the sim time of the recording, now()) each was
+    first heard and when it said "off"."""
 
-    def __init__(self) -> None:
+    def __init__(self, now: Callable[[], float | None] = lambda: None) -> None:
         self.lock = threading.Lock()
+        self.now = now
         self.last: dict[str, dict[str, Any]] = {}
+        self.first: dict[str, float | None] = {}
+        self.off: dict[str, float | None] = {}
 
     def on_message(self, message: StringMsg) -> None:
         try:
@@ -546,12 +575,30 @@ class SimStates:
         except ValueError:
             return
         if isinstance(entry, dict) and isinstance(entry.get("slot"), str) and entry["slot"] != "kayit":
+            t = self.now()
             with self.lock:
-                self.last[entry["slot"]] = entry
+                slot = entry["slot"]
+                self.last[slot] = entry
+                self.first.setdefault(slot, t)
+                if entry.get("status") == "off":
+                    self.off.setdefault(slot, t)
+                else:
+                    self.off.pop(slot, None)
 
     def of(self, slot: str) -> dict[str, Any] | None:
         with self.lock:
             return self.last.get(slot)
+
+    def note(self, slot: str, start: float | None) -> str | None:
+        """Whether the box stopped during the trial, or started in it (later than START_LATE after its start)."""
+        with self.lock:
+            first, off = self.first.get(slot), self.off.get(slot)
+        said = []
+        if first is not None and start is not None and first > start + START_LATE:
+            said.append(f"deneme sırasında başladı (sim {first:.1f} s)".replace(".", ","))
+        if off is not None:
+            said.append(f"deneme sırasında kapandı (sim {off:.1f} s)".replace(".", ","))
+        return "; ".join(said) or None
 
 
 class VisionStatus:
@@ -756,6 +803,9 @@ def slot_list(
         entry = sim.of(slot)
         if entry is not None:
             slots[slot] = slot_option(entry, str(entry.get("option") or running), "/auto_follow/sim_durum")
+            note = sim.note(slot, (card.get("saat") or {}).get("kayit_basi_sim_s"))
+            if note:
+                slots[slot]["not"] = note
         elif slot in blocks:
             slots[slot] = slot_option(None, running, "çalışan süreçler")
         else:
@@ -837,8 +887,10 @@ def finish_card(
     gz_log: Path | None,
     vision: VisionStatus,
     proc: Path = Path("/proc"),
+    blocks: dict[str, list[dict[str, Any]]] | None = None,
 ) -> None:
-    """Fills in what is known once the recording ended."""
+    """Fills in what is known once the recording ended; blocks: the block programs seen during it (BlockWatch),
+    else those running now."""
     folder = recording.folder
     card["deneme"]["bitis_yerel"] = f"{datetime.datetime.now():%H:%M:%S}"
     card["deneme"]["durum"] = "bitti"
@@ -846,7 +898,8 @@ def finish_card(
     card["sim"]["rota"] = route
     card["saat"]["rota_basi_sim_s"], card["saat"]["rota_sonu_sim_s"] = first, last
     card["sim"]["sim_hizi_ortalama"] = round(recording.speed() or 0.0, 3) or None
-    blocks = block_programs(os.environ.get("GZ_PARTITION"), proc)
+    if blocks is None:
+        blocks = block_programs(os.environ.get("GZ_PARTITION"), proc)
     for block, programs in blocks.items():
         if card["bloklar"].get(block) is None:
             card["bloklar"][block] = programs[0] if len(programs) == 1 else {"ad": "birden çok", "programlar": programs}
@@ -960,6 +1013,7 @@ def close_recording(
     active: Path,
     proc: Path = Path("/proc"),
     summarize_with: Callable[[Path, Callable[[str], None]], None] = summarize,
+    watch: BlockWatch | None = None,
 ) -> None:
     """The ending of a recording, whatever stopped it (Ctrl+C, kill -TERM, a closed terminal, the simulation, an
     error): PX4's logger started again (the ULog of the trial closed, PX4 logging as before), the recorders stopped,
@@ -1038,7 +1092,9 @@ def close_recording(
         card["sim"]["insan_boyu_m"], card["sim"]["insan_boyu_kaynagi"] = person_height(recording.height)
         card["sim"]["kamera"] = recording.camera
         card["saat"]["kayit_sonu_sim_s"] = t_end
-        finish_card(card, recording, ulogs, found[0] if found else None, vision, proc)
+        seen = watch or BlockWatch(os.environ.get("GZ_PARTITION"), proc)
+        seen.look(t_end)
+        finish_card(card, recording, ulogs, found[0] if found else None, vision, proc, seen.blocks())
 
     step("deneme kartının doldurulması", fill_card)
     card["deneme"]["durum"] = "bitti"
@@ -1180,6 +1236,8 @@ def main() -> int:
         say(f"NOT: Vision durumu {vision.reason}; karttaki Vision slotları 'yok' olur.")
     state = RecordState(recording, time.monotonic(), card["saat"]["kayit_basi_sim_s"], warning)
 
+    watch = BlockWatch(os.environ.get("GZ_PARTITION"))
+    watch.look(recording.t_sim)
     started = time.monotonic()
     shown = looked = 0.0
     planned = time.monotonic()  # the next message of the live state: on a plan, so that the 0.2 s steps of this
@@ -1197,9 +1255,11 @@ def main() -> int:
             if time.monotonic() - shown >= SHOW_EVERY:
                 shown = time.monotonic()
                 say(status_line(recording, started))
-            if late and time.monotonic() - looked >= LATE_EVERY:
+            if time.monotonic() - looked >= LATE_EVERY:
                 looked = time.monotonic()
-                late = restart_for_late_topics(px4, late, recording)
+                watch.look(recording.t_sim)
+                if late:
+                    late = restart_for_late_topics(px4, late, recording)
     except Exception as error:  # noqa: BLE001 - the ending must still run: PX4's logger is left "on" otherwise
         failure = error
         say(f"HATA: kayıt durdu: {error!r}")
@@ -1211,7 +1271,7 @@ def main() -> int:
         why = {signal.SIGINT: "Ctrl+C", signal.SIGTERM: "kill -TERM", signal.SIGHUP: "terminal kapandı"}[stop[0]]
     else:
         why = "sim yeniden başladı" if recording.restarted else "PX4 kapandı"
-    close_recording(recording, card, state, vision, tell, before, why, active)
+    close_recording(recording, card, state, vision, tell, before, why, active, watch=watch)
     time.sleep(0.3)  # gz-transport sends from its own thread: the last message must go out before os._exit
     warning = dk.storage_warning(arguments.kok)
     if warning:

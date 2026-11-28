@@ -632,3 +632,37 @@ def test_ctrl_c_before_the_recording_runs_is_heard_not_raised(tmp_path, monkeypa
         for number, handler in saved.items():
             signal.signal(number, handler)
     assert "açık bir PX4 yok" in capsys.readouterr().out
+
+
+def test_the_card_tells_the_blocks_that_ran_during_the_trial_not_only_at_its_end(tmp_path):
+    """rv's D3: the blocks were read once, at the end: sim_yon_paylas stopped before the end was not on the card, a
+    program started in the middle looked as if it had run from the start, and a slot whose last message was "off"
+    was "acik"."""
+    proc = tmp_path / "proc"
+    python = Path("/usr/bin/python3")
+    env = {"GZ_PARTITION": "k2"}
+    direction = process(proc, 10, ["python3", "/r/tez/sim/yon_paylas.py"], tmp_path, python, env)
+    watch = kayit.BlockWatch("k2", proc)
+    watch.look(10.0)
+    watch.look(20.0)
+    import shutil as files
+
+    files.rmtree(direction)  # sim_yon_paylas stops at 20 s
+    process(proc, 11, ["python3", "/r/tez/sim/konum_paylas.py"], tmp_path, python, env)  # sim_konum_paylas starts
+    watch.look(30.0)
+    watch.look(40.0)
+    blocks = watch.blocks()
+    assert blocks["yon_kaynagi"][0]["ad"] == "sim_yon_paylas" and blocks["yon_kaynagi"][0]["calisti_sim_s"] == [10, 20]
+    assert blocks["konum_kaynagi"][0]["calisti_sim_s"] == [30, 40]
+    times = iter([12.0, 25.0, 31.0])
+    sim = kayit.SimStates(lambda: next(times))
+    for status in ("running", "off"):  # sim_kutu_paylas runs, then stops in the middle of the trial
+        sim.on_message(sahte.text(sim_ortak.status_text(sim_ortak.status_entry(
+            "sim_kutu_paylas", 1.0, "ground_truth", "acik", "kutu_paylas.py", status))))  # fmt: skip
+    sim.on_message(sahte.text(sim_ortak.status_text(sim_ortak.status_entry(
+        "sim_konum_paylas", 1.0, "konum_kaynagi", "sim_konum_paylas", "konum_paylas.py", "running"))))  # fmt: skip
+    card = {"bloklar": {"takipci": {}}, "sim": {"dunya": "duz_alan"}, "saat": {"kayit_basi_sim_s": 10.0}}
+    slots = kayit.slot_list(card, arguments(), kayit.VisionStatus(0), sim, blocks)
+    assert slots["ground_truth"]["option"] == "acik"
+    assert slots["ground_truth"]["not"] == "deneme sırasında kapandı (sim 25,0 s)"
+    assert slots["konum_kaynagi"]["not"] == "deneme sırasında başladı (sim 31,0 s)"

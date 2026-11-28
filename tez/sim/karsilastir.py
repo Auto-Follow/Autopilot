@@ -149,7 +149,8 @@ SKIP_SETTINGS = (
     "deneme.", "yazilim.px4_ikili", "bloklar.takipci.varsayilandan_farkli", "sim.px4_klasoru", "sim.sim_hizi",
     "sim.kamera", "yazilim.autopilot.kirli", "bloklar.vision_durumu",
 )  # fmt: skip
-SKIP_ENDS = (".kaynak",)  # where a slot's option was learnt (bloklar.yuvalar.<slot>.kaynak): not a setting
+SKIP_ENDS = (".kaynak", ".not", ".calisti_sim_s")  # where a slot's option was learnt (bloklar.yuvalar.<slot>.kaynak),
+# whether it stopped or started during the trial, when a block program ran: not settings
 
 
 def differing_settings(summaries: list[dict[str, Any]]) -> list[tuple[str, list[str]]]:
