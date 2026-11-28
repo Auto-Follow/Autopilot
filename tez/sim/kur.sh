@@ -97,6 +97,20 @@ done
 # the make targets, and in the build folder, where PX4 looks for it when it starts.
 for airframe in "$OUR_AIRFRAMES"/*; do
     name="$(basename "$airframe")"
+    # A name with a dot (<airframe>.post: what PX4 runs after its MAVLink links) is no airframe for PX4 (rcS skips it)
+    # and only PX4's start reads it: it goes into the build folder only. Next to PX4's own airframes the CMake of the
+    # gz bridge would make make targets of it, as of every *_gz_* file there (gz_x500_kamera_35.post_duz_alan).
+    if [[ "$name" == *.* ]]; then
+        if [ -e "$BUILD_AIRFRAMES/$name" ] && [ ! -L "$BUILD_AIRFRAMES/$name" ]; then
+            echo "ATLANDI $name: PX4'te bu adla bir dosya zaten var"
+        elif [ -d "$BUILD_AIRFRAMES" ]; then
+            ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
+            echo "PX4'e tanıtıldı: $name"
+        else
+            echo "NOT: $name henüz hazır değil: PX4'ü bir kez derleyin (make px4_sitl), sonra bu betiği yeniden çalıştırın"
+        fi
+        continue
+    fi
     if [ -e "$PX4_AIRFRAMES/$name" ] && [ ! -L "$PX4_AIRFRAMES/$name" ]; then
         echo "ATLANDI $name: PX4'te bu adla bir airframe zaten var"
         continue

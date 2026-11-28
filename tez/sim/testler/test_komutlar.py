@@ -508,3 +508,38 @@ def test_kur_sh_without_a_px4_build_does_nothing(repo_to_set_up, tmp_path):
     assert result.returncode == 1
     assert result.stdout.startswith("HATA: PX4 henüz derlenmemiş")
     assert list((tmp_path / "home").iterdir()) == []
+
+
+def test_kur_sh_links_a_post_file_only_into_the_build(repo_to_set_up, tmp_path):
+    """<airframe>.post (what PX4 runs after its MAVLink links: the PX4 bridge's link, m06 spec requirement 14) goes
+    only where PX4 looks for it when it starts. In PX4's ROMFS folder the CMake of the gz bridge would make make
+    targets of it, as of every *_gz_* file there (gz_x500_kamera_35.post_duz_alan)."""
+    ours = repo_to_set_up / "tez" / "sim" / "airframes"
+    ours.mkdir(parents=True)
+    (ours / "22001_gz_x500_kamera_35").write_text("airframe\n")
+    (ours / "22001_gz_x500_kamera_35.post").write_text("mavlink start\n")
+    romfs = repo_to_set_up / "ROMFS" / "px4fmu_common" / "init.d-posix" / "airframes"
+    build = repo_to_set_up / "build" / "px4_sitl_default" / "etc" / "init.d-posix" / "airframes"
+    both = {name: str(ours / name) for name in ("22001_gz_x500_kamera_35", "22001_gz_x500_kamera_35.post")}
+    first = set_up(repo_to_set_up, tmp_path)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert links(romfs) == {"22001_gz_x500_kamera_35": str(ours / "22001_gz_x500_kamera_35")}
+    assert links(build) == both
+    exclude = (repo_to_set_up / ".git" / "info" / "exclude").read_text().splitlines()
+    assert "ROMFS/px4fmu_common/init.d-posix/airframes/22001_gz_x500_kamera_35" in exclude
+    assert not any(line.endswith(".post") for line in exclude)
+    assert "PX4'e tanıtıldı: 22001_gz_x500_kamera_35.post" in first.stdout
+    second = set_up(repo_to_set_up, tmp_path)
+    assert second.stdout == first.stdout
+    assert links(build) == both
+
+
+def test_the_post_file_starts_one_extra_link_for_the_px4_bridge():
+    """kp's line (28.11): the one extra MAVLink link, only the bridge talks on it; nothing forwarded (-f), no FTP (-x),
+    at least 5000 B/s (LOGGING_START asks for it), mode minimal; the ports of px4_kopru.py."""
+    lines = [
+        line
+        for line in (SIM / "airframes" / "22001_gz_x500_kamera_35.post").read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert lines == ["mavlink start -u $((14560+px4_instance)) -r 4000000 -m minimal -o $((24560+px4_instance))"]
