@@ -176,10 +176,13 @@ class Px4:
         options = logger_options(mode, backend)
         if options is None:
             return False, f"SDLOG_BACKEND {backend}: PX4'ün kaydedicisi kapalı, ULog yazılamaz"
-        said = self.run("logger", "stop")
-        if between is not None:
-            between()
-        said += self.run("logger", "start", *options)
+        said = ""
+        try:
+            said = self.run("logger", "stop")
+            if between is not None:
+                between()
+        finally:  # stopped and not started again, PX4 would log nothing more until it is restarted
+            said += self.run("logger", "start", *options)
         if now:
             said += self.run("logger", "on")
         # `logger start` prints on PX4's own console, not to its client: whether it runs is asked with `status`
@@ -1072,6 +1075,20 @@ def main() -> int:
     arguments = parser.parse_args()
     screen = Screen()
     say: Callable[[str], None] = screen
+    # Listened for from the start: a Ctrl+C while PX4 is looked for, the clock waited for or the logger restarted
+    # is heard, not raised (KeyboardInterrupt could leave the logger stopped or the folder half made)
+    stop: list[int] = []
+
+    def hung_up() -> None:
+        screen.gone = True  # the terminal window was closed: no more printing there (terminal/sim_kayit.txt goes on)
+
+    def on_signal(number: int, _: object) -> None:
+        if number == signal.SIGHUP:
+            hung_up()
+        stop.append(number)
+
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, on_signal)
 
     running = Px4.running()
     chosen = [p for p in running if arguments.px4 is None or p.instance == arguments.px4]
@@ -1093,8 +1110,13 @@ def main() -> int:
     recording = Recording(folder, arguments, px4, say)
     recording_node.subscribe(Clock, clock_topic(arguments.dunya), recording.on_clock)
     wait_until = time.monotonic() + WAIT_CLOCK
-    while recording.t_sim is None and time.monotonic() < wait_until:
+    while recording.t_sim is None and time.monotonic() < wait_until and not stop:
         time.sleep(0.1)
+    if stop:
+        say("Kayıt başlamadan durduruldu; klasör silindi.")
+        screen.close()
+        shutil.rmtree(folder)
+        return 1
     if recording.t_sim is None:
         say(f"HATA: sim saati gelmiyor ({clock_topic(arguments.dunya)}): sim açık mı, dünya {arguments.dunya} mı?")
         screen.close()
@@ -1158,18 +1180,6 @@ def main() -> int:
         say(f"NOT: Vision durumu {vision.reason}; karttaki Vision slotları 'yok' olur.")
     state = RecordState(recording, time.monotonic(), card["saat"]["kayit_basi_sim_s"], warning)
 
-    stop: list[int] = []
-
-    def hung_up() -> None:
-        screen.gone = True  # the terminal window was closed: no more printing there (terminal/sim_kayit.txt goes on)
-
-    def on_signal(number: int, _: object) -> None:
-        if number == signal.SIGHUP:
-            hung_up()
-        stop.append(number)
-
-    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, on_signal)
     started = time.monotonic()
     shown = looked = 0.0
     planned = time.monotonic()  # the next message of the live state: on a plan, so that the 0.2 s steps of this

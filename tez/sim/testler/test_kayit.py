@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import re
+import signal
 import socket
 import time
 import xml.etree.ElementTree
@@ -592,3 +593,42 @@ def test_a_video_option_that_is_not_one_is_refused_before_anything_starts(video,
         kayit.main()
     assert stopped.value.code == 2 and "--video" in capsys.readouterr().err
     assert not (tmp_path / "denemeler").exists()
+
+
+def test_a_ctrl_c_while_the_logger_restarts_still_starts_it_again(tmp_path):
+    """rv's D2: a Ctrl+C between `logger stop` and `logger start` left PX4 without its logger."""
+    px4 = kayit.Px4(1, 4, tmp_path, tmp_path)
+    calls = []
+
+    def run(module, *arguments):
+        calls.append((module, *arguments))
+        if module == "param":
+            return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
+        if arguments == ("stop",):
+            raise KeyboardInterrupt
+        return ""
+
+    px4.run = run
+    with pytest.raises(KeyboardInterrupt):
+        px4.restart_logger(now=True)
+    assert ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
+
+
+def test_ctrl_c_before_the_recording_runs_is_heard_not_raised(tmp_path, monkeypatch, capsys):
+    """rv's D2: Ctrl+C in the first second or two (finding PX4, waiting for the clock, restarting the logger) came as
+    KeyboardInterrupt, before sim_kayit listened for it: the logger could stay off, the folder half made."""
+    saved = {n: signal.getsignal(n) for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+
+    def interrupted(proc=None):
+        os.kill(os.getpid(), signal.SIGINT)  # Ctrl+C while PX4 is looked for
+        time.sleep(0.05)
+        return []
+
+    monkeypatch.setattr(kayit.Px4, "running", staticmethod(interrupted))
+    monkeypatch.setattr("sys.argv", ["sim_kayit", "--kok", str(tmp_path / "denemeler")])
+    try:
+        assert kayit.main() == 1
+    finally:
+        for number, handler in saved.items():
+            signal.signal(number, handler)
+    assert "açık bir PX4 yok" in capsys.readouterr().out
