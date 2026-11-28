@@ -1000,14 +1000,17 @@ def main() -> int:
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda n, _: stop.append(n))
     started = time.monotonic()
-    shown = looked = told = 0.0
+    shown = looked = 0.0
+    planned = time.monotonic()  # the next message of the live state: on a plan, so that the 0.2 s steps of this
+    # loop make two a second, not one every 0.6 s
     while not stop and not recording.restarted and px4.alive():
         time.sleep(0.2)
         recording.flush()
         vision.poll()
-        if time.monotonic() - told >= STATUS_PERIOD:
-            told = time.monotonic()
-            tell(state.entry(told))
+        now = time.monotonic()
+        if now >= planned - 0.1:
+            planned = planned + STATUS_PERIOD if now - planned < STATUS_PERIOD else now + STATUS_PERIOD
+            tell(state.entry(now))
         if time.monotonic() - shown >= SHOW_EVERY:
             shown = time.monotonic()
             say(status_line(recording, started))
@@ -1063,6 +1066,7 @@ def main() -> int:
     say(f"\nKayıt bitti: {folder}")
     summarize(folder, say)
     tell(state.entry(time.monotonic(), "off", f"kayıt bitti: {folder.name}"))
+    time.sleep(0.3)  # gz-transport sends from its own thread: the last message must go out before os._exit
     warning = dk.storage_warning(arguments.kok)
     if warning:
         say(warning)
