@@ -16,10 +16,10 @@
          person change in every physics step), about 3.5 MB without a drone. Nothing deletes it: the set-up check
          (sim_kur with its option denetle) tells its size (Adım 54). gz sim with its playback option and that folder
          plays it again, with the person and the drone, so that the camera picture can be made again later
-         (tasarım belgesi 7.3). The standard make px4_sitl gz_... starts Gazebo from PX4's own px4-rc.gzsim, which cannot be given the record option;
-         a trial folder of sim_kayit points into this log with the span of sim time of the trial
-         (gazebo_kaydi.yaml). The systems are named as in server.config, without its entity_name / entity_type,
-         which only a server configuration has. -->
+         (tasarım belgesi 7.3). The standard make px4_sitl gz_... starts Gazebo from PX4's own px4-rc.gzsim,
+         which cannot be given the record option; a trial folder of sim_kayit points into this log with the span
+         of sim time of the trial (gazebo_kaydi.yaml). The systems are named as in server.config, without its
+         entity_name / entity_type, which only a server configuration has. -->
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
