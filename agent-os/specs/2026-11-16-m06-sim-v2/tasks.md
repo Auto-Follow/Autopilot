@@ -2275,3 +2275,71 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
 - 51f: kısa başsız sim denemesi (dört betik birlikte: `sim_konum_paylas`, `sim_kutu_paylas`, `sim_kayit`,
   `sim_rota`): durum mesajları geliyor mu (hız, boyut), konum hatası metriği betiğin kendi hatasıyla tutarlı mı,
   sim hızı (iç içe A/B, `uptime`); bu bölümün "Ne görüldü"sü, Kabul ölçütleri, TEZ_README.
+
+**Ne yapıldı** (yerel dal `deney/m06-sim-kutulari`, `5f429727a5`'in üstünde)
+- 51a spec; 51b `sim_ortak.py`: konu `STATUS_TOPIC`, `status_entry` / `status_text` (zarf + Vision sürüm 2 slot
+  anahtarları, NaN'sız tek satır JSON, ≤ 2 KB), `Window` (son 30 sim-sn), `quantile`, `RateCounter`; `ruff.toml`'da
+  `kutu_paylas` birinci taraf modüllere eklendi (49b'den kalan sıralama hatası).
+- 51c `sim_konum_paylas`: `--dolasma`, `--guncelleme`, `--hiz-gurultusu` (varsayılanlar eski sabitler); varsayılanlarla
+  ve aynı tohumla FOLLOW_TARGET mesajları eski betikle bayt bayt aynı (iki tohum, `hata` 3 ve 5; tek seferlik
+  karşılaştırma testi, depoda değil). `LiveState`: PX4 beklenirken `no_data`, sonra ayarlar, ground truth ↔ paylaşılan
+  konum, konum hatası metrikleri; durunca `off`. `sahte.py`'nin PX4'ü `wait_heartbeat(timeout=...)`'u pymavlink gibi
+  yanıtlıyor.
+- 51d `sim_kutu_paylas`: `--gorunen` (0,5) ve `Boxes.live_state`; eşik yayınlanan kutuyu değiştirmiyor (test).
+- 51e `sim_kayit`: `RecordState` (dosyalar, MB, uyarılar), kartta `saat.yayin_gecikmesi_ms` / `_kaynagi`,
+  `bloklar.yuvalar` (13 slot), `bloklar.vision_durumu`; `VisionStatus` (`--vision-durum`, 5614; kullanımdaki portu
+  çalmaz, söyler); `SimStates`; `deneme_klasoru.stream_delay`, `card_stream_delay`, `card_slots` (eski kartlar);
+  `karsilastir` slotun `kaynak`'ını ve `vision_durumu`'nu ayar farkı saymıyor. `kutu_paylas.py` blok programı.
+- 51g (ana oturumun isteği): kartların metinlerinde K13 terimleri (`ground_truth.yaml` `code_name`: "ground truth").
+- 51f (denemede görüldü, düzeltildi): `sim_kayit` 0,2 sn'lik döngüsünde durumu 0,6 sn'de bir yolluyordu (saniyede
+  1,6) → planla saniyede 1,95; son mesaj (`off`, "kayıt bitti") iki koşunun birinde kayboldu (`os._exit` gz-transport'un
+  iş parçacığından önce geldi) → çıkmadan 0,3 sn bekleme; sonraki koşuda geldi.
+- 51h: bu not, Kabul ölçütleri, TEZ_README'de bir satır.
+
+**Kararlar**
+- Yol: tek gz konusu `/auto_follow/sim_durum`, `StringMsg` JSON, slot başına mesaj, saniyede 2 (gerekçe gereksinim 13'te:
+  arayüz gz konularını zaten okuyor, çok dinleyici, sim hızına etkisi yok, gerçek uçuşta yok). Vision gibi UDP
+  seçilmedi: 5610'un tek dinleyicisi var, her betiğe ayrı port gerekirdi.
+- Ayar adları kısa komutun seçenek adlarıyla aynı (`hata` = `--hata`, `hiz_gurultusu` = `--hiz-gurultusu`); "hedef var"
+  eşiği Vision'ın adıyla `gorunen_esigi` (seçenek `--gorunen`, `sim_yon_paylas`'ınki gibi). `tohum` kaydırıcı olmadığı
+  için kartın `ayarlar`'ında değil, durumda var.
+- Konum hatası iki türlü: PX4'ün gördüğü (her mesajda paylaşılan ↔ o anki ground truth; konumun eskiliği de içinde) ve
+  modelin kendi hatası (ölçme anında). İkincisi ayarla karşılaştırmak için (ortancası ≈ 0,83 × `hata`).
+- Yayın gecikmesi her denemede ölçülmüyor (Varsayımlar); kart k2'nin ölçümünü kaynağıyla yazar.
+- Kartın slot listesi sözlük (slot → seçenek), liste değil: `karsilastir`'ın düzleştirmesinde
+  `bloklar.yuvalar.<slot>.option` farkı okunur bir satır olur.
+- Rota için kod yok: `/model/insan/bolum` ve rota dosyaları yetiyor (eklentiye C++ değişikliği gerekmedi).
+
+**Ne görüldü** (yalıtılmış, penceresiz sim: `GZ_PARTITION=claude_sk`, PX4 instance 15; dron kalkış yüksekliğinde (9 m)
+duruyor, insan `model_testi`'nde; takip modu yok. Evreler 30'ar sim-sn: A = durum yayınlayan betik yok, B =
+`sim_konum_paylas --tohum 7` + `sim_kutu_paylas` + `sim_kayit --video yayin` + (zaten yürüyen) `sim_rota`. Vision
+zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 2 paketleri yolladı. Koşu 1 28.11
+03:45–03:49 (A1 B1 A2 B2), koşu 2 03:55–03:58 (A1 B1, 51f'den sonra))
+- Sim hızı (RTF, iç içe A/B): koşu 1 A1 / B1 / A2 / B2 = 1,002 / 1,001 / 0,994 / 1,001; koşu 2 A1 / B1 = 0,997 /
+  0,994. 1 dk yük ortalaması 3,9 → 7,4 (koşu 1), 4,2 → 5,2 (koşu 2). Üç betik (ve kaydın kendi video / ground truth
+  kaydedicileri) simi yavaşlatmıyor.
+- Durum mesajları: A evrelerinin içinde 0 (betikler kapalıyken konu boş). B'de `sim_konum_paylas` ve `sim_kutu_paylas`
+  1,99–2,01 mesaj/sn, `sim_kayit` 1,60–1,67 (koşu 1) → 1,95 (koşu 2, 51f); en büyüğü 719 bayt (sınır 2048), ortanca
+  597–658. Durumlar: başta `no_data` ("PX4 bekleniyor", insanın boyu henüz gelmedi), sonra `running`, durunca `off`;
+  kayıtta uyarı yok (video, ULog, ground truth büyüdü).
+- Konum kaynağı (`hata` 3, `tohum` 7): son 30 sim-sn'de konum hatası ortanca 2,66 / 2,57 / 2,56 m, p95 3,87 / 4,19 /
+  3,64 m; modelin kendi hatası ortanca 2,72 / 2,67 / 2,67 m. Betiğin terminale yazdığı iç hatanın son 30 değeri
+  ortanca 2,70 / 2,70 / 2,65 m (1,70–3,70): metrik iç hatayla tutarlı. Bağımsız denetim: durum mesajındaki paylaşılan
+  konum ↔ kaydın `gercek_degerler.csv`'si (aynı sim anı) ortanca 2,64 / 2,59 / 2,51 m; betiğin ground truth konumu
+  kayıttakinden en çok 7 mm farklı. 4,0 mesaj/sim-sn.
+- Ground truth: 30,3 mesaj/sim-sn, mesajsız kare 0 (pencere başında, boy gelene dek ilk 16 kare), boş mesaj 0; durumdaki
+  kutu kaydın aynı konum satırının kutusuyla aynı (en çok 0,00 px, 66–67 mesaj); hedef var payı 1,0 / 0,595 (koşu 1
+  B2'de insan kısmen kadrajdan çıkıyor) / 1,0.
+- Kayıt kartı: `saat.yayin_gecikmesi_ms` 60 ve kaynağı; `bloklar.yuvalar`'ın 13 slotu (Vision'ın altısı sahte
+  göndericiden `Vision durumu (UDP 5635)`, 70–71 paket; `ground_truth: acik` ve `konum_kaynagi: sim_konum_paylas`
+  ayarlarıyla `/auto_follow/sim_durum`'dan; `takip_modu: yok`, `rota: model_testi`, `kayit: yayin`). `ozet` her üç
+  kayıtta çalıştı. Kayıt 35 sn'de ~28 MB (ULog 10,9, video 16,9, ground truth 0,47).
+- Testler: 343 (Adım 50: 309; 51b +8, 51c +9 (`test_bloklar` güncellendi), 51d +6, 51e +13 (−2 sayım farkı birleşik
+  parametrelerden); Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `shellcheck`,
+  `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar:
+  `~/Desktop/Follow/3_m06_Simulasyon/Deneme/sim_kutulari/`.
+
+**Açık**
+- Vision'ın profiline `127.0.0.1:5614` eklenmeden kartın Vision slotları "yok" (Vision'ın işi; bu dalda yapılmadı).
+- Yayın gecikmesi her denemede ölçülmüyor (Varsayımlar); GstCameraSystem değişirse yeniden ölçülür (H28).
+- Arayüz (m20) bu konuyu okuyacak (ar'a not raporda); PX4 köprüsü, Takip modu ve Dron kutuları ayrı iş.
