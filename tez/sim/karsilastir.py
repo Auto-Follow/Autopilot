@@ -138,14 +138,19 @@ def flatten(d: Any, prefix: str = "") -> dict[str, str]:
 # What differs between two trials but is not a setting: who, when, which folder, which run of PX4
 SKIP_SETTINGS = (
     "deneme.", "yazilim.px4_ikili", "bloklar.takipci.varsayilandan_farkli", "sim.px4_klasoru", "sim.sim_hizi",
-    "sim.kamera", "yazilim.autopilot.kirli",
+    "sim.kamera", "yazilim.autopilot.kirli", "bloklar.vision_durumu",
 )  # fmt: skip
+SKIP_ENDS = (".kaynak",)  # where a slot's option was learnt (bloklar.yuvalar.<slot>.kaynak): not a setting
 
 
 def differing_settings(summaries: list[dict[str, Any]]) -> list[tuple[str, list[str]]]:
     """The settings of the cards that are not the same in every trial: (name, values)."""
     flat = [flatten(s["kart"]) for s in summaries]
-    keys = [k for k in dict.fromkeys(k for f in flat for k in f) if not k.startswith(SKIP_SETTINGS)]
+    keys = [
+        k
+        for k in dict.fromkeys(k for f in flat for k in f)
+        if not k.startswith(SKIP_SETTINGS) and not k.endswith(SKIP_ENDS)
+    ]
     return [
         (k.split(".")[-1] if "px4_parametreleri" in k else k, [f.get(k, "–") for f in flat])
         for k in keys

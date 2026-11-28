@@ -8,6 +8,12 @@ writes the summary (ozet.py). This is what sim_kayit runs.
     sim_kayit ft_hizli             # ..._ft_hizli/
     sim_kayit ft_hizli --amac "FLW_TGT_MAX_VEL 5 ile"
 
+Twice a second it tells its live state on /auto_follow/sim_durum (sim_ortak.STATUS_TOPIC; the box Kayıt of the
+interface, m06 spec requirement 13): recording or not, how long, the files and their MB, warnings (a file that does not
+grow: no video stream, no ULog). The card gets the stream delay of the video (saat.yayin_gecikmesi_ms) and which
+option ran in which slot (bloklar.yuvalar): the six of the Vision chain from its status, if the chain sends it to the
+port of --vision-durum (5614; the interface keeps 5610), the SİM ones from the live state of the other scripts.
+
 Stop it with Ctrl+C. What it does to PX4: it starts PX4's logger again (logger stop, logger start, logger on), so
 that the ULog begins with the recording and has the topics of Follow Target (the logger lists the topics it writes
 once, when it starts: a topic that did not exist then, as follow_target before sim_konum_paylas runs, is never written).
@@ -20,11 +26,13 @@ import contextlib
 import csv
 import ctypes
 import datetime
+import json
 import math
 import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -43,7 +51,20 @@ from gz.transport13 import Node
 
 import deneme_klasoru as dk
 from kamera_kaydi import FPS
-from sim_ortak import PERSON_HEIGHT, add_sim_arguments, camera_of, camera_topic, clock_topic, person_topic, seconds
+from sim_ortak import (
+    PERSON_HEIGHT,
+    STATUS_PERIOD,
+    STATUS_TOPIC,
+    add_sim_arguments,
+    camera_of,
+    camera_topic,
+    clock_topic,
+    person_topic,
+    rounded,
+    seconds,
+    status_entry,
+    status_text,
+)
 
 SIM = Path(__file__).resolve().parent
 REPO = SIM.parent.parent
@@ -64,7 +85,18 @@ BLOCK_PROGRAMS = {
     "yon_paylas.py": ("yon_kaynagi", "sim_yon_paylas"),
     "af_los_gonder.py": ("yon_kaynagi", "af_los_gonder.py (m15)"),
     "konum_paylas.py": ("konum_kaynagi", "sim_konum_paylas"),
+    "kutu_paylas.py": ("ground_truth", "sim_kutu_paylas"),
 }
+# The slots of the pipeline, the SİM row and the position line, in their order: the six of the Vision chain
+# (config/bloklar/ of Vision, m12) and the seven of tez/sim/bloklar/ (the names the card's bloklar.yuvalar uses)
+SLOTS = (
+    "kare_kaynagi", "algilayici", "hedef_secici", "pikselden_yon", "bozucu", "gonderici",
+    "takip_modu", "dron", "dunya_insan", "rota", "ground_truth", "kayit", "konum_kaynagi",
+)  # fmt: skip
+FOLLOWERS = {"AUTO FOLLOW": "auto_follow", "Follow Target": "follow_target"}  # mode -> option of takip_modu
+VISION_STATUS_PORT = 5614  # [UDP] where the Vision chain may send its status for the record too (the interface: 5610)
+STALL = 5.0  # [s] of real time a file that should grow does not: the live state warns
+SLOW = 0.9  # a sim speed (RTF) below this over 10 s is a warning
 APPROACH = "başına gidiyor"  # what the plugin of the person tells while it goes to where a route begins
 
 
@@ -330,6 +362,8 @@ def first_card(folder: Path, arguments: argparse.Namespace, px4: Px4, started: d
             "kayit_sonu_sim_s": None,
             "rota_basi_sim_s": None,
             "rota_sonu_sim_s": None,
+            "yayin_gecikmesi_ms": dk.stream_delay(arguments.video)[0],
+            "yayin_gecikmesi_kaynagi": dk.stream_delay(arguments.video)[1],
             "saat_notu": "simde PX4'ün saati Gazebo'nun sim saatidir (GZBridge.cpp:335-346): ULog, CSV'ler, video aynı "
             "eksende",
         },
@@ -395,6 +429,7 @@ class Recording:
         self.person_command = 0.0  # [s] of real time: the last cmd_vel
         self.pending: list[dk.Event] = []  # events of Gazebo's thread, written by the main loop
         self.children: dict[str, subprocess.Popen[bytes]] = {}
+        self.sim_states = SimStates()  # the live state of the other boxes of the SİM row
 
     # Gazebo calls these from its own thread
     def on_clock(self, message: Clock) -> None:
@@ -489,6 +524,228 @@ class Recording:
                 self.say(f"UYARI: {name} {CHILD_STOP:g} saniyede bitmedi, durduruldu.")
 
 
+# --- The live state of the box Kayıt, and what the card learns of the other boxes -----------------------------------
+
+
+class SimStates:
+    """The last message of every other box of the SİM row on /auto_follow/sim_durum (Gazebo's thread calls
+    on_message): which scripts ran, with which settings."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.last: dict[str, dict[str, Any]] = {}
+
+    def on_message(self, message: StringMsg) -> None:
+        try:
+            entry = json.loads(message.data)
+        except ValueError:
+            return
+        if isinstance(entry, dict) and isinstance(entry.get("slot"), str) and entry["slot"] != "kayit":
+            with self.lock:
+                self.last[entry["slot"]] = entry
+
+    def of(self, slot: str) -> dict[str, Any] | None:
+        with self.lock:
+            return self.last.get(slot)
+
+
+class VisionStatus:
+    """The status of the Vision chain (UDP JSON, version 2 has its slots, yuvalar), heard on a port of its own: the
+    chain's profile lists the addresses it sends to (the interface listens on 5610, and a second listener there would
+    take the packets from it). port 0: not listened to. poll() reads what has come, without waiting."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+        self.packets = 0
+        self.slots: dict[str, dict[str, Any]] = {}  # slot -> the last entry of yuvalar
+        self.seen: dict[str, list[str]] = {}  # slot -> the options seen, in order
+        self.reason: str | None = None  # why it is not listened to
+        self.socket: socket.socket | None = None
+        if port == 0:
+            self.reason = "dinlenmedi: --vision-durum 0"
+            return
+        listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError as error:
+            listener.close()
+            self.reason = f"UDP {port} kullanımda ({error.strerror}): Vision durumu dinlenmiyor"
+            return
+        listener.setblocking(False)
+        self.socket = listener
+
+    def poll(self) -> None:
+        while self.socket is not None:
+            try:
+                data = self.socket.recv(65536)
+            except (BlockingIOError, OSError):
+                return
+            self.packets += 1
+            self.feed(data)
+
+    def feed(self, data: bytes) -> None:
+        """One packet of the chain: the options of its slots (a packet of version 1, or not JSON, has none)."""
+        try:
+            status = json.loads(data)
+        except ValueError:
+            return
+        slots = status.get("yuvalar") if isinstance(status, dict) else None
+        for entry in slots if isinstance(slots, list) else ():
+            if isinstance(entry, dict) and isinstance(entry.get("slot"), str):
+                self.slots[entry["slot"]] = entry
+                seen = self.seen.setdefault(entry["slot"], [])
+                if not seen or seen[-1] != entry.get("option"):
+                    seen.append(entry.get("option"))
+
+    def close(self) -> None:
+        if self.socket is not None:
+            self.socket.close()
+            self.socket = None
+
+
+def recorded_files(folder: Path, ulog: Path | None) -> dict[str, float | None]:
+    """[MB] the files of the trial so far (None: not there): the ULog PX4 writes now (copied into the folder when the
+    recording stops), the video, the ground truth, the events, and the files of the Vision chain if it records."""
+    paths = {
+        dk.ULOG: ulog,
+        dk.VIDEO: folder / dk.VIDEO,
+        dk.TRUTH: folder / dk.TRUTH,
+        dk.EVENTS: folder / dk.EVENTS,
+        dk.DETECTIONS: folder / dk.DETECTIONS,
+        dk.LOS: folder / dk.LOS,
+    }
+    sizes: dict[str, float | None] = {}
+    for name, path in paths.items():
+        try:
+            sizes[name] = round(path.stat().st_size / 1e6, 4) if path is not None else None
+        except OSError:
+            sizes[name] = None
+    return sizes
+
+
+class RecordState:
+    """The live state of the box Kayıt: what entry() gives twice a second. It notes when each file that should grow
+    last grew, to warn of one that does not (STALL seconds). started: the real time the recording started; t_start:
+    its sim time."""
+
+    def __init__(self, recording: Recording, started: float, t_start: float | None, storage: str | None = None) -> None:
+        self.recording, self.started, self.t_start, self.storage = recording, started, t_start, storage
+        self.grown: dict[str, tuple[int, float]] = {}  # file -> (size, real time it was first that size)
+
+    def stalled(self, name: str, path: Path | None, now: float) -> float | None:
+        """[s] for how long the file has not grown (from the start of the recording if it is not there), None if it
+        grows."""
+        try:
+            size = path.stat().st_size if path is not None else -1
+        except OSError:
+            size = -1
+        before = self.grown.get(name)
+        if before is None or before[0] != size:
+            self.grown[name] = (size, now if before is not None or size >= 0 else self.started)
+            return None
+        quiet = now - before[1]
+        return quiet if quiet >= STALL else None
+
+    def warnings(self, now: float) -> list[str]:
+        recording = self.recording
+        video = recording.arguments.video
+        said = []
+        ulog = recording.px4.log_file_seen
+        if ulog is None:
+            said.append("PX4 ULog yazmıyor (px4_logger.txt'ye bakın)")
+        elif (quiet := self.stalled(dk.ULOG, ulog, now)) is not None:
+            said.append(f"PX4 ULog'u {quiet:.0f} sn'dir büyümüyor")
+        if (quiet := self.stalled(dk.TRUTH, recording.folder / dk.TRUTH, now)) is not None:
+            said.append(f"ground truth (gercek_degerler.csv) {quiet:.0f} sn'dir yazılmıyor")
+        if video != "yok" and (quiet := self.stalled(dk.FRAMES, recording.folder / dk.FRAMES, now)) is not None:
+            where = f"GstCameraSystem UDP {recording.arguments.video_kapisi}'e yolluyor mu?" if video == "yayin" else (
+                "Gazebo'nun kamera konusu geliyor mu?"
+            )  # fmt: skip
+            said.append(f"video yayını gelmiyor: {quiet:.0f} sn'dir yeni kare yok ({where})")
+        for name, child in recording.children.items():
+            if child.poll() is not None:
+                said.append(f"{name} kaydedicisi kapandı (terminal/{name}.txt)")
+        speed = recording.speed(10.0)
+        if speed is not None and speed < SLOW:
+            said.append(f"sim yavaş: RTF {speed:.2f} (son 10 sn)")
+        if self.storage:
+            said.append(self.storage)
+        return said
+
+    def entry(self, now: float, status: str | None = None, reason: str | None = None) -> dict[str, Any]:
+        """The message of the live state at the real time now; status "off" once the recording has stopped."""
+        recording = self.recording
+        folder, video = recording.folder, recording.arguments.video
+        files = recorded_files(folder, recording.px4.log_file_seen)
+        warnings = self.warnings(now) if status is None else []
+        if status is None:
+            status, reason = ("warning", warnings[0]) if warnings else ("running", None)
+        t_sim = recording.t_sim
+        duration = rounded(t_sim - self.t_start, 1) if t_sim is not None and self.t_start is not None else None
+        needed = [dk.ULOG, dk.TRUTH, dk.EVENTS] + ([dk.VIDEO] if video != "yok" else [])
+        present = sum(files[name] is not None for name in needed) + (folder / dk.CARD).is_file()
+        known = [size for size in files.values() if size is not None]
+        return status_entry(
+            "sim_kayit", rounded(t_sim, 3), "kayit", video, folder.name, status, reason=reason,
+            input={"px4": recording.px4.instance, "gazebo_bolumu": os.environ.get("GZ_PARTITION")},
+            output={
+                "recording": status != "off", "folder": folder.name, "video": video, "duration_s": duration,
+                "wall_s": rounded(now - self.started, 1), "files": files,
+                "rtf": rounded(recording.speed(10.0), 3),
+            },
+            metrikler={"size_mb": rounded(sum(known), 3), "duration_s": duration, "files_ok": present},
+            warnings=warnings,
+        )  # fmt: skip
+
+
+def slot_option(entry: dict[str, Any] | None, option: str, kaynak: str) -> dict[str, Any]:
+    """A slot of the card: its option, the name of its block, where it was learnt, its settings if they are told."""
+    out: dict[str, Any] = {"option": option, "name": (entry or {}).get("name"), "kaynak": kaynak}
+    if entry and entry.get("ayarlar"):
+        out["ayarlar"] = entry["ayarlar"]
+    return out
+
+
+def slot_list(
+    card: dict[str, Any],
+    arguments: argparse.Namespace,
+    vision: VisionStatus,
+    sim: SimStates,
+    blocks: dict[str, list[dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    """Which option ran in which slot, by the names of the catalogues (bloklar.yuvalar of the card), in the order of
+    SLOTS: the Vision chain's from its status ("yok" if none came), the others from what the record knows."""
+    slots: dict[str, dict[str, Any]] = {}
+    heard = f"Vision durumu (UDP {vision.port})"
+    missing = f"Vision durumu gelmedi ({vision.reason or f'UDP {vision.port}'})"
+    for slot in SLOTS[:6]:
+        entry = vision.slots.get(slot)
+        slots[slot] = (
+            slot_option(entry, str(entry.get("option")), heard) if entry else slot_option(None, "yok", missing)
+        )
+        if len(vision.seen.get(slot, [])) > 1:
+            slots[slot]["degisti"] = vision.seen[slot]
+    sim_card = card.get("sim") or {}
+    follower = ((card.get("bloklar") or {}).get("takipci") or {}).get("ad") or ""
+    used = [option for mode, option in FOLLOWERS.items() if mode in follower]
+    slots["takip_modu"] = slot_option(None, "+".join(used) or "yok", "olaylar.txt (ULog'un modları)")
+    slots["dron"] = slot_option(None, "px4", "sabit: PX4 v1.17.0")
+    slots["dunya_insan"] = slot_option(None, sim_card.get("dunya") or arguments.dunya, "kayıt")
+    if sim_card.get("insan_boyu_m"):
+        slots["dunya_insan"]["ayarlar"] = {"insan_boyu": sim_card["insan_boyu_m"]}
+    slots["rota"] = slot_option(None, sim_card.get("rota") or "yok", "gercek_degerler.csv")
+    for slot, running, absent in (("ground_truth", "acik", "kapali"), ("konum_kaynagi", "sim_konum_paylas", "yok")):
+        entry = sim.of(slot)
+        if entry is not None:
+            slots[slot] = slot_option(entry, str(entry.get("option") or running), "/auto_follow/sim_durum")
+        elif slot in blocks:
+            slots[slot] = slot_option(None, running, "çalışan süreçler")
+        else:
+            slots[slot] = slot_option(None, absent, "çalışmıyordu")
+    slots["kayit"] = slot_option(None, arguments.video, "sim_kayit --video")
+    return {slot: slots[slot] for slot in SLOTS}
+
+
 def restart_for_late_topics(px4: Px4, late: list[str], recording: Recording) -> list[str]:
     """Starts PX4's logger again if a topic of LATE_TOPICS it started without has appeared, so that the topic goes
     into the ULog: the trial then has a second ULog from that moment on (px4_2.ulg), which ozet joins to the first.
@@ -549,7 +806,9 @@ def status_line(recording: Recording, started: float) -> str:
     return "  ".join(parts)
 
 
-def finish_card(card: dict[str, Any], recording: Recording, ulogs: list[Path], gz_log: Path | None) -> None:
+def finish_card(
+    card: dict[str, Any], recording: Recording, ulogs: list[Path], gz_log: Path | None, vision: VisionStatus
+) -> None:
     """Fills in what is known once the recording ended."""
     folder = recording.folder
     card["deneme"]["bitis_yerel"] = f"{datetime.datetime.now():%H:%M:%S}"
@@ -589,6 +848,12 @@ def finish_card(card: dict[str, Any], recording: Recording, ulogs: list[Path], g
             "kopya_kare": copies,
             "kare_hizi": FPS,
         }
+    card["bloklar"]["yuvalar"] = slot_list(card, recording.arguments, vision, recording.sim_states, blocks)
+    card["bloklar"]["vision_durumu"] = (
+        {"port": vision.port, "paket": vision.packets}
+        if vision.packets
+        else f"yok ({vision.reason or f'UDP {vision.port}'})"
+    )
     card["dosyalar"] = {k: v for k, v in dk.file_list(folder).items() if not k.startswith("gazebo/")}
 
 
@@ -639,6 +904,11 @@ def main() -> int:
     parser.add_argument(
         "--video-kapisi", type=int, default=5600, help="yayin: GstCameraSystem'in UDP kapısı (varsayılan 5600)"
     )
+    parser.add_argument(
+        "--vision-durum", type=int, default=VISION_STATUS_PORT,
+        help=f"Vision zincirinin durumunu dinleyen UDP kapısı (varsayılan {VISION_STATUS_PORT}; arayüzün 5610'u "
+        "değil); karta hangi slotta hangi seçenek çalıştığı yazılır. 0 = dinleme",
+    )  # fmt: skip
     add_sim_arguments(parser)
     arguments = parser.parse_args()
     say: Callable[[str], None] = lambda text: print(text, flush=True)  # noqa: E731
@@ -669,6 +939,7 @@ def main() -> int:
         shutil.rmtree(folder)
         return 1
     for topic, kind, callback in (
+        (STATUS_TOPIC, StringMsg, recording.sim_states.on_message),
         (person_topic("rota"), StringMsg, recording.on_route_command),
         (person_topic("bolum"), StringMsg, recording.on_route_state),
         (person_topic("cmd_vel"), Twist, recording.on_person_command),
@@ -713,15 +984,30 @@ def main() -> int:
     warning = dk.storage_warning(arguments.kok)
     if warning:
         say(warning)
+    status_publisher = recording_node.advertise(STATUS_TOPIC, StringMsg)
+
+    def tell(entry: dict[str, Any]) -> None:
+        message = StringMsg()
+        message.data = status_text(entry)
+        status_publisher.publish(message)
+
+    vision = VisionStatus(arguments.vision_durum)
+    if vision.reason:
+        say(f"NOT: Vision durumu {vision.reason}; karttaki Vision slotları 'yok' olur.")
+    state = RecordState(recording, time.monotonic(), card["saat"]["kayit_basi_sim_s"], warning)
 
     stop: list[int] = []
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda n, _: stop.append(n))
     started = time.monotonic()
-    shown = looked = 0.0
+    shown = looked = told = 0.0
     while not stop and not recording.restarted and px4.alive():
         time.sleep(0.2)
         recording.flush()
+        vision.poll()
+        if time.monotonic() - told >= STATUS_PERIOD:
+            told = time.monotonic()
+            tell(state.entry(told))
         if time.monotonic() - shown >= SHOW_EVERY:
             shown = time.monotonic()
             say(status_line(recording, started))
@@ -732,6 +1018,9 @@ def main() -> int:
         signal.signal(number, lambda *_: say("Kayıt kapanıyor, bekleyin..."))
     why = "Ctrl+C" if stop else ("sim yeniden başladı" if recording.restarted else "PX4 kapandı")
     say(f"\nKayıt duruyor ({why})...")
+    tell(state.entry(time.monotonic(), "off", f"kayıt duruyor ({why}): dosyalar kapanıyor, özet yazılıyor"))
+    vision.poll()
+    vision.close()
     t_end = recording.t_sim
     recording.note("kayit", "kayıt durdu", why)
     recording.flush()
@@ -769,10 +1058,11 @@ def main() -> int:
     card["sim"]["insan_boyu_m"], card["sim"]["insan_boyu_kaynagi"] = person_height(recording.height)
     card["sim"]["kamera"] = recording.camera
     card["saat"]["kayit_sonu_sim_s"] = t_end
-    finish_card(card, recording, ulogs, gz_log)
+    finish_card(card, recording, ulogs, gz_log, vision)
     dk.write_card(folder, card)
     say(f"\nKayıt bitti: {folder}")
     summarize(folder, say)
+    tell(state.entry(time.monotonic(), "off", f"kayıt bitti: {folder.name}"))
     warning = dk.storage_warning(arguments.kok)
     if warning:
         say(warning)

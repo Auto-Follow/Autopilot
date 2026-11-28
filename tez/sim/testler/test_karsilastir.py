@@ -128,3 +128,17 @@ def test_two_videos_are_put_side_by_side_with_a_frame_of_them(tmp_path, monkeypa
     ).stdout.strip()  # fmt: skip
     assert probe == "1280,360"
     assert (out / "yan_yana_kare.png").is_file()
+
+
+def test_an_old_card_and_a_card_with_the_slots_side_by_side(two):
+    """A card of before Adım 51 next to one with the list of the slots: both are read; an option that differs is a
+    setting that differs, where it came from is not."""
+    slow, fast = two
+    card = dk.read_card(fast)
+    card["bloklar"]["yuvalar"] = {"konum_kaynagi": {"option": "sim_konum_paylas", "kaynak": "sim_durum"}}
+    card["saat"] = {"yayin_gecikmesi_ms": 60.0}
+    dk.write_card(fast, card)
+    summaries = [ozet.write_summary(folder) for folder in two]
+    differ = dict(karsilastir.differing_settings(summaries))
+    assert differ["bloklar.yuvalar.konum_kaynagi.option"] == ["–", "sim_konum_paylas"]
+    assert not any(key.endswith(".kaynak") for key in differ)

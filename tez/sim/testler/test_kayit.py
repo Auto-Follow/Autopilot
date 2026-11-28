@@ -2,8 +2,12 @@
 running programs (a made-up /proc), what it reads of PX4's answers, how it restarts PX4's logger, the events it notes
 on the sim clock, and the world and airframe it relies on (LogRecord in duz_alan.sdf, SDLOG_MODE 0)."""
 
+import argparse
+import json
 import os
 import re
+import socket
+import time
 import xml.etree.ElementTree
 from pathlib import Path
 
@@ -283,3 +287,167 @@ def test_the_log_of_the_world_gets_a_new_folder_every_session():
 def test_the_airframe_logs_only_while_armed():
     airframe = (SIM / "airframes" / "22001_gz_x500_kamera_35").read_text()
     assert re.search(r"^param set-default SDLOG_MODE 0$", airframe, re.MULTILINE)
+
+
+# --- The live state of the box Kayıt, the stream delay and the list of the slots (Adım 51) ---------------------------
+
+
+def write(path: Path, size: int) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    return path
+
+
+def arguments(video: str = "yayin") -> argparse.Namespace:
+    return argparse.Namespace(video=video, video_kapisi=5600, dunya="duz_alan", dron="x500_kamera_35_0", amac=None)
+
+
+def test_the_files_of_the_trial_and_their_sizes(tmp_path):
+    ulog = write(tmp_path / "px4" / "log" / "a.ulg", 1_500_000)
+    write(tmp_path / dk.TRUTH, 250_000)
+    write(tmp_path / dk.EVENTS, 1000)
+    files = kayit.recorded_files(tmp_path, ulog)
+    assert files == {
+        dk.ULOG: 1.5, dk.VIDEO: None, dk.TRUTH: 0.25, dk.EVENTS: 0.001, dk.DETECTIONS: None, dk.LOS: None
+    }  # fmt: skip
+    assert kayit.recorded_files(tmp_path, None)[dk.ULOG] is None
+
+
+def test_the_live_state_of_the_record_and_its_warnings(tmp_path):
+    """Twice a second: recording, how long, which files with how many MB; a file that stops growing is a warning in
+    Turkish (here the video: its frames do not come), and so is a recorder that died."""
+    px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
+    px4.log_file_seen = write(tmp_path / "log" / "a.ulg", 100)
+    recording = kayit.Recording(tmp_path, arguments(), px4, print)
+    recording.on_clock(sahte.clock(10.0))
+    state = kayit.RecordState(recording, started=100.0, t_start=10.0)
+    for name in (dk.TRUTH, dk.FRAMES, dk.EVENTS):
+        write(tmp_path / name, 100)
+    entry = state.entry(101.0)
+    assert (entry["slot"], entry["option"], entry["program"], entry["status"]) == (
+        "kayit",
+        "yayin",
+        "sim_kayit",
+        "running",
+    )
+    assert entry["output"]["recording"] is True and entry["output"]["folder"] == tmp_path.name
+    assert entry["output"]["files"][dk.ULOG] == 0.0001 and entry["warnings"] == []
+    # 6 s later the ground truth and the ULog have grown, the frames of the video have not
+    recording.on_clock(sahte.clock(16.0))
+    write(tmp_path / dk.TRUTH, 200)
+    write(px4.log_file_seen, 300)
+    entry = state.entry(107.0)
+    assert entry["status"] == "warning"
+    assert entry["warnings"] == [
+        "video yayını gelmiyor: 6 sn'dir yeni kare yok (GstCameraSystem UDP 5600'e yolluyor mu?)"
+    ]
+    assert entry["reason"] == entry["warnings"][0]
+    assert entry["output"]["duration_s"] == 6.0 and entry["metrikler"]["duration_s"] == 6.0
+    assert entry["metrikler"]["files_ok"] == 3  # px4.ulg, gercek_degerler.csv, olaylar.txt (not yet the video, card)
+
+    class Dead:
+        def poll(self):
+            return 1
+
+    recording.children["kamera"] = Dead()
+    assert "kamera kaydedicisi kapandı (terminal/kamera.txt)" in state.entry(107.5)["warnings"]
+    final = state.entry(108.0, "off", "kayıt bitti")
+    assert final["status"] == "off" and final["output"]["recording"] is False
+    assert len(sim_ortak.status_text(final).encode()) <= sim_ortak.STATUS_LIMIT
+
+
+def test_without_a_video_no_video_warning_and_without_a_ulog_a_warning(tmp_path):
+    px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
+    recording = kayit.Recording(tmp_path, arguments("yok"), px4, print)
+    state = kayit.RecordState(recording, started=100.0, t_start=0.0)
+    entry = state.entry(120.0)
+    assert entry["warnings"][0] == "PX4 ULog yazmıyor (px4_logger.txt'ye bakın)"
+    assert not any("video" in w for w in entry["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("video", "delay"), [("yayin", 60.0), ("720p", 0.0), ("1080p", 0.0), ("tam", 0.0), ("yok", None)]
+)
+def test_the_stream_delay_of_the_card(video, delay):
+    ms, source = dk.stream_delay(video)
+    assert ms == delay and source
+
+
+def test_the_card_tells_the_slots_by_the_names_of_the_catalogues(tmp_path):
+    """Without the status of the Vision chain its six slots are "yok"; the SİM slots from what the record knows and
+    from the live state of the other scripts (with their settings)."""
+    card = {
+        "bloklar": {"takipci": {"ad": "Follow Target"}},
+        "sim": {"dunya": "duz_alan", "rota": "takip_testi", "insan_boyu_m": 1.85},
+    }
+    sim = kayit.SimStates()
+    message = sim_ortak.status_entry(
+        "sim_konum_paylas", 5.0, "konum_kaynagi", "sim_konum_paylas", "konum_paylas.py", "running",
+        ayarlar={"hata": 3.0, "tohum": 7},
+    )  # fmt: skip
+    sim.on_message(sahte.text(sim_ortak.status_text(message)))
+    sim.on_message(sahte.text("bozuk {"))  # not JSON: left
+    vision = kayit.VisionStatus(0)
+    slots = kayit.slot_list(card, arguments("720p"), vision, sim, {})
+    assert list(slots) == list(kayit.SLOTS)  # the 13 slots in the order of the pipeline
+    for slot in kayit.SLOTS[:6]:
+        assert slots[slot]["option"] == "yok" and "gelmedi" in slots[slot]["kaynak"]
+    assert slots["takip_modu"]["option"] == "follow_target"
+    assert slots["dron"]["option"] == "px4"
+    assert slots["dunya_insan"] == {
+        "option": "duz_alan",
+        "name": None,
+        "kaynak": "kayıt",
+        "ayarlar": {"insan_boyu": 1.85},
+    }
+    assert slots["rota"]["option"] == "takip_testi"
+    assert slots["ground_truth"]["option"] == "kapali"
+    assert slots["kayit"]["option"] == "720p"
+    assert slots["konum_kaynagi"]["option"] == "sim_konum_paylas"
+    assert slots["konum_kaynagi"]["ayarlar"] == {"hata": 3.0, "tohum": 7}
+
+
+def test_the_vision_slots_come_from_its_status_on_a_port_of_their_own():
+    """The chain's status version 2 sent to the port of sim_kayit (the interface keeps 5610): the option of every
+    slot; a slot whose option changed during the trial says so."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    vision = kayit.VisionStatus(port)
+    assert vision.reason is None
+
+    def packet(detector: str) -> bytes:
+        slots = [{"slot": s, "option": "x", "name": None, "ayarlar": {}} for s in kayit.SLOTS[:6]]
+        slots[1] = {"slot": "algilayici", "option": detector, "name": "yolov8s.onnx@3f2a", "ayarlar": {"guven": 0.25}}
+        return json.dumps({"surum": 2, "yuvalar": slots}).encode()
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as chain:
+        chain.sendto(packet("kusursuz_kutu"), ("127.0.0.1", port))
+        chain.sendto(b"not json", ("127.0.0.1", port))
+        chain.sendto(json.dumps({"surum": 1}).encode(), ("127.0.0.1", port))  # version 1: no slots
+        chain.sendto(packet("opencv_onnx"), ("127.0.0.1", port))
+    for _ in range(50):
+        vision.poll()
+        if vision.packets == 4:
+            break
+        time.sleep(0.01)
+    vision.close()
+    assert vision.packets == 4
+    slots = kayit.slot_list({}, arguments(), vision, kayit.SimStates(), {})
+    detector = slots["algilayici"]
+    assert (detector["option"], detector["name"], detector["ayarlar"]) == (
+        "opencv_onnx",
+        "yolov8s.onnx@3f2a",
+        {"guven": 0.25},
+    )
+    assert detector["degisti"] == ["kusursuz_kutu", "opencv_onnx"]
+    assert slots["kare_kaynagi"]["kaynak"] == f"Vision durumu (UDP {port})"
+
+
+def test_a_port_already_taken_is_said_not_stolen():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as taken:
+        taken.bind(("127.0.0.1", 0))
+        vision = kayit.VisionStatus(taken.getsockname()[1])
+        assert vision.reason and "kullanımda" in vision.reason
+        vision.poll()
+        vision.close()

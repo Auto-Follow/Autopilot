@@ -9,6 +9,8 @@ what: >-
   komut. Rota yürürken başka bir rota ya da bölüm anında verilir; insan önce o bölümün başına koşar.
 input: {kind: command, text: "rota ve bölüm adı (sim_rota takip_testi donus) ya da hız komutu (cmd_vel)"}
 output: {kind: motion, text: "insanın yürüyüşü; /model/insan/bolum'da rota, bölüm ve yüzde"}
+# Canlı kısmı eklentinin /model/insan/bolum'u ("<rota> <bölüm> %<yüzde>", saniyede bir; "rota yok"), rota satırları
+# rota dosyalarından: Rota kutusunun /auto_follow/sim_durum'da ayrı bir mesajı yok (m06 spec gereksinim 13).
 swap: live
 options:
   - option: model_testi

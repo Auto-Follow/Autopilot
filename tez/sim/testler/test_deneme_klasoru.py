@@ -229,3 +229,16 @@ def test_the_ulogs_of_a_trial_are_in_their_order_and_the_one_of_a_moment_is_foun
     assert dk.ulog_at(paths, 5.0) == paths[0]  # every ULog here starts at 10 s (FakeULog)
     assert dk.ulog_at(paths, 12.0) == paths[-1]
     assert dk.ulog_files(tmp_path / "yok") == []
+
+
+def test_a_card_of_before_adim_51_is_read_on(tmp_path):
+    """A card written before the stream delay and the list of the slots were in it: the stream delay comes from its
+    video's option (the same stream, the same measurement), the list is empty; a card of now has both."""
+    old = {"kayitlar": {"video": {"dosya": dk.VIDEO, "boyut": "yayin"}}, "saat": {"kayit_basi_sim_s": 1.0}}
+    assert dk.card_stream_delay(old) == (60.0, "eski kart: " + dk.stream_delay("yayin")[1])
+    assert dk.card_stream_delay({}) == (None, "eski kart: video yok")
+    assert dk.card_slots(old) == {} and dk.card_slots({}) == {}
+    new = {"saat": {"yayin_gecikmesi_ms": 0.0, "yayin_gecikmesi_kaynagi": "Gazebo'nun damgası"},
+           "bloklar": {"yuvalar": {"kayit": {"option": "720p"}}}}  # fmt: skip
+    assert dk.card_stream_delay(new) == (0.0, "Gazebo'nun damgası")
+    assert dk.card_slots(new) == {"kayit": {"option": "720p"}}

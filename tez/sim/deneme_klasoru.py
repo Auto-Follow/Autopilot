@@ -246,6 +246,44 @@ def read_card(folder: Path) -> dict[str, Any]:
     return card
 
 
+# How late the sim time written for a frame of the video is, against the moment of the picture (the card's
+# saat.yayin_gecikmesi_ms; playback takes it off, design §5.5, H28). yayin: GstCameraSystem stamps its stream with the
+# wall clock after encoding, and the recording writes the sim time at arrival; the other sizes write Gazebo's stamp.
+STREAM_DELAY_MS = 60.0
+STREAM_DELAY_SOURCE = (
+    "k2'nin 27.11 ölçümü (aynı yayın yolu): 412 yayın karesi en benzer Gazebo karesiyle eşlendi, ortanca 60 ms, %90'ı "
+    "48-68 ms; her denemede ölçülmez"
+)
+
+
+def stream_delay(video: str | None) -> tuple[float | None, str]:
+    """[ms] how late the sim time of a frame of the video is, for the --video option of the record, and where the
+    number comes from; (None, ...) without a video."""
+    if video == "yayin":
+        return STREAM_DELAY_MS, STREAM_DELAY_SOURCE
+    if video in (None, "yok"):
+        return None, "video yok"
+    return 0.0, "Gazebo'nun damgası: her kare görüntünün sim zamanıyla yazılır"
+
+
+def card_stream_delay(card: dict[str, Any]) -> tuple[float | None, str]:
+    """The stream delay of a card; a card of before Adım 51 has none written, so it comes from its video's option
+    (the same stream, the same measurement), said to be so."""
+    clock = card.get("saat") or {}
+    if "yayin_gecikmesi_ms" in clock:
+        return clock["yayin_gecikmesi_ms"], clock.get("yayin_gecikmesi_kaynagi") or ""
+    video = (card.get("kayitlar") or {}).get("video")
+    ms, source = stream_delay(video.get("boyut") if isinstance(video, dict) else None)
+    return ms, f"eski kart: {source}"
+
+
+def card_slots(card: dict[str, Any]) -> dict[str, Any]:
+    """Which option ran in which slot (bloklar.yuvalar, by the names of the catalogues); {} for a card of before
+    Adım 51."""
+    slots = (card.get("bloklar") or {}).get("yuvalar")
+    return slots if isinstance(slots, dict) else {}
+
+
 def read_recipe(folder: Path) -> dict[str, Any] | None:
     """tarif.yaml of the Vision chain (m12), if it wrote one into the folder; None if not or if it cannot be read."""
     path = folder / RECIPE

@@ -15,7 +15,10 @@ options:
     name: Video yayından (varsayılan)
     owner: Ahmet + Claude
     item: m06
-    code: Autopilot tez/sim/kayit.py (sim_kayit --video yayin), tez/sim/kamera_kaydi.py; QGC'nin aldığı yayın, yeniden kodlanmadan
+    code: >-
+      Autopilot tez/sim/kayit.py (sim_kayit --video yayin), tez/sim/kamera_kaydi.py; QGC'nin aldığı yayın, yeniden
+      kodlanmadan; karenin sim saati görüntüden 60 ms geç (kartta saat.yayin_gecikmesi_ms); canlı durumu
+      /auto_follow/sim_durum'da (RecordState)
     only: sim
   - option: 720p
     name: Video 720p (simi yavaşlatır)
@@ -55,6 +58,8 @@ metrikler:
     gercek: false
   files_ok:
     name: Dosyalar tamam
-    how: ULog, gercek_degerler.csv, kamera.mkv, olaylar.txt ve deneme.yaml'ın kaçı yazıldı (5 üzerinden)
+    how: >-
+      ULog, gercek_degerler.csv, kamera.mkv (video varsa), olaylar.txt ve deneme.yaml'ın kaçı yazıldı (5 üzerinden;
+      videosuz 4); kayıt sürerken ULog PX4'ün klasöründedir, kart kayıt başlarken yazılır
     unit: dosya
     gercek: false
