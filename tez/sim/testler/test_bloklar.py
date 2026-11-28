@@ -27,6 +27,7 @@ import yaml
 
 import kamera_kaydi
 import konum_paylas
+import kutu_paylas
 import sim_ortak
 
 SIM = Path(__file__).resolve().parent.parent
@@ -279,7 +280,7 @@ def test_the_parameters_of_kurts_mode_are_his() -> None:
 def test_the_settings_are_those_of_the_code() -> None:
     """The settings of the cards and their limits are the code's: a new setting needs a check here."""
     settings = {name: s for card in cards().values() for name, s in card["ayarlar"].items()}
-    assert set(settings) == {"insan_boyu", "hata", "dolasma", "guncelleme", "hiz_gurultusu"}
+    assert set(settings) == {"insan_boyu", "hata", "dolasma", "guncelleme", "hiz_gurultusu", "gorunen_esigi"}
 
     height = settings["insan_boyu"]
     header = (SIM / "plugins" / "insan_hareket" / "InsanBoyu.hpp").read_text()
@@ -309,6 +310,14 @@ def test_the_settings_are_those_of_the_code() -> None:
     arguments = argparse.Namespace(**defaults, tohum=None)
     assert set(konum_paylas.settings_of(arguments)) == set(position) | {"tohum"}
     assert position["hata"]["min"] == 0.0
+
+    # the rule of "target" of sim_kutu_paylas: --gorunen, as sim_yon_paylas's
+    visible = settings["gorunen_esigi"]
+    assert visible["default"] == kutu_paylas.VISIBLE == 0.5 and (visible["min"], visible["max"]) == (0.0, 1.0)
+    assert (
+        "--gorunen" in visible["what"]
+        and '"--gorunen", type=float, default=VISIBLE' in (SIM / "kutu_paylas.py").read_text()
+    )
 
 
 def test_the_routes_are_the_route_files() -> None:

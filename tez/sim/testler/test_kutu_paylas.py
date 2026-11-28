@@ -5,6 +5,7 @@ uses."""
 
 import argparse
 import csv
+import json
 import math
 import re
 import sys
@@ -309,3 +310,79 @@ def test_without_a_simulation_it_says_so(monkeypatch: pytest.MonkeyPatch, capsys
     out = capsys.readouterr().out
     assert "Henüz yayınlanan kutu yok: simülasyon açık mı" in out
     assert "Kutu yayını durdu: 0 mesaj yayınlandı." in out
+
+
+# --- The live state of the box Ground truth (Adım 51, m06 spec requirement 13) ---------------------------------------
+
+
+def run_with_status(monkeypatch: pytest.MonkeyPatch, events: list, *options: str) -> tuple[list[Float_V], list[dict]]:
+    """The boxes and the messages of the live state (as dicts) of a run."""
+    sim, boxes = run(monkeypatch, events, *options)
+    status = [json.loads(message.data) for message in sim.node.publishers[sim_ortak.STATUS_TOPIC].messages]
+    return boxes, status
+
+
+def test_the_live_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twice a second: the rule of "target", the last box, direction and distance, the rate; the metrics of the last
+    30 sim seconds. Two seconds in front of the camera, two behind it: half the messages empty, half with a target."""
+    boxes, status = run_with_status(monkeypatch, sahte.scenario(4.0, hip))
+    assert status[-1]["status"] == "off"
+    running = [s for s in status if s["status"] == "running"]
+    assert len(running) >= 7
+    first = running[0]
+    assert (first["surum"], first["program"], first["slot"], first["option"], first["name"]) == (
+        1, "sim_kutu_paylas", "ground_truth", "acik", "kutu_paylas.py"
+    )  # fmt: skip
+    assert first["ayarlar"] == {"gorunen_esigi": 0.5} and first["gercek"] is False
+    ahead = [s for s in running if s["output"]["box"] is not None]
+    behind = [s for s in running if s["output"]["box"] is None]
+    assert ahead and behind
+    out = ahead[0]["output"]
+    seen = seen_at(places_time(out["t"]))
+    assert out["box"] == pytest.approx(list(seen["picture"][2:]), abs=0.05)
+    assert out["direction"] == pytest.approx(list(seen["los"]), abs=1e-4)
+    assert out["range_m"] == pytest.approx(seen["range"], abs=0.01)
+    assert out["visible"] == 1.0 and out["target"] is True
+    assert out["right_deg"] < 0 and out["down_deg"] > 0  # walking to the left, below the camera
+    assert behind[-1]["output"]["target"] is False and behind[-1]["output"]["direction"] is None
+    assert 0 <= first["input"]["age_ms"] < 20
+    metrics = status[-1]["metrikler"]
+    assert metrics["frames"] == len(boxes) and metrics["frames_without_box"] == 0
+    assert metrics["msg_hz"] == pytest.approx(30.0, abs=0.5)
+    assert metrics["empty_share"] == pytest.approx(0.5, abs=0.02)
+    assert metrics["target_share"] == pytest.approx(0.5, abs=0.02)
+    assert running[-1]["hz"] == pytest.approx(30.0, abs=1.0)
+    for s in status:
+        assert len(sim_ortak.status_text(s).encode()) <= sim_ortak.STATUS_LIMIT
+
+
+def test_the_visible_threshold_is_the_rule_of_target_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--gorunen is the rule of sim_yon_paylas (target = at least this share in the picture): it changes the verdict
+    the box shows, never the boxes published."""
+    boxes, _ = run_with_status(monkeypatch, sahte.scenario(4.0, hip))
+    same, status = run_with_status(monkeypatch, sahte.scenario(4.0, hip), "--gorunen", "0")
+    assert [list(b.data) for b in boxes] == [list(b.data) for b in same]
+    assert status[-1]["ayarlar"] == {"gorunen_esigi": 0.0}
+    assert status[-1]["metrikler"]["target_share"] == 1.0  # at least 0 % in the picture: always
+
+
+@pytest.mark.parametrize("value", ["-0.1", "1.5"])
+def test_a_wrong_threshold_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, value) -> None:
+    SahteSim(monkeypatch, kutu_paylas, [])
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--gorunen", value])
+    with pytest.raises(SystemExit):
+        kutu_paylas.main()
+    assert "--gorunen" in capsys.readouterr().err
+
+
+def test_without_frames_the_state_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No frame of the camera: no_data and why; the frames that come without a known height are counted."""
+    poses = sim_ortak.pose_topic(sim_ortak.WORLD)
+    no_frames = [e for e in sahte.scenario(2.0, hip) if e[1] in (poses, sim_ortak.person_topic("boy"))]
+    _, status = run_with_status(monkeypatch, no_frames)
+    assert {s["status"] for s in status[:-1]} == {"no_data"}
+    assert "kamera karesi gelmiyor" in status[0]["reason"]
+    _, status = run_with_status(monkeypatch, sahte.scenario(2.0, hip, person_height=None))
+    waiting = [s for s in status if s["status"] == "no_data" and s["metrikler"]["frames"]]
+    assert waiting and "boyu" in waiting[0]["reason"]
+    assert waiting[-1]["metrikler"]["frames_without_box"] == waiting[-1]["metrikler"]["frames"]
