@@ -729,3 +729,14 @@ def test_the_card_tells_how_the_video_is_encoded(tmp_path):
     )  # fmt: skip
     assert kayit.video_codec(video) == "h264 High 4:4:4 Predictive, yuv444p, 64×48"
     assert kayit.video_codec(tmp_path / "yok.mkv") is None
+
+
+def test_the_frames_are_counted_as_the_file_grows_reading_only_what_is_new(tmp_path):
+    recording = kayit.Recording(tmp_path, arguments(), kayit.Px4(1, 0, tmp_path, tmp_path), print)
+    path = tmp_path / dk.FRAMES
+    path.write_text("kare_no,t_sim,t_duvar,kopya\n0,10.000,1.0,0\n1,10.033,1.0,0\n2,10.0")  # the last line half written
+    assert recording.count_frames() == 2 and recording.frames_state == (2, 10.0, 10.033, 0)
+    with path.open("a") as file:
+        file.write("66,1.0,0\n3,10.099,1.0,1\n")
+    assert recording.count_frames() == 4 and recording.frames_state == (4, 10.0, 10.099, 1)
+    assert recording.count_frames() == 4  # nothing new

@@ -463,6 +463,7 @@ class Recording:
         self.pictures: list[float] = []  # [s] the stamps of Gazebo's frames (camera_info: one a frame), in order
         # the frames of kamera_kareler.csv when last counted: how many, first and last t_sim, how many copies
         self.frames_state: tuple[int, float | None, float | None, int] = (0, None, None, 0)
+        self.frames_read = 0  # [bytes] of kamera_kareler.csv counted
         self.sim_states = SimStates(lambda: self.t_sim)  # the live state of the other boxes of the SİM row
 
     # Gazebo calls these from its own thread
@@ -520,20 +521,28 @@ class Recording:
 
     # the main thread
     def count_frames(self) -> int:
-        """Counts the frames of the video so far (kamera_kareler.csv), keeps them in frames_state; how many."""
+        """Counts the frames of the video so far (kamera_kareler.csv: kare_no, t_sim, t_duvar, kopya), keeps them in
+        frames_state; how many. Reads only the lines written since the last count (every 2 s of an hour-long trial)."""
         path = self.folder / dk.FRAMES
-        count, first, last, copies = 0, None, None, 0
-        if path.exists():
-            with path.open(encoding="utf-8") as file:
-                for row in csv.DictReader(file):
-                    try:
-                        t = float(row["t_sim"])
-                    except (KeyError, TypeError, ValueError):
-                        continue
-                    count += 1
-                    first = t if first is None else first
-                    last = t
-                    copies += row.get("kopya") == "1"
+        try:
+            with path.open("rb") as file:
+                file.seek(self.frames_read)
+                data = file.read()
+        except OSError:
+            return self.frames_state[0]
+        end = data.rfind(b"\n") + 1  # a line still being written is read next time
+        self.frames_read += end
+        count, first, last, copies = self.frames_state
+        for line in data[:end].decode(errors="replace").splitlines():
+            cells = line.split(",")
+            try:
+                t = float(cells[1])
+            except (IndexError, ValueError):
+                continue  # the header
+            count += 1
+            first = t if first is None else first
+            last = t
+            copies += cells[-1].strip() == "1"
         self.frames_state = (count, first, last, copies)
         return count
 
