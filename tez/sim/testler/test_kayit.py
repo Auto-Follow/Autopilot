@@ -7,8 +7,10 @@ import datetime
 import json
 import os
 import re
+import shutil
 import signal
 import socket
+import subprocess
 import time
 import xml.etree.ElementTree
 from pathlib import Path
@@ -666,3 +668,64 @@ def test_the_card_tells_the_blocks_that_ran_during_the_trial_not_only_at_its_end
     assert slots["ground_truth"]["option"] == "acik"
     assert slots["ground_truth"]["not"] == "deneme sırasında kapandı (sim 25,0 s)"
     assert slots["konum_kaynagi"]["not"] == "deneme sırasında başladı (sim 31,0 s)"
+
+
+# --- What the box Kayıt tells of the camera's stream (Adım 53; design §6 "Kamera yayını") ---------------------------
+
+
+def test_the_live_state_tells_the_stream_its_delay_and_the_frames_gazebo_made(tmp_path):
+    """yayin: the delay of its sim times (60 ms, k2's measurement, not measured again), how many frames the video has,
+    how many Gazebo made in the same span (camera_info: one a frame): the frames missing are their difference. No
+    copies are counted: the stream has none (GstCameraSystem repeats no frame), so not 0 but null."""
+    px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
+    px4.log_file_seen = write(tmp_path / "log" / "a.ulg", 100)
+    recording = kayit.Recording(tmp_path, arguments(), px4, print)
+    recording.on_clock(sahte.clock(20.0))
+    for n in range(32):  # Gazebo's frames, 30.3 a sim second, from 9.94 s on
+        recording.on_camera(sahte.camera_info(9.94 + n * 0.033))
+    rows = [(n, 10.0 + n * 0.033) for n in range(30) if n != 12]  # 29 frames of the stream, the 13th lost
+    (tmp_path / dk.FRAMES).write_text(
+        "kare_no,t_sim,t_duvar,kopya\n" + "".join(f"{i},{t:.3f},0,0\n" for i, (_, t) in enumerate(rows))
+    )
+    recording.count_frames()
+    entry = kayit.RecordState(recording, started=100.0, t_start=10.0).entry(101.0)
+    assert entry["output"]["stream"] == {"delay_ms": 60.0, "frames": 29, "gazebo_frames": 30, "copies": None}
+    assert entry["metrikler"]["missing_frames"] == 1
+    assert len(sim_ortak.status_text(entry).encode()) <= sim_ortak.STATUS_LIMIT
+
+
+def test_a_re_encoded_video_tells_its_copies_and_no_delay(tmp_path):
+    px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
+    recording = kayit.Recording(tmp_path, arguments("720p"), px4, print)
+    for n in range(10):
+        recording.on_camera(sahte.camera_info(10.0 + n / 30))
+    (tmp_path / dk.FRAMES).write_text(
+        "kare_no,t_sim,t_duvar,kopya\n" + "".join(f"{n},{10.0 + n / 30:.3f},0,{int(n in (4, 5))}\n" for n in range(10))
+    )
+    recording.count_frames()
+    entry = kayit.RecordState(recording, started=100.0, t_start=10.0).entry(101.0)
+    assert entry["output"]["stream"] == {"delay_ms": 0.0, "frames": 10, "gazebo_frames": 10, "copies": 2}
+    assert entry["metrikler"]["missing_frames"] == 2  # two frames of Gazebo did not come: filled by copies
+
+
+def test_the_live_state_of_the_record_has_the_metrics_of_its_card():
+    entry = kayit.RecordState(
+        kayit.Recording(Path("/nowhere"), arguments(), kayit.Px4(1, 0, Path("/nowhere"), Path("/nowhere")), print),
+        started=0.0, t_start=None,
+    ).entry(1.0)  # fmt: skip
+    import yaml
+
+    card = yaml.safe_load((SIM / "bloklar" / "kayit.yaml").read_text(encoding="utf-8"))
+    assert set(entry["metrikler"]) - {"window_s"} == set(card["metrikler"])  # window_s: of every box (sim_ortak)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg yok")
+def test_the_card_tells_how_the_video_is_encoded(tmp_path):
+    video = tmp_path / dk.VIDEO
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=30:duration=1", "-c:v",
+         "libx264", "-pix_fmt", "yuv444p", str(video)],
+        check=True,
+    )  # fmt: skip
+    assert kayit.video_codec(video) == "h264 High 4:4:4 Predictive, yuv444p, 64×48"
+    assert kayit.video_codec(tmp_path / "yok.mkv") is None

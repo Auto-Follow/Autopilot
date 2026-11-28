@@ -271,6 +271,13 @@ STREAM_DELAY_SOURCE = (
 )
 
 
+# What the card and ozet say of the copies of a yayin video: none, and not counted (not "0"), design §6 "Kamera yayını"
+STREAM_COPIES = (
+    "yayında kopya kare yok: GstCameraSystem kare tekrarlamaz (videorate drop-only, GstCameraSystem.cpp:260-264); "
+    "deneme başına ölçülmez (28.11'in 3662 karelik yayın videosu çözüldü: aynı iki kare yok)"
+)
+
+
 def stream_delay(video: str | None) -> tuple[float | None, str]:
     """[ms] how late the sim time of a frame of the video is, for the --video option of the record, and where the
     number comes from; (None, ...) without a video."""

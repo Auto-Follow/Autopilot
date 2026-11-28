@@ -17,8 +17,12 @@ options:
     item: m06
     code: >-
       Autopilot tez/sim/kayit.py (sim_kayit --video yayin), tez/sim/kamera_kaydi.py; QGC'nin aldığı yayın, yeniden
-      kodlanmadan; karenin sim saati görüntüden 60 ms geç (kartta saat.yayin_gecikmesi_ms); canlı durumu
-      /auto_follow/sim_durum'da (RecordState)
+      kodlanmadan: GstCameraSystem'in H.264 High 4:4:4'ü (yuv444p, 2304×1296), yazılımla çözülür (~1 çekirdek;
+      kartta kayitlar.video.kodlama). Karenin sim saati görüntüden 60 ms geç (k2'nin 27.11 ölçümü, her denemede
+      ölçülmez; kartta saat.yayin_gecikmesi_ms, durumda output.stream.delay_ms). Kopya kare yok: GstCameraSystem
+      kare tekrarlamaz (videorate drop-only), yayın Gazebo'nun karesiyle gelir (30,3 kare/sim-sn); videonun bir
+      saniyesi bir sim saniyesi değildir, kareyi zamana kamera_kareler.csv'nin t_sim'i koyar. Eksik kare Gazebo'nun
+      kare sayısıyla ölçülür (missing_frames). Canlı durumu /auto_follow/sim_durum'da (RecordState)
     only: sim
   - option: 720p
     name: Video 720p (simi yavaşlatır)
@@ -62,4 +66,11 @@ metrikler:
       ULog, gercek_degerler.csv, kamera.mkv (video varsa), olaylar.txt ve deneme.yaml'ın kaçı yazıldı (5 üzerinden;
       videosuz 4); kayıt sürerken ULog PX4'ün klasöründedir, kart kayıt başlarken yazılır
     unit: dosya
+    gercek: false
+  missing_frames:
+    name: Eksik kare
+    how: >-
+      videonun karelerinin süresinde Gazebo'nun yaptığı kare (camera_info, kare başına bir) eksi videonun kendi
+      kareleri (kopyalar hariç); videosuzda yok. Sınırlarda ±1 (yayının gecikmesi karede 48-68 ms)
+    unit: kare
     gercek: false

@@ -22,6 +22,7 @@ as it did before (SDLOG_MODE: in this simulation from arming to disarming).
 """
 
 import argparse
+import bisect
 import contextlib
 import csv
 import ctypes
@@ -459,6 +460,9 @@ class Recording:
         self.person_command = 0.0  # [s] of real time: the last cmd_vel
         self.pending: list[dk.Event] = []  # events of Gazebo's thread, written by the main loop
         self.children: dict[str, subprocess.Popen[bytes]] = {}
+        self.pictures: list[float] = []  # [s] the stamps of Gazebo's frames (camera_info: one a frame), in order
+        # the frames of kamera_kareler.csv when last counted: how many, first and last t_sim, how many copies
+        self.frames_state: tuple[int, float | None, float | None, int] = (0, None, None, 0)
         self.sim_states = SimStates(lambda: self.t_sim)  # the live state of the other boxes of the SİM row
 
     # Gazebo calls these from its own thread
@@ -508,11 +512,41 @@ class Recording:
             self.height = message.data
 
     def on_camera(self, message: CameraInfo) -> None:
+        with self.lock:
+            self.pictures.append(seconds(message.header.stamp))
         if self.camera is None:
             width, height, fx, fy, cx, cy = camera_of(message)
             self.camera = {"genislik": width, "yukseklik": height, "fx": fx, "fy": fy, "cx": cx, "cy": cy}
 
     # the main thread
+    def count_frames(self) -> int:
+        """Counts the frames of the video so far (kamera_kareler.csv), keeps them in frames_state; how many."""
+        path = self.folder / dk.FRAMES
+        count, first, last, copies = 0, None, None, 0
+        if path.exists():
+            with path.open(encoding="utf-8") as file:
+                for row in csv.DictReader(file):
+                    try:
+                        t = float(row["t_sim"])
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    count += 1
+                    first = t if first is None else first
+                    last = t
+                    copies += row.get("kopya") == "1"
+        self.frames_state = (count, first, last, copies)
+        return count
+
+    def gazebo_frames(self, first: float, last: float, delay_s: float) -> int:
+        """How many frames Gazebo made whose pictures fall in the span of the video's (its sim times less the stream
+        delay; half a frame of slack at both ends: the delay is 48-68 ms for 90 % of the frames)."""
+        slack = 0.5 / FPS
+        with self.lock:
+            pictures = list(self.pictures)
+        return bisect.bisect_right(pictures, last - delay_s + slack) - bisect.bisect_left(
+            pictures, first - delay_s - slack
+        )
+
     def flush(self) -> None:
         """Writes the events Gazebo's thread noted into olaylar.txt."""
         with self.lock:
@@ -737,6 +771,24 @@ class RecordState:
             said.append(self.storage)
         return said
 
+    def stream(self) -> tuple[dict[str, Any] | None, int | None]:
+        """What the box tells of the video (design §6 "Kamera yayını"): the delay of its sim times (the card's, not
+        measured again), its frames, the frames Gazebo made in the same span, its copies (yayin: none, GstCameraSystem
+        repeats no frame, so null, not 0); and the frames missing (Gazebo's less the video's own, copies left out)."""
+        video = self.recording.arguments.video
+        if video == "yok":
+            return None, None
+        delay = dk.stream_delay(video)[0] or 0.0
+        count, first, last, copies = self.recording.frames_state
+        gazebo = self.recording.gazebo_frames(first, last, delay / 1000) if first is not None else None
+        made = {
+            "delay_ms": delay,
+            "frames": count,
+            "gazebo_frames": gazebo,
+            "copies": None if video == STREAM else copies,
+        }
+        return made, (gazebo - (count - copies) if gazebo is not None else None)
+
     def entry(self, now: float, status: str | None = None, reason: str | None = None) -> dict[str, Any]:
         """The message of the live state at the real time now; status "off" once the recording has stopped."""
         recording = self.recording
@@ -750,6 +802,7 @@ class RecordState:
         needed = [dk.ULOG, dk.TRUTH, dk.EVENTS] + ([dk.VIDEO] if video != "yok" else [])
         present = sum(files[name] is not None for name in needed) + (folder / dk.CARD).is_file()
         known = [size for size in files.values() if size is not None]
+        stream, missing = self.stream()
         return status_entry(
             "sim_kayit", rounded(t_sim, 3), "kayit", video, folder.name, status, reason=reason,
             input={"px4": recording.px4.instance, "gazebo_bolumu": os.environ.get("GZ_PARTITION")},
@@ -757,8 +810,12 @@ class RecordState:
                 "recording": status != "off", "folder": folder.name, "video": video, "duration_s": duration,
                 "wall_s": rounded(now - self.started, 1), "files": files,
                 "rtf": rounded(recording.speed(10.0), 3),
+                "stream": stream,
             },
-            metrikler={"size_mb": rounded(sum(known), 3), "duration_s": duration, "files_ok": present},
+            metrikler={
+                "size_mb": rounded(sum(known), 3), "duration_s": duration, "files_ok": present,
+                "missing_frames": missing,
+            },
             warnings=warnings,
         )  # fmt: skip
 
@@ -855,6 +912,22 @@ def link_or_copy(source: Path, target: Path) -> str:
         return "kopya"
 
 
+def video_codec(path: Path) -> str | None:
+    """How the video is encoded, as ffprobe tells it ("h264 High 4:4:4 Predictive, yuv444p, 2304×1296": the stream
+    of GstCameraSystem, which is decoded in software, ~1 core at RTF 1); None if it cannot be read."""
+    try:
+        done = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=codec_name,profile,pix_fmt,width,height", "-of", "json", str(path)],
+            capture_output=True, text=True, timeout=20, check=False,
+        )  # fmt: skip
+        stream = json.loads(done.stdout)["streams"][0]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, IndexError):
+        return None
+    name = f"{stream['codec_name']} {stream.get('profile', '')}".strip()
+    return f"{name}, {stream.get('pix_fmt')}, {stream['width']}×{stream['height']}"
+
+
 def size_text(path: Path) -> str:
     return f"{path.stat().st_size / 1e6:.1f} MB" if path.exists() else "-"
 
@@ -863,8 +936,7 @@ def status_line(recording: Recording, started: float) -> str:
     """The line printed every SHOW_EVERY seconds."""
     wall = time.monotonic() - started
     speed = recording.speed(10.0)
-    frames_file = recording.folder / dk.FRAMES
-    frames = max(0, sum(1 for _ in frames_file.open(encoding="utf-8")) - 1) if frames_file.exists() else 0
+    frames = recording.count_frames()
     px4 = recording.px4
     log = px4.log_file_seen
     ulog = sum(size_of(p) for p in [log, *px4.earlier_logs] if p is not None) / 1e6
@@ -919,15 +991,22 @@ def finish_card(
         merge_recipe(card, recipe)
     card["kayitlar"]["ulog"] = [u.name for u in ulogs]
     card["kayitlar"]["gazebo_kaydi"] = dk.GAZEBO_LOG if gz_log else None
-    frames = folder / dk.FRAMES
-    if frames.exists():
-        lines = frames.read_text(encoding="utf-8").splitlines()[1:]
-        copies = sum(1 for line in lines if line.endswith(",1"))
+    if (folder / dk.FRAMES).exists():
+        count, first, last, copies = recording.frames_state if recording.count_frames() else (0, None, None, 0)
+        option = recording.arguments.video
+        delay = (dk.stream_delay(option)[0] or 0.0) / 1000
+        gazebo = recording.gazebo_frames(first, last, delay) if first is not None and recording.pictures else None
         card["kayitlar"]["video"] = {
             "dosya": dk.VIDEO,
-            "boyut": recording.arguments.video,
-            "kare": len(lines),
-            "kopya_kare": copies,
+            "boyut": option,
+            "kodlama": video_codec(folder / dk.VIDEO),
+            "kare": count,
+            "kopya_kare": None if option == STREAM else copies,
+            "kopya_notu": dk.STREAM_COPIES
+            if option == STREAM
+            else "geç gelen Gazebo karesinin yerine bir öncekinin kopyası",
+            "gazebo_karesi": gazebo,
+            "eksik_kare": gazebo - (count - copies) if gazebo is not None else None,
             "kare_hizi": FPS,
         }
     card["bloklar"]["yuvalar"] = slot_list(card, recording.arguments, vision, recording.sim_states, blocks)
@@ -1228,7 +1307,11 @@ def main() -> int:
 
     def tell(entry: dict[str, Any]) -> None:
         message = StringMsg()
-        message.data = status_text(entry)
+        try:
+            message.data = status_text(entry)
+        except ValueError:  # longer than STATUS_LIMIT (a very long name and every warning): the first warning only
+            entry["warnings"] = entry["warnings"][:1]
+            message.data = status_text(entry)
         status_publisher.publish(message)
 
     vision = VisionStatus(arguments.vision_durum)

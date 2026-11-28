@@ -379,7 +379,16 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 - **Kayıt** (`sim_kayit`): durum: kayıtta mı, süre (sim ve duvar), klasör, video seçeneği, yazılan dosyalar ve MB'leri
   (`px4.ulg` (PX4'ün yazdığı ULog), `kamera.mkv`, `gercek_degerler.csv`, `olaylar.txt`; zincir kayda yazıyorsa
   `algilama.csv`, `af_los.csv`), sim hızı (son 10 sn), uyarılar (Türkçe liste; ör. "video yayını gelmiyor", "ULog
-  yazılmıyor", disk). Durunca son mesaj `status: off`.
+  yazılmıyor", disk). Durunca son mesaj `status: off`. `px4.ulg`'nin MB'si denemenin bütün ULog'larınındır: geç
+  yeniden başlatmadan sonra yeni ULog izlenir (Adım 53).
+  - **Kamera yayını** (tasarım §6, yalnız bilgi; GstCameraSystem kilitli PX4 dosyası, dokunulmaz; Adım 53):
+    `output.stream` = `delay_ms` (karenin sim saatinin gecikmesi: `yayin` 60, k2'nin ölçümü, her denemede
+    ölçülmez; öbürleri 0), `frames` (videonun karesi), `gazebo_frames` (aynı sürede Gazebo'nun yaptığı kare:
+    `camera_info`, kare başına bir), `copies` (`yayin`: `null`: yayında kopya yok, GstCameraSystem kare
+    tekrarlamaz (videorate drop-only); 720p/1080p/tam: doldurulan kopyalar); metrik `missing_frames` = Gazebo'nun
+    karesi − videonun kendi karesi (sınırlarda ±1). Kodlama (H.264 High 4:4:4, `yuv444p`, yazılımla çözülür) ve
+    kopya bilgisi katalogda (`kayit.yaml`); kartta `kayitlar.video`: `kodlama` (ffprobe), `kare`, `kopya_kare`
+    (`yayin`: `null`) ve `kopya_notu`, `gazebo_karesi`, `eksik_kare`. `ozet` aynısını söyler ("%0" demez).
 - **Deneme kartı** (`deneme.yaml`) iki yeni alan:
   - `saat.yayin_gecikmesi_ms`, `saat.yayin_gecikmesi_kaynagi`: videonun karesine yazılan sim saatinin görüntünün
     gerçek anından ne kadar geç olduğu (kayıttan oynatma bunu düşer, tasarım §5.5, H28). `yayin`: 60 ms (k2'nin

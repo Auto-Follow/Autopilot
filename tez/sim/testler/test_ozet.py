@@ -202,3 +202,19 @@ def test_a_hole_of_the_stop_of_the_bridge_is_named_too(tmp_path):
     assert "PX4 ULog'unda delik yok" in ozet.text_report(
         ozet.clean(ozet.summarize(trial_with_a_ulog(tmp_path / "y", [], [])))
     )
+
+
+def test_a_stream_video_has_no_copies_counted_not_none_of_them(tmp_path):
+    """Design §6 "Kamera yayını": the yayin video has no copies (GstCameraSystem repeats no frame) and they are not
+    counted per trial, so ozet does not say "%0": it says none and why; its frames a sim second are measured."""
+    folder = ornek_deneme.make(tmp_path, "yayin", vision=True)
+    card = dk.read_card(folder)
+    card["kayitlar"] = {"video": {"boyut": "yayin", "kopya_kare": 0, "eksik_kare": 2}}  # a card of before: 0
+    dk.write_card(folder, card)
+    s = ozet.write_summary(folder)
+    camera = s["kamera"]
+    assert camera["kopya_kare"] is None and camera["kopya_yuzde"] is None and "kopya kare yok" in camera["kopya_notu"]
+    assert camera["kare_hizi_sim_hz"] == pytest.approx(30.0) and camera["eksik_kare"] == 2
+    text = ozet.text_report(s)
+    assert "kopya kare yok (yayın: GstCameraSystem kare tekrarlamaz; ölçülmez), Gazebo'nun karesine göre eksik 2" in text
+    assert "%0" not in text.split("Kamera videosu")[1].split("\n")[0]

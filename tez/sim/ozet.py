@@ -479,13 +479,22 @@ def camera_metrics(trial: Trial) -> dict[str, Any] | None:
     f = trial.frames
     if f is None:
         return None
+    video = (trial.card.get("kayitlar") or {}).get("video")
+    video = video if isinstance(video, dict) else {}
+    stream = video.get("boyut") == "yayin"  # the stream has no copies: none counted (not 0), dk.STREAM_COPIES
     copies = int(f.kopya.sum())
+    span = float(f.t_sim.iloc[-1] - f.t_sim.iloc[0])
     return {
         "kare": len(f),
         "sure_s": round(len(f) / VIDEO_FPS, 2),
+        "sim_suresi_s": round(span, 2),
+        "kare_hizi_sim_hz": round((len(f) - 1) / span, 2) if span > 0 else None,
         "ilk_kare_sim_s": float(f.t_sim.iloc[0]),
-        "kopya_kare": copies,
-        "kopya_yuzde": 100.0 * copies / len(f),
+        "kopya_kare": None if stream else copies,
+        "kopya_yuzde": None if stream else 100.0 * copies / len(f),
+        "kopya_notu": dk.STREAM_COPIES if stream else video.get("kopya_notu"),
+        "eksik_kare": video.get("eksik_kare"),
+        "kodlama": video.get("kodlama"),
         "rota_basi_video_s": round(float(np.searchsorted(f.t_sim.to_numpy(), trial.route_start)) / VIDEO_FPS, 2),
     }
 
@@ -813,11 +822,19 @@ def extra_lines(s: dict[str, Any]) -> list[str]:
     lines = []
     k = s.get("kamera")
     if k:
+        copies = (
+            "kopya kare yok (yayın: GstCameraSystem kare tekrarlamaz; ölçülmez)"
+            if k["kopya_kare"] is None
+            else f"boşluğu dolduran kopya kare {k['kopya_kare']} (%{fmt(k['kopya_yuzde'], '', 2)})"
+        )
+        missing = f", Gazebo'nun karesine göre eksik {k['eksik_kare']}" if k.get("eksik_kare") is not None else ""
         lines += [
             "",
-            f"Kamera videosu: {k['kare']} kare ({fmt(k['sure_s'], ' s')}), boşluğu dolduran kopya kare "
-            f"{k['kopya_kare']} (%{fmt(k['kopya_yuzde'], '', 2)}); rota videonun "
-            f"{fmt(k['rota_basi_video_s'], ' s')}'sinde başlıyor.",
+            f"Kamera videosu: {k['kare']} kare ({fmt(k['sure_s'], ' s')} video, "
+            f"{fmt(k.get('sim_suresi_s'), ' sim-sn')}; {fmt(k.get('kare_hizi_sim_hz'), ' kare/sim-sn')}), "
+            f"{copies}{missing}; rota videonun "
+            f"{fmt(k['rota_basi_video_s'], ' s')}'sinde başlıyor (videonun saniyesi sim saniyesi değil: kare "
+            "zamanı kamera_kareler.csv'nin t_sim'i).",
         ]
     a = s.get("algilama")
     if a:
