@@ -2295,6 +2295,9 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
   1,6) → planla saniyede 1,95; son mesaj (`off`, "kayıt bitti") iki koşunun birinde kayboldu (`os._exit` gz-transport'un
   iş parçacığından önce geldi) → çıkmadan 0,3 sn bekleme; sonraki koşuda geldi.
 - 51h: bu not, Kabul ölçütleri, TEZ_README'de bir satır.
+- 51i (kl'nin kılavuzda bulduğu, ana oturum iletti): `karsilastir` raporunda "Rota boyunca (ground truth)" ve
+  "Farklı ayarlar" hücresinde her ayar ayrı satır (iki uzun parametre adı birbirine taşıyordu; test); `ozet`'te
+  "RTF (ortalama)", "ground truth"; `sim_kayit` satırı ve yardım metinlerinde K13 terimleri. Testler 345.
 
 **Kararlar**
 - Yol: tek gz konusu `/auto_follow/sim_durum`, `StringMsg` JSON, slot başına mesaj, saniyede 2 (gerekçe gereksinim 13'te:
