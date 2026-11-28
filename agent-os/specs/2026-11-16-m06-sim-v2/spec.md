@@ -239,7 +239,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   bu konuları 2 sn'de bir arar (`px4-listener`), görünce kaydediciyi bir kez daha yeniden başlatır; deneme o andan
   sonrası için `px4_2.ulg`'yi de alır, `ozet` ikisini konu konu birleştirir. `gercek_degerler.py`'yi ve
   `kamera_kaydi.py`'yi başlatır (ayrı süreç grubu; kayıt ölürse onlar da durur), Gazebo'nun söylediklerini (rota komutu,
-  bölüm, `cmd_vel`, `/model/insan/boy`) sim saatiyle `olaylar.txt`'ye yazar. Ctrl+C'de: kaydediciyi yeniden başlatır
+  bölüm, `cmd_vel`, `/model/insan/boy`) sim saatiyle `olaylar.txt`'ye yazar. Ctrl+C'de (`kill -TERM` ve terminal penceresi kapanınca da; ekrana yazamazsa yazdıklarını `terminal/sim_kayit.txt`'ye yazar ve kapanışı bitirir, Adım 53): kaydediciyi yeniden başlatır
   (ULog kapanır), ULog'u klasöre sabit bağlantıyla koyar, ULog'daki olayları (ARM, mod, komut, parametre, uyarı) ekler,
   oturumun Gazebo kaydına başvurur, kartı bitirir, `ozet`'i çalıştırır. Kayıt sürerken
   `~/auto_follow_kayitlar/denemeler/aktif` o klasörü gösterir (Vision zincirinin `--kayit`'i için). Denemeler 20 GB'ı
@@ -249,9 +249,16 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   alır (GStreamer: `udpsrc`, `rtph264depay`, `h264parse`, `matroskamux`; ilk anahtar kareden başlar). Bunun için
   `duz_alan.sdf` yayını loopback'in yayın adresine (`127.255.255.255`) yollar: 127.0.0.1'e giden UDP'yi yalnız son
   bağlanan soket alır (kayıt QGC'nin görüntüsünü alırdı), yayın adresine gideni kapıdaki her soket alır (sınandı).
-  GstCameraSystem kareleri duvar saatiyle damgalar ve akışı duvar saatinde 30 kare/sn yapar (`videorate`): n. kare
-  videonun n/30. saniyesi, sim saati geldiği andaki saat (`kamera_kareler.csv`; Gazebo damgasından ortanca 60 ms geç). `--video 720p | 1080p | tam`: eski yol
-  (Gazebo'nun her karesi yeniden libx264; sim yavaşlar, Adım 45m'nin ölçümleri); `--video yok`.
+  GstCameraSystem Gazebo'nun her karesini bir kez yollar ve kare tekrarlamaz (`videorate` drop-only, en çok 30
+  kare/duvar-sn: `GstCameraSystem.cpp:260-264`); yayının kare hızı Gazebo kamerasınınki (ölçüm: 30,3 kare/sim-sn,
+  RTF 0,92'de de; duvar saatinde RTF × 30,3), duvar saatinde 30 değil (Adım 53). Kayıt n. kareyi videonun n/30.
+  saniyesine koyar; karenin zamanı `kamera_kareler.csv`'nin `t_sim`'idir: karenin geldiği andaki sim saati (kaydın
+  saati bayatsa duvar saatiyle ileri kestirilmiş, Adım 53), görüntünün anı `t_sim` − yayın gecikmesi (Gazebo
+  damgasından ortanca 60 ms geç, kartta). Videonun saniyesi bu yüzden sim saniyesi değildir: kareyi zamana koyan her
+  okuyucu `t_sim`'i kullanır. Kodlama H.264 High 4:4:4 Predictive (`yuv444p`), yazılımla çözülür (~1 çekirdek:
+  122 sn'lik video 47,6 sn'de, %219 çekirdekle). `--video 720p | 1080p | tam`: eski yol
+  (Gazebo'nun her karesi yeniden libx264; sim yavaşlar, Adım 45m'nin ölçümleri; geç gelen kare bir öncekinin kopyasıyla
+  doldurulur, `kopya` 1); `--video yok`.
 - `duz_alan.sdf` Gazebo oturumunu kaydeder (LogRecord; `record_path` yok: her oturum `~/.gz/sim/log/<tarih saat>/`).
   Dron uçarken ~19 MB/sim-dk: her fizik adımında (250 Hz) değişen 9 varlık (dron gövdesi, 4 pervane ve eklemleri,
   insan), ileti başına ~1,3 KB; `<record_period>` gz-sim 8.15'te bu konuyu seyreltmedi (denendi, 27.11).
@@ -266,8 +273,13 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 - `karsilastir`: Δ'lı tablo, sonuç cümleleri, yalnız farklı ayarlar, zaman ve bölüm grafikleri, tek sayfa
   `rapor.html` / `rapor.pdf` (Chrome varsa), bütün ölçümler yan yana `karsilastirma.csv`, iki tabloyu kendisi yükleyen
   PlotJuggler 3.17.2 düzeni (`-n -l plotjuggler_karsilastir.xml`), iki `kamera.mkv`'yi rotaların başından 5 s önceden
-  yan yana koyan `yan_yana.mp4` + en çok ayrıştıkları an `yan_yana_kare.png`. Çıktı
-  `~/auto_follow_kayitlar/karsilastirmalar/<ad1>__<ad2>/`.
+  yan yana koyan `yan_yana.mp4` + en çok ayrıştıkları an `yan_yana_kare.png`. Yan yana video sim saatindedir (Adım
+  53): her çıktı karesi 1/30 sim-sn; her denemeden o anda görüntüsü (`t_sim` − yayın gecikmesi) o andan geç olmayan
+  en yeni kare gösterilir (aynı `t_sim`'li karelerden sonuncusu; 720p'nin kopyaları aynı resim); iki video rotalarının
+  aynı anından başlar (en çok 5 s önce, videosu daha geç başlayanınki kadar); etiketteki `t_rota` ve
+  `yan_yana_kare`'nin anı aynı saatle. Çıktı `~/auto_follow_kayitlar/karsilastirmalar/<klasör1>__<klasör2>/`
+  (deneme klasörlerinin adları, tarih-saatiyle: aynı adlı iki deneme çifti aynı klasöre yazmaz); karşılaştırmanın
+  kendi dosyaları her koşuda yeniden yazılır ya da silinir, rapor yalnız bu koşuda üretilen video karesini gösterir.
 
 **12. Açık bloklar: m06'nın payı** (Adım 49; karar K12, tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf`
 §1.1 c, §3, §5.3, §6, §7.1)
@@ -833,7 +845,10 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   `<t_sim>\tvision\t<olay>\t<not>` (dosyayı ekleme kipinde açar, `flock` alır, tek satır yazar).
   `t_kare`, `t_bitti`, `t_gonderim` sim saatinde [s]; `t_duvar_*` duvar saatinde; kutu tam çözünürlükte piksel.
   `ozet` yalnız bulduğu sütunları kullanır: yakalama (görünen ≥ 0,5 iken seçilen kutunun gerçek kutuyla IoU'su ≥ 0,3),
-  IoU, yanlış alarm, model süresi; AF_LOS'ta yön farkı (insanın tamamı görünürken), "hedef var" uyuşması, yaş, hız.
+  IoU, yanlış alarm, model süresi; AF_LOS'ta yön farkı (insanın tamamı görünürken), "hedef var" uyuşması, gecikme
+  (`yas_ms`), hız. Kare ↔ ground truth eşleşmesi `sim_yon_paylas` ve `sim_kutu_paylas`'ınkiyle tek kural
+  (`sim_ortak.place_index`, Adım 53): `t_kare`'den geç olmayan en yeni `gercek_degerler.csv` satırı, en çok 20 ms
+  (bir poz aralığı) önce; yoksa kare eşlenmez (`kare_eslesen`).
 
 ## Görsel tasarım
 

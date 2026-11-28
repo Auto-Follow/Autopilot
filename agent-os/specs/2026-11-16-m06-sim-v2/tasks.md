@@ -2449,6 +2449,37 @@ deneme 3 00:27–00:31 (52h: `sim_kayit`, AUTO FOLLOW `takip_testi`, Follow Targ
 - PX4 akışı kendisi yeniden başlatınca deliğin ~1,7 sn'si boyunca kutular `running` kalıyor (son değerler).
 - Arayüz (m20, ar2) Takip modu ve Dron kartlarını bu mesajdan okuyacak (rapor §7).
 
+## Adım 53 — rv'nin bağımsız incelemesinin bulguları (29.11.2026)
+
+**Neden.** rv ajanı Adım 44–51'in kodunu bağımsız inceledi (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/
+rapor.md`, kanıt betikleri `betikler/b1–b6`): 1 yüksek, 5 orta, 8 düşük kesin bulgu, 1 şüphe. Bu adım onları düzeltir
+(O5 hariç: Gazebo oturum kaydı, Adım 54'te k6'nın). Açık bloklar tasarımı §6'nın "Kamera yayını" satırı (yalnız bilgi)
+da burada, çünkü Y1 ile aynı yer (yayın videosu).
+
+**Plan** (yerel dal `deney/m06-rv-duzeltme`, `6864572954`'ün üstünde; her bulgu: önce eski kodda kalan test, sonra
+düzeltme; birbirine bağlı olmayanlar ayrı commit)
+
+| Bulgu | Düzeltme | Test |
+|---|---|---|
+| Y1 yan yana video sim saatinde değil | `karsilastir`: her çıktı karesi 1/30 sim-sn; her girişten görüntü anı (`kamera_kareler.csv`'nin `t_sim`'i − yayın gecikmesi) o andan geç olmayan en yeni kare; etiket ve `yan_yana_kare` anı aynı saatle; iki video ortak bir andan başlar | kare numarası resmine yazılı iki örnek video, RTF 0,9 ve 1,0: çıktının her karesinde iki yarının anı aynı; aynı `t_sim`'li kareler |
+| (ek) yayın karelerinde aynı `t_sim` | `kamera_kaydi`: kaydın sim saati bayatsa (kayıt başında ~90 ms görüldü) karenin sim saati duvar saatiyle ileri kestirilir; sütunun anlamı aynı | bayat saat, taze saat, sınır, RTF |
+| O1 geç yeniden başlatmadan sonra eski ULog izleniyor | `restart_for_late_topics` yeni ULog'u `log_file_seen`'e yazar, büyüme ölçüsünü sıfırlar | yeniden başlatmadan sonra canlı durumda uyarı yok, MB yeni ULog'un |
+| O2 `ozet` kareyi en yakın satırla eşliyor | eşleşme kuralı tek yerde (`sim_ortak.place_index`): karenin damgasından geç olmayan en yeni satır; `sim_yon_paylas`, `sim_kutu_paylas`, `ozet` onu kullanır | dönen yön, 4 ms adımlı kareler: ground truth preset'i 0° ve IoU 1 |
+| O3 kapanan terminalde kapanış yarıda | `say` OSError'ı yutar, çıktı `terminal/sim_kayit.txt`'ye de gider; kapanış `try/finally`: kaydedici her durumda yeniden başlar | `say` OSError fırlatırken kapanış kaydediciyi yeniden başlatır, kart "bitti" |
+| O4 çıktı klasörü deneme adından | klasör adı deneme klasörlerinin adlarından (tarih-saat dahil); karşılaştırmanın kendi dosyaları her koşuda yeniden yazılır, eskisi silinir; rapor yalnız bu koşunun karesini gömer | aynı adlı iki çift arka arkaya; `--video-yok` raporunda kare yok |
+| D1 `--video` doğrulanmıyor | başlamadan reddedilir (çıkış 2, klasör açılmaz) | geçersiz `--video` |
+| D2 açılıştaki Ctrl+C | sinyal işleyicileri `Node()`'dan hemen sonra; kaydedicinin yeniden başlatılması kesilse de "start" çalışır | `logger start` kesilirken |
+| D3 karttaki slotlar son ana göre | kayıt sürerken blok programları ve slot durumları toplanır; kapanan/sonradan açılan söylenir | `running` → `off` |
+| D4 `msg_hz` mesajsız kareleri sayıyor | süre yayınlanan mesajların ilk ve sonundan | ilk 1 sn'si mesajsız pencere |
+| D5 "yaş" terimi | "gecikme" (`yas_ms` adı aynı) | ekrandaki yazılarda "yaş" yok |
+| D6 `test_insan_boyu` klon yolu | başka klonun yolu `tmp_path`'ten | kendisi |
+| D7 README'deki uyarı | README gerçekte görüneni yazar | belge |
+| D8 kapanışta `state.tlog`'un sha256'sı | `file_list` atlanacak klasörü alır | atlanan klasör okunmaz |
+| D9 (şüphe) ULog'un ilk komutu | gerçek ULog'la doğrulandı (aşağıda); kural "damgası ULog'un başından önce" | başından 0,5 sn sonraki komut olay |
+| Kamera yayını (tasarım §6) | kayıt kartında ve Kayıt kutusunun durumunda ölçülen gecikme, kodlama, kopya kare için dürüst bilgi | kart ve durum |
+
+kb (Adım 52) bitince onun `6864572954`'ten sonraki commit'leri bu dala `cherry-pick` ile alınır.
+
 ## Adım 54 — Öbür kapalı kutular: Kurulum denetimi ve Rota (29.11.2026)
 
 **Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §6, §3, A4; rv'nin O5'i)
