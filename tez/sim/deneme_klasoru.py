@@ -58,8 +58,11 @@ GAZEBO_LOGS = Path.home() / ".gz" / "sim" / "log"
 STORAGE_WARNING = 20e9  # [bytes] the trials together above this: the recording warns (and deletes nothing)
 
 # The columns of kamera_kareler.csv: the number of the frame in kamera.mkv (its time in the video is kare_no / FPS),
-# the sim time of the picture it shows, the wall time it arrived, and 1 if it repeats the frame before it (a frame of
-# the simulation came late or was dropped: the video keeps the sim clock, one frame every 1/FPS sim seconds).
+# its sim time, the wall time it arrived, and 1 if it repeats the frame before it. The sim time: --video yayin, the
+# clock when the frame arrived (the picture is older by the card's saat.yayin_gecikmesi_ms; the stream has Gazebo's
+# 30.3 frames a sim second and no copies, so a video second is not a sim second); 720p, 1080p, tam: Gazebo's stamp of
+# the picture, one frame every 1/FPS sim seconds, a frame that came late or was dropped filled by a copy (kopya 1).
+# A reader puts a frame on the sim clock by its t_sim, never by kare_no / FPS (karsilastir.picture_times).
 FRAME_COLUMNS = ["kare_no", "t_sim", "t_duvar", "kopya"]
 # The columns of algilama.csv and af_los.csv: the Vision chain writes them (m12 spec, "Varsayımlar"; the shared
 # spec m05 settles them). Sim times in t_kare / t_bitti / t_gonderim, wall times in t_duvar_*.

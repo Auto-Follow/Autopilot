@@ -105,6 +105,51 @@ def test_a_frame_of_an_earlier_time_means_the_simulation_was_started_again(tmp_p
     recorder.close()
 
 
+# --- The sim time of a frame of the stream (Adım 53) -----------------------------------------------------------------
+
+
+def running_clock(rate=1.0, seconds=1.0, start=60.0, at=100.0):
+    """An ArrivalClock that has heard the clock of the world every 4 ms of real time for `seconds`, at the RTF
+    `rate`; the real time of its last message."""
+    clock = kamera_kaydi.ArrivalClock()
+    steps = int(seconds / 0.004)
+    for i in range(steps + 1):
+        clock.on_clock(start + rate * 0.004 * i, at + 0.004 * i)
+    return clock, at + 0.004 * steps, start + rate * 0.004 * steps
+
+
+def test_a_frame_that_comes_with_a_fresh_clock_gets_its_sim_time_as_it_is():
+    clock, now, t = running_clock()
+    assert clock.at(now + 0.003) == pytest.approx(t)  # 3 ms after the last clock message: as written before
+
+
+def test_a_frame_that_comes_while_the_clock_is_late_gets_the_sim_time_carried_forward():
+    """At the start of a recording the clock of the world did not come for ~90 ms while three frames did, 28-32 ms
+    apart (bi 28.11, frames 10-12: one t_sim, three different pictures): their sim times go on with the real time
+    since the last clock message, at the RTF of the last seconds."""
+    clock, now, t = running_clock(rate=1.0)
+    times = [clock.at(now + late) for late in (0.010, 0.040, 0.070, 0.100)]
+    assert times == pytest.approx([t, t + 0.040, t + 0.070, t + 0.100])
+    clock, now, t = running_clock(rate=0.9)
+    assert clock.at(now + 0.060) == pytest.approx(t + 0.9 * 0.060)
+
+
+def test_the_sim_time_is_carried_forward_only_so_far_and_never_goes_back():
+    clock, now, t = running_clock()
+    assert clock.at(now + 2.0) == pytest.approx(t + kamera_kaydi.CLOCK_AHEAD)  # a paused sim: at most this much
+    clock.on_clock(t + 0.05, now + 2.01)  # the clock comes again, behind the time already given
+    assert clock.at(now + 2.012) == pytest.approx(t + kamera_kaydi.CLOCK_AHEAD)
+    clock.on_clock(t + 0.30, now + 2.05)
+    assert clock.at(now + 2.051) == pytest.approx(t + 0.30)
+
+
+def test_without_a_measured_rate_the_latest_clock_is_used():
+    clock = kamera_kaydi.ArrivalClock()
+    assert clock.at(5.0) is None
+    clock.on_clock(41.0, 10.0)  # one message only: no RTF to carry it forward with
+    assert clock.at(11.5) == 41.0
+
+
 def free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))

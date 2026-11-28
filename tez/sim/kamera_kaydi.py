@@ -13,10 +13,14 @@ yayin (the default): PX4's GstCameraSystem already encodes the camera into H.264
 second encoding, no second copy of the 9 MB frames out of Gazebo, so the simulation does not slow down (Adım 45m).
 tez/sim/worlds/duz_alan.sdf sends the stream to the broadcast address of the loopback (127.255.255.255): every program
 listening on the port gets it, QGroundControl and this one (sent to 127.0.0.1, only the program bound last would).
-GstCameraSystem stamps the frames with the wall clock and makes the stream FPS frames a wall second (videorate), so
-the sim time of a frame is that of the clock when it arrived: later than the picture by the encoding (27.11, against
-Gazebo's own stamps: median 60 ms, 48-68 ms for 90 % of the frames); a frame GstCameraSystem repeated is not told
-apart (kopya stays 0).
+GstCameraSystem sends every frame of Gazebo once and repeats none (its videorate only drops, above 30 frames a wall
+second: GstCameraSystem.cpp:260-264), so the stream has Gazebo's frame rate, 30.3 frames a sim second (measured, also
+at RTF 0.92), not 30 a wall second; it stamps them with the wall clock. The sim time of a frame is that of the clock
+of the world when it arrived (ArrivalClock): later than the picture by the encoding (27.11, against Gazebo's own
+stamps: median 60 ms, 48-68 ms for 90 % of the frames; the card's saat.yayin_gecikmesi_ms). kopya stays 0: no frame
+of the stream is a copy (the 3662 frames of a 2-minute trial decoded, no two the same, 29.11). Frame n is put at
+n / FPS of the video: a second of the video is not a second of the simulation, a reader puts a frame on the sim clock
+by its t_sim (karsilastir.py).
 
 The other sizes: every frame Gazebo makes goes to ffmpeg (libx264); frame n of the video is FPS * (sim time - sim
 time of the first frame); a frame that comes late or is lost is filled with the frame before it (kopya 1 in the CSV).
@@ -25,6 +29,7 @@ Stop it with Ctrl+C (or kill -TERM). sim_kayit (kayit.py) starts and stops it.
 """
 
 import argparse
+import collections
 import csv
 import os
 import queue
@@ -55,6 +60,9 @@ STREAM_PORT = 5600  # [UDP] where GstCameraSystem sends it (its udpPort; QGround
 # what GstCameraSystem sends: rtph264pay of H.264 (GstCameraSystem.cpp:265-330)
 STREAM_CAPS = "application/x-rtp,media=video,clock-rate=90000,encoding-name=H264"
 STOP_WAIT = 10.0  # [s] for the Matroska file to be written out at the end
+CLOCK_STALE = 0.02  # [s] of real time: the clock of the world comes every 4 ms of sim time; older than this it is late
+CLOCK_AHEAD = 0.25  # [s] of real time a late clock is carried forward at most (the ~90 ms seen are well inside)
+CLOCK_RATE_SPAN = 2.0  # [s] of real time of clock messages the RTF that carries it forward is measured over
 
 
 class Frame(NamedTuple):
@@ -201,10 +209,52 @@ def stream_pipelines(port: int, video: Path) -> tuple[str, str]:
     return receive, write
 
 
+class ArrivalClock:
+    """The sim time when a frame of the stream arrives: the latest clock message of the world (one every 4 ms of sim
+    time). At the start of a recording the clock was seen not to come for ~90 ms while the frames came (bi, 28.11:
+    frames 10-12 written with one t_sim, three different pictures; once in every recording, at its first second, and
+    once more under load): when the latest clock is older than CLOCK_STALE, the sim time is carried forward from it with
+    the real time since, at the RTF of the last CLOCK_RATE_SPAN seconds, never more than CLOCK_AHEAD (a paused
+    simulation makes no frames, but some may still be on their way) and never back. Without a measured RTF (the first
+    fraction of a second) the latest clock as it is. Times: sim [s], real = time.monotonic() [s]."""
+
+    def __init__(self) -> None:
+        self.pairs: collections.deque[tuple[float, float]] = collections.deque()  # (sim, real), 0.1 s apart or more
+        self.latest: tuple[float, float] | None = None
+        self.given: float | None = None  # the last sim time given to a frame
+
+    def on_clock(self, t: float, now: float) -> None:
+        self.latest = (t, now)
+        if not self.pairs or now - self.pairs[-1][1] >= 0.1:
+            self.pairs.append((t, now))
+        while self.pairs and now - self.pairs[0][1] > CLOCK_RATE_SPAN:
+            self.pairs.popleft()
+
+    def rate(self) -> float | None:
+        """The RTF of the clock messages heard in the last CLOCK_RATE_SPAN seconds, None over less than 0.3 s."""
+        if len(self.pairs) < 2 or self.pairs[-1][1] - self.pairs[0][1] < 0.3:
+            return None
+        (t0, r0), (t1, r1) = self.pairs[0], self.pairs[-1]
+        return max(0.0, (t1 - t0) / (r1 - r0))
+
+    def at(self, now: float) -> float | None:
+        """The sim time of a frame that arrives at the real time now (None before the first clock message)."""
+        if self.latest is None:
+            return None
+        t, seen = self.latest
+        rate = self.rate()
+        if now - seen > CLOCK_STALE and rate is not None:
+            t += min(now - seen, CLOCK_AHEAD) * rate
+        if self.given is not None:
+            t = max(t, self.given)
+        self.given = t
+        return t
+
+
 class StreamRecorder:
     """Records the H.264 stream of GstCameraSystem into kamera.mkv without encoding it again (see the top of this
     file). It begins at the first key frame; frame n is given the time n / FPS of the video, and its row in
-    kamera_kareler.csv the sim time of the clock when it arrived."""
+    kamera_kareler.csv the sim time of the clock when it arrived (ArrivalClock)."""
 
     def __init__(self, folder: Path, port: int) -> None:
         import gi
@@ -219,6 +269,7 @@ class StreamRecorder:
         self.writer = csv.writer(self.csv_file, lineterminator="\n")
         self.writer.writerow(deneme_klasoru.FRAME_COLUMNS)
         self.t_sim: float | None = None  # [s] the latest sim time
+        self.clock = ArrivalClock()
         self.count = 0  # frames written into the video
         self.arrived = self.before_key = 0  # frames that came; of them, those before the first key frame (left out)
         self.restarted = False
@@ -237,9 +288,11 @@ class StreamRecorder:
     def on_clock(self, message: Clock) -> None:
         """Gazebo calls this with the sim time (in its own thread)."""
         t = seconds(message.sim)
-        if self.t_sim is not None and t < self.t_sim - 1.0:
-            self.restarted = True
-        self.t_sim = t
+        with self.lock:
+            if self.t_sim is not None and t < self.t_sim - 1.0:
+                self.restarted = True
+            self.t_sim = t
+            self.clock.on_clock(t, time.monotonic())
 
     def on_sample(self, sink: Any) -> Any:
         """GStreamer calls this with every frame of the stream (in its own thread)."""
@@ -261,7 +314,8 @@ class StreamRecorder:
                 out.set_flags(gst.BufferFlags.DELTA_UNIT)
             if self.source.emit("push-buffer", out) != gst.FlowReturn.OK:
                 self.failed = "Matroska yazıcısı kareyi almadı"
-            self.writer.writerow([self.count, f"{self.t_sim:.3f}", f"{time.time():.3f}", 0])
+            t_sim = self.clock.at(time.monotonic())
+            self.writer.writerow([self.count, f"{t_sim:.3f}", f"{time.time():.3f}", 0])
             self.count += 1
             if self.count % FPS == 0:
                 self.csv_file.flush()  # the frame times on the disk once a second (sim_kayit shows the count)
