@@ -807,7 +807,12 @@ def status_line(recording: Recording, started: float) -> str:
 
 
 def finish_card(
-    card: dict[str, Any], recording: Recording, ulogs: list[Path], gz_log: Path | None, vision: VisionStatus
+    card: dict[str, Any],
+    recording: Recording,
+    ulogs: list[Path],
+    gz_log: Path | None,
+    vision: VisionStatus,
+    proc: Path = Path("/proc"),
 ) -> None:
     """Fills in what is known once the recording ended."""
     folder = recording.folder
@@ -817,7 +822,7 @@ def finish_card(
     card["sim"]["rota"] = route
     card["saat"]["rota_basi_sim_s"], card["saat"]["rota_sonu_sim_s"] = first, last
     card["sim"]["sim_hizi_ortalama"] = round(recording.speed() or 0.0, 3) or None
-    blocks = block_programs(os.environ.get("GZ_PARTITION"))
+    blocks = block_programs(os.environ.get("GZ_PARTITION"), proc)
     for block, programs in blocks.items():
         if card["bloklar"].get(block) is None:
             card["bloklar"][block] = programs[0] if len(programs) == 1 else {"ad": "birden çok", "programlar": programs}
@@ -877,6 +882,40 @@ def write_gazebo_reference(folder: Path, gz_log: Path, span: tuple[float | None,
     return how
 
 
+SCREEN_FILE = "sim_kayit.txt"  # in terminal/ of the trial: everything sim_kayit printed
+
+
+class Screen:
+    """What sim_kayit prints: on its terminal, and once the trial's folder exists also into terminal/sim_kayit.txt
+    (keep). When the terminal window is closed, printing fails (OSError 5: rv's b6) and SIGHUP comes: the terminal is
+    then left alone (gone), the file goes on, and the ending of the recording is never cut short by a print."""
+
+    def __init__(self, out: Callable[[str], object] = lambda text: print(text, flush=True)) -> None:
+        self.out = out
+        self.file: Any = None
+        self.gone = False
+
+    def keep(self, path: Path) -> None:
+        self.file = path.open("a", encoding="utf-8")
+
+    def __call__(self, text: str) -> None:
+        if not self.gone:
+            try:
+                self.out(text)
+            except (OSError, RuntimeError):  # RuntimeError: a print from a signal handler inside another print
+                self.gone = True
+        if self.file is not None:
+            with contextlib.suppress(OSError, ValueError):
+                self.file.write(text + "\n")
+                self.file.flush()
+
+    def close(self) -> None:
+        if self.file is not None:
+            with contextlib.suppress(OSError):
+                self.file.close()
+            self.file = None
+
+
 def summarize(folder: Path, say: Callable[[str], None]) -> None:
     """Runs ozet.py on the folder (its table goes to the screen)."""
     done = subprocess.run([sys.executable, str(SIM / "ozet.py"), str(folder)], capture_output=True, text=True)
@@ -884,6 +923,105 @@ def summarize(folder: Path, say: Callable[[str], None]) -> None:
     if done.returncode != 0:
         say(f"UYARI: özet yazılamadı:\n{done.stderr.strip()[-2000:]}")
         say(f"Kayıtlar yerinde; özeti sonra yeniden yazmak için: ozet {folder.name}")
+
+
+def close_recording(
+    recording: Recording,
+    card: dict[str, Any],
+    state: RecordState,
+    vision: VisionStatus,
+    tell: Callable[[dict[str, Any]], object],
+    before: set[Path],
+    why: str,
+    active: Path,
+    proc: Path = Path("/proc"),
+    summarize_with: Callable[[Path, Callable[[str], None]], None] = summarize,
+) -> None:
+    """The ending of a recording, whatever stopped it (Ctrl+C, kill -TERM, a closed terminal, the simulation, an
+    error): PX4's logger started again (the ULog of the trial closed, PX4 logging as before), the recorders stopped,
+    the ULogs and their events put into the folder, the Gazebo log referred to, the card finished, the summary
+    written. Every step runs even if one before it failed (told as a warning): a print to a closed terminal raises
+    OSError 5, and PX4's logger must not be left "on" by it. before: the ULogs there before the recording started."""
+    folder, px4, say = recording.folder, recording.px4, recording.say
+
+    def step(what: str, action: Callable[[], object]) -> None:
+        try:
+            action()
+        except Exception as error:  # noqa: BLE001 - the steps after it must still run
+            say(f"UYARI: {what} yapılamadı: {error!r}")
+
+    say(f"\nKayıt duruyor ({why})...")
+    step(
+        "durum mesajı",
+        lambda: tell(
+            state.entry(time.monotonic(), "off", f"kayıt duruyor ({why}): dosyalar kapanıyor, özet yazılıyor")
+        ),
+    )
+    step("Vision durumunun okunması", lambda: (vision.poll(), vision.close()))
+    t_end = recording.t_sim
+    recording.note("kayit", "kayıt durdu", why)
+    step("olayların yazılması", recording.flush)
+
+    closed: set[Path] = set()  # the ULogs there once the logger stopped: a ULog it opens after is not this trial's
+
+    def logger() -> None:
+        if px4.alive():
+            _, said = px4.restart_logger(now=False, between=lambda: closed.update(px4.logs()))
+            with (folder / dk.TERMINAL / "px4_logger.txt").open("a", encoding="utf-8") as file:
+                file.write(said + "\n")
+        else:
+            closed.update(px4.logs())
+
+    step("PX4 kaydedicisinin yeniden başlatılması", logger)
+    step("kaydedicilerin durdurulması", recording.stop_children)
+
+    def unlink_active() -> None:
+        if active.is_symlink() and os.readlink(active) == folder.name:
+            active.unlink()
+
+    step("aktif bağlantısının kaldırılması", unlink_active)
+    ulogs: list[Path] = []
+
+    def take_ulogs() -> None:
+        for i, source in enumerate(sorted(closed - before, key=lambda p: p.stat().st_mtime)):
+            target = folder / (dk.ULOG if i == 0 else f"px4_{i + 1}.ulg")
+            link_or_copy(source, target)
+            ulogs.append(target)
+            try:
+                dk.add_events(folder, dk.ulog_events(target, continued=i > 0))
+            except Exception as error:  # noqa: BLE001 - the other records must still be kept
+                say(f"UYARI: {target.name}'den olaylar okunamadı: {error}")
+        if not ulogs:
+            say("UYARI: bu denemede PX4 ULog yazılmadı (px4.ulg yok): PX4'ün ölçümleri özete girmez.")
+
+    step("ULog'un klasöre konması", take_ulogs)
+    step("olayların sıralanması", lambda: dk.sort_events(folder))
+    found: list[Path] = []
+
+    def gazebo() -> None:
+        gz_log = gazebo_log(os.environ.get("GZ_PARTITION"), proc)
+        if gz_log is not None:
+            write_gazebo_reference(folder, gz_log, (card["saat"]["kayit_basi_sim_s"], t_end))
+            found.append(gz_log)
+        else:
+            say(
+                "NOT: Gazebo kaydı (state.tlog) bulunamadı: dünya LogRecord'suz mu açıldı? gazebo_kaydi.yaml yazılmadı."
+            )
+
+    step("Gazebo kaydına başvuru", gazebo)
+
+    def fill_card() -> None:
+        card["sim"]["insan_boyu_m"], card["sim"]["insan_boyu_kaynagi"] = person_height(recording.height)
+        card["sim"]["kamera"] = recording.camera
+        card["saat"]["kayit_sonu_sim_s"] = t_end
+        finish_card(card, recording, ulogs, found[0] if found else None, vision, proc)
+
+    step("deneme kartının doldurulması", fill_card)
+    card["deneme"]["durum"] = "bitti"
+    step("deneme kartının yazılması", lambda: dk.write_card(folder, card))
+    say(f"\nKayıt bitti: {folder}")
+    step("özet", lambda: summarize_with(folder, say))
+    step("son durum mesajı", lambda: tell(state.entry(time.monotonic(), "off", f"kayıt bitti: {folder.name}")))
 
 
 def main() -> int:
@@ -911,7 +1049,8 @@ def main() -> int:
     )  # fmt: skip
     add_sim_arguments(parser)
     arguments = parser.parse_args()
-    say: Callable[[str], None] = lambda text: print(text, flush=True)  # noqa: E731
+    screen = Screen()
+    say: Callable[[str], None] = screen
 
     running = Px4.running()
     chosen = [p for p in running if arguments.px4 is None or p.instance == arguments.px4]
@@ -929,6 +1068,7 @@ def main() -> int:
     recording_node = Node()
     started_at = datetime.datetime.now()
     folder = dk.new_folder(arguments.kok, arguments.ad, started_at)
+    screen.keep(folder / dk.TERMINAL / SCREEN_FILE)
     recording = Recording(folder, arguments, px4, say)
     recording_node.subscribe(Clock, clock_topic(arguments.dunya), recording.on_clock)
     wait_until = time.monotonic() + WAIT_CLOCK
@@ -936,6 +1076,7 @@ def main() -> int:
         time.sleep(0.1)
     if recording.t_sim is None:
         say(f"HATA: sim saati gelmiyor ({clock_topic(arguments.dunya)}): sim açık mı, dünya {arguments.dunya} mı?")
+        screen.close()
         shutil.rmtree(folder)
         return 1
     for topic, kind, callback in (
@@ -997,86 +1138,62 @@ def main() -> int:
     state = RecordState(recording, time.monotonic(), card["saat"]["kayit_basi_sim_s"], warning)
 
     stop: list[int] = []
+
+    def hung_up() -> None:
+        screen.gone = True  # the terminal window was closed: no more printing there (terminal/sim_kayit.txt goes on)
+
+    def on_signal(number: int, _: object) -> None:
+        if number == signal.SIGHUP:
+            hung_up()
+        stop.append(number)
+
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda n, _: stop.append(n))
+        signal.signal(number, on_signal)
     started = time.monotonic()
     shown = looked = 0.0
     planned = time.monotonic()  # the next message of the live state: on a plan, so that the 0.2 s steps of this
     # loop make two a second, not one every 0.6 s
-    while not stop and not recording.restarted and px4.alive():
-        time.sleep(0.2)
-        recording.flush()
-        vision.poll()
-        now = time.monotonic()
-        if now >= planned - 0.1:
-            planned = planned + STATUS_PERIOD if now - planned < STATUS_PERIOD else now + STATUS_PERIOD
-            tell(state.entry(now))
-        if time.monotonic() - shown >= SHOW_EVERY:
-            shown = time.monotonic()
-            say(status_line(recording, started))
-        if late and time.monotonic() - looked >= LATE_EVERY:
-            looked = time.monotonic()
-            late = restart_for_late_topics(px4, late, recording)
+    failure: Exception | None = None
+    try:
+        while not stop and not recording.restarted and px4.alive():
+            time.sleep(0.2)
+            recording.flush()
+            vision.poll()
+            now = time.monotonic()
+            if now >= planned - 0.1:
+                planned = planned + STATUS_PERIOD if now - planned < STATUS_PERIOD else now + STATUS_PERIOD
+                tell(state.entry(now))
+            if time.monotonic() - shown >= SHOW_EVERY:
+                shown = time.monotonic()
+                say(status_line(recording, started))
+            if late and time.monotonic() - looked >= LATE_EVERY:
+                looked = time.monotonic()
+                late = restart_for_late_topics(px4, late, recording)
+    except Exception as error:  # noqa: BLE001 - the ending must still run: PX4's logger is left "on" otherwise
+        failure = error
+        say(f"HATA: kayıt durdu: {error!r}")
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # a second Ctrl+C must not cut the ending short
-        signal.signal(number, lambda *_: say("Kayıt kapanıyor, bekleyin..."))
-    why = "Ctrl+C" if stop else ("sim yeniden başladı" if recording.restarted else "PX4 kapandı")
-    say(f"\nKayıt duruyor ({why})...")
-    tell(state.entry(time.monotonic(), "off", f"kayıt duruyor ({why}): dosyalar kapanıyor, özet yazılıyor"))
-    vision.poll()
-    vision.close()
-    t_end = recording.t_sim
-    recording.note("kayit", "kayıt durdu", why)
-    recording.flush()
-
-    closed: set[Path] = set()  # the ULogs there once the logger stopped: a ULog it opens after is not this trial's
-    if px4.alive():
-        done, said = px4.restart_logger(now=False, between=lambda: closed.update(px4.logs()))
-        with (folder / dk.TERMINAL / "px4_logger.txt").open("a", encoding="utf-8") as file:
-            file.write(said + "\n")
+        signal.signal(number, lambda n, _: hung_up() if n == signal.SIGHUP else say("Kayıt kapanıyor, bekleyin..."))
+    if failure is not None:
+        why = "hata"
+    elif stop:
+        why = {signal.SIGINT: "Ctrl+C", signal.SIGTERM: "kill -TERM", signal.SIGHUP: "terminal kapandı"}[stop[0]]
     else:
-        closed = px4.logs()
-    recording.stop_children()
-    with contextlib.suppress(OSError):
-        if active.is_symlink() and os.readlink(active) == folder.name:
-            active.unlink()
-    new_logs = sorted(closed - before, key=lambda p: p.stat().st_mtime)
-    ulogs = []
-    for i, source in enumerate(new_logs):
-        target = folder / (dk.ULOG if i == 0 else f"px4_{i + 1}.ulg")
-        link_or_copy(source, target)
-        ulogs.append(target)
-        try:
-            dk.add_events(folder, dk.ulog_events(target, continued=i > 0))
-        except Exception as error:  # noqa: BLE001 - the other records must still be kept
-            say(f"UYARI: {target.name}'den olaylar okunamadı: {error}")
-    if not ulogs:
-        say("UYARI: bu denemede PX4 ULog yazılmadı (px4.ulg yok): PX4'ün ölçümleri özete girmez.")
-    dk.sort_events(folder)
-
-    gz_log = gazebo_log(os.environ.get("GZ_PARTITION"))
-    if gz_log is not None:
-        write_gazebo_reference(folder, gz_log, (card["saat"]["kayit_basi_sim_s"], t_end))
-    else:
-        say("NOT: Gazebo kaydı (state.tlog) bulunamadı: dünya LogRecord'suz mu açıldı? gazebo_kaydi.yaml yazılmadı.")
-    card["sim"]["insan_boyu_m"], card["sim"]["insan_boyu_kaynagi"] = person_height(recording.height)
-    card["sim"]["kamera"] = recording.camera
-    card["saat"]["kayit_sonu_sim_s"] = t_end
-    finish_card(card, recording, ulogs, gz_log, vision)
-    dk.write_card(folder, card)
-    say(f"\nKayıt bitti: {folder}")
-    summarize(folder, say)
-    tell(state.entry(time.monotonic(), "off", f"kayıt bitti: {folder.name}"))
+        why = "sim yeniden başladı" if recording.restarted else "PX4 kapandı"
+    close_recording(recording, card, state, vision, tell, before, why, active)
     time.sleep(0.3)  # gz-transport sends from its own thread: the last message must go out before os._exit
     warning = dk.storage_warning(arguments.kok)
     if warning:
         say(warning)
     say(f"\nKlasör: {folder}\nİki denemeyi karşılaştırmak için: karsilastir {dk.trial_name(folder)} <öbür deneme>")
-    return 0
+    screen.close()
+    return 0 if failure is None else 1
 
 
 if __name__ == "__main__":
     code = main()
     # As gercek_degerler.py: leave without shutting Python down, the thread of gz-transport may be in a callback.
-    sys.stdout.flush()
-    sys.stderr.flush()
+    with contextlib.suppress(OSError):  # the terminal may be gone
+        sys.stdout.flush()
+        sys.stderr.flush()
     os._exit(code)

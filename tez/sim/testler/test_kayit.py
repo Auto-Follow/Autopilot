@@ -3,6 +3,7 @@ running programs (a made-up /proc), what it reads of PX4's answers, how it resta
 on the sim clock, and the world and airframe it relies on (LogRecord in duz_alan.sdf, SDLOG_MODE 0)."""
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -451,3 +452,88 @@ def test_a_port_already_taken_is_said_not_stolen():
         assert vision.reason and "kullanımda" in vision.reason
         vision.poll()
         vision.close()
+
+
+# --- The ending of a recording when its terminal is gone (Adım 53, rv's O3) -----------------------------------------
+
+
+class GoneTerminal:
+    """print() to a terminal whose window was closed: OSError 5 (rv's b6 showed it on a pseudo terminal)."""
+
+    def __init__(self) -> None:
+        self.tried = 0
+
+    def __call__(self, text: str) -> None:
+        self.tried += 1
+        raise OSError(5, "Input/output error")
+
+
+def fake_px4(folder: Path) -> tuple[kayit.Px4, list[tuple]]:
+    """A PX4 whose logger writes log/b.ulg; every command it is given, in order."""
+    write(folder / "log" / "b.ulg", 2000)
+    px4 = kayit.Px4(os.getpid(), 0, folder, folder)
+    calls = []
+
+    def run(module, *arguments):
+        calls.append((module, *arguments))
+        if module == "param":
+            return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
+        return "INFO  [logger] Running in mode: all" if arguments[:1] == ("status",) else ""
+
+    px4.run = run
+    return px4, calls
+
+
+def test_the_recording_ends_whole_when_its_terminal_has_closed(tmp_path):
+    """The window of sim_kayit closed (SIGHUP): every print fails, but the ending runs to its end: the logger is
+    started again (PX4 back to logging from arming to disarming), the ULog is put into the folder, the card says
+    "bitti", the link aktif is gone, and what it would have printed is in terminal/sim_kayit.txt."""
+    root = tmp_path / "denemeler"
+    folder = dk.new_folder(root, "deneme", datetime.datetime(2026, 11, 29, 1, 0, 0))
+    px4, calls = fake_px4(tmp_path / "px4")
+    (tmp_path / "proc").mkdir()  # no Gazebo, no block program runs
+    terminal = GoneTerminal()
+    screen = kayit.Screen(terminal)
+    screen.keep(folder / dk.TERMINAL / kayit.SCREEN_FILE)
+    recording = kayit.Recording(folder, arguments(), px4, screen)
+    recording.on_clock(sahte.clock(30.0))
+    card = kayit.first_card(folder, argparse.Namespace(**vars(arguments()), kok=root), px4, datetime.datetime.now())
+    dk.write_card(folder, card)
+    (root / dk.ACTIVE).symlink_to(folder.name)
+    state = kayit.RecordState(recording, time.monotonic(), 30.0)
+    told = []
+    kayit.close_recording(
+        recording, card, state, kayit.VisionStatus(0), told.append, set(), "terminal kapandı", root / dk.ACTIVE,
+        proc=tmp_path / "proc", summarize_with=lambda folder, say: say("özet"),
+    )  # fmt: skip
+    assert terminal.tried == 1  # once it failed, the terminal is not tried again
+    assert ("logger", "stop") in calls and ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
+    assert (folder / dk.ULOG).is_file()
+    assert dk.read_card(folder)["deneme"]["durum"] == "bitti"
+    assert not (root / dk.ACTIVE).is_symlink()
+    said = (folder / dk.TERMINAL / kayit.SCREEN_FILE).read_text(encoding="utf-8")
+    assert "Kayıt duruyor (terminal kapandı)" in said and "Kayıt bitti" in said and "özet" in said
+    assert [entry["status"] for entry in told] == ["off", "off"]
+
+
+def test_a_step_of_the_ending_that_fails_does_not_stop_the_others(tmp_path):
+    """Even if the recorders cannot be stopped, the logger has been started again and the card is written."""
+    root = tmp_path / "denemeler"
+    folder = dk.new_folder(root, "deneme", datetime.datetime(2026, 11, 29, 1, 0, 0))
+    px4, calls = fake_px4(tmp_path / "px4")
+    (tmp_path / "proc").mkdir()  # no Gazebo, no block program runs
+    recording = kayit.Recording(folder, arguments(), px4, print)
+    recording.on_clock(sahte.clock(30.0))
+
+    def broken() -> None:
+        raise RuntimeError("bozuk")
+
+    recording.stop_children = broken
+    card = kayit.first_card(folder, argparse.Namespace(**vars(arguments()), kok=root), px4, datetime.datetime.now())
+    state = kayit.RecordState(recording, time.monotonic(), 30.0)
+    kayit.close_recording(
+        recording, card, state, kayit.VisionStatus(0), lambda entry: None, set(), "Ctrl+C", root / dk.ACTIVE,
+        proc=tmp_path / "proc", summarize_with=lambda folder, say: None,
+    )  # fmt: skip
+    assert ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
+    assert dk.read_card(folder)["deneme"]["durum"] == "bitti"
