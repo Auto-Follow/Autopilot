@@ -7,7 +7,7 @@ code_name: konum paylaşımı
 what: >-
   İnsanın konumunu, QGroundControl çalıştıran bir telefonun yaptığı gibi FOLLOW_TARGET mesajıyla PX4'e paylaşır;
   Follow Target modu bu konumu izler. Simde konum telefonun GPS'i gibi birkaç metre hatalıdır ve yavaşça kayar.
-input: {kind: position, text: "insanın gerçek konumu (sim) ya da telefonun GPS'i (gerçek)"}
+input: {kind: position, text: "insanın ground truth konumu (sim) ya da telefonun GPS'i (gerçek uçuş)"}
 output: {kind: message, text: "FOLLOW_TARGET: enlem, boylam, yükseklik, hız; saniyede 4 mesaj, saniyede 1 yeni konum"}
 swap: restart
 options:
@@ -71,7 +71,7 @@ ayarlar:
     swap: restart
     what: >-
       bildirilen hızın gürültüsü, konum hatasının metresi başına (sim_konum_paylas --hiz-gurultusu); 3 m hatada 0,03 →
-      0,09 m/s. 0 = gerçek hız. Betik üst sınır koymaz; sınır kartın önerisi
+      0,09 m/s. 0 = ground truth hızı. Betik üst sınır koymaz; sınır kartın önerisi
 metrikler:
   pos_err_median_m:
     name: Konum hatası (ortanca)
@@ -89,7 +89,7 @@ metrikler:
   model_err_median_m:
     name: Modelin hatası (ortanca)
     how: >-
-      telefonun yeni konum ölçtüğü anlarda hata modelinin verdiği hata (ölçülen ↔ gerçek konum), son 30 sim-sn'nin
+      telefonun yeni konum ölçtüğü anlarda hata modelinin verdiği hata (ölçülen ↔ ground truth konumu), son 30 sim-sn'nin
       ortancası; hata ayarıyla karşılaştırmak için (ortancası yaklaşık 0,83 × hata)
     unit: m
     gercek: true
