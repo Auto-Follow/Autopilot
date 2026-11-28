@@ -380,7 +380,8 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   - Eski kartlar (bu alanlar yokken yazılmış) `ozet`, `karsilastir` ve `deneme_klasoru`'nun okuyucularıyla okunmaya
     devam eder; eski kartta yayın gecikmesi videonun seçeneğinden çıkarılır (`yayin` → 60, kaynağı "eski kart"),
     slot listesi boş (test).
-- **Rota** kutusu için yeni kod yok: canlı kısım eklentinin `/model/insan/bolum`'u (`<rota> <bölüm> %<yüzde>`,
+- **Rota** kutusu için yeni kod yok (Adım 54'te değişti: yürünen satır Rota slotunun durum mesajında, gereksinim
+  15): canlı kısım eklentinin `/model/insan/bolum`'u (`<rota> <bölüm> %<yüzde>`,
   saniyede bir; zaten var), rota satırları rota dosyalarından (`tez/sim/models/insan/rotalar/`, arayüz Autopilot
   klasörünü biliyor). Eklentiye C++ değişikliği gerekmiyor; rota kataloğunu konuda duyurmak (Ö3) ayrı iş.
   **Dünya ve insan**: insanın boyu `/model/insan/boy`'dan (zaten var).
@@ -480,6 +481,83 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
 - Testler önce (Kurt'un modülü olmadan): sahte ULog parçaları (başlık + veri, sıra boşluğu, yeniden yakalama, yeniden
   başlama, ACK zaman aşımı), sıra ve geri çekilme, yol C'ye düşme ve dönüş, eşleme, metrikler, mesaj boyutu, istek,
   olaylar, `ozet`'in delikleri, `kur.sh`'ın `.post`'u.
+
+**15. Öbür kapalı kutular: Kurulum denetimi ve Rota** (Adım 54; karar K12, tasarım §6 "Projedeki öbür kapalı
+kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı, A4; rv'nin incelemesi O5
+`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/rapor.md`)
+- Amaç: içi görünmeyen iki şey açılır. (1) `kur.sh`'ın neyi nereye bağladığı ve kısa komutların hangi klasörü
+  gösterdiği (27.11'de kısa komutlar bir worktree'yi gösteriyordu ve kimse fark etmedi); (2) Rota kutusunda yürünen
+  satır ve kullanıcının kendi rota dosyası. Kamera yayını satırı (tasarım §6) Adım 53'te (ayrı dal).
+- **Kurulum denetimi: `sim_kur --denetle`** (= `bash tez/sim/kur.sh --denetle`; program `tez/sim/kurulum_denetimi.py`,
+  yalnız standart kütüphane, sistemin `python3`'üyle). Pipeline'da kutu değil: arayüzde Yardım → "Kurulum denetimi"
+  (tasarım §6); arayüz `--json` çıktısını okur. Biçim kararı: `kur.sh`'ın bir seçeneği, ayrı bir kısa komut değil.
+  Gerekçe: denetlenen şey `kur.sh`'ın kurduğudur, ikisi aynı yerde değişir; `brew doctor` / `flutter doctor` gibi
+  kurulumu yapan aracın kendi denetimi alışılmış yoldur; yeni bir komut adı yok; kısa komutlar bozukken bile uzun yolu
+  (`bash <depo>/tez/sim/kur.sh --denetle`) çalışır.
+  - **Hiçbir şeyi değiştirmez:** dosya yazmaz, silmez, bağ kurmaz, paket kurmaz, derlemez; yalnız okur (`git`,
+    `.venv-tez`'in Python'una sürüm sorusu). Ne yapılmalı satırındaki komutu kullanıcı çalıştırır.
+  - Hangi depoyu denetlediğini ilk satırda söyler (yol, dal, commit; worktree ise asıl klonu da).
+  - Bakar: (a) PX4 derlemesi (`build/px4_sitl_default/CMakeCache.txt`, `bin/px4`) ve dünyanın make hedefleri
+    (`build.ninja`'da `gz_<model>_<dünya>`); (b) `tez/sim`'in dünya, model, airframe ve `.post` bağları BU depoyu mu
+    gösteriyor (yok / kırık / başka depo / aynı adlı gerçek PX4 dosyası; `.post` PX4'ün `ROMFS` klasöründe olmamalı);
+    (c) eklentiler: derlenmiş kitaplık var mı, PX4'ün eklenti klasöründeki bağ onu mu gösteriyor, kaynaktan (eklenti
+    klasöründeki en yeni dosyadan) yeni mi; (d) `~/.local/bin` kısa komutları: her biri var mı, hangi depoyu
+    gösteriyor; doğru yer bu deponun asıl klonudur (worktree'de çalışılırken de kısa komutlar asıl klonu gösterir);
+    bir worktree'yi ya da başka bir klasörü gösteriyorsa açık uyarı + düzeltme komutu (önce o kısayolları silen bir
+    satır, sonra asıl klonun `kur.sh`'ı); `~/.local/bin` PATH'te mi, aynı adlı başka bir program önde mi; (e)
+    `.venv-tez` var mı ve `tez/env/analiz-requirements.txt` + `requirements-lock.txt`'teki `==` sürümleri ile
+    `VERSIONS.md`'nin apt'ten gelen iki Python paketi (PyYAML 6.0.1, PyGObject 3.48.2) tutuyor mu; (f) **Gazebo oturum
+    kaydı** `~/.gz/sim/log`: boyu, oturum sayısı, en eski ve en yeni oturum, bir denemeyle paylaşılan (sert bağlı)
+    payı, diskte kalan yer.
+  - Satırlar Türkçe: `✓` (tamam), `uyarı`, `HATA`; uyarı ve hatanın altında "ne yapılmalı" ve komut (Ahmet'e verilen
+    komutların kuralıyla: tek iş, `~`, ≤ ~80 karakter). Sonda sayılar. Çıkış kodu: HATA varsa 1, yoksa 0.
+  - Gazebo oturum kaydı eşikleri: 2 GB'ı geçerse uyarı (uçuşta ~19 MB/sim-dk: ~1 sa 45 dk uçuş); diskte 10 GB'tan az
+    yer kalırsa uyarı. Denetim kaydı SİLMEZ, silmek kullanıcının kararıdır; uyarı neyin güvenle silinebileceğini
+    söyler: `sim_kayit`'in denemeleri oturumun kaydını kendi klasörüne sert bağla aldığı için (`gazebo/state.tlog`)
+    oturum klasörünü silmek denemeyi bozmaz (yer de açmaz).
+  - **Kaydın yalnız `sim_kayit` sırasında açılması** (O5'in öbür yarısı) araştırılır, uygulanmaz; seçenekler ve öneri
+    `tasks.md` Adım 54'te. Dünya dosyasındaki "about 3.5 MB a minute" yorumu ölçülen sayıyla düzeltilir.
+- **Rota: yürünen satır canlı.** Eklenti (`InsanHareket`), SİM kutularının durum mesajına (gereksinim 13) **Rota
+  slotunun mesajını** ekler: konu `/auto_follow/sim_durum`, `program` `InsanHareket`, `slot` `rota` (şema
+  "Varsayımlar"da). Duvar saatiyle 0,5 sn'de bir (sim duraklatılmışken de) ve yürünen satır, bölüm ya da durum
+  değişince hemen. İçinde: rota, dosyanın tam yolu, bölüm, yüzde, başına gidiyor mu, **yürünen satırın numarası ve
+  metni** (dosyada yazıldığı gibi, notuyla), insanı ne yönetiyor (rota / klavye), son rota isteği ve hatası (bugün
+  hata yalnız Gazebo'nun terminalinde).
+  - Karar: ayrı mesaj, `/model/insan/bolum` değişmez. Gerekçe: `bolum`'u boşluğa göre bölen üç okuyucu var
+    (`gercek_degerler.py`, `kayit.py`, arayüz); bir kelime eklemek onları bozardı (`kayit.py` başka bir dalda
+    değişiyor). Durum konusu zaten arayüzün okuduğu, `slot`'a göre ayıran tek konu: Rota da öbür SİM kutuları gibi olur,
+    arayüz yeni bir konuya abone olmaz (gereksinim 13: "yeni bir SİM kutusu yeni konu istemez"). `bolum` saniyede bir
+    kalır (kayıt onu yazar).
+- **Kendi rota dosyası.** Rota dosyası depodan (`tez/sim/models/insan/rotalar/`), kullanıcının klasöründen
+  (**`~/auto_follow_rotalar/<ad>.txt`**, depo dışı; A4'teki `~/auto_follow_bloklar/` gibi) ya da tam yoluyla
+  (`/.../<ad>.txt`, `~/...`) verilir. `sim_rota` ve eklenti aynı sırayla bulur: tam yol → o dosya; ad → önce depo,
+  sonra `~/auto_follow_rotalar/`.
+  - Ad çakışması kararı: **depodaki önce gelir ve kendi dosyanın adı depodaki bir rotanın adı olamaz** (`sim_rota`
+    ve eklenti reddeder, nedenini söyler: "yeniden adlandır"). Gerekçe: denemeler rotayı adıyla kaydeder (`bolum`,
+    `gercek_degerler.csv`'nin `route`'u, `ozet`'in bölüm adları); aynı adlı başka bir dosya iki denemeyi aynı
+    rotada sanıp yanlış karşılaştırırdı. Depodaki rotalar herkeste aynıdır (yerel ayar yok kuralı).
+  - Rotanın adı (dosya adı, `.txt`'siz) ve yolu boşluk içermez (mesajlar boşlukla bölünür; HATA).
+  - `bolum`'da ve kayıtta rota adıyla (dosya adı) görünür; durum mesajında tam yolu ve `option: dosya`.
+- **Rota denetimi: `sim_rota --denetle <rota ya da dosya>`** (`tez/sim/rota.py`; sim gerekmez). Eklentinin okuma
+  kurallarıyla satır satır okur; Türkçe, satır numaralı: **HATA** (eklenti başlatmaz ya da anlamsız): okunamayan
+  satır (ne beklendiği), hız ≤ 0, dönüş hızı ≤ 0, bekleme < 0, hiç iş yok, bölüm adı tek kelime değil, nokta zeminin
+  dışında (500 m × 500 m), dosya yok, ad/yol boşluklu, depodakiyle aynı adlı kendi dosyası; **uyarı**: hız 6 m/s'nin
+  üstü (eklenti 6'ya kısar), nokta ayrıntılı zeminin dışında (120 m × 120 m, merkez 30, 18; dışı kaba zemin, yol
+  yok), aynı adlı iki bölüm (eklenti sonuncusundan başlar), işi olmayan bölüm, rota `git` ile başlamıyor (insan
+  nerede duruyorsa oradan yürür: denemeler aynı yolu yürümez). Sonda rotanın özeti: iş ve bölüm sayısı, uzunluk [m],
+  beklenen süre (hızlanmasız). `--json`: arayüz için aynı bilgi ve satırların listesi (numara, metin, iş, bölüm).
+  Çıkış kodu: HATA varsa 1.
+  - `sim_rota <rota> [bölüm]` göndermeden önce aynı denetimi yapar: HATA'da göndermez, uyarıları yazar ve gönderir.
+  - Eklenti aynı kuralla okur (C++, `RotaDosyasi.hpp`): okunamayan satırda numarası ve beklenen biçimle Gazebo'nun
+    terminaline ve durum mesajına yazar. Python ve C++ okuyucusu aynı satırları kabul eder (test, ikisine aynı
+    satırlar verilir).
+- **Katalog** `bloklar/rota.yaml`: `dosya` seçeneği yeni yerleriyle; canlı kısmı durum mesajından (`output`'un
+  alanları); metrik yok (Rota bir komut kaynağıdır, ground truth'a göre ölçülen bir şey üretmez; rotanın ne kadar iyi
+  yüründüğü `ozet`'in bölüm ölçümlerinde).
+- Testler önce: kurulum denetimi sahte HOME ve sahte depoyla (bağlar, worktree, başka klon, eski eklenti, sürümler,
+  Gazebo kaydı; gerçek HOME'a dokunmaz; denetimden önce ve sonra dosya ağacı aynı); rota denetimi (her kural, satır
+  numarası, JSON); eklentinin okuyucusu ve JSON'u g++ ile (`test_insan_boyu.py`'nin yolu); `sim_rota`'nın kendi dosya,
+  tam yol, çakışma; katalog ↔ kod.
 
 ## Kabul ölçütleri
 
@@ -688,6 +766,37 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   yok; yeniden isteniyor`), `ULog akışı istenemedi` (nedeni), `yol C: canlı akış yok` / `yol B: canlı akış yeniden
   var`, `ULog akışı durduruldu` (`LOGGING_STOP; PX4'ün ULog dosyasında ~0,2 s delik`), `istek: Follow Target`
   (cevabı). `ozet` deliği notun sayılarından değil, ULog'un kendisinden ölçer; olay yalnız nedenini söyler.
+- **Rota slotunun durum mesajı** (gereksinim 15; SİM kutularının durum mesajıyla aynı konu, zarf ve anahtarlar;
+  **H23** ile aynı yere taşınır). `program` `InsanHareket` (Gazebo eklentisi; kısa komut değil), `t_sim` sim saati,
+  `slot` `rota`. `option`: depodaki rotanın adı (`model_testi`, `takip_testi`), kendi dosyasında `dosya`, rota yokken
+  insanı klavye komutu (`cmd_vel` ya da `cmd_yon`) yönettiyse `klavye`, hiçbiri değilse `yok`. `name`: rota dosyasının
+  tam yolu (rota yokken `null`). `status`: `running` (rota yürünüyor ya da klavye), `warning` (son rota isteği
+  reddedildi; `reason` nedeni, bir sonraki isteğe kadar), `no_data` (rota yok; `reason` "rota yok"). `hz` ve `ms`
+  `null` (eklentinin kare başına çıktısı yok). `input {command}`: `rota` | `klavye` | `null`. `output`: `route` (ad),
+  `section` (ilk bölümden önce `null`), `percent` (tam sayı; başına giderken `null`), `approach` (bool), `line` (yürünen
+  satırın dosyadaki numarası, 1'den; başına giderken ve rota yokken `null`), `text` (o satır dosyada yazıldığı gibi,
+  notuyla; en çok 200 karakter), `job` (`git` | `don` | `bekle`), `request {data, result: started | error, reason}`
+  (son istek). `ayarlar {}`, `metrikler {"window_s": 30}`, `gercek` false. Örnek:
+  ```json
+  {"surum": 1, "program": "InsanHareket", "t_sim": 52.316, "slot": "rota", "option": "takip_testi",
+   "name": "/home/ahmet/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/models/insan/rotalar/takip_testi.txt",
+   "status": "running", "reason": null, "hz": null, "ms": null, "input": {"command": "rota"},
+   "output": {"route": "takip_testi", "section": "donus", "percent": 41, "approach": false, "line": 57,
+              "text": "git   44     30    1.6      # ...", "job": "git",
+              "request": {"data": "takip_testi donus", "result": "started", "reason": null}},
+   "ayarlar": {}, "metrikler": {"window_s": 30}, "gercek": false}
+  ```
+  Okuyan (arayüz) 2 sn mesaj gelmezse "bilgi yok" (sim kapalı ya da eski eklenti). Eklenti kapanırken `off`
+  yollamaz (dünya kapanıyor; Gazebo'nun mesajlaşması o an kapanabilir); arayüz bunu 2 sn kuralıyla görür.
+- **Kurulum denetiminin JSON'u** (`sim_kur --denetle --json`; arayüzün Yardım → Kurulum denetimi'si okur). Tek JSON
+  nesnesi: `surum` 1, `repo {path, branch, commit, worktree (bool), main}` (`main`: asıl klon; worktree değilse
+  `path`), `checks` (liste; her biri `group` (`px4` | `baglar` | `eklentiler` | `kisa_komutlar` | `python` |
+  `gazebo_kaydi`), `name`, `status` (`ok` | `warning` | `error`), `text` (Türkçe), `fix` (Türkçe açıklama ve komut
+  satırları, ya da boş liste), `details` (sayılar, yollar)), `counts {ok, warning, error}`. Komutlar Ahmet'e verilen
+  komutların kuralıyla yazılır (`~`'lu, tek iş).
+- **Rota denetiminin JSON'u** (`sim_rota --denetle <rota> --json`): `surum` 1, `route`, `file`, `own` (bool: depo
+  dışı), `ok` (HATA yok), `errors` ve `warnings` (her biri `{line, text}`; `line` dosyanın satırı ya da `null`),
+  `sections [{name, line}]`, `jobs [{line, text, job, section, ...sayılar}]`, `length_m`, `duration_s`.
 - **Yayın gecikmesi deneme başına ölçülmüyor.** Ölçmek için yayın karesini aynı anın Gazebo karesiyle eşlemek gerekir
   (k2'nin yöntemi: iki video, en benzer kare); kayıt sırasında Gazebo'nun 9 MB'lık karelerini almak simi yavaşlatır.
   Bu yüzden kart k2'nin aynı yayın yolundaki ölçümünü yazar ve kaynağını söyler (`saat.yayin_gecikmesi_kaynagi`).
@@ -815,7 +924,8 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 - TEZ_README'ye dizinleyici / syslog / uçuş kaydı maddesi; Hawkeye; claude-mem / graphify.
 - **H23**: blok kataloğunun ve durum mesajı sürüm 2'nin şeması nerede kesinleşir (m20 spec'inin eki mi, çatıda m03
   mü); m06'nın kataloğundaki üç ek (`row`, `params`, `swap` değerleri) o gün oraya yazılır (gereksinim 12).
-  SİM kutularının durum mesajı (`/auto_follow/sim_durum`, gereksinim 13) da aynı yere.
+  SİM kutularının durum mesajı (`/auto_follow/sim_durum`, gereksinim 13; Rota slotu ve kurulum ile rota denetiminin
+  JSON'u, gereksinim 15) da aynı yere.
 - Vision'ın profiline `sim_kayit`'in durum adresi (`127.0.0.1:5614`) eklensin mi (gereksinim 13; Vision'ın işi).
 - **H27**: simde airframe'in `.post`'unda tek ek MAVLink bağlantısı, sahibi PX4 köprüsü (gereksinim 14);
   köprünün portları (5613 durum, 5612 istek) öneri; mesajının şeması H23 ile aynı yere.

@@ -2448,3 +2448,25 @@ deneme 3 00:27–00:31 (52h: `sim_kayit`, AUTO FOLLOW `takip_testi`, Follow Targ
   PX4'ün `[logger]` STATUSTEXT'iyle hemen yeniden istemek kp'nin "en az 5 sn" koşulunu değiştirir (kp'ye / ana oturuma).
 - PX4 akışı kendisi yeniden başlatınca deliğin ~1,7 sn'si boyunca kutular `running` kalıyor (son değerler).
 - Arayüz (m20, ar2) Takip modu ve Dron kartlarını bu mesajdan okuyacak (rapor §7).
+
+## Adım 54 — Öbür kapalı kutular: Kurulum denetimi ve Rota (29.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §6, §3, A4; rv'nin O5'i)
+- Tasarım §6'nın m06'da kalan iki kapalı kutusu: `kur.sh` (neyi bağladığı, kısa komutların hangi klasörü gösterdiği;
+  27.11'de kısa komutlar bir worktree'yi gösteriyordu) ve rota (yürünen satır görünmüyor; kendi rota dosyası yalnız
+  depoya konarak kullanılabiliyor). rv'nin O5'i: dünyadaki `LogRecord` her simde `~/.gz/sim/log`'a sınırsız yazıyor
+  (uçuşta ~19 MB/sim-dk), kimse görmüyor; dünyadaki yorum 3,5 MB/dk diyor.
+
+**Plan** (gereksinim 15; yerel dal `deney/m06-kapali-kutular`, `842159e805`'in (Adım 52) üstünde; her harf bir commit,
+testler önce; Kamera yayını ve rv'nin öbür bulguları Adım 53'te, ayrı dalda)
+- 54a: spec (gereksinim 15; Varsayımlar: Rota slotunun mesajı, iki denetimin JSON'u) ve bu plan.
+- 54b: `kurulum_denetimi.py` + `kur.sh --denetle` (`sim_kur --denetle`): PX4 derlemesi, bağlar, eklentiler, kısa
+  komutlar, `.venv-tez` sürümleri, Gazebo oturum kaydı; hiçbir şey değiştirmez; testler (sahte HOME, sahte depo).
+- 54c: eklenti: rota dosyasının okunması `RotaDosyasi.hpp`'ye (satır numarası ve metni, kendi dosyası, tam yol, ad
+  çakışması, Rota slotunun JSON'u); `InsanHareket` Rota slotunu `/auto_follow/sim_durum`'a yayınlar; g++ testleri.
+- 54d: `rota.py` + `sim_rota`: kendi rota dosyası, tam yol, `--denetle` (HATA / uyarı, satır numaralı, `--json`),
+  göndermeden önce denetim; testler (Python ↔ C++ okuyucu aynı satırları kabul eder).
+- 54e: katalog `bloklar/rota.yaml`; `duz_alan.sdf`'in kayıt yorumu ölçülen sayıyla.
+- 54f: kısa headless sim denemesi (kendi rota dosyasıyla `sim_rota`, Rota slotunun Hz'i ve satırın doğruluğu, sahte
+  HOME'la `kur.sh` + bozulmuş bağla denetim, Gazebo kaydının dronsuz boyu, `LogRecord`'u çalışırken ekleme denemesi);
+  bu bölümün "Ne görüldü"sü, Kabul ölçütleri, TEZ_README.
