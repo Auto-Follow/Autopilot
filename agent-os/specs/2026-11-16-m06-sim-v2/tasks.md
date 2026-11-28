@@ -2478,7 +2478,104 @@ düzeltme; birbirine bağlı olmayanlar ayrı commit)
 | D9 (şüphe) ULog'un ilk komutu | gerçek ULog'la doğrulandı (aşağıda); kural "damgası ULog'un başından önce" | başından 0,5 sn sonraki komut olay |
 | Kamera yayını (tasarım §6) | kayıt kartında ve Kayıt kutusunun durumunda ölçülen gecikme, kodlama, kopya kare için dürüst bilgi | kart ve durum |
 
-kb (Adım 52) bitince onun `6864572954`'ten sonraki commit'leri bu dala `cherry-pick` ile alınır.
+kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu dala `cherry-pick` ile alındı (29.11
+00:51; `tasks.md` çakıştı: Adım 52'nin sonu ve bu adım ikisi de kaldı).
+
+**Ne yapıldı** (her harf bir commit; her bulgunun testi önce yazıldı ve eski kodda kaldı, çıktıları
+`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/kanit_rd/ciktilar/*_eski_kod.txt`)
+- 53a: bu plan, spec'te değişen metinler.
+- 53b **Y1**: `karsilastir` yan yana videoyu sim saatiyle kurar (`picture_times`, `side_by_side_plan`): her çıktı karesi
+  1/30 sim-sn, her denemeden görüntüsü (`t_sim` − kartın yayın gecikmesi) o andan geç olmayan en yeni kare; iki video
+  aynı andan başlar (en çok 5 s önce); videolar ffmpeg'le bir kez çözülür, kareleri Python seçer, ffmpeg kodlar.
+  Test: karelerinde kendi numarası yazılı iki video (biri 30 kare/sim-sn, öbürü RTF 0,9'da 30 kare/duvar-sn ve 60 ms
+  gecikmeli, üç aynı `t_sim`'li kare): çıktının her karesi kuralın verdiği kare (eski kod ilk kareden başlayarak başka
+  kareler gösterdi). 53r: etiketin saniyesi bir milisaniye eksik kalmasın (gerçek karşılaştırmada "t_rota 1 s" yazan
+  t_rota 2,0 karesi).
+- 53c (ana oturumun isteği, kök neden): `kamera_kaydi` saati bayatken (son saat mesajı 20 ms'den eski) karenin sim
+  saatini duvar saatiyle ve son 2 sn'nin RTF'siyle ileri taşır (`ArrivalClock`, en çok 0,25 sn, geri gitmez); taze saatte
+  sütun aynı kalır (60 ms'lik gecikme geçerli). 4 test.
+- 53d **O2**: kare ↔ ground truth eşleşmesi tek kural `sim_ortak.place_index` (bisect): `places_of_frame` ve `ozet`
+  (`truth_rows`, `paired_truth`) onu kullanır; `FRAME_MATCH_S` = en çok bir poz aralığı (20 ms) önce. Test: dönen yön
+  (60°/s), kayan kutu, 4 ms adımlı kareler: ground truth preset'i 0° ve IoU 1 (eski kod 1,2°).
+- 53e **O3**: `sim_kayit`'in ekranı `Screen`: terminale (yazamayınca ya da SIGHUP gelince bırakır) ve her zaman
+  `terminal/sim_kayit.txt`'ye; kapanış `close_recording()`: her adım ayrı (biri hata verirse uyarı, öbürleri sürer),
+  önce kaydedici; döngünün hatası da kaydı aynı yoldan bitirir. 2 test.
+- 53f **O1**: geç yeniden başlatma yeni ULog'u `log_file_seen` yapar, eskisi `earlier_logs`'a; MB ikisinin toplamı; yol
+  değişince "büyüdü" sayılır. Test (rv'nin b1'i): uyarı yok, MB iki ULog'un; yeni ULog durunca uyarı yine gelir.
+- 53g **O4**: çıktı klasörü deneme klasörlerinin adlarından (`<klasör1>__<klasör2>`, çok uzunsa tarih-saat + sha1);
+  karşılaştırmanın kendi dosyaları önce silinir; rapor yalnız bu koşunun karesini gösterir. Test (rv'nin b5'i).
+- 53h **D1**: `--video` argparse `choices` (katalogla aynı): çıkış 2, klasör açılmaz, PX4'e dokunulmaz.
+- 53i **D2**: sinyal işleyicileri argümanlardan hemen sonra; saat beklenirken Ctrl+C klasörü siler; `restart_logger`
+  durdurduktan sonra kesilse de yeniden başlatır. 2 test.
+- 53j **D3**: `BlockWatch` blok programlarını 2 sn'de bir ve sonda arar (`calisti_sim_s`); `SimStates` kutunun ilk
+  duyulduğu ve "off" dediği sim anını tutar: slotta "deneme sırasında kapandı / başladı" notu; `karsilastir` bunları
+  ayar saymaz.
+- 53k **D4**: `msg_hz`'in süresi mesajların ilk ve sonundan (eski: 26,99, yeni: 30).
+- 53l **D5**: "AF_LOS gecikmesi (`yas_ms`)"; ekrandaki yazılarda "yaş" arayan test.
+- 53m **D6**: başka klonun yolu `tmp_path`'ten.
+- 53n **D8**: `file_list(..., skip=("gazebo",))`: oturum kaydı sha256 için okunmaz.
+- 53o **D9** (şüphe → doğrulandı): 7 gerçek ULog'da `vehicle_command`'ın ilk satırı başlangıçtan 0,3–40 sn önce, damgası
+  değişmeden; kural "damgası ULog'un başından önce" (kuyruktaki ikinci eski satır da). 7 ULog'da olaylar aynı kaldı.
+- 53p **D7**: TEZ_README'nin sorun giderme satırı `sim_kayit`'in gerçekte gösterdiğini yazar.
+- 53q **Kamera yayını** (tasarım §6, yalnız bilgi; GstCameraSystem'e dokunulmadı): Kayıt durumunda `output.stream`
+  (`delay_ms`, `frames`, `gazebo_frames` (camera_info'dan), `copies`: yayinda `null`), metrik `missing_frames`;
+  kartın `kayitlar.video`'su `kodlama` (ffprobe), `kopya_kare` `null` + `kopya_notu`, `gazebo_karesi`, `eksik_kare`;
+  `ozet` "kopya kare yok (ölçülmez)" der, "%0" demez; `kayit.yaml` kodlamayı, gecikmeyi, kopyaları anlatır; 2 KB'yi
+  aşan durum mesajı ilk uyarıyla gider (kayıt durmaz). 53s: kare sayımı her 2 sn'de dosyanın yalnız yeni satırlarını
+  okur (53q bütün dosyayı ayrıştırıyordu: bir saatte 108 000 satır).
+- 53t (ana oturumun ek işi; ar2'nin gerçek simdeki bulgusu: Follow Target uçarken köprünün `output.follow_target`'ı
+  boş): kaydedici isteğe bağlı konuyu yalnız başlarken alır, akışın `LOGGING_START`'ı listeyi tazelemez. Köprü,
+  Follow Target'ta, tahminci ve durum akışın başlığında yokken ve kayıt sürmüyorken (`aktif` yok) bu konular
+  görünür görünmez kaydediciyi bir kez yeniden başlatır: `sim_kayit`'ın yolu tek işlev oldu
+  (`kayit.restart_if_appeared`), köprü onu `logger on`'suz çağırır (SDLOG_MODE neyse o). `logger_topics.txt`
+  seçilmedi (bütün varsayılan listeyi değiştirir). 3 test: kayıt yokken bir kez, `sim_kayit` sürerken hiç, Follow
+  Target dışında hiç.
+
+**Benim tespitlerim ve kararlar**
+- rv'nin Y1 mekanizması yanlış, bulgu doğru: GstCameraSystem'in `videorate`'i drop-only (en çok 30 kare/duvar-sn) ve
+  döngü her Gazebo karesini bir kez iter: yayın duvar saatinde 30 kare değil, Gazebo'nun kare hızında (ölçüm: bi, ft_*,
+  Y1, Y2'de 30,30 kare/sim-sn; RTF 0,925'te 30,29). Hata yine var: video n/30 sn, kareler 30,3/sim-sn (200 sn'de ~2 sn),
+  kayıp kareler ve videosu rotadan 5 sn'den az önce başlayan deneme. Düzeltme her durumda CSV'nin `t_sim`'i.
+- Yayında kopya kare yok: bi'nin 3662 karesi çözüldü (ffmpeg framemd5, 47,6 sn, %219 çekirdek), iki aynı kare yok;
+  ko'nun bulduğu aynı `t_sim`'li 10–12. kareler üç farklı resim: kaydın sim saati ~90 ms bayattı (her yayin kaydının
+  ilk saniyesinde bir kez, yükte bir kez daha). Kök düzeltme 53c; eski kayıtlarda yan yana video aynı `t_sim`'li
+  karelerden sonuncusunu gösterir (≤ 0,1 sn duraklama, test).
+- O2'nin bedeli: gerçek bir modelin karesi `t_kare` anının resmidir, eşlendiği satır en çok 16 ms eski. 9 gerçek Vision
+  koşusunda (p1, vz) yön farkı %95 +0,01–0,07°, IoU ortanca −0,004; ground truth preset'i ise tam 0. Kural spec'in
+  (gereksinim 12) ve "kusursuz sınaması"nın kuralı; iki tarafı da `t_kare`'ye ara değerlemek ayrı iş (Açık).
+- O3'te rv'nin "SIGHUP'ta çıktıyı dosyaya yönlendir" önerisi genişletildi: çıktı baştan beri dosyaya da gider
+  (terminal kapanmasa da kayıt kendi günlüğünü tutar).
+- O4'te klasör adı "aynı ad varsa _2" yerine klasör adlarından: aynı iki deneme her zaman aynı klasöre gider (yeniden
+  karşılaştırma eskisinin yerine yazar), farklı iki çift asla.
+
+**Ne görüldü** (kanıtlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/kanit_rd/`; rapor
+`inceleme_2811/duzeltme_rapor.md`)
+- rv'nin betikleri yeni kodla: b1 uyarı yok, MB 0,0051 → 0,0901; b2 (rv'nin modeli RTF 0,9) etiket farkı −20 sn → −0,02
+  sn; b3 yön farkı 1,2° → 0°; b4 en uzun adla durum 1966 bayt (sınır 2048); b5 iki klasör, eski kare yok; b6 `Screen`'le
+  kapanış sürüyor, satırlar dosyada.
+- Gerçek kayıtlar: k2'nin ft_yavas/ft_hizli'si yan yana (rota boyunca 4905 kare): etiketle görüntünün anı arası eski en
+  çok 1,02 / 1,22 sn, yeni 0,06 / 0,10 sn; iki yarı arası eski 0,70, yeni 0,09 sn. Gerçek karşılaştırma (iki 2304×1296
+  4:4:4 video, 173 sn) 55,6 sn'de (`nice -n 19`, %931 çekirdek, 343 MB). bi'nin `ozet`'i: yalnız kamera alanları
+  değişti (Vision kaydı yok). O2 9 gerçek Vision koşusunda: yön farkı %95 +0,01–0,07°, IoU −0,002–0,008.
+- Sim denemesi (yalıtılmış, penceresiz: `GZ_PARTITION=claude_rd`, PX4 örnek 23; 29.11 01:14–01:22; iki Follow Target
+  kaydı, `sim_konum_paylas` + `sim_kutu_paylas` + `sim_kayit --video yayin`, `takip_testi`; ikincisi Gazebo'nun
+  `set_physics`'iyle RTF 0,92):
+  - Kayıt kutusu: geç yeniden başlatmadan (Follow Target'tan 1 sn sonra, `px4_2.ulg`) sonra "ULog büyümüyor" uyarısı
+    yok (382 + 438 mesajda yalnız "sim yavaş", 19 / 20); `px4.ulg` MB küçülmeden 0,19 → 57,8 / 62,4.
+  - Yayın: Gazebo'nun karesi = videonun karesi (eksik 0 / 1); kare/sim-sn 30,31 / 30,30, kare/duvar-sn 29,72 / 27,79
+    (RTF 0,981 / 0,917): yayın Gazebo'nun kare hızında, duvar saatinde değil. Kaydın başındaki aynı `t_sim`'li kareler
+    yok (53c; rd_a'da ortada tek bir 2'li). Kartta kodlama "h264 High 4:4:4 Predictive, yuv444p, 2304×1296".
+  - D3: rd_b'de 60. sn'de durdurulan `sim_kutu_paylas`: slotta "deneme sırasında kapandı (sim 310,3 s)", programın
+    `calisti_sim_s`'i [242,6, 309,9].
+  - Y1, iki RTF yan yana (rota boyunca 4917 kare): etiket hatası eski 1,69 / 1,68 sn, yeni 0,06 / 0,05 sn; iki yarının
+    anı arası eski 0,08 sn (ikisi de aynı %1 kayıyor), yeni 0,06 sn.
+- Testler 436 (Adım 53: +24), 2'si atlanır (Kurt'un dosyaları yok); `ruff check`, `ruff format --check`,
+  `shellcheck`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz.
+
+**Açık**
+- O2: ground truth'u `t_kare`'ye ara değerlemek (preset'te ve `ozet`'te birlikte); bugünkü taban ≤ 16 ms.
+- Tasarım PDF'inin §5.5'i "karenin zamanına en yakın satır" diyor; kural artık "geç olmayan en yeni" (PDF güncellenecek).
+- O5 (Gazebo oturum kaydı) k6'da, Adım 54.
 
 ## Adım 54 — Öbür kapalı kutular: Kurulum denetimi ve Rota (29.11.2026)
 
