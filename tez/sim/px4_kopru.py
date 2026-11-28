@@ -144,6 +144,8 @@ FOLLOW_TARGET, HOLD = 19, 4  # nav_states (dk.NAV_STATES)
 ARMED = 2  # vehicle_status.arming_state
 HALF = 0.5  # share of the person in the picture that counts as "in view" (ozet.HALF, sim_yon_paylas)
 MATCH_S = 0.1  # [s] a value of another topic is used for an instant if it is this near to it
+POSES_PER_S = 10  # Gazebo's pose/info (every link of the world) taken this often: its Python callback cost ~2.4 %
+# of a core at the physics rate (29.11); the range error needs one pose MATCH_S near each sample of Kurt's topic
 
 # PX4's custom mode in a HEARTBEAT (main, sub) -> nav_state (px4_custom_mode.h), for path C (no vehicle_status)
 HEARTBEAT_MODES = {
@@ -1007,12 +1009,14 @@ def main() -> int:
     try:
         from gz.msgs10.float_v_pb2 import Float_V
         from gz.msgs10.pose_v_pb2 import Pose_V
-        from gz.transport13 import Node
+        from gz.transport13 import Node, SubscribeOptions
 
         truth = Truth(bridge.live, arguments.dron, arguments.insan)
         node = Node()
         node.subscribe(Float_V, "/model/insan/kutu", truth.on_box)
-        node.subscribe(Pose_V, pose_topic(arguments.dunya), truth.on_poses)
+        few = SubscribeOptions()
+        few.msgs_per_sec = POSES_PER_S
+        node.subscribe(Pose_V, pose_topic(arguments.dunya), truth.on_poses, few)
     except ImportError as error:
         say(f"NOT: Gazebo'nun Python modülleri yok ({error}): ground truth'lu metrikler boş kalır")
     say(f"PX4 köprüsü: PX4 örnek {arguments.px4} (UDP {BRIDGE_PORT + arguments.px4} ← PX4 "

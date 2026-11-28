@@ -612,3 +612,18 @@ def test_a_speed_asked_more_than_a_second_ago_is_not_shown():
     px4.wait(1.0)  # no new chunk: 1.22 s old
     drone = px4.last("dron")
     assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None
+
+
+def test_ten_poses_a_second_are_enough_for_the_range_error():
+    """Gazebo's pose/info (every link of the world) is taken ten times a second (POSES_PER_S; its Python callback was
+    the bridge's second costliest work, 29.11): each sample of Kurt's topic still finds a ground truth MATCH_S near."""
+    assert 0.5 / px4_kopru.POSES_PER_S <= px4_kopru.MATCH_S
+    live = Live({})
+    for i in range(50):
+        t = 100.0 + 0.02 * i
+        live.sample("auto_follow_status", af(t, 1, range_est=12.0), "ulog_akisi", 0)
+        live.sample("vehicle_status", {"timestamp": round(t * 1e6), "nav_state": 23, "arming_state": 2}, "u", 0)
+        if i % 5 == 0:  # 10 a second
+            live.truth_distance(t + 0.013, 11.0)
+    live.count_metrics(0.5)
+    assert live.metrics["takip_modu"]["range_err_m"] == pytest.approx(1.0)
