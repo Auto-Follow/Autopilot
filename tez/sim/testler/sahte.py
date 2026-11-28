@@ -11,6 +11,7 @@ time.
 import io
 import math
 import signal
+import struct
 import time
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
@@ -323,3 +324,140 @@ class SahteSim:
         if self.now >= self.end and not self.interrupted:
             self.interrupted = True
             self.handlers.get(signal.SIGINT, signal.default_int_handler)(signal.SIGINT, None)
+
+
+# --- A stand-in for PX4's live ULog (the PX4 bridge, px4_kopru.py / ulog_akisi.py) ----------------------------------
+# PX4's logger writes the messages of the ULog format; the MAVLink side cuts them into chunks of 249 bytes and tells
+# in each where its first message begins (255: none begins in it). The header goes in chunks PX4 waits an
+# acknowledgement for (LOGGING_DATA_ACKED), the data in plain ones (LOGGING_DATA).
+
+CHUNK_DATA = 249  # [bytes] the data of one LOGGING_DATA
+ULOG_MAGIC = b"ULog\x01\x12\x35"
+# The fields of Kurt's auto_follow_status (msg/AutoFollowStatus.msg of his branch, m15) as the ULog's format message
+# would list them: only names and types matter to the bridge; the order here is the msg file's, PX4's would differ.
+AUTO_FOLLOW_FIELDS = [
+    ("uint64_t", "timestamp"), ("uint8_t", "mode_nav_state"), ("bool", "mode_active"), ("uint8_t", "state"),
+    ("uint64_t", "los_timestamp"), ("float[3]", "los_frd"), ("float", "los_age"), ("uint32_t", "los_seq"),
+    ("bool", "los_target"), ("uint8_t", "check_result"), ("uint32_t", "accept_count"),
+    ("uint32_t", "reject_name_count"), ("uint32_t", "reject_nonfinite_count"), ("uint32_t", "reject_norm_count"),
+    ("uint32_t", "reject_seq_count"), ("uint32_t", "reject_age_count"), ("uint32_t", "reject_position_count"),
+    ("uint32_t", "reject_depression_count"), ("uint32_t", "reject_range_count"), ("uint32_t", "no_target_count"),
+    ("float", "latency"), ("float[3]", "los_ned"), ("float", "depression"), ("float", "height_diff"),
+    ("float", "range_meas"), ("float[2]", "target_meas_ned"), ("float[2]", "target_est_ned"),
+    ("float[2]", "target_vel_ned"), ("bool", "filter_updated"), ("float", "range_est"), ("float", "range_desired"),
+    ("float[2]", "vel_cmd_law"), ("float[2]", "vel_cmd"), ("float", "yaw_cmd"), ("bool", "yaw_frozen"),
+    ("float", "alt_hold_z"), ("float", "time_since_valid"), ("float", "lost_time"), ("uint8_t", "hold_request_count"),
+    ("uint8_t[5]", "_padding0"),
+]  # fmt: skip
+# A few of PX4's own topics, only the fields the bridge reads and some around them
+PX4_FIELDS = {
+    "vehicle_attitude": [("uint64_t", "timestamp"), ("uint64_t", "timestamp_sample"), ("float[4]", "q"),
+                         ("float[4]", "delta_q_reset"), ("uint8_t", "quat_reset_counter"), ("uint8_t[7]", "_padding0")],
+    "vehicle_angular_velocity": [("uint64_t", "timestamp"), ("uint64_t", "timestamp_sample"), ("float[3]", "xyz"),
+                                 ("float[3]", "xyz_derivative")],
+    "vehicle_local_position": [("uint64_t", "timestamp"), ("float", "x"), ("float", "y"), ("float", "z"),
+                               ("float", "vx"), ("float", "vy"), ("float", "vz"), ("bool", "xy_valid")],
+    "trajectory_setpoint": [("uint64_t", "timestamp"), ("float[3]", "position"), ("float[3]", "velocity"),
+                            ("float[3]", "acceleration"), ("float", "yaw")],
+    "vehicle_status": [("uint64_t", "timestamp"), ("uint8_t", "nav_state"), ("uint8_t", "arming_state"),
+                       ("char[10]", "name")],
+}  # fmt: skip
+STRUCT_CODES = {
+    "int8_t": "b", "uint8_t": "B", "int16_t": "h", "uint16_t": "H", "int32_t": "i", "uint32_t": "I",
+    "int64_t": "q", "uint64_t": "Q", "float": "f", "double": "d", "bool": "?", "char": "s",
+}  # fmt: skip
+
+
+def ulog_message(kind: str, body: bytes) -> bytes:
+    """One message of the ULog format: size, type, body."""
+    return struct.pack("<HB", len(body), ord(kind)) + body
+
+
+def ulog_format(name: str, fields: list[tuple[str, str]]) -> bytes:
+    return ulog_message("F", f"{name}:{''.join(f'{kind} {field};' for kind, field in fields)}".encode())
+
+
+def ulog_subscription(msg_id: int, name: str, multi_id: int = 0) -> bytes:
+    return ulog_message("A", struct.pack("<BH", multi_id, msg_id) + name.encode())
+
+
+def ulog_parameter(name: str, value: float) -> bytes:
+    """A parameter message: float if value is a float, else int32_t (as PX4 writes them)."""
+    kind, code = ("float", "<f") if isinstance(value, float) else ("int32_t", "<i")
+    key = f"{kind} {name}".encode()
+    return ulog_message("P", bytes([len(key)]) + key + struct.pack(code, value))
+
+
+def ulog_data(msg_id: int, fields: list[tuple[str, str]], values: dict) -> bytes:
+    """A data message of a topic of these fields; a field not in values is 0 (NaN for floats)."""
+    body = struct.pack("<H", msg_id)
+    for kind, name in fields:
+        base, count = kind[:-1].split("[") if kind.endswith("]") else (kind, "1")
+        count = int(count)
+        code = STRUCT_CODES[base]
+        value = values.get(name)
+        if base == "char":
+            body += struct.pack(f"{count}s", (value or "").encode())
+            continue
+        default = math.nan if base in ("float", "double") else 0
+        items = value if isinstance(value, list | tuple) else [default if value is None else value] * count
+        body += struct.pack(f"<{count}{code}", *items)
+    return ulog_message("D", body)
+
+
+class FakeUlog:
+    """The bytes of one stream, message by message, and the chunks PX4 would send them in."""
+
+    def __init__(self, start_us: int = 40_000_000) -> None:
+        self.start_us = start_us
+        self.messages: list[bytes] = []
+        self.header_messages = 0  # how many of the messages belong to the header (acked chunks)
+        self.ids: dict[str, tuple[int, list[tuple[str, str]]]] = {}
+
+    def topic(self, name: str, fields: list[tuple[str, str]] | None = None) -> "FakeUlog":
+        """Adds the format and the subscription of a topic (of AUTO_FOLLOW_FIELDS or PX4_FIELDS)."""
+        fields = fields or (AUTO_FOLLOW_FIELDS if name == "auto_follow_status" else PX4_FIELDS[name])
+        msg_id = len(self.ids)
+        self.ids[name] = (msg_id, fields)
+        self.messages += [ulog_format(name, fields), ulog_subscription(msg_id, name)]
+        return self
+
+    def header(self, **parameters: float) -> "FakeUlog":
+        """Ends the header: the parameters, then the flag-bits-like info message; what comes after is data."""
+        self.messages += [ulog_parameter(name, value) for name, value in parameters.items()]
+        self.messages.append(ulog_message("I", b"\x0bchar[3] ver" + b"1.0"))
+        self.header_messages = len(self.messages)
+        return self
+
+    def data(self, name: str, **values: object) -> "FakeUlog":
+        msg_id, fields = self.ids[name]
+        self.messages.append(ulog_data(msg_id, fields, values))
+        return self
+
+    def chunks(self, first_sequence: int = 0) -> list[tuple[bool, int, int, bytes]]:
+        """(acked, sequence, first_message_offset, data) of every chunk: the file header and the header messages in
+        acked chunks, the rest in plain ones; a chunk holds at most CHUNK_DATA bytes and does not mix the two."""
+        file_header = ULOG_MAGIC + b"\x01" + struct.pack("<Q", self.start_us)
+        parts = [(True, file_header + b"".join(self.messages[: self.header_messages]), True)]
+        parts.append((False, b"".join(self.messages[self.header_messages :]), False))
+        out = []
+        sequence = first_sequence
+        for acked, blob, has_file_header in parts:
+            starts, pos = set(), len(file_header) if has_file_header else 0
+            for message in self.messages[: self.header_messages] if acked else self.messages[self.header_messages :]:
+                starts.add(pos)
+                pos += len(message)
+            for begin in range(0, len(blob), CHUNK_DATA):
+                piece = blob[begin : begin + CHUNK_DATA]
+                inside = sorted(s - begin for s in starts if begin <= s < begin + len(piece))
+                offset = 0 if (has_file_header and begin == 0) else (inside[0] if inside else 255)
+                out.append((acked, sequence & 0xFFFF, offset, piece))
+                sequence += 1
+        return out
+
+
+def chunk_frame(mav: object, acked: bool, sequence: int, offset: int, data: bytes, target: int = 245) -> bytes:
+    """A chunk as PX4 sends it: a MAVLink 2 frame packed by pymavlink (which cuts the zeros at the end)."""
+    padded = list(data.ljust(CHUNK_DATA, b"\0"))
+    encode = mav.logging_data_acked_encode if acked else mav.logging_data_encode
+    return encode(target, 191, sequence, len(data), offset, padded).pack(mav)

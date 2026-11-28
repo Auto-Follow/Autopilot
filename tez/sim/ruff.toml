@@ -20,5 +20,6 @@ ignore = ["ANN401"]
 # tests import their stand-ins (testler/sahte.py) the same way
 known-first-party = [
     "deneme_klasoru", "gercek_degerler", "kamera_kaydi", "kamera_karesi", "karsilastir", "kayit", "konum_paylas",
-    "kutu_paylas", "ornek_deneme", "ozet", "sahte", "sim_ortak", "yon_paylas", "zemin_uret",
+    "kutu_paylas", "ornek_deneme", "ozet", "px4_kopru", "sahte", "sim_ortak", "ulog_akisi", "yon_paylas",
+    "zemin_uret",
 ]
