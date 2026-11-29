@@ -157,6 +157,25 @@ def test_a_path_is_that_file_but_not_one_with_the_name_of_a_route_of_the_reposit
             rota.locate(bad, home)
 
 
+
+def test_an_own_file_whose_full_path_has_a_space_is_refused(home, tmp_path, monkeypatch):
+    """r2's D2 (c4): an own file goes to the plugin by its full path, which the plugin splits at a space. Given by a
+    relative path from a folder with a space ("Yeni Klasör", Nautilus's name of a new folder), the check passed and
+    the plugin looked for another file. The full path is checked too; so is the own folder of a home with a space."""
+    folder = tmp_path / "Yeni Klasör"
+    folder.mkdir()
+    (folder / "x.txt").write_text("git 13 0 1.6\n")
+    monkeypatch.chdir(folder)
+    with pytest.raises(rota.RouteError, match=r"tam yolunda .*Yeni Klasör/x.txt.* ~/auto_follow_rotalar/ altına"):
+        rota.locate("./x.txt", home)
+    assert rota.main(["--denetle", "./x.txt"]) == 1
+    spaced = tmp_path / "ev 2"
+    (spaced / rota.OWN_FOLDER).mkdir(parents=True)
+    (spaced / rota.OWN_FOLDER / "benim.txt").write_text("git 13 0 1.6\n")
+    with pytest.raises(rota.RouteError, match="tam yolunda"):
+        rota.locate("benim", spaced)
+
+
 # --- The command ----------------------------------------------------------------------------------------------------
 
 

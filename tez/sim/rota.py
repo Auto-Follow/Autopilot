@@ -257,7 +257,9 @@ def route_name(asked: str) -> str:
 
 
 def locate(asked: str, home: Path | None = None) -> tuple[Path, str, bool]:
-    """(file, name, own) of a route asked for by name or path, found as the plugin finds it (FindRoute)."""
+    """(file, name, own) of a route asked for by name or path, found as the plugin finds it (FindRoute). An own file
+    goes to the plugin by its full path, so that path may not have what BAD_CHARACTERS names either (r2's D2: a
+    relative path from a folder with a space passed and the plugin looked for another file)."""
     name = route_name(asked)
     if BAD_CHARACTERS.search(asked):
         raise RouteError(f'"{asked}": rotanın adında ya da yolunda boşluk, tırnak ya da ters bölü olmasın '
@@ -270,13 +272,25 @@ def locate(asked: str, home: Path | None = None) -> tuple[Path, str, bool]:
         if ours.is_file() and path != ours.resolve():
             raise RouteError(f"depoda [{name}] adlı bir rota var; kendi dosyanın adını değiştir ([{path}]): denemeler "
                              "rotayı adıyla kaydeder, iki ayrı rota karışırdı")  # fmt: skip
+        if not ours.is_file():
+            sendable(path)
         return path, name, not ours.is_file()
     if ours.is_file():
         return ours, name, False
     own = own_folder(home) / f"{name}.txt"
     if own.is_file():
-        return own, name, True
+        return sendable(own), name, True
     raise RouteError(f'"{name}" adında bir rota yok.')
+
+
+def sendable(path: Path) -> Path:
+    """The full path of an own file, which the plugin gets in a message it splits at white space."""
+    if BAD_CHARACTERS.search(str(path)):
+        raise RouteError(
+            f"rota dosyasının tam yolunda [{path}] boşluk, tırnak ya da ters bölü var (eklenti mesajı boşlukta "
+            f"böler): dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koyup adıyla verin"
+        )
+    return path
 
 
 def listing(home: Path | None = None) -> list[str]:
