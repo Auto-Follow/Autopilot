@@ -417,12 +417,15 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
   koduna ve kilitli PX4 dosyalarına dokunulmaz. Gerçek uçuşta yok (telsiz ~5 KB/sn, akış ~300 KB/sn): orada tasarım
   §5.6'nın A + D'si (standart mesajlar canlı, ULog uçuştan sonra) değişmeden geçerli.
 - **Bağlantı (`.post`).** `tez/sim/airframes/22001_gz_x500_kamera_35.post` tek satır:
-  `mavlink start -u $((14560+px4_instance)) -r 4000000 -m minimal -o $((24560+px4_instance))`. PX4 `rcS` onu
+  `mavlink start -u $((15560+px4_instance)) -r 4000000 -m minimal -o $((24560+px4_instance))`. PX4 `rcS` onu
   `px4-rc.mavlink`'ten sonra, kaydediciden önce okur (`rcS:360-372`); adında nokta olan dosyayı airframe saymaz
   (`rcS:223`). `-r 4000000`: `LOGGING_START` en az 5000 B/sn ister (`mavlink_receiver.cpp:735`); `-m minimal`: kalp
   atışı, ATTITUDE 10/sn ve birkaç yavaş mesaj; `-f` yok (bu bağlantıdan başka bağlantıya iletme yok), `-x` (FTP) yok;
-  köprü kalp atışı yollamaz (yer istasyonu sayılmaz, K11). Portlar: PX4 14560 + örnek dinler, 24560 + örnek'e yollar
-  (QGC 14550, `sim_yon_paylas` 14540, yük 14030, GCS yereli 18570 ile çakışmaz). Bu bağlantının tek sahibi köprüdür:
+  köprü kalp atışı yollamaz (yer istasyonu sayılmaz, K11). Portlar: PX4 15560 + örnek dinler, 24560 + örnek'e yollar.
+  0–99 arası her örnek çiftinde ikisi de PX4'ün `px4-rc.mavlink`'teki bütün portlarından (GCS 18570, offboard 14580 /
+  14540 / 14549, yük 14280 / 14030, gimbal 13030 / 13280, SIH 19450 / 19410, hepsi + örnek) ve QGC'nin 14550'sinden
+  ayrı (test; Adım 56, r2'nin D7'si: eski 14560 + örnek, örnek 20 ve üstünde örnek − 20'nin offboard portuydu). Bu
+  bağlantının tek sahibi köprüdür:
   PX4 bir UDP bağlantısının karşı adresini ona ilk yazana bağlar (`mavlink_receiver.cpp:3203-3216`); arayüz MAVLink
   açmaz (H27).
 - **`kur.sh`** `.post`'u yalnız derlemenin airframe klasörüne bağlar (`build/px4_sitl_default/etc/init.d-posix/
@@ -444,7 +447,9 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
      arm'da açıldığından uçuşun ULog'una delik düşmez, kp M1). Akış sürerken 5 sim-sn parça gelmezse (kaydedici yeniden
      başladı: `sim_kayit`) yeniden istenir. Bir deneme tutmazsa (START ACCEPTED değil ya da 10 sim-sn içinde veri
      parçası yok) 10, 20, 40, 40 … sim-sn beklenir. PX4'ten 3 sn (duvar) hiç mesaj gelmezse (sim duraklatıldı ya da PX4
-     kapandı) deneme yapılmaz; PX4'ün saati geri giderse (PX4 yeniden açıldı) baştan. Süreler PX4'ün saatiyle (SITL'de
+     kapandı) deneme yapılmaz; PX4'ün saati geri giderse (PX4 yeniden açıldı) baştan, ve köprünün o PX4'ten bildiği
+     her şey silinir (son değerler, 30 sn'lik pencereler, metrikler, parametreler, son istek): eski PX4'ün bir değeri
+     yeni PX4'ünkü gibi gösterilmez, kutular akış gelene dek `no_data` (Adım 56, r2'nin Y1'i). Süreler PX4'ün saatiyle (SITL'de
      sim saati): yavaş ya da duraklatılmış sim yeniden istemeyi tetiklemez; kaydedicinin kendi beklemesi de bu saatle.
      Her akış başlangıcı ve durması sim saatiyle olay olarak yazılır (aşağıda). Kaydedici yeniden başlayınca PX4
      akışı kendiliğinden de yeniden başlatabiliyor: yeni kaydedici `vehicle_command`'daki son komutları (köprünün
@@ -492,7 +497,9 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
   her biri saniyede 10. Metrikler son 30 sim-sn, saniyede 2 hesaplanır; adları katalogdaki gibi
   (`takip_modu.yaml`, `dron.yaml`; test):
   - Takip modu: `in_view_share` (takip modu açıkken insanın en az yarısı görüntüde, %; ground truth:
-    `sim_kutu_paylas`'ın `/model/insan/kutu`'sundaki görünen pay), `lost_count` (TAKIP → KAYIP_BEKLE geçişi; g1'in
+    `sim_kutu_paylas`'ın `/model/insan/kutu`'sundaki görünen pay; boş kutu mesajı, yani insanın bir parçası kameranın
+    arkasında, "görüntüde değil" sayılır: `ozet` de o kareleri sayar, 41 gerçek koşunun 4185 böyle satırında görünen
+    pay hep < 0,5; Adım 56, r2'nin D4'ü), `lost_count` (TAKIP → KAYIP_BEKLE geçişi; g1'in
     "kayıp geçişi"), `lost_max_s`, `range_err_m` (TAKIP'te `range_est` − ground truth yatay uzaklığı, ortanca; ground
     truth Gazebo'nun `pose/info`'sundan, `gercek_degerler.csv`'nin `ground_distance`'ı gibi), `tilt_max_deg` (g1:
     gövdenin z ekseniyle düşey arasındaki açı), `rate_max_dps` (g1: `vehicle_angular_velocity`'nin büyüklüğü),
@@ -500,7 +507,10 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
   - Dron: `vel_err_median` (istenen ↔ ölçülen yatay hızın farkının büyüklüğü, ortanca), `tilt_max_deg`.
   Ground truth gelmiyorsa (sim_kutu_paylas kapalı) ground truth'lu metrikler `null`, `gercek` false. Kartın grafiği
   için Takip modu mesajı son mesajdan beri `auto_follow_status`'un her örneğini (saniyede 50) kısa diziler olarak
-  taşır: 0,06 sn'lik bir fren de görünür; arayüz son 10 sn'yi kendisi biriktirir.
+  taşır: 0,06 sn'lik bir fren de görünür; arayüz son 10 sn'yi kendisi biriktirir. Pencerelere iki saat yazar (akışın
+  örnek damgaları ve MAVLink'in `time_boot_ms`'i; ikincisi birkaç yüz ms önde): geri giden zaman sırasına konur,
+  pencereleri yalnız PX4'ün yeniden açılması siler (Adım 56, r2'nin D3'ü; önceden akış her dönüşte pencereyi
+  siliyordu).
 - **İstek kanalı:** UDP `127.0.0.1:5612` (`--istek-kapisi`): `{"request": "mode", "mode": "follow_target"}` →
   köprünün bağlantısından `MAV_CMD_DO_SET_MODE` (1, 4, 8); cevap isteği yollayan adrese, PX4'ün `COMMAND_ACK`'inden
   sonra (3 sn'de gelmezse `no_answer`). Yalnız Follow Target: AUTO FOLLOW ve Hold `px4-commander`'la kalır (m20 spec).
@@ -569,7 +579,10 @@ kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı
     ve eklenti reddeder, nedenini söyler: "yeniden adlandır"). Gerekçe: denemeler rotayı adıyla kaydeder (`bolum`,
     `gercek_degerler.csv`'nin `route`'u, `ozet`'in bölüm adları); aynı adlı başka bir dosya iki denemeyi aynı
     rotada sanıp yanlış karşılaştırırdı. Depodaki rotalar herkeste aynıdır (yerel ayar yok kuralı).
-  - Rotanın adı (dosya adı, `.txt`'siz) ve yolu boşluk içermez (mesajlar boşlukla bölünür; HATA).
+  - Rotanın adı (dosya adı, `.txt`'siz) ve yolu boşluk içermez (mesajlar boşlukla bölünür; HATA). Kendi dosyası
+    eklentiye tam yoluyla gittiği için denetim yazılanı da, eklentiye gidecek tam yolu da sınar: göreli bir yol
+    boşluklu bir klasörün içindeyse de HATA, "dosyayı ~/auto_follow_rotalar/ altına koyup adıyla verin" (Adım 56,
+    r2'nin D2'si).
   - `bolum`'da ve kayıtta rota adıyla (dosya adı) görünür; durum mesajında tam yolu ve `option: dosya`.
 - **Rota denetimi: `sim_rota --denetle <rota ya da dosya>`** (`tez/sim/rota.py`; sim gerekmez). Eklentinin okuma
   kurallarıyla satır satır okur; Türkçe, satır numaralı: **HATA** (eklenti başlatmaz ya da anlamsız): okunamayan
@@ -584,6 +597,17 @@ kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı
   - Eklenti aynı kuralla okur (C++, `RotaDosyasi.hpp`): okunamayan satırda numarası ve beklenen biçimle Gazebo'nun
     terminaline ve durum mesajına yazar. Python ve C++ okuyucusu aynı satırları kabul eder (test, ikisine aynı
     satırlar verilir).
+  - **İki okuyucunun ortak kuralı** (Adım 56, r2'nin D1'i: 16 kenar satırının 10'unda ayrı karar veriyorlardı).
+    (1) Dosya UTF-8'se öyle, değilse Latin-1 okunur (her bayt bir harf); baştaki UTF-8 BOM atlanır. (2) Satır yalnız
+    `\n`'de biter; hemen önündeki tek `\r` (Windows satır sonu) satır sonunun parçasıdır. Yalnız `\r` (eski Mac), NEL
+    (U+0085) ya da U+2028 satır bitirmez. (3) `#`'ten sonrası not (serbest yazı); önü komut kısmı. (4) Komut
+    kısmında kelimeler boşluk ve sekmeyle ayrılır; başka bir kontrol karakteri (U+0000–U+001F, U+007F–U+009F) ya da
+    görünmez boşluk (U+00A0, U+1680, U+2000–U+200F, U+2028–U+202F, U+205F–U+2064, U+3000, U+FEFF) varsa satır HATA,
+    nedeni karakterin kodu ve adıyla ("U+00A0 bölünmez boşluk; yerine boşluk ya da sekme yazın"): PDF'ten ya da
+    web'den kopyalanan ve AltGr+Boşluk'la yazılan bölünmez boşluk gözle görülmez. (5) Sayı yalnız ASCII rakamlı
+    ondalık (`[+-]?(rakamlar[.rakamlar] | .rakamlar)[e[+-]rakamlar]`), sonlu; sıfır olmayan ama double'da 0'a
+    yuvarlanan (1e-400) HATA. Ortak test dosyası `tez/sim/testler/rota_satirlari.json`: her durumun beklenen kararı,
+    satır numarası ve nedeni; iki okuyucuya da aynı baytlar verilir.
 - **Katalog** `bloklar/rota.yaml`: `dosya` seçeneği yeni yerleriyle; canlı kısmı durum mesajından (`output`'un
   alanları); metrik yok (Rota bir komut kaynağıdır, ground truth'a göre ölçülen bir şey üretmez; rotanın ne kadar iyi
   yüründüğü `ozet`'in bölüm ölçümlerinde).
@@ -758,8 +782,9 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   datagram bir slot, tek satır JSON (UTF-8, ≤ 8 KB, Vision zincirinin durumu gibi; NaN'lar `null`). Zarf ve gövde SİM kutularının mesajıyla aynı
   anahtarlar (`surum` 1, `program` `sim_px4_kopru`, `t_sim` = PX4'ün son bilinen saati [s] (SITL'de sim saati), `slot`,
   `option`, `name` `px4_kopru.py`, `status`, `reason`, `hz`, `ms` `null`, `input`, `output`, `ayarlar`, `metrikler`,
-  `gercek`). `status`: `running` (akış geliyor), `warning` (yol C ya da Kurt'un konusu yok), `no_data` (PX4 bekleniyor,
-  akış başlıyor), `stopped` (PX4 3 sn'dir susuyor), `off` (köprü kapanıyor). `hz`: slotun ana konusunun son 2 sn'de
+  `gercek`). `status`: `running` (akış geliyor), `warning` (yol C, ya da Kurt'un konusu yok ya da son örneği 1 sim-sn'den
+  eski: o zaman `input` ve `output.auto_follow` `null`, `reason` kaç sn'dir gelmediğini söyler; Adım 56), `no_data` (PX4 bekleniyor,
+  akış başlıyor; PX4 yeniden açılınca da), `stopped` (PX4 3 sn'dir susuyor), `off` (köprü kapanıyor). `hz`: slotun ana konusunun son 2 sn'de
   saniyedeki örneği (`auto_follow_status`, `vehicle_local_position`). `option`: o anki uçuş modu kataloğun seçeneği
   olarak (`auto_follow` = nav_state Kurt'un `mode_nav_state`'i ya da 23, `follow_target` = 19, `hold` = 4; başka bir
   modda `yok`, adı `output.mode`'da). `ayarlar`: o seçeneğin kartındaki PX4 parametrelerinin ULog'daki değerleri
@@ -785,7 +810,8 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
                  "tilt_max_deg": 14.2, "rate_max_dps": 88.0, "hold_count": 0}, "gercek": true}
   ```
   `output.follow_target` Follow Target'ın konuları akışta varken `{"target": {...}, "estimator": {...}, "status":
-  {...}}` (alanlar PX4'ün adlarıyla), yoksa `null`. `output.series`: son mesajdan beri gelen her `auto_follow_status`
+  {...}}` (alanlar PX4'ün adlarıyla; bir konu yalnız son örneği 1 sim-sn'den gençken: Follow Target'ın tahmincisi modla
+  durur, son örneği "geçerli" kalır), hiçbiri yoksa `null` (Adım 56, r2'nin O1'i). `output.series`: son mesajdan beri gelen her `auto_follow_status`
   örneğinin sim saati, istenen yatay hızı [m/s], o anın eğimi [°] ve durumu. Dron: `input {vel_sp [m/s, NED] | null}`
   (`trajectory_setpoint`; AUTO FOLLOW'da z `null`, son istek 1 sim-sn'den eskiyse bütünü `null`), `output {source,
   mode, nav_state, armed, vel [m/s, NED], speed_sp, speed, tilt_deg, rate_dps}`, metrikler `vel_err_median`, `tilt_max_deg`. Birimler: Kurt'un alanları onun birimleriyle (açılar
@@ -809,7 +835,9 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   `slot` `rota`. `option`: depodaki rotanın adı (`model_testi`, `takip_testi`), kendi dosyasında `dosya`, rota yokken
   insanı klavye komutu (`cmd_vel` ya da `cmd_yon`) yönettiyse `klavye`, hiçbiri değilse `yok`. `name`: rota dosyasının
   tam yolu (rota yokken `null`). `status`: `running` (rota yürünüyor ya da klavye), `warning` (son rota isteği
-  reddedildi; `reason` nedeni, bir sonraki isteğe kadar), `no_data` (rota yok; `reason` "rota yok"). `hz` ve `ms`
+  reddedildi, `reason` nedeni: insanı hiçbir şey yürütmüyorsa bir sonraki isteğe ya da klavye komutuna kadar; bir rota
+  ya da klavye sürüyorsa 10 sn (duvar saati), sonra kutu yine `running`; rota bitince, klavye komutunda ve başlayan
+  istekte kalkar; hata her durumda `output.request`'te kalır; Adım 56, r2'nin D5'i), `no_data` (rota yok; `reason` "rota yok"). `hz` ve `ms`
   `null` (eklentinin kare başına çıktısı yok). `input {command}`: `rota` | `klavye` | `null`. `output`: `route` (ad),
   `section` (ilk bölümden önce `null`), `percent` (tam sayı; başına giderken `null`), `approach` (bool), `line` (yürünen
   satırın dosyadaki numarası, 1'den; başına giderken ve rota yokken `null`), `text` (o satır dosyada yazıldığı gibi,

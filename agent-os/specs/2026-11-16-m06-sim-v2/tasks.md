@@ -2686,3 +2686,30 @@ gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapa
   kaydedici 42,1 sn'de Follow Target'ın konuları için yeniden başladı, akış 47,2 sn'de yeniden geldi; Takip modu
   kutusunun `output.follow_target`'ı 49,8 sn'den Hold'a kadar her tam mesajda dolu (`estimator` `valid` True, `stale`
   False). Kutunun durumu `warning`: bu derlemede `auto_follow_status` yok (Kurt'un modu yok), beklenen.
+
+## Adım 56 — r2'nin bağımsız incelemesinin bulguları (29.11.2026)
+
+**Neden.** r2 ajanı asıl daldaki Adım 52–54 kodunu (PX4 köprüsü, rv'nin bulgularının düzeltmeleri, kapalı kutular)
+bağımsız inceledi (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/rapor.md`, kanıt betikleri
+`betikler/c1–c6b`): 1 yüksek, 1 orta, 7 düşük kesin bulgu. Bu adım onları düzeltir. (Adım 55 fh'nin, ayrı dalda:
+`deney/m06-hiz-siniri`, yalnız airframe parametreleri.)
+
+**Plan** (yerel dal `deney/m06-r2-duzeltme`, asıl dalın ucu `57f0b318b4`'ün üstünde; her bulgu: önce eski kodda kalan
+test, sonra düzeltme; birbirine bağlı olmayanlar ayrı commit; arayüzün okuduğu mesajların biçimi (alan adları,
+`status` değerleri, `reason`) değişmez)
+
+| Bulgu | Düzeltme | Test |
+|---|---|---|
+| Y1 PX4 yeniden açılınca köprü eski PX4'ün değerlerini taze ve `running` gösteriyor | PX4'ün saati geri gidince köprünün o PX4'ten bildiği her şey silinir (son değerler, pencereler, metrikler, parametreler, son istek); tazelik iki yönlü (`0 ≤ t_sim − t ≤ 1 sim-sn`); Takip modu yalnız `auto_follow_status`'un son örneği 1 sim-sn'den gençken `running`, değilse `warning` + nedeni ve Kurt'un değerleri `null`. kp'nin dört koşulu (sıra, zaman, okuma, yol C) değişmez | r2'nin c2 / c2b senaryoları: Kurt'un modlu PX4 → modsuz PX4 (`warning`, `speed_sp` `null`, mod HEARTBEAT'ten); aynı ikili Hold'da ve disarmed (`speed_sp` `null`); yeniden başlamadan sonra STOP → ACCEPTED → START; akış susunca Takip modu `warning` |
+| O1 Follow Target bitince de onun değerleri gösteriliyor | her konu son örneği 1 sim-sn'den gençken gösterilir; hiçbiri değilse `output.follow_target` `null` | Follow Target → Hold: 2 sn sonra `null`; Follow Target sürerken dolu |
+| D3 akış dönünce metrik pencereleri siliniyor | köprünün pencereleri (iki saatten: akışın örnekleri ve MAVLink'in) geri giden zamanı sırasına koyar; silmek yalnız PX4 yeniden açılınca (Y1) | r2'nin c6b'si: 2 sn `vehicle_status`'suz, sonra HEARTBEAT'lerden eski damgalı örnek: pencere korunur ve sıralı |
+| D4 `in_view_share` kutusuz kareleri atlıyor | boş kutu mesajı (insanın bir parçası kameranın arkasında) "görüntüde değil" sayılır | takip modunda boş kutu mesajlarıyla pay düşer |
+| D1 `sim_rota --denetle` ile eklenti bazı satırlarda farklı karar veriyor | iki okuyucuda tek kural (gereksinim 15): satır yalnız `\n`'de biter (CRLF'nin `\r`'si satır sonunun parçası); dosya UTF-8 değilse Latin-1 okunur; komut kısmında (`#`'ten önce) boşluk ve sekme dışında görünmez ya da kontrol karakteri HATA, adıyla (ör. "U+00A0 bölünmez boşluk"); sayılar yalnız ASCII rakamla; sıfır olmayan ama 0'a yuvarlanan sayı (1e-400) HATA | ortak test dosyası `testler/rota_satirlari.json` (r2'nin 16 kenar satırı, Latin-1, sayı sınırları) iki okuyucuya da verilir: beklenen karar, satır numarası ve nedeni ikisinde de aynı |
+| D2 boşluklu klasörden göreli yolla verilen rota: denetim geçiyor, eklenti yolu bölüyor | denetim eklentiye gidecek tam yolu da sınar: boşluk, tırnak, ters bölü varsa HATA + ne yapılmalı | `tmp_path / "a b" / "x.txt"` göreli yolla: HATA, gönderilmez |
+| D5 reddedilen tek istekten sonra Rota kutusu `warning`'de kalıyor | ret, insanı hiçbir şey yürütmüyorsa bir sonraki isteğe ya da klavye komutuna kadar, bir rota ya da klavye sürüyorsa 10 sn `warning`; rota bitince, klavye komutunda ve başlayan istekte kalkar; hata `output.request`'te kalır. Karar `RotaDosyasi.hpp`'de (Gazebo'suz, g++ ile test edilir) | rota yürürken ret: 10 sn `warning`, sonra `running`; rota yokken ret: `warning`, süresiz; klavyeden ya da bitişten sonra uyarı yok |
+| D6 README yol C'nin nedenini yanlış anlatıyor | PX4 kaynağına göre: köprünün STOP'u başka programın ULog akışını keser; yol C, PX4 START'ı iki kez kabul etmeyince ya da 10 sn veri vermeyince | belge |
+| D7 `.post`'un portu 20 ve üstü örnekte başka örneğin offboard portuyla çakışıyor | PX4'ün dinlediği port 15560 + örnek: `px4-rc.mavlink`'in bütün portlarıyla 0–99 arası her örnekte ayrı; spec'teki söz düzeltilir | `test_komutlar.py`: 0–99 arası her örnek çiftinde `.post`'un iki portu `px4-rc.mavlink`'in portlarından ve birbirinden ayrı |
+
+Kanıt: r2'nin betikleri (c1–c6b) düzeltilmiş kodla yeniden; kısa headless sim: köprü açıkken PX4 kapatılıp açılır
+(kutular "veri yok"a düşer, yeni PX4'ün değerleriyle döner) ve Follow Target → Hold (`follow_target` `null`).
+Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md`.
