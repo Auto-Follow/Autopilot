@@ -668,6 +668,7 @@ class Bridge:
         self.mav.robust_parsing = True  # a message pymavlink does not know is skipped, not an error
         self.control = StreamControl()
         self.live = Live(card_parameters() if cards is None else cards)
+        self.nobody = Live(self.live.cards)  # never fed: the boxes while PX4 talks without its clock (clock_awaited)
         self.stream: ulog_akisi.Stream | None = None
         self.announced = False  # the start of this stream was told
         self.restarts_told = 0  # the stream's own restarts that were told (ulog_akisi.Stream.restarts)
@@ -694,6 +695,13 @@ class Bridge:
         PX4's values (rf's trial, 29.11)."""
         now = self.wall()
         return self.heard is not None and now - self.heard <= PX4_QUIET_S and now - self.clocked <= PX4_QUIET_S
+
+    def clock_awaited(self) -> bool:
+        """PX4 talks, but its clock has not come in the last PX4_QUIET_S: until it comes the bridge does not know
+        whose values it has (back: a PX4 started again; on: the same one). In rf's second trial PX4 #2's HEARTBEAT came
+        3.8 s before its first ATTITUDE; the boxes' output had PX4 #1's values (30.11)."""
+        now = self.wall()
+        return self.heard is not None and now - self.heard <= PX4_QUIET_S and now - self.clocked > PX4_QUIET_S
 
     def clock(self, t: float, boot: bool = False) -> None:
         """A time of PX4: it only goes on. boot: the time of ATTITUDE (time_boot_ms): if it went back more than a
@@ -872,7 +880,7 @@ class Bridge:
             reason = "PX4 bekleniyor: sim açık mı, airframe'in .post'u kurulu mu (kur.sh)?"
             return "no_data", reason, "no_data", reason
         if not self.alive():
-            if self.wall() - self.heard <= PX4_QUIET_S:  # it talks, its clock has not come (yet)
+            if self.clock_awaited():
                 reason = "PX4 konuşuyor, saati (ATTITUDE) bekleniyor: PX4 yeni açıldıysa değerler baştan gelecek"
                 return "no_data", reason, "no_data", reason
             reason = f"PX4'ten {PX4_QUIET_S:g} s'dir mesaj yok: sim duraklatıldı ya da PX4 kapandı"
@@ -913,8 +921,9 @@ class Bridge:
             # on the beat (ten a second), not ten a second plus the time of the work; after a pause, from now
             self.next_message = max(self.next_message + MESSAGE_PERIOD, now - MESSAGE_PERIOD)
             follow, follow_reason, drone, drone_reason = self.status()
-            for entry in (self.live.follow_entry(self.t, now, follow, follow_reason),
-                          self.live.drone_entry(self.t, now, drone, drone_reason)):  # fmt: skip
+            live = self.nobody if self.clock_awaited() else self.live  # values of no known PX4: none shown
+            for entry in (live.follow_entry(self.t, now, follow, follow_reason),
+                          live.drone_entry(self.t, now, drone, drone_reason)):  # fmt: skip
                 self.send_interface(status_text(entry, MESSAGE_LIMIT).encode("utf-8"))
                 self.sent[str(entry["slot"])] += 1
         if now >= self.next_line:

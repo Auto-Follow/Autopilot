@@ -383,6 +383,30 @@ def test_the_new_px4s_first_heartbeat_does_not_make_the_old_values_live():
     assert px4.last("dron")["status"] == "no_data" and px4.last("dron")["output"]["speed_sp"] is None
 
 
+def test_a_px4_without_its_clock_has_no_values_in_its_boxes_until_the_clock_tells_whose_they_are():
+    """rf's second trial (30.11): PX4 #2's HEARTBEAT came 3.8 s before its first ATTITUDE; the boxes were no_data, but
+    their output had PX4 #1's values (armed, the speed asked), which the interface shows greyed. Until PX4's clock
+    comes the bridge does not know whose they are: no values. A paused simulation (stopped) keeps its last values;
+    the same PX4 going on (its clock goes on) has them again."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    for _ in range(50):  # 5 s of real time: no message
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert px4.last("dron")["status"] == "stopped" and px4.last("dron")["output"]["speed_sp"] == 1.5
+    px4.send(px4.heartbeat())  # a HEARTBEAT (Hold, disarmed), no ATTITUDE yet
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert follow["status"] == drone["status"] == "no_data"
+    for slot in (follow, drone):
+        assert slot["output"]["mode"] is None and slot["output"]["armed"] is None, slot["output"]
+    assert drone["output"]["speed_sp"] is None and drone["input"]["vel_sp"] is None
+    assert follow["output"]["auto_follow"] is None and follow["input"] is None and follow["option"] == "yok"
+    px4.wait(0.1)  # the same PX4's ATTITUDE: its clock went on, its values are its own again
+    assert px4.last("dron")["output"]["armed"] is True and px4.last("dron")["output"]["speed_sp"] == 1.5
+
+
 def test_px4_started_again_of_the_same_build_has_no_speed_asked_before_it_asks_one():
     """r2's Y1 (c2b): the new PX4 has Kurt's module, is in Hold, disarmed, and publishes no trajectory_setpoint yet."""
     px4 = FakePx4()
