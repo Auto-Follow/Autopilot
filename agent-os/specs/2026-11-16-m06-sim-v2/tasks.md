@@ -2687,6 +2687,62 @@ gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapa
   kutusunun `output.follow_target`'ı 49,8 sn'den Hold'a kadar her tam mesajda dolu (`estimator` `valid` True, `stale`
   False). Kutunun durumu `warning`: bu derlemede `auto_follow_status` yok (Kurt'un modu yok), beklenen.
 
+## Adım 55 — Takipte hız ve eğim sınırları; kamera açısı (29–30.11.2026)
+
+**Neden** (Ahmet, 29.11 01:45 ve 02:20)
+- Ahmet köprüyü kendi simiyle denerken Follow Target'ı "dron hızı, anlık ivmelenmesi tehlikeli derecede hızlı" buldu.
+  ULog'u (`22_35_08.ulg`): yatay hız en çok 11,7 m/s, ivme 9,1 m/s², eğim 47°; parametreler PX4 varsayılanı
+  (`MPC_XY_VEL_MAX 12`, `MPC_TILTMAX_AIR 45`). g1'in bulgusu: Kurt'un modu kayıpta ivme sınırı olmadan frenliyor.
+- Ahmet 02:20: hangi kamera eğimi insanı takip için en iyi (35, 30, 40, 45)?
+
+**Plan** (yerel dal `deney/m06-hiz-siniri`, k6'nın ucu `f7dfc6b52b`'nin üstünde; fh ajanı)
+- Kaynaktan: iki modda hangi sınır gerçekten etkili. A/B: `takip_testi`, aynı `sim_konum_paylas` tohumu, her ayar en az
+  2 koşu, yalıtılmış headless sim. Seçilen değerler airframe'e (55a), spec ve bu not (55b, 55c). Açı: modelin yalnız
+  kamera eğimi değişmiş kopyalarıyla, seçilen sınırlarla; kalıcı açı değişikliği yok (yalnız öneri).
+
+**Ne yapıldı**
+- 55a airframe: `MPC_XY_VEL_MAX 5`, `MPC_TILTMAX_AIR 30`, `MPC_VEL_MANUAL 5` (gerekçeli yorumlarla).
+- 55b spec (gereksinim 7'nin airframe satırı, Kabul ölçütleri); 55c bu not.
+
+**Kaynak bulgusu** (PX4 v1.17.0, yalnız okundu)
+- Follow Target'ın görevi `FlightTask`'tan türer (yumuşatma yok); konum + hız + ivme isteği olduğu gibi
+  `mc_pos_control`'e gider. Kurt'un modu `trajectory_setpoint`'i kendisi yayımlar; kayıpta hız isteği bir adımda 0.
+- `PositionControl`'de yalnız iki sınır: hız isteği `MPC_XY_VEL_MAX` ile kırpılır, itkinin eğimi `MPC_TILTMAX_AIR` ile.
+  İvme sınırı yok. `MPC_ACC_HOR`, `MPC_ACC_HOR_MAX`, `MPC_JERK_AUTO` yalnız FlightTaskAuto / Manual / Orbit / Goto'da:
+  bu iki modda etkisiz.
+- Ahmet'in uçuşu: Follow Target'a istenen noktadan 41 m uzakta girilmiş; hız isteği 12,00'de, eğim isteği 45,00°'de
+  kırpık; gerçek eğim 47,0° (0,29 sn, tutum denetleyicisinin aşması).
+
+**Ne görüldü** (29.11 17:35 – 30.11 01:38; yalıtılmış, penceresiz sim, PX4 örneği 25, `GZ_PARTITION=claude_fh`; her
+koşu taze sim, RTF 0,998–1,000; betikler, ham sonuçlar ve rapor `~/Desktop/Follow/3_m06_Simulasyon/Deneme/hiz_siniri/`)
+- A/B (ayar başına 2 koşu): Follow Target 17 m'den girişte PX4 varsayılanıyla en çok 10,2 m/s, 8,5 m/s², 43,6°,
+  152°/s; 5 m/s + 30° ile 5,4 m/s, 5,4 m/s², 28,9°, 103°/s; insanın en az yarısı görüntüde %72,8 → %74,7, insana en
+  yakın 3,5 → 4,6 m. `MPC_ACC_HOR`/`_MAX`/`MPC_JERK_AUTO` değişince uçuş aynı (kaynak bulgusu ölçümle doğrulandı).
+  Kurt'un modu (`AF_VEL_MAX 5`) sınırlarla aynı uçuyor; 25° kayıp frenini yumuşatıyor ama insan drona koşarken iki
+  koşuda da kaybettirdi; `MC_ROLLRATE_MAX`/`MC_PITCHRATE_MAX` 90 fren açısal hızını %12–18 düşürdü. Kayıp freni
+  Kurt'un kodunda basamak (sözlü öneri raporda).
+- Kamera açısı (seçilen sınırlarla; Follow Target `FLW_TGT_DST` = 14,4 / 11,9 / 9,9 / 8,3 m, Kurt'un modu
+  `AF_TRK_ANG` = açı; Follow Target 2, Kurt'un modu 3 koşu):
+  - Follow Target (açı küçüldükçe insan görüntüde daha çok, dron insandan daha uzak): insanın en az yarısı
+    görüntüde 30° %80,9, 35° %74,4, 40° %71,4, 45° %67,0; insana en yakın (yerde) 8,1 / 5,1 / 3,1 / 1,4 m; insanın
+    görüntüdeki boyu (ortanca) 173 / 188 / 194 / 202 px. İki koşu arası fark ≤ 1 puan.
+  - Kurt'un modu (ground truth yön): Hold'a düşüş 30° 3/3 (üçü de slalomda), 35° 1/3, 40° 2/3 ("geri"de), 45° 3/3;
+    hepsi insan drona koşarken: dron yön değiştirirken burnunu kaldırıyor, insan görüntünün altından çıkıyor,
+    KAYIP_BEKLE'de dron duruyor, 1 sn sonra Hold (kök neden kayıp freni). Uzaklık hatası |%95| 35–40°'ta en küçük
+    (5,1–5,4 m); insan 159 / 173 / 183 / 185 px; insana en yakın, Hold'dan hemen önce 2,6 (35°), 2,8 (40°), 0,9 m (45°).
+  - Denetimler: kameranın eğimi her koşuda ground truth'tan 30,00 / 35,00 / 40,00 / 45,00°; Python tarafı açıyı
+    Gazebo'dan okuyor (kodda sabit değil). 30.11'deki Follow Target koşuları asıl derlemenin yeni ikilisiyle (PX4
+    kaynağı aynı, md5 git hash'i yüzünden farklı): aynı açıda eski ↔ yeni %74,9 ↔ %73,9.
+- Önerilen açı: 35° (bugünkü model, değişiklik yok), yedek 40°: Kurt'un modunda en az Hold (30° bu kodla
+  sistematik kötü), Follow Target'ta insana en az 5,1 m (40°: 3,1, 45°: 1,4), kadraj 30°'den sonra en iyisi. 3 koşuyla
+  35° ↔ 40° farkı anlamlı değil; eşitlikte bugünkü açı kalır (model, airframe, ölçümler, Vision'ın varsayımları).
+  Simde olmayanlar (gökyüzü/pozlama, rüzgârda sabit eğim, algılama modelinin bakış açısı) raporda söz olarak.
+
+**Açık**
+- Gerçek dron için hız/eğim önerisi (ilk uçuşlarda `MPC_XY_VEL_MAX` 3–4, `MPC_TILTMAX_AIR` 25–30; geofence) ve Kurt'un
+  freni: Hüseyin ve Kurt'un kararı (rapordaki mesaj taslakları).
+- Kalıcı bir kamera açısı seçeneği (`INSAN_BOYU` gibi) yalnız öneri; model 35°'te kalıyor.
+
 ## Adım 56 — r2'nin bağımsız incelemesinin bulguları (29.11.2026)
 
 **Neden.** r2 ajanı asıl daldaki Adım 52–54 kodunu (PX4 köprüsü, rv'nin bulgularının düzeltmeleri, kapalı kutular)
