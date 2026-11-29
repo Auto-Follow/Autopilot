@@ -41,8 +41,22 @@ DEFAULT_TURN = 90.0  # [deg/s] kRouteDefaultTurn: "don" without a rate
 # The ground of the world duz_alan (tez/sim/zemin_uret.py; the same test checks them): [m] west, south, east, north
 GROUND = (-250.0, -250.0, 250.0, 250.0)  # WHOLE x WHOLE around the origin: the whole ground; outside it, nothing
 DETAILED = (-30.0, -42.0, 90.0, 78.0)  # CENTRE (30, 18) +- SIZE / 2: the detailed ground with the path
-# A number as the C++ stream of the plugin reads one (">>" into a double): no "nan" or "inf", no "_", finite.
-NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+# A number as the plugin reads one (ParseNumber: the whole word, std::from_chars): ASCII digits only, no "nan" or
+# "inf", no "_", finite, and not a number that is not zero but becomes 0 (1e-400: from_chars says out of range).
+NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+BLANKS = " \t"  # what splits the words of a line
+# What may not be in the command part of a line (before its #), the same in RotaDosyasi.hpp (kInvisible): the control
+# characters but the tab, and the spaces and marks one does not see (a no-break space comes with text copied from a
+# PDF or a web page, and with AltGr+Space). Words are split at spaces and tabs only.
+INVISIBLE = (
+    (0x00, 0x08), (0x0A, 0x1F), (0x7F, 0x9F), (0xA0, 0xA0), (0xAD, 0xAD), (0x1680, 0x1680), (0x2000, 0x200F),
+    (0x2028, 0x202F), (0x205F, 0x2064), (0x2066, 0x206F), (0x3000, 0x3000), (0xFEFF, 0xFEFF),
+)  # fmt: skip
+INVISIBLE_NAMES = {
+    0x0B: "dikey sekme", 0x0C: "sayfa sonu", 0x0D: "satır başı CR", 0x85: "sonraki satır NEL",
+    0xA0: "bölünmez boşluk", 0x200B: "sıfır genişlikli boşluk", 0x2028: "satır ayırıcı", 0x2029: "paragraf ayırıcı",
+    0x202F: "dar bölünmez boşluk", 0x3000: "geniş boşluk", 0xFEFF: "BOM",
+}  # fmt: skip
 FORMS = {
     "git": "git <x> <y> <hız>: üç sayı, hız 0'dan büyük [m/s]",
     "don": "don <derece> [<derece/sn>]: bir ya da iki sayı, hız 0'dan büyük",
@@ -104,24 +118,56 @@ def number(word: str) -> float | None:
     if not NUMBER.fullmatch(word):
         return None
     value = float(word)
+    if value == 0.0 and any(digit in "123456789" for digit in re.split("[eE]", word)[0]):
+        return None  # not zero, but too small for a double: from_chars says out of range
     return value if math.isfinite(value) else None
+
+
+def decode(data: bytes) -> tuple[str, bool]:
+    """The text of a route file and whether it is UTF-8: UTF-8 if it is (strictly, as Python's codec), else Latin-1
+    (one letter a byte), as the plugin takes it (RotaDosyasi.hpp, IsUtf8)."""
+    try:
+        return data.decode("utf-8"), True
+    except UnicodeDecodeError:
+        return data.decode("latin-1"), False
+
+
+def invisible(command: str) -> str | None:
+    """Why the command part of a line cannot be read, if a character in it is one of INVISIBLE: its code and name."""
+    for character in command:
+        code = ord(character)
+        if any(low <= code <= high for low, high in INVISIBLE):
+            name = INVISIBLE_NAMES.get(code, "kontrol karakteri" if code < 0x20 or 0x7F <= code <= 0x9F else
+                                       "görünmez karakter")  # fmt: skip
+            return f"görünmez karakter U+{code:04X}, {name}: yerine boşluk ya da sekme yazın"
+    return None
 
 
 def read(text: str) -> tuple[list[Job], list[dict[str, object]], list[Problem]]:
     """The jobs, the sections ({name, line, job: the job it begins at}) and the lines the plugin would refuse
-    (RotaDosyasi.hpp, ReadRoute; it refuses the whole file for one of them, here every one is told)."""
+    (RotaDosyasi.hpp, ReadRoute; it refuses the whole file for one of them, here every one is told). The rules of both
+    (m06 spec requirement 15; testler/rota_satirlari.json gives both the same files): a line ends at a line feed only
+    (a carriage return right before it is part of the end); after a # is a note; in the command part words are split
+    at spaces and tabs, and any other control character or invisible space (INVISIBLE) is an error."""
     jobs: list[Job] = []
     sections: list[dict[str, object]] = []
     errors: list[Problem] = []
     section: str | None = None
-    text = text.removeprefix("﻿")  # a byte order mark, as some editors write
-    for number_of_line, line in enumerate(text.splitlines(), start=1):
-        words = line.split("#", 1)[0].split()
+    text = text.removeprefix("\ufeff")  # a byte order mark, as some editors write
+    for number_of_line, line in enumerate(text.split("\n"), start=1):
+        line = line.removesuffix("\r")
+        command = line.split("#", 1)[0]
+        shown = line.strip(BLANKS)
+        why = invisible(command)
+        if why is not None:
+            errors.append(Problem(number_of_line, f"okunamadı: {shown} ({why})"))
+            continue
+        words = [word for word in re.split(f"[{BLANKS}]+", command) if word]
         if not words:
             continue
         word, rest = words[0], words[1:]
         values = [number(w) for w in rest]
-        job = Job(number_of_line, line.rstrip(), word, section)
+        job = Job(number_of_line, line.rstrip(BLANKS), word, section)
         ok = False
         if word == "git" and len(rest) == 3 and None not in values:
             job.x, job.y, job.speed = values  # type: ignore[assignment]
@@ -139,7 +185,7 @@ def read(text: str) -> tuple[list[Job], list[dict[str, object]], list[Problem]]:
             continue
         if not ok:
             form = FORMS.get(word, f'bilinmeyen komut "{word}": git, don, bekle ya da bolum')
-            errors.append(Problem(number_of_line, f"okunamadı: {line.strip()} (beklenen: {form})"))
+            errors.append(Problem(number_of_line, f"okunamadı: {shown} (beklenen: {form})"))
             continue
         jobs.append(job)
     return jobs, sections, errors
@@ -153,10 +199,8 @@ def check(file: Path, route: str, own: bool) -> Checked:
     """The check of a route file: the lines the plugin refuses (errors) and what it takes but is most likely a
     mistake (warnings), and what the route is (jobs, sections, length, expected time)."""
     out = Checked(route, str(file), own)
-    try:
-        text = file.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        text = file.read_text(encoding="latin-1")
+    text, utf8 = decode(file.read_bytes())
+    if not utf8:
         out.warnings.append(Problem(None, "dosya UTF-8 değil (Türkçe harfler bozuk görünür): UTF-8 olarak kaydedin"))
     jobs, sections, errors = read(text)
     out.errors += errors

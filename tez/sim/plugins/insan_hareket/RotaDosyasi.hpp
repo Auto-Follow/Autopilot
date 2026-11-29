@@ -6,13 +6,14 @@
 // it on its own; tez/sim/rota.py (sim_rota --denetle) reads the files by the same rules (the tests give both the same
 // lines).
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <istream>
-#include <sstream>
+#include <iterator>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -93,33 +94,184 @@ inline bool ParseNumber(const std::string &_word, double &_value)
 	return error == std::errc() && end == last && std::isfinite(_value);
 }
 
-// A line without the white space at its start and end.
+// What splits the words of a line: spaces and tabs only (tez/sim/rota.py, BLANKS).
+constexpr const char *kBlanks = " \t";
+
+// A line without the spaces and tabs at its start and end.
 inline std::string Trimmed(const std::string &_line)
 {
-	const std::size_t first = _line.find_first_not_of(" \t\r");
-	return first == std::string::npos ? "" : _line.substr(first, _line.find_last_not_of(" \t\r") + 1 - first);
+	const std::size_t first = _line.find_first_not_of(kBlanks);
+	return first == std::string::npos ? "" : _line.substr(first, _line.find_last_not_of(kBlanks) + 1 - first);
 }
 
-// Reads a route file: one job per line; anything after a # is a note; empty lines are skipped; a UTF-8 byte order
-// mark at the start (some editors write one) is skipped. A file with a line that cannot be read is not read at all:
-// error_line and error tell which line and what it should look like. _default_rate: [deg/s] of "don" without a rate.
+// The words of a line, split at spaces and tabs.
+inline std::vector<std::string> Words(const std::string &_text)
+{
+	std::vector<std::string> words;
+
+	for (std::size_t start = _text.find_first_not_of(kBlanks); start != std::string::npos;
+	     start = _text.find_first_not_of(kBlanks, start)) {
+		const std::size_t end = _text.find_first_of(kBlanks, start);
+		words.push_back(_text.substr(start, end == std::string::npos ? std::string::npos : end - start));
+		start = end;
+	}
+
+	return words;
+}
+
+// Whether a text is UTF-8, as strictly as Python's codec takes it (Unicode's table 3-7: no overlong forms, no
+// surrogates, nothing above U+10FFFF): rota.py reads a route file as UTF-8 if it is, else as Latin-1, and so does this.
+inline bool IsUtf8(const std::string &_text)
+{
+	for (std::size_t i = 0; i < _text.size();) {
+		const auto byte = static_cast<unsigned char>(_text[i]);
+		std::size_t length = 1;
+		unsigned char low = 0x80; // the bounds of the second byte
+		unsigned char high = 0xBF;
+
+		if (byte < 0x80) {
+			++i;
+			continue;
+
+		} else if (byte >= 0xC2 && byte <= 0xDF) {
+			length = 2;
+
+		} else if (byte >= 0xE0 && byte <= 0xEF) {
+			length = 3;
+			low = byte == 0xE0 ? 0xA0 : 0x80;
+			high = byte == 0xED ? 0x9F : 0xBF;
+
+		} else if (byte >= 0xF0 && byte <= 0xF4) {
+			length = 4;
+			low = byte == 0xF0 ? 0x90 : 0x80;
+			high = byte == 0xF4 ? 0x8F : 0xBF;
+
+		} else {
+			return false;
+		}
+
+		if (i + length > _text.size()) {
+			return false;
+		}
+
+		for (std::size_t k = 1; k < length; ++k) {
+			const auto next = static_cast<unsigned char>(_text[i + k]);
+
+			if (next < (k == 1 ? low : 0x80) || next > (k == 1 ? high : 0xBF)) {
+				return false;
+			}
+		}
+
+		i += length;
+	}
+
+	return true;
+}
+
+// The characters of a text: UTF-8 (_utf8, valid: IsUtf8) or Latin-1 (one a byte).
+inline std::vector<char32_t> Characters(const std::string &_text, bool _utf8)
+{
+	std::vector<char32_t> out;
+
+	for (std::size_t i = 0; i < _text.size();) {
+		const auto byte = static_cast<unsigned char>(_text[i]);
+		const std::size_t length = !_utf8 || byte < 0x80 ? 1 : byte < 0xE0 ? 2 : byte < 0xF0 ? 3 : 4;
+		char32_t code = length == 1 ? byte : length == 2 ? byte & 0x1F : length == 3 ? byte & 0x0F : byte & 0x07;
+
+		for (std::size_t k = 1; k < length && i + k < _text.size(); ++k) {
+			code = (code << 6) | (static_cast<unsigned char>(_text[i + k]) & 0x3F);
+		}
+
+		out.push_back(code);
+		i += length;
+	}
+
+	return out;
+}
+
+// What may not be in the command part of a line (before its #), the same in tez/sim/rota.py (INVISIBLE): the
+// control characters but the tab, and the spaces and marks one does not see (a no-break space comes with text copied
+// from a PDF or a web page, and with AltGr+Space).
+constexpr char32_t kInvisible[][2] = {
+	{0x00, 0x08}, {0x0A, 0x1F}, {0x7F, 0x9F}, {0xA0, 0xA0}, {0xAD, 0xAD}, {0x1680, 0x1680}, {0x2000, 0x200F},
+	{0x2028, 0x202F}, {0x205F, 0x2064}, {0x2066, 0x206F}, {0x3000, 0x3000}, {0xFEFF, 0xFEFF},
+};
+
+// Why the command part of a line cannot be read, if a character in it is one of kInvisible: its code and its name
+// (rota.py, invisible: the same text). Empty if there is none.
+inline std::string Invisible(const std::string &_command, bool _utf8)
+{
+	for (const char32_t code : Characters(_command, _utf8)) {
+		bool found = false;
+
+		for (const auto &range : kInvisible) {
+			found = found || (code >= range[0] && code <= range[1]);
+		}
+
+		if (!found) {
+			continue;
+		}
+
+		const char *name = code < 0x20 || (code >= 0x7F && code <= 0x9F) ? "kontrol karakteri" : "görünmez karakter";
+		const std::pair<char32_t, const char *> names[] = {
+			{0x0B, "dikey sekme"}, {0x0C, "sayfa sonu"}, {0x0D, "satır başı CR"}, {0x85, "sonraki satır NEL"},
+			{0xA0, "bölünmez boşluk"}, {0x200B, "sıfır genişlikli boşluk"}, {0x2028, "satır ayırıcı"},
+			{0x2029, "paragraf ayırıcı"}, {0x202F, "dar bölünmez boşluk"}, {0x3000, "geniş boşluk"}, {0xFEFF, "BOM"},
+		};
+
+		for (const auto &[known, text] : names) {
+			name = known == code ? text : name;
+		}
+
+		char hex[16];
+		std::snprintf(hex, sizeof(hex), "U+%04X", static_cast<unsigned>(code));
+		return std::string("görünmez karakter ") + hex + ", " + name + ": yerine boşluk ya da sekme yazın";
+	}
+
+	return "";
+}
+
+// Reads a route file: one job per line; anything after a # is a note; empty lines are skipped. The rules of
+// tez/sim/rota.py (sim_rota --denetle; m06 spec requirement 15; testler/rota_satirlari.json gives both the same
+// files): the file is UTF-8 if it is (IsUtf8), else Latin-1, and its UTF-8 byte order mark (some editors write one)
+// is skipped; a line ends at a line feed only (a carriage return right before it is part of the end); the words are
+// split at spaces and tabs, and any other control character or invisible space before the # (kInvisible) makes the
+// line one that cannot be read. A file with a line that cannot be read is not read at all: error_line and error tell
+// which line and what it should look like. _default_rate: [deg/s] of "don" without a rate.
 inline RouteFile ReadRoute(std::istream &_in, double _default_rate)
 {
 	RouteFile out;
 	std::string current_section; // the last "bolum" line read: the jobs after it belong to it
-	std::string line;
+	std::string all{std::istreambuf_iterator<char>(_in), std::istreambuf_iterator<char>()};
+	const bool utf8 = IsUtf8(all);
 
-	for (int number = 1; std::getline(_in, line); ++number) {
-		if (number == 1 && line.rfind("\xEF\xBB\xBF", 0) == 0) {
-			line.erase(0, 3);
+	if (utf8 && all.rfind("\xEF\xBB\xBF", 0) == 0) {
+		all.erase(0, 3);
+	}
+
+	int number = 0;
+
+	for (std::size_t start = 0; start < all.size();) {
+		const std::size_t end = std::min(all.find('\n', start), all.size());
+		std::string line = all.substr(start, end - start);
+		start = end + 1;
+		++number;
+
+		if (!line.empty() && line.back() == '\r') {
+			line.pop_back();
 		}
 
-		std::istringstream text(line.substr(0, line.find('#')));
-		std::vector<std::string> words;
+		const std::string command = line.substr(0, line.find('#'));
+		const std::string invisible = Invisible(command, utf8);
 
-		for (std::string word; text >> word;) {
-			words.push_back(word);
+		if (!invisible.empty()) {
+			out = RouteFile{};
+			out.error_line = number;
+			out.error = "satır " + std::to_string(number) + " okunamadı: " + Trimmed(line) + " (" + invisible + ")";
+			return out;
 		}
+
+		const std::vector<std::string> words = Words(command);
 
 		if (words.empty()) {
 			continue; // an empty line or only a note
@@ -173,7 +325,7 @@ inline RouteFile ReadRoute(std::istream &_in, double _default_rate)
 
 		job.section = current_section;
 		job.line = number;
-		job.text = line.substr(0, line.find_last_not_of(" \t\r") + 1);
+		job.text = line.substr(0, line.find_last_not_of(kBlanks) + 1);
 		out.jobs.push_back(job);
 	}
 

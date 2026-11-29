@@ -353,6 +353,48 @@ def test_the_plugin_tells_the_box_on_the_topic_of_the_sim_row():
 
 # --- The plugin and sim_rota read alike -------------------------------------------------------------------------------
 
+SHARED = json.loads((Path(__file__).parent / "rota_satirlari.json").read_text(encoding="utf-8"))["cases"]
+
+
+def bytes_of(case: dict) -> bytes:
+    return bytes.fromhex(case["hex"]) if "hex" in case else case["text"].encode("utf-8")
+
+
+def read_raw(driver: Path, file: Path) -> tuple[list[int], int, bytes]:
+    """(lines of the jobs, error line, error text as bytes) of a file as the plugin reads it, its text not decoded
+    (a Latin-1 file's error has its bytes)."""
+    out = subprocess.run([str(driver), "read", str(file)], capture_output=True, check=True).stdout
+    lines, error = [], (0, b"")
+    for line in out.split(b"\n"):
+        kind, *rest = line.split(b"\t")
+        if kind == b"job":
+            lines.append(int(rest[0]))
+        elif kind == b"error":
+            error = (int(rest[0]), rest[1])
+    return lines, *error
+
+
+@pytest.mark.parametrize("case", SHARED, ids=[case["name"] for case in SHARED])
+def test_both_readers_take_the_files_of_the_shared_cases_as_expected(driver, tmp_path, case):
+    """tez/sim/testler/rota_satirlari.json (Adım 56, r2's D1; its 16 edge lines first): every file given to both
+    readers as the same bytes. Both take it or refuse it as expected, at the same line, with the same text."""
+    data, expected = bytes_of(case), case["expected"]
+    file = tmp_path / "rota.txt"
+    file.write_bytes(data)
+    cpp_lines, cpp_line, cpp_error = read_raw(driver, file)
+    text, utf8 = rota.decode(data)
+    py_jobs, _, py_errors = rota.read(text)
+    if expected["ok"]:
+        assert (cpp_line, cpp_error) == (0, b"") and py_errors == []
+        assert cpp_lines == [job.line for job in py_jobs] == expected["lines"]
+        return
+    assert cpp_line == py_errors[0].line == expected["line"]
+    assert expected["reason"] in py_errors[0].text
+    assert expected["reason"] in cpp_error.decode("utf-8", errors="replace")
+    if utf8:  # the same text (in a Latin-1 file's, what comes of the file is its bytes in the plugin's)
+        assert cpp_error.decode() == f"satır {cpp_line} {py_errors[0].text}"
+
+
 SAME = [
     "git 1 2 1.6", "git .5 +2 6", "git 1e3 -4 1.", "git 1 2", "git 1 2 0", "git 1 2 -1.6", "git 1 2 3 4", "git a 2 3",
     "git 1 2 nan", "git 1 2 inf", "git 1 2 1e400", "git 1,5 2 3", "git 1 2 3x", "git 1 2 0x10", "git 1 2 1.5e",
