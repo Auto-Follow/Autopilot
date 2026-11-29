@@ -2831,3 +2831,15 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - `ozet`'in `FRAME_MATCH_S` 20 → 24 ms (r2: bulgu değil).
 - Köprü ile `sim_kayit` farklı `--kok` ile açılırsa köprü kaydın ortasında kaydediciyi yeniden başlatabilir (r2:
   varsayılan olmayan seçenek).
+
+## Adım 55 ve 56 asıl dalda (30.11.2026 ~01:52)
+
+- Ahmet'in onayıyla: önce `deney/m06-r2-duzeltme` (Adım 56, `774a21d4ca`; asıl ucun üstünde) ileri sarıldı, sonra
+  `deney/m06-hiz-siniri`'nin üç commit'i (Adım 55a–c; dalın tabanı `f7dfc6b52b`) sırayla `cherry-pick` edildi. Kodda
+  çakışma yok; yalnız `tasks.md`'nin sonu çakıştı: sıra "Adım 53 ve 54 asıl dalda" → Adım 55 → Adım 56, iki bölüm de
+  kaynak dallarındakiyle aynı. `tez/` dalların uçlarıyla aynı (Adım 56'nın kodu + Adım 55'in airframe'i).
+- 585 test geçti, 2 atlandı; `verify_pin.sh --worktree`: KILIT SAGLAM; `kur.sh` (gerçek HOME): `.post` tanıtıldı,
+  `insan_hareket` derlendi; `make px4_sitl`: derlemedeki airframe'de `MPC_XY_VEL_MAX 5`, `MPC_TILTMAX_AIR 30`,
+  `MPC_VEL_MANUAL 5`; `sim_kur --denetle`: 14 ✓, 0 uyarı, 0 HATA.
+- Simi açık olan kullanıcı: köprünün portu değişti (Adım 56e: 15560 + örnek), sim yeniden açılmalı. Önceden elle
+  `param set` edilmiş hız/eğim değerleri airframe'in `set-default`'unu ezer (gerekirse `param reset`; Adım 55 rapor §7).
