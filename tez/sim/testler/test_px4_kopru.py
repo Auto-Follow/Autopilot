@@ -363,6 +363,26 @@ def test_px4_started_again_without_kurts_module_shows_nothing_of_the_old_px4():
     assert px4.commands().count(px4_kopru.LOGGING_START) == 2  # kp's order again: STOP, its ACCEPTED, START
 
 
+def test_the_new_px4s_first_heartbeat_does_not_make_the_old_values_live():
+    """Seen in rf's trial (29.11): PX4 #2's first message was a HEARTBEAT, 0.2 s before its first ATTITUDE (the clock by
+    which the bridge sees the restart); for that message the boxes were warning / running with PX4 #1's values. PX4 is
+    alive only once its clock comes again."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    for _ in range(50):  # 5 s of real time: PX4 #1 is gone
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert px4.last("dron")["status"] == "stopped"
+    px4.send(px4.heartbeat())  # PX4 #2 talks: its heartbeat first
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    for slot in ("takip_modu", "dron"):
+        assert px4.last(slot)["status"] == "no_data" and "saati (ATTITUDE) bekleniyor" in px4.last(slot)["reason"]
+    px4.t = 2.0
+    px4.wait(0.1)  # its ATTITUDE: the restart is seen, nothing of PX4 #1 is kept
+    assert px4.last("dron")["status"] == "no_data" and px4.last("dron")["output"]["speed_sp"] is None
+
+
 def test_px4_started_again_of_the_same_build_has_no_speed_asked_before_it_asks_one():
     """r2's Y1 (c2b): the new PX4 has Kurt's module, is in Hold, disarmed, and publishes no trajectory_setpoint yet."""
     px4 = FakePx4()

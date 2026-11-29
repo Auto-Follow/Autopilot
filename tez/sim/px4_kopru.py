@@ -674,6 +674,7 @@ class Bridge:
         self.target: int | None = None  # PX4's system id
         self.t: float | None = None  # PX4's clock [s] (the sim clock), as far as the bridge knows
         self.heard: float | None = None  # real time of the last message of PX4
+        self.clocked = -math.inf  # ... of its last ATTITUDE (its clock)
         self.request_waiting: tuple[Callable[[bytes], None], dict[str, object], float] | None = None
         self.next_message = self.next_metrics = self.next_line = 0.0
         self.sent = collections.Counter()  # messages sent to the interface, by slot
@@ -688,7 +689,11 @@ class Bridge:
     # -- from PX4
 
     def alive(self) -> bool:
-        return self.heard is not None and self.wall() - self.heard <= PX4_QUIET_S
+        """PX4 talks, and its clock came in the last PX4_QUIET_S: a PX4 started again often sends its HEARTBEAT before
+        its first ATTITUDE, by which the bridge sees the restart; until then its boxes would be live with the old
+        PX4's values (rf's trial, 29.11)."""
+        now = self.wall()
+        return self.heard is not None and now - self.heard <= PX4_QUIET_S and now - self.clocked <= PX4_QUIET_S
 
     def clock(self, t: float, boot: bool = False) -> None:
         """A time of PX4: it only goes on. boot: the time of ATTITUDE (time_boot_ms): if it went back more than a
@@ -754,6 +759,7 @@ class Bridge:
             main, sub = m.custom_mode >> 16 & 0xFF, m.custom_mode >> 24 & 0xFF
             self.live.heartbeat(HEARTBEAT_MODES.get((main, sub)), bool(m.base_mode & 128), self.t)
         elif kind == "ATTITUDE":
+            self.clocked = self.wall()
             self.clock(m.time_boot_ms * 1e-3, boot=True)
             self.live.attitude(m.time_boot_ms * 1e-3, m.roll, m.pitch, (m.rollspeed, m.pitchspeed, m.yawspeed))
         elif kind == "GLOBAL_POSITION_INT" and self.t is not None:
@@ -866,6 +872,9 @@ class Bridge:
             reason = "PX4 bekleniyor: sim açık mı, airframe'in .post'u kurulu mu (kur.sh)?"
             return "no_data", reason, "no_data", reason
         if not self.alive():
+            if self.wall() - self.heard <= PX4_QUIET_S:  # it talks, its clock has not come (yet)
+                reason = "PX4 konuşuyor, saati (ATTITUDE) bekleniyor: PX4 yeni açıldıysa değerler baştan gelecek"
+                return "no_data", reason, "no_data", reason
             reason = f"PX4'ten {PX4_QUIET_S:g} s'dir mesaj yok: sim duraklatıldı ya da PX4 kapandı"
             return "stopped", reason, "stopped", reason
         if control.fallback:
