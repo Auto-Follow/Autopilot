@@ -149,7 +149,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   UDP 5600'e (QGC) yollar.
 - Airframe PX4'ün x500 ayarlarını yükler (`4001_gz_x500`, PX4'ün 4010'u gibi) ve şunları ekler:
   `MIS_TAKEOFF_ALT 9`; Follow Target için `FLW_TGT_HT 9`, `FLW_TGT_DST 11.4` (K6), `FLW_TGT_MAX_VEL 2`;
-  `GST_REGISTRY_FORK=no` (terminaldeki `Interrupted system call` / IMU zaman hatalarını giderir) (Adım 9, 18, 26).
+  takipte hız ve eğim sınırı `MPC_XY_VEL_MAX 5`, `MPC_TILTMAX_AIR 30` (+ `MPC_VEL_MANUAL 5`, PX4'ün uyarısı çıkmasın;
+  Adım 55: iki takip modunda da yalnız bu iki sınır etkili, `MPC_ACC_HOR`/`MPC_JERK_AUTO` etkisiz);
+  `GST_REGISTRY_FORK=no` (terminaldeki `Interrupted system call` / IMU zaman hatalarını giderir) (Adım 9, 18, 26, 55).
 
 **8. Gerçek değerler kaydı ve kamera karesi**
 - `tez/sim/gercek_degerler.py`: sim açıkken her konum mesajında bir satır (~50 satır/sn) CSV yazar; varsayılan
@@ -664,6 +666,7 @@ kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı
 | `FOLLOW_TARGET` | PX4 `follow_target` topic'inde konum görünür | Adım 19 |
 | İki paylaşan betik birlikte | PX4'ten önce ve aynı anda başlatılınca ikisi de PX4'ü buldu | Adım 26 |
 | Follow Target karşılaştırma ölçütü (`takip_testi`, `duz`…`geri`, ~3 m konum hatası) | `FLW_TGT_DST 11.4`, aynı tohumla iki deneme: insanın tamamı kadrajda %67,7 / %67,6, hiç görünmüyor %23,5 / %23,3, ortanca uzaklık 11,2 m. Aynı hesapla 12 m'nin kaydı: %67,8 / %21,4 | Adım 18, 26 |
+| Takipte hız ve eğim sınırları (`takip_testi`, ayar başına 2 koşu) | Follow Target 17 m'den girişte PX4 varsayılanıyla (12 m/s, 45°) en çok 10,2 m/s, 8,5 m/s², 43,6°, 152°/s; `MPC_XY_VEL_MAX 5` + `MPC_TILTMAX_AIR 30` ile 5,4 m/s, 5,4 m/s², 28,9°, 103°/s; insanın en az yarısı görüntüde %72,8 → %74,7, insana en yakın 3,5 → 4,6 m; `MPC_ACC_HOR`/`_MAX`/`MPC_JERK_AUTO` değişince uçuş aynı; AUTO FOLLOW (m15) sınırlarla aynı uçar | Adım 55 |
 | Terminal temiz | `GST_REGISTRY_FORK=no` ile kesinti 0 | Adım 18 |
 | İnsanın boyu (`INSAN_BOYU`) | yan kamerada (bugünkü insan 1,714) 1,50 → 1,496, 1,72 (değişkensiz) → 1,719, 1,85 → 1,843, 2,00 → 2,006 / 1,992 m; tabanlar zeminde; geçersiz değerde (`abc`, `185`) uyarı satırı ve 1,72 m | Adım 44 |
 | Boy değişince ayak kayması (bugünkü insana göre fark, basan ayağın hızı) | 1,85 m'de yürürken +0,044 (kalça hızı ölçeklenmeseydi −0,098) m/s, koşarken +0,014 (ölçeklenmeseydi −0,272) m/s | Adım 44 |
