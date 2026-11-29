@@ -405,6 +405,26 @@ def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
     assert live.drone_entry(2.0, 0.0, "running", None)["input"]["vel_sp"] is None
 
 
+def test_a_mode_of_the_stream_older_than_the_heartbeats_keeps_the_window():
+    """r2's D3 (c6b): 2 s without vehicle_status in the stream (a logger starting again), the HEARTBEAT's mode is
+    added at the bridge's clock; the stream's next vehicle_status is a little older. The window of the modes (by which
+    in_view_share counts the frames) is kept, in time order; it was forgotten."""
+    px4 = FakePx4()
+    px4.start_stream(flight(n=50))  # samples 29.00-29.98 s, PX4's clock 30.2 s
+    px4.wait(0.2)
+    live = px4.bridge.live
+    px4.wait(2.0)  # the HEARTBEAT's mode (Hold) at the bridge's clock, once the stream's mode is a second old
+    count, last = len(live.modes.items), live.modes.items[-1][0]
+    assert count > 50
+    live.sample("vehicle_status", {"timestamp": int((last - 0.2) * 1e6), "nav_state": 23, "arming_state": 2},
+                "ulog_akisi", px4.clock.now)  # fmt: skip
+    times = [t for t, _ in live.modes.items]
+    assert len(times) == count + 1 and times == sorted(times)
+    px4.t = 2.0  # PX4 started again: now the windows are forgotten
+    px4.wait(0.1)
+    assert [nav for _, nav in live.modes.items] == [4]  # only the new PX4's HEARTBEAT
+
+
 ESTIMATOR = [("uint64_t", "timestamp"), ("bool", "valid"), ("bool", "stale"), ("float[3]", "pos_est")]
 
 

@@ -508,17 +508,25 @@ def quantile(values: Iterable[float], percent: float) -> float | None:
 
 class Window:
     """The values of the last `span` seconds of sim time, oldest first. A time earlier than the last one means the
-    simulation was started again: what was kept is forgotten."""
+    simulation was started again: what was kept is forgotten. in_order: the values come from two clocks of one
+    simulation (the PX4 bridge: the samples of PX4's stream and the times of its MAVLink messages, a few hundred ms
+    apart): an earlier time is put in its place, and the owner forgets the window itself when the simulation starts
+    again."""
 
-    def __init__(self, span: float = STATUS_WINDOW) -> None:
+    def __init__(self, span: float = STATUS_WINDOW, in_order: bool = False) -> None:
         self.span = span
+        self.in_order = in_order
         self.items: collections.deque[tuple[float, object]] = collections.deque()
 
     def add(self, t: float, value: object) -> None:
         if self.items and t < self.items[-1][0]:
-            self.items.clear()
-        self.items.append((t, value))
-        while self.items[0][0] < t - self.span:
+            if not self.in_order:
+                self.items.clear()
+            else:
+                self.items.insert(bisect.bisect_right([item[0] for item in self.items], t), (t, value))
+        if not self.items or t >= self.items[-1][0]:
+            self.items.append((t, value))
+        while self.items[0][0] < self.items[-1][0] - self.span:
             self.items.popleft()
 
     def values(self) -> list:

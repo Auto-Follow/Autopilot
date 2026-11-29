@@ -357,12 +357,14 @@ class Live:
         with self.lock:
             self.latest: dict[str, tuple[float, dict[str, object]]] = {}  # topic -> (t, values)
             self.parameters: dict[str, float] = {}
-            self.follow = Window(WINDOW_S)  # (t, (state, mode_active, hold_request_count, range_est))
-            self.tilt = Window(WINDOW_S)  # (t, tilt [°])
-            self.rate = Window(WINDOW_S)  # (t, |angular velocity| [°/s])
-            self.velocity = Window(WINDOW_S)  # (t, [vx, vy]) measured
-            self.setpoint = Window(WINDOW_S)  # (t, [vx, vy]) asked (trajectory_setpoint)
-            self.modes = Window(WINDOW_S)  # (t, nav_state)
+            # Two clocks write into the windows of PX4 (the samples of the stream and MAVLink's time_boot_ms, a few
+            # hundred ms ahead): an earlier time is put in its place, the windows are forgotten only here (r2's D3)
+            self.follow = Window(WINDOW_S, in_order=True)  # (t, (state, mode_active, hold_request_count, range_est))
+            self.tilt = Window(WINDOW_S, in_order=True)  # (t, tilt [°])
+            self.rate = Window(WINDOW_S, in_order=True)  # (t, |angular velocity| [°/s])
+            self.velocity = Window(WINDOW_S, in_order=True)  # (t, [vx, vy]) measured
+            self.setpoint = Window(WINDOW_S, in_order=True)  # (t, [vx, vy]) asked (trajectory_setpoint)
+            self.modes = Window(WINDOW_S, in_order=True)  # (t, nav_state)
             self.in_view = Window(WINDOW_S)  # (t, visible share) ground truth, every frame
             self.distance = Window(WINDOW_S)  # (t, horizontal distance drone - person [m]) ground truth
             self.series: list[tuple[float, float, float, int]] = []  # since the last message: t, speed, tilt, state

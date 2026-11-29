@@ -67,6 +67,19 @@ def test_the_window_keeps_the_last_30_sim_seconds() -> None:
     assert window.values() == [-1]
 
 
+def test_a_window_of_two_clocks_puts_an_earlier_time_in_its_place() -> None:
+    """The PX4 bridge (r2's D3): the samples of the stream and MAVLink's time write into one window; an earlier time
+    is put in its place instead of forgetting the window (the bridge forgets it itself when PX4 starts again)."""
+    window = Window(30.0, in_order=True)
+    for t in (10.0, 10.5, 11.0, 12.0):
+        window.add(t, t)
+    window.add(11.8, 11.8)
+    window.add(-50.0, -50.0)  # older than the window: not kept
+    assert [t for t, _ in window.items] == [10.0, 10.5, 11.0, 11.8, 12.0]
+    window.add(41.0, 41.0)
+    assert [t for t, _ in window.items] == [11.0, 11.8, 12.0, 41.0]  # t >= 41 - 30
+
+
 def test_quantile_as_numpy_does_it() -> None:
     values = [3.0, 1.0, 2.0, 10.0]
     assert quantile(values, 50) == pytest.approx(2.5)
