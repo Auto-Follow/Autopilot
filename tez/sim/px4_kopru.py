@@ -6,7 +6,7 @@
     sim_px4_kopru                 # the PX4 of `make px4_sitl gz_x500_kamera_35_duz_alan` (instance 0)
     sim_px4_kopru --px4 17        # another instance
 
-It is the only one on the extra MAVLink link of the airframe's .post (PX4 listens on 14560 + instance and sends to
+It is the only one on the extra MAVLink link of the airframe's .post (PX4 listens on 15560 + instance and sends to
 24560 + instance). It asks PX4 for its live ULog (MAV_CMD_LOGGING_START) and decodes, as they come, Kurt's
 auto_follow_status (m15; his code is not touched, only read), the drone's attitude, rates, speed and the speed asked
 of it, the mode and Follow Target's topics. Ten times a second it sends the boxes' messages to the interface (UDP
@@ -67,7 +67,7 @@ SIM = Path(__file__).resolve().parent
 CATALOGUE = SIM / "bloklar"
 PROGRAM = "sim_px4_kopru"
 NAME = "px4_kopru.py"
-PX4_PORT = 14560  # + instance: where PX4 listens on the link of the .post
+PX4_PORT = 15560  # + instance: where PX4 listens on the link of the .post (none of PX4's own ports, r2's D7)
 BRIDGE_PORT = 24560  # + instance: where PX4 sends it, where the bridge listens
 INTERFACE = ("127.0.0.1", 5613)  # where the messages of the boxes go (m20 spec: "öneri UDP 5613")
 REQUEST_PORT = 5612  # where the bridge takes requests (Vision: 5610 state, 5611 settings; sim_kayit 5614)

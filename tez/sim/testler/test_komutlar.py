@@ -547,4 +547,25 @@ def test_the_post_file_starts_one_extra_link_for_the_px4_bridge():
         for line in (SIM / "airframes" / "22001_gz_x500_kamera_35.post").read_text().splitlines()
         if line.strip() and not line.startswith("#")
     ]
-    assert lines == ["mavlink start -u $((14560+px4_instance)) -r 4000000 -m minimal -o $((24560+px4_instance))"]
+    import px4_kopru
+
+    assert lines == [
+        f"mavlink start -u $(({px4_kopru.PX4_PORT}+px4_instance)) -r 4000000 -m minimal "
+        f"-o $(({px4_kopru.BRIDGE_PORT}+px4_instance))"
+    ]
+
+
+def test_the_ports_of_the_post_file_are_none_of_px4s_own_for_100_instances():
+    """r2's D7: 14560 + instance was the offboard port of instance - 20 (px4-rc.mavlink: 14580 + instance), so a PX4
+    of instance 20 or more could not open its link while one of instance - 20 ran. Every port PX4 binds or sends to
+    in px4-rc.mavlink (its formulas read from the file), for instances 0-99, and QGC's 14550 are not the bridge's."""
+    import px4_kopru
+
+    text = (SIM.parents[1] / "ROMFS" / "px4fmu_common" / "init.d-posix" / "px4-rc.mavlink").read_text()
+    bases = [int(n) for n in re.findall(r"^\s*udp_\w+=\$\(\((\d+)\+px4_instance\)\)", text, re.MULTILINE)]
+    fixed = [int(n) for n in re.findall(r"udp_\w+=(\d+)\b", text)]
+    assert len(bases) >= 8 and fixed == [14549]  # GCS, offboard (2), payload (2), gimbal (2), SIH (2)
+    theirs = {base + j for base in bases for j in range(100)} | set(fixed) | {14550}
+    ours = [(px4_kopru.PX4_PORT + i, px4_kopru.BRIDGE_PORT + i) for i in range(100)]
+    assert not {port for pair in ours for port in pair} & theirs
+    assert len({port for pair in ours for port in pair}) == 200

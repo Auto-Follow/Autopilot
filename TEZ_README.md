@@ -65,7 +65,7 @@ make px4_sitl && make px4_fmu-v6c_default
 | `make px4_sitl gz_x500_duz_alan` ya da `gz_x500_kamera_35_duz_alan` → `unknown target` | `bash ./tez/sim/kur.sh` çalıştırın |
 | Açılışta `Unknown model gz_x500_kamera_35` | PX4 yeniden derlenince olur: `bash ./tez/sim/kur.sh` çalıştırın |
 | `commander takeoff` → `Arming denied`, `Preflight Fail: No connection to the GCS` | QGroundControl'ü açın; x500 ayarı yer istasyonu bağlantısı ister |
-| `sim_px4_kopru` hep `PX4 bekleniyor` diyor | Airframe'in `.post`'u kurulu değil: `sim_kur`, sonra simi kapatıp yeniden açın. PX4'ün açılış yazılarında `mode: Minimal, data rate: 4000000 B/s on udp port 14560 remote port 24560` satırı görünmeli |
+| `sim_px4_kopru` hep `PX4 bekleniyor` diyor | Airframe'in `.post`'u kurulu değil: `sim_kur`, sonra simi kapatıp yeniden açın. PX4'ün açılış yazılarında `mode: Minimal, data rate: 4000000 B/s on udp port 15560 remote port 24560` satırı görünmeli |
 | `sim_px4_kopru`: `HATA: UDP 24560 kullanımda` | Başka bir `sim_px4_kopru` açık: onu Ctrl+C ile kapatın (bağlantının tek sahibi olur) |
 | `sim_px4_kopru`: `yol C: canlı akış yok` | PX4 ULog akışını iki kez vermedi (PX4'te aynı anda tek akış olur: QGC ya da başka bir program istediyse). Kutular saniyede ~5 değerle sürer (`px4-listener`); köprü 40 sn'de bir yeniden dener, tutunca `yol B` der |
 | Gazebo çok yavaş / Intel GPU kullanıyor | `tez/env/VERSIONS.md` → NVIDIA PRIME offload bölümü |
