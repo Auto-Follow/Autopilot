@@ -631,6 +631,7 @@ def test_a_frame_with_the_person_partly_behind_the_camera_counts_as_not_in_view(
     live.count_metrics(time.monotonic())
     assert live.metrics["takip_modu"]["in_view_share"] == 50.0
 
+
 def test_the_horizontal_distance_of_the_ground_truth_is_drone_body_to_person():
     live = Live({})
     truth = px4_kopru.Truth(live, "x500_kamera_35_0", "insan_izle")
