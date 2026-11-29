@@ -285,6 +285,15 @@ def test_the_help_lists_the_own_routes_too(repo, home, tmp_path):
     assert "~/auto_follow_rotalar/<ad>.txt" in result.stdout
 
 
+def test_the_listing_reads_a_file_as_the_check_and_the_plugin_do(home):
+    """A file whose lines end in a carriage return alone is one line that cannot be read, for the check and for the
+    plugin (r2's D1): the list of --help says so too, not the sections a text reading with universal line ends sees
+    in it (Adım 56m)."""
+    (home / rota.OWN_FOLDER / "cr.txt").write_bytes(b"bolum a\rgit 13 0 1.6\r")
+    assert not rota.check(home / rota.OWN_FOLDER / "cr.txt", "cr", True).ok
+    assert "  cr: (okunamıyor: satır 1; sim_rota --denetle cr)" in rota.listing(home)
+
+
 def test_the_catalogue_names_what_the_box_rota_tells():
     """bloklar/rota.yaml: the options the plugin tells in its message (a route of the repository, dosya, klavye;
     yok for nothing) and where the own files are."""

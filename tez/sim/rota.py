@@ -307,7 +307,7 @@ def listing(home: Path | None = None) -> list[str]:
     """The routes and their sections, as --help and an error list them."""
 
     def line(file: Path) -> str:
-        jobs, sections, errors = read(file.read_text(encoding="utf-8", errors="replace"))
+        jobs, sections, errors = read(decode(file.read_bytes())[0])  # as the check and the plugin read it
         if errors:
             return f"  {file.stem}: (okunamıyor: satır {errors[0].line}; sim_rota --denetle {file.stem})"
         return f"  {file.stem}: {' '.join(str(entry['name']) for entry in sections)}"
