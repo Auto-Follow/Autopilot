@@ -405,6 +405,39 @@ def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
     assert live.drone_entry(2.0, 0.0, "running", None)["input"]["vel_sp"] is None
 
 
+ESTIMATOR = [("uint64_t", "timestamp"), ("bool", "valid"), ("bool", "stale"), ("float[3]", "pos_est")]
+
+
+def test_follow_targets_values_are_shown_while_they_come_and_null_after_the_mode():
+    """r2's O1 (c6): Follow Target's estimator starts and stops with its mode (FlightTaskAutoFollowTarget.cpp:57, 63);
+    its last sample says valid. 1 s of Follow Target, then Hold: two seconds later output.follow_target is null, not
+    an estimator that looks alive."""
+    px4 = FakePx4()
+    ulog = FakeUlog(start_us=28_500_000).topic("vehicle_status").topic("follow_target_estimator", ESTIMATOR).header()
+    for i in range(50):  # 29.00-29.98 s: Follow Target
+        t = 29_000_000 + 20_000 * i
+        ulog.data("vehicle_status", timestamp=t, nav_state=19, arming_state=2)
+        ulog.data("follow_target_estimator", timestamp=t, valid=True, stale=False, pos_est=[10.0, 2.0, 0.0])
+    px4.start_stream(ulog)
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    follow = px4.last("takip_modu")
+    assert follow["option"] == "follow_target"
+    assert follow["output"]["follow_target"]["estimator"]["valid"] is True
+    assert follow["output"]["follow_target"]["estimator"]["pos_est"] == [10.0, 2.0, 0.0]
+    px4.wait(2.0)  # the mode ended (the HEARTBEAT says Hold), the estimator was stopped: no new sample
+    follow = px4.last("takip_modu")
+    assert follow["option"] == "hold" and follow["output"]["follow_target"] is None
+
+
+def test_each_of_follow_targets_topics_is_shown_only_while_it_is_fresh():
+    live = Live({})
+    live.sample("follow_target", {"timestamp": 29_000_000, "lat": 1}, "u", 0)
+    live.sample("follow_target_status", {"timestamp": 30_000_000, "follow_angle": 0.5}, "u", 0)
+    assert set(live.follow_entry(30.2, 0.0, "running", None)["output"]["follow_target"]) == {"status"}
+    assert live.follow_entry(31.5, 0.0, "running", None)["output"]["follow_target"] is None
+
+
 def test_closing_sends_stop_and_the_last_messages_are_off():
     px4 = FakePx4()
     px4.start_stream(flight())

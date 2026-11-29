@@ -545,8 +545,10 @@ class Live:
             option = self.option()
             output: dict[str, object] = self.mode()
             output["auto_follow"] = steps_of(values) if values else None
-            topics = {key: self.latest[topic][1] for topic, key in FOLLOW_TARGET_TOPICS.items() if topic in self.latest}
-            output["follow_target"] = {key: compact(v) for key, v in topics.items()} or None
+            # Follow Target's estimator starts and stops with its mode, its last sample says "valid" (r2's O1): only
+            # what is fresh; none of them, null
+            topics = {key: self.fresh_sample(topic, t_sim) for topic, key in FOLLOW_TARGET_TOPICS.items()}
+            output["follow_target"] = {key: compact(v) for key, v in topics.items() if v is not None} or None
             series = self.series
             self.series = []
             output["series"] = {
