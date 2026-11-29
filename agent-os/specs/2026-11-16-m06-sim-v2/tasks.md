@@ -2713,3 +2713,65 @@ test, sonra düzeltme; birbirine bağlı olmayanlar ayrı commit; arayüzün oku
 Kanıt: r2'nin betikleri (c1–c6b) düzeltilmiş kodla yeniden; kısa headless sim: köprü açıkken PX4 kapatılıp açılır
 (kutular "veri yok"a düşer, yeni PX4'ün değerleriyle döner) ve Follow Target → Hold (`follow_target` `null`).
 Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md`.
+
+**Yapılanlar** (her bulgu: önce test, test eski kodda kaldı, sonra düzeltme; eski kodun çıktıları
+`inceleme_2911/kanit_rf/ciktilar/*_eski_kod.txt`)
+- Y1: 56b (`Live.forget`, tazelik ±1 sim-sn, Kurt'un konusu susunca `warning`; 4 test), 56g (PX4 yalnız son 3 sn'de
+  ATTITUDE'u geldiyse canlı; sim 1'de bulundu; 1 test), 56n (PX4 konuşup saati gelmiyorken kutular hiçbir değer
+  taşımaz; sim 2'de bulundu; 1 test).
+- O1: 56c (`output.follow_target`'ta yalnız taze konular, hiçbiri değilse `null`; 2 test).
+- D1: 56h (iki okuyucuda tek kural; ortak dosya `testler/rota_satirlari.json`, 40 durum, eski okuyucularla 25'i
+  kaldı), 56l (reddedilen görünmez karakter iki okuyucuda da satırda `<U+XXXX>`; 1 test), 56m (`--help`'in rota
+  listesi dosyayı denetimin okuyuşuyla okur; 1 test).
+- D2 56i, D3 56d, D4 56f, D5 56j, D6 56k (belge), D7 56e (port 15560 + örnek); her biri birer ya da ikişer test.
+
+**Benim tespitlerim ve kararlar**
+- Y1'de tazelik r2'nin önerdiği gibi tek yönlü değil, ±1 sim-sn: akışın bir örneği son ATTITUDE'tan biraz yeni
+  olabilir (test). Yeniden başlama saatin geri gitmesiyle ayrıca yakalanır.
+- Sahte PX4'te görünmeyen iki kalıntıyı gerçek sim gösterdi:
+  - sim 1: PX4 #2'nin HEARTBEAT'i ilk ATTITUDE'undan 0,2 sn önce geldi, o mesajda kutular PX4 #1'in değerleriyle
+    `warning` / `running` gösterdi (56g);
+  - sim 2: aynı aralık 3,8 sn sürdü, kutular `no_data`'ydı ama `output`'larında PX4 #1'in `armed`'ı, modu ve
+    istenen hızı vardı. Arayüzün pipeline kutuları bunları gri gösterir (`bridgeBox` değerleri durumdan bağımsız
+    yazar). 56n: saat gelene dek değerlerin hangi PX4'ün olduğu bilinmez, mesaj boş bir `Live`'dan kurulur.
+    `stopped` (duraklatılmış sim) son değerleri tutar, aynı PX4'ün saati sürerse değerler geri gelir.
+- r2'nin c6 (a)'sı yeni kodda da dolu gösteriyor, çünkü betik sahte saati 0,2 sn ilerletip 20 sn'lik Hold'u bir anda
+  veriyor: köprünün saatinde (30,2) Follow Target hâlâ sürüyor. Betiğin niyetine uyan c6c saati gerçekten ilerletiyor:
+  eski kod 0,5 / 2 / 20 sn sonra dolu, yeni kod 0,5 sn sonra dolu (≤ 1 sn), 2 ve 20 sn sonra `null`.
+- r2'nin c3'ü yeni kodda 1 FARKLI gösteriyor ("yalnız CR satır sonu"): betik Python'a dosyayı `Path.read_text` ile
+  veriyor, evrensel satır sonları tek CR'yi satır sonu yapıyor. Komutun kendi okuyuşuyla (c3b) 0 / 16. r2'nin raporu
+  eski kod için "16'nın 10'u" diyor; kendi çıktısında 11 FARKLI satır var.
+- D5'te klavye de "insanı yürüten" sayıldı (kutu klavyede de `running`); süre 10 sn (gerçek zaman).
+- D7'de "örnek < 20" sınırı yerine çakışmayan taban (15560): sınır unutulur.
+
+**Ne görüldü** (kanıtlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/kanit_rf/`)
+- r2'nin betikleri, eski kod (`57f0b318b4`) → yeni kod: c2 PX4 #2'de `running` AUTO FOLLOW armed `speed_sp 1.5` →
+  `warning` "Kurt'un modu yok", Hold, disarmed, `speed_sp None`; c2b `speed_sp 1.5` → `None`; c3 11 / 16 FARKLI →
+  1 (c3b: 0); c4 "HATA yok", eklenti başka dosya arar → HATA, gönderilmez; c6b pencere 65 → 1 / 67 → 68; c6c yukarıda;
+  c1 (çözücü, `ulog_akisi.py` dalda değişmedi) r2'nin çıktısıyla aynı.
+- Sim 2 (yalıtılmış, penceresiz: `GZ_PARTITION=claude_rf`, PX4 örnek 27; 30.11 01:12–01:17):
+  - O1: Follow Target'ta 299 mesaj (konular kaydedicinin geç yeniden başlamasından sonra dolu); Hold'a geçince
+    `estimator` ve `status` 0,9 sim-sn içinde çıktı, `target` konum paylaşımı sürdükçe kaldı; konum paylaşımı
+    durunca `follow_target` 1,1 sn (duvar) sonra `null`, 2 sn'den sonra dolu mesaj 0.
+  - Y1: PX4 #2'nin saati geldikten sonra 957 + 957 `running` / `warning` mesajında PX4 #1'in değeri 0. Önceki
+    3,7 sn'deki 38 "saati bekleniyor" mesajının 38'i PX4 #1'in değerlerini taşıyordu → 56n.
+  - D5 (istekler `gz topic` ile; `sim_rota` yanlış adı göndermez): rota yürürken ret 10,0 sn `warning`, sonra
+    `running`; ret + klavye komutu: klavye komutunda kalktı; klavyedeyken ret 10,0 sn; kendi 3 sn'lik rotası
+    yürürken ret: rota bitince `no_data` "rota yok". Hata her durumda `output.request`'te. Simin ilk isteği
+    (`rf_yok_1`) eklentiye ulaşmadı (Gazebo günlüğünde yok): "hiçbir şey yürütmüyorken" durumu sim 3'te.
+- Sim 3 (56n'den sonra; 30.11 01:26–01:28): kalkış (armed, havada), sonra:
+  - D5: kendi 3 sn'lik rotası bitince (hiçbir şey yürütmüyor) ret 15,1 sn boyunca, bir sonraki isteğe dek `warning`;
+    başlayan rota onu kapattı.
+  - Y1: PX4 ve Gazebo kapat-aç. PX4 #2'nin "saati bekleniyor" mesajı (bu kez ~0,1 sn) hiçbir değer taşımadı. Saati
+    geldikten sonra 268 + 268 `running` / `warning` mesajında PX4 #1'in değeri 0.
+  - PX4 #1 kapanırken son HEARTBEAT'i son ATTITUDE'undan ~0,1 sn sonra geldi. Kutular bir mesaj boyunca
+    "saati bekleniyor" (değersiz), sonra `stopped` (son değerlerle).
+- Testler 585 (Adım 56: +56), 2'si atlanır (Kurt'un dosyaları yok); `ruff check`, `ruff format --check`,
+  `shellcheck`, `test_eski_adlar.py`, eklentinin g++ testleri, `verify_pin.sh --worktree` (KILIT SAGLAM), `kur.sh`
+  sahte HOME'la (eklenti derlendi): temiz.
+
+**Açık**
+- r2'nin "Testin sınamadığı" listesi: gerçek ULog'la kalıcı çözücü testi (`TEZ_AUTO_FOLLOW_ULOG` yoksa atlanır).
+- `ozet`'in `FRAME_MATCH_S` 20 → 24 ms (r2: bulgu değil).
+- Köprü ile `sim_kayit` farklı `--kok` ile açılırsa köprü kaydın ortasında kaydediciyi yeniden başlatabilir (r2:
+  varsayılan olmayan seçenek).
