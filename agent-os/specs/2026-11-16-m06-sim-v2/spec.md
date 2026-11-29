@@ -449,7 +449,10 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
      parçası yok) 10, 20, 40, 40 … sim-sn beklenir. PX4'ten 3 sn (duvar) hiç mesaj gelmezse (sim duraklatıldı ya da PX4
      kapandı) deneme yapılmaz; PX4'ün saati geri giderse (PX4 yeniden açıldı) baştan, ve köprünün o PX4'ten bildiği
      her şey silinir (son değerler, 30 sn'lik pencereler, metrikler, parametreler, son istek): eski PX4'ün bir değeri
-     yeni PX4'ünkü gibi gösterilmez, kutular akış gelene dek `no_data` (Adım 56, r2'nin Y1'i). Süreler PX4'ün saatiyle (SITL'de
+     yeni PX4'ünkü gibi gösterilmez, kutular akış gelene dek `no_data` (Adım 56, r2'nin Y1'i). PX4 konuşup saati
+     (ATTITUDE) 3 sn'dir gelmiyorsa (yeniden açılan PX4 HEARTBEAT'i ilk ATTITUDE'tan önce yollar: rf'nin denemelerinde
+     0,2 ve 3,8 sn) kutular `no_data`, "saati bekleniyor", ve hiçbir değer taşımaz: değerlerin hangi PX4'ün olduğunu
+     saat söyler (geri giderse yeni PX4, sürerse aynısı: değerleri geri gelir; Adım 56g, 56n). Süreler PX4'ün saatiyle (SITL'de
      sim saati): yavaş ya da duraklatılmış sim yeniden istemeyi tetiklemez; kaydedicinin kendi beklemesi de bu saatle.
      Her akış başlangıcı ve durması sim saatiyle olay olarak yazılır (aşağıda). Kaydedici yeniden başlayınca PX4
      akışı kendiliğinden de yeniden başlatabiliyor: yeni kaydedici `vehicle_command`'daki son komutları (köprünün
