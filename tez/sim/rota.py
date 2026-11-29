@@ -132,11 +132,21 @@ def decode(data: bytes) -> tuple[str, bool]:
         return data.decode("latin-1"), False
 
 
+def is_invisible(code: int) -> bool:
+    return any(low <= code <= high for low, high in INVISIBLE)
+
+
+def marked(text: str) -> str:
+    """A line for the error: every INVISIBLE character as <U+XXXX> (a carriage return or a form feed would move the
+    terminal's cursor, a no-break space looks like a space)."""
+    return "".join(f"<U+{ord(c):04X}>" if is_invisible(ord(c)) else c for c in text)
+
+
 def invisible(command: str) -> str | None:
     """Why the command part of a line cannot be read, if a character in it is one of INVISIBLE: its code and name."""
     for character in command:
         code = ord(character)
-        if any(low <= code <= high for low, high in INVISIBLE):
+        if is_invisible(code):
             name = INVISIBLE_NAMES.get(code, "kontrol karakteri" if code < 0x20 or 0x7F <= code <= 0x9F else
                                        "görünmez karakter")  # fmt: skip
             return f"görünmez karakter U+{code:04X}, {name}: yerine boşluk ya da sekme yazın"
@@ -160,7 +170,7 @@ def read(text: str) -> tuple[list[Job], list[dict[str, object]], list[Problem]]:
         shown = line.strip(BLANKS)
         why = invisible(command)
         if why is not None:
-            errors.append(Problem(number_of_line, f"okunamadı: {shown} ({why})"))
+            errors.append(Problem(number_of_line, f"okunamadı: {marked(shown)} ({why})"))
             continue
         words = [word for word in re.split(f"[{BLANKS}]+", command) if word]
         if not words:

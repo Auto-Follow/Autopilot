@@ -197,18 +197,49 @@ constexpr char32_t kInvisible[][2] = {
 	{0x2028, 0x202F}, {0x205F, 0x2064}, {0x2066, 0x206F}, {0x3000, 0x3000}, {0xFEFF, 0xFEFF},
 };
 
+inline bool IsInvisible(char32_t _code)
+{
+	for (const auto &range : kInvisible) {
+		if (_code >= range[0] && _code <= range[1]) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// A line for the error: every kInvisible character as <U+XXXX> (a carriage return or a form feed would move the
+// terminal's cursor, a no-break space looks like a space); rota.py, marked: the same.
+inline std::string Marked(const std::string &_text, bool _utf8)
+{
+	std::string out;
+	std::size_t i = 0;
+
+	for (const char32_t code : Characters(_text, _utf8)) {
+		const auto byte = static_cast<unsigned char>(_text[i]);
+		const std::size_t length = !_utf8 || byte < 0x80 ? 1 : byte < 0xE0 ? 2 : byte < 0xF0 ? 3 : 4;
+
+		if (IsInvisible(code)) {
+			char hex[16];
+			std::snprintf(hex, sizeof(hex), "<U+%04X>", static_cast<unsigned>(code));
+			out += hex;
+
+		} else {
+			out += _text.substr(i, length);
+		}
+
+		i += length;
+	}
+
+	return out;
+}
+
 // Why the command part of a line cannot be read, if a character in it is one of kInvisible: its code and its name
 // (rota.py, invisible: the same text). Empty if there is none.
 inline std::string Invisible(const std::string &_command, bool _utf8)
 {
 	for (const char32_t code : Characters(_command, _utf8)) {
-		bool found = false;
-
-		for (const auto &range : kInvisible) {
-			found = found || (code >= range[0] && code <= range[1]);
-		}
-
-		if (!found) {
+		if (!IsInvisible(code)) {
 			continue;
 		}
 
@@ -267,7 +298,8 @@ inline RouteFile ReadRoute(std::istream &_in, double _default_rate)
 		if (!invisible.empty()) {
 			out = RouteFile{};
 			out.error_line = number;
-			out.error = "satır " + std::to_string(number) + " okunamadı: " + Trimmed(line) + " (" + invisible + ")";
+			out.error = "satır " + std::to_string(number) + " okunamadı: " + Marked(Trimmed(line), utf8) + " (" + invisible
+				    + ")";
 			return out;
 		}
 

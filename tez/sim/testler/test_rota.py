@@ -86,6 +86,16 @@ def test_every_line_that_cannot_be_read_is_told_with_its_number(tmp_path):
     ]
 
 
+def test_an_invisible_character_is_named_and_marked_in_the_line_shown():
+    """A carriage return in a line moved the terminal's cursor over the error itself (rf, 29.11): it is shown as
+    <U+000D>, as is any character the readers refuse (the plugin's text is the same, test_rota_dosyasi.py)."""
+    errors = rota.read("git 13 0 1.5\rgit 20 0 1.5\n")[2]
+    assert [(e.line, e.text) for e in errors] == [
+        (1, "okunamadı: git 13 0 1.5<U+000D>git 20 0 1.5 (görünmez karakter U+000D, satır başı CR: yerine boşluk ya "
+            "da sekme yazın)")
+    ]  # fmt: skip
+
+
 def test_points_outside_the_ground_and_outside_the_detailed_ground(tmp_path):
     found = checked(tmp_path, "git 13 0 1.6\ngit 95 0 1.6\ngit 300 0 1.6\n")
     assert problems(found.errors) == [(3, "nokta (300, 0) zeminin dışında (x ve y -250…250 m): insan boşlukta yürür")]
