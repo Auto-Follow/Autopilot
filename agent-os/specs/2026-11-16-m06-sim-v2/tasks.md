@@ -2674,3 +2674,15 @@ gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapa
 - Ö3 (eklentinin rota kataloğunu konuda duyurması) yapılmadı: arayüz depo klasörünü ve `~/auto_follow_rotalar`'ı
   okur ya da `sim_rota --denetle <rota> --json`'u çağırır.
 - Kamera yayını satırı (tasarım §6) Adım 53'te (rd).
+
+## Adım 53 ve 54 asıl dalda (29.11.2026 ~20:10)
+
+- Ahmet'in onayıyla: önce `deney/m06-kapali-kutular` (Adım 54, `f7dfc6b52b`) ileri sarıldı, sonra
+  `deney/m06-rv-duzeltme`'nin yalnız kendi 23 commit'i (Adım 53a–w; o daldaki 52i/52j kopyaları alınmadı) sırayla
+  `cherry-pick` edildi. Kodda çakışma yok; `tasks.md`, `spec.md`, `TEZ_README.md` çakıştı, iki tarafın metni de kaldı
+  (Adım 53 bölümü Adım 54'ün önünde). Bütün kod dosyaları kendi dal uçlarındakiyle aynı (dosya dosya denetlendi).
+- 529 test geçti, 2 atlandı (toplam 531); `verify_pin.sh --worktree`: KILIT SAGLAM.
+- Köprünün gerçek simdeki Follow Target denemesi (53t + 53v sonrası, `rd_kopru.sh`'ın kopyası, 29.11 17:24–17:26):
+  kaydedici 42,1 sn'de Follow Target'ın konuları için yeniden başladı, akış 47,2 sn'de yeniden geldi; Takip modu
+  kutusunun `output.follow_target`'ı 49,8 sn'den Hold'a kadar her tam mesajda dolu (`estimator` `valid` True, `stale`
+  False). Kutunun durumu `warning`: bu derlemede `auto_follow_status` yok (Kurt'un modu yok), beklenen.
