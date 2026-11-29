@@ -2726,8 +2726,8 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - D2 56i, D3 56d, D4 56f, D5 56j, D6 56k (belge), D7 56e (port 15560 + örnek); her biri birer ya da ikişer test.
 
 **Benim tespitlerim ve kararlar**
-- Y1'de tazelik r2'nin önerdiği gibi tek yönlü değil, ±1 sim-sn: akışın bir örneği son ATTITUDE'tan biraz yeni
-  olabilir (test). Yeniden başlama saatin geri gitmesiyle ayrıca yakalanır.
+- Y1'de tazelik `|t_sim − t| ≤ 1 sim-sn`, yukarıdaki plandaki ve r2'nin önerdiği `0 ≤ t_sim − t ≤ 1` değil: akışın bir
+  örneği son ATTITUDE'tan biraz yeni olabilir (test). Yeniden başlama saatin geri gitmesiyle ayrıca yakalanır.
 - Sahte PX4'te görünmeyen iki kalıntıyı gerçek sim gösterdi:
   - sim 1: PX4 #2'nin HEARTBEAT'i ilk ATTITUDE'undan 0,2 sn önce geldi, o mesajda kutular PX4 #1'in değerleriyle
     `warning` / `running` gösterdi (56g);
