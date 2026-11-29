@@ -1016,8 +1016,10 @@ class Truth:
         self.links: dict[str, object] = {}
 
     def on_box(self, message: object) -> None:
-        if len(message.data) >= 5:
-            self.live.truth_in_view(seconds(message.header.stamp), float(message.data[4]), time.monotonic())
+        # An empty box: a part of the person is behind the camera (kutu_paylas.box_of). Not in view: ozet counts those
+        # frames by gercek_degerler.csv's visible, which was < 0.5 in all 4185 such rows of 41 real runs (r2's D4).
+        visible = float(message.data[4]) if len(message.data) >= 5 else 0.0
+        self.live.truth_in_view(seconds(message.header.stamp), visible, time.monotonic())
 
     def on_poses(self, message: object) -> None:
         found = {}

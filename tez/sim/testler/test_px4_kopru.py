@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ from pymavlink import mavutil  # MAVLink 2: conftest.py sets MAVLINK20 before an
 import deneme_klasoru as dk
 import px4_kopru
 from px4_kopru import Bridge, Live, StreamControl
-from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses
+from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses, stamp
 
 REPO = Path(px4_kopru.__file__).resolve().parents[2]
 KURT_MSG = Path("msg/AutoFollowStatus.msg")
@@ -611,6 +612,24 @@ def test_the_share_in_view_counts_only_while_a_follow_mode_is_on():
     live.count_metrics(0.5)
     assert live.metrics["takip_modu"]["in_view_share"] == 100.0
 
+
+def test_a_frame_with_the_person_partly_behind_the_camera_counts_as_not_in_view():
+    """r2's D4: sim_kutu_paylas sends an empty box when a part of the person is behind the camera (kutu_paylas.box_of);
+    those frames were left out of in_view_share, which ozet counts from gercek_degerler.csv's visible (in 41 real runs
+    all 4185 such rows had visible < 0.5). They count as not in view."""
+    from gz.msgs10.float_v_pb2 import Float_V
+
+    live = Live({})
+    truth = px4_kopru.Truth(live, "x500_kamera_35_0", "insan_izle")
+    for i in range(20):
+        t = 100.0 + 0.1 * i
+        live.sample("vehicle_status", {"timestamp": round(t * 1e6), "nav_state": 23, "arming_state": 2}, "u", 0)
+        box = Float_V()
+        stamp(box.header.stamp, t + 0.01)
+        box.data.extend([] if i % 2 else [10.0, 20.0, 30.0, 40.0, 1.0, 1.0, 0.0, 0.0])
+        truth.on_box(box)
+    live.count_metrics(time.monotonic())
+    assert live.metrics["takip_modu"]["in_view_share"] == 50.0
 
 def test_the_horizontal_distance_of_the_ground_truth_is_drone_body_to_person():
     live = Live({})
