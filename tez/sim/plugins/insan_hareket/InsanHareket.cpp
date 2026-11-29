@@ -356,6 +356,7 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 	_command_turn_rate = _msg.angular().z();
 	_direction = false;
 	_keyboard = true;
+	_refusal_open = false; // the box tells the keyboard now, not a refused request before it
 
 	// A command from the keyboard takes over from the route.
 	if (!_route.empty()) {
@@ -374,6 +375,7 @@ void InsanHareket::OnDirection(const gz::msgs::CmdVel2D &_msg)
 	}
 
 	_keyboard = true;
+	_refusal_open = false;
 
 	if (_msg.velocity() <= 0.0) {
 		// the key was let go: the person stops (a route that is being followed is not touched)
@@ -518,6 +520,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	_request = _msg.data();
 	_request_result = "started";
 	_request_reason.clear();
+	_refusal_open = false;
 	_route_new = true;
 	_route_job = first_job;
 	_route_progress = 0.0;
@@ -533,6 +536,8 @@ void InsanHareket::RefuseRoute(const std::string &_request_text, const std::stri
 	_request = _request_text;
 	_request_result = "error";
 	_request_reason = _why;
+	_refusal_open = true;
+	_refused_at = std::chrono::steady_clock::now();
 }
 
 void InsanHareket::TellStatus(double _now)
@@ -573,14 +578,11 @@ void InsanHareket::TellStatus(double _now)
 			status.reason = "rota yok";
 		}
 
-		if (_request_result == "error") {
-			status.status = "warning";
-			status.reason = _request_reason;
-		}
-
 		status.request = _request;
 		status.request_result = _request_result;
 		status.request_reason = _request_reason;
+		ShowRefusal(status, _refusal_open, std::chrono::duration<double>(std::chrono::steady_clock::now()
+				- _refused_at).count());
 	}
 
 	// The line, the section or the state changed: told at once; else twice a second.
@@ -809,6 +811,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 	_speed_out = 0.0;
 	_turn_rate_out = 0.0;
 	_route.clear();
+	_refusal_open = false; // a request refused while it was walked is older than its end
 	gzmsg << "InsanHareket: rota bitti" << std::endl;
 }
 

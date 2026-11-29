@@ -487,6 +487,24 @@ struct RouteStatus {
 	std::string request_reason; // why it was refused
 };
 
+// How long a refused route request is a warning of the box Rota while a route or the keyboard still moves the
+// person [s of real time] (m06 spec, Varsayımlar: "Rota slotunun durum mesajı"; r2's D5).
+constexpr double kRefusedWarnS = 10.0;
+
+// The box after the last route request was refused. _open: nothing has moved the person since (no route started,
+// no keyboard command, the route walked then did not end); _age_s: [s] since the refusal. A warning with its reason
+// while nothing moves the person, or for kRefusedWarnS while a route or the keyboard does; then the box tells what
+// moves the person, and the refusal stays in output.request.
+inline void ShowRefusal(RouteStatus &_s, bool _open, double _age_s)
+{
+	if (!_open || _s.request_result != "error" || (_s.status == "running" && _age_s > kRefusedWarnS)) {
+		return;
+	}
+
+	_s.status = "warning";
+	_s.reason = _s.request_reason;
+}
+
 // The message itself: one line of JSON, the keys of the status message of the boxes of the SİM row (m06 spec
 // requirement 13), always all of them, in that order.
 inline std::string StatusJson(const RouteStatus &_s)

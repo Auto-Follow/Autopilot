@@ -24,6 +24,7 @@ ROUTES = sorted((SIM / "models" / "insan" / "rotalar").glob("*.txt"))
 #   find <asked> <repo file or -> <folder>   path, name, own, error (one per line)
 #   status <key=value>...                    the JSON of the box Rota
 #   clean <max> <text>                       CleanUtf8 (the text given as hex bytes)
+#   refusal <status> <open 0|1> <age [s]>    ShowRefusal: the status and reason after a refused request
 DRIVER = r"""
 #include <fstream>
 #include <iomanip>
@@ -88,6 +89,14 @@ int main(int argc, char **argv)
 			else if (key == "request_reason") s.request_reason = value;
 		}
 		std::cout << tez::StatusJson(s);
+
+	} else if (what == "refusal") {
+		tez::RouteStatus s;
+		s.status = argv[2];
+		s.request_result = "error";
+		s.request_reason = "rota dosyası [x] yok";
+		tez::ShowRefusal(s, std::string(argv[3]) == "1", std::stod(argv[4]));
+		std::cout << s.status << "\t" << s.reason;
 
 	} else if (what == "clean") {
 		const std::string out = tez::CleanUtf8(unhex(argv[3]), std::stoul(argv[2]));
@@ -339,6 +348,30 @@ def test_a_long_or_broken_line_still_makes_a_valid_short_message(driver):
     assert bytes.fromhex(out.stdout) == "a?bü??".encode()
     out = subprocess.run([str(driver), "clean", "4", "ğğğ".encode().hex()], capture_output=True, text=True)
     assert bytes.fromhex(out.stdout) == "ğğ".encode()  # not cut inside a character
+
+
+def refusal(driver: Path, status: str, open_: bool, age: float) -> tuple[str, str]:
+    out = subprocess.run([str(driver), "refusal", status, "1" if open_ else "0", str(age)], capture_output=True,
+                         text=True, check=True).stdout  # fmt: skip
+    return tuple(out.split("\t"))
+
+
+def test_a_refused_request_warns_while_nothing_moves_the_person_or_for_ten_seconds(driver):
+    """r2's D5: one refused request kept the box warning until the next started route, also while the route before it
+    walked on and after the keyboard took over. While a route or the keyboard moves the person, ten seconds; while
+    nothing does, until something happens (the plugin then clears it: a started route, a keyboard command, the route's
+    end); the refusal stays in output.request."""
+    reason = "rota dosyası [x] yok"
+    assert refusal(driver, "running", True, 3.0) == ("warning", reason)
+    assert refusal(driver, "running", True, 10.5) == ("running", "")
+    assert refusal(driver, "no_data", True, 600.0) == ("warning", reason)
+    assert refusal(driver, "no_data", False, 1.0) == ("no_data", "")
+    source = (PLUGIN / "InsanHareket.cpp").read_text()
+    names = ("OnCommand", "OnDirection", "OnRoute", "RefuseRoute", "TellStatus", "RouteCommand")
+    body = {name: source[source.index(f"void InsanHareket::{name}(") :].split("\n}\n", 1)[0] for name in names}
+    for name in ("OnCommand", "OnDirection", "OnRoute", "RouteCommand"):
+        assert "_refusal_open = false;" in body[name], name
+    assert "_refusal_open = true;" in body["RefuseRoute"] and "ShowRefusal(status, _refusal_open," in body["TellStatus"]
 
 
 def test_the_plugin_tells_the_box_on_the_topic_of_the_sim_row():

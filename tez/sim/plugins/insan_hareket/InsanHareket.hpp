@@ -197,6 +197,8 @@ private:
 	std::string _request;        // the last route request, as it came
 	std::string _request_result; // "started" or "error" (empty: none yet)
 	std::string _request_reason; // why it was refused
+	bool _refusal_open{false};   // the last request was refused and nothing has moved the person since (ShowRefusal)
+	std::chrono::steady_clock::time_point _refused_at{}; // when
 	std::vector<RouteJob> _route;
 	std::size_t _route_job{0};   // the job that is being done
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
