@@ -27,6 +27,7 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 |---|---|---|
 | GCC / CMake / Ninja | 13.3.0 / 3.28.3 / 1.11.1 | Ubuntu 24.04 paketleriyle gelir |
 | PlotJuggler | **3.17.2** (x86_64 AppImage, sha256 `6d427ca15f2d937699587eec668d1583e2468bc27bab8aaaee81276ad85941df`) — 4.0 kullanılmıyor | Sürüm adıyla indirilir |
+| OpenSCAD (kamera tutucusunun parametrik çizimi ve STL'si; m22 hazırlığı, simi çalıştırmak için gerekmez) | **2021.01** (x86_64 AppImage, sha256 `f758528f2cd213f773c7a105fb63bf3b45bf754b0f586fbb7c9cd653ffcd0882`; son kararlı sürüm, gecelik sürümler kullanılmıyor) | `~/Applications/`'a sürüm adıyla indirilir (`files.openscad.org`); başsız: `-o parca.stl` |
 | Laptop analiz/araç Python | `analiz-requirements.txt` (MAVProxy 1.8.75, SciPy 1.18.1, pytest, ruff…); pyulog 1.2.4, pandas 3.0.6, matplotlib 3.11.2 ve NumPy 2.5.3 `requirements-lock.txt`'ten gelir (kullanıcı sitesi, venv görür) | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
 | Git | 2.43.0 | Ubuntu paketi |
 | Model dönüşümü (`.pt` → `.onnx`, laptop) | onnx **1.17.0** (`analiz-requirements.txt`) — daha yenisi protobuf 7 ister ve Gazebo Python bağlarının protobuf 3.21.12'sini gölgeler | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
@@ -109,6 +110,6 @@ arm-none-eabi-gcc --version | head -1                  # 13.2.1
 python3 -V                                             # 3.12.3
 dpkg-query -W -f='${Version}\n' qtbase5-dev            # 5.15.13+dfsg-1ubuntu1
 python3 -c "import numpy, PIL; print(numpy.__version__, PIL.__version__)"   # 2.5.3 10.2.0
-ls ~/Applications/                                     # QGroundControl-v5.1.4..., PlotJuggler-3.17.2...
+ls ~/Applications/                                     # QGroundControl-v5.1.4..., PlotJuggler-3.17.2..., OpenSCAD-2021.01...
 grep ^version ~/agent-os/config.yml                    # 2.1.1
 ```
