@@ -93,7 +93,7 @@ PX4_QUIET_S = 3.0  # [s of real time] nothing at all from PX4: the simulation is
 CLOSE_WAIT_S = 1.0  # [s of real time] for LOGGING_STOP's answer when the bridge ends
 REQUEST_WAIT_S = 3.0  # [s of real time] for PX4's answer to a request of the interface
 LISTENER_PERIOD = 0.2  # [s of real time] between two px4-listener calls of path C (kp C2: 4.7 a second)
-FRESH_S = 1.0  # [s of sim time] a value of the stream younger than this is used before the one of MAVLink
+FRESH_S = 1.0  # [s of sim time] a value this near to PX4's clock is fresh: shown, and used before the one of MAVLink
 
 LOGGING_START = mavutil.mavlink.MAV_CMD_LOGGING_START
 LOGGING_STOP = mavutil.mavlink.MAV_CMD_LOGGING_STOP
@@ -176,6 +176,13 @@ def tilt_of_quaternion(q: list[float]) -> float:
 def tilt_of_angles(roll: float, pitch: float) -> float:
     """[°] the same angle from the roll and pitch of MAVLink's ATTITUDE."""
     return math.degrees(math.acos(max(-1.0, min(1.0, math.cos(roll) * math.cos(pitch)))))
+
+
+def fresh(age: float) -> bool:
+    """A value of PX4 whose time is age [s] before PX4's clock is fresh: at most FRESH_S older, and at most FRESH_S
+    newer (a sample of the stream may be newer than the last ATTITUDE, which comes ten times a second; one from much
+    later is of another PX4 than the one whose clock this is)."""
+    return abs(age) <= FRESH_S
 
 
 def speed(v: list[float] | None) -> float:
@@ -342,31 +349,37 @@ class Live:
     def __init__(self, parameters_of_cards: dict[str, dict[str, list[str]]]) -> None:
         self.lock = threading.Lock()
         self.cards = parameters_of_cards
-        self.latest: dict[str, tuple[float, dict[str, object]]] = {}  # topic -> (t, values)
-        self.parameters: dict[str, float] = {}
-        self.follow = Window(WINDOW_S)  # (t, (state, mode_active, hold_request_count, range_est))
-        self.tilt = Window(WINDOW_S)  # (t, tilt [°])
-        self.rate = Window(WINDOW_S)  # (t, |angular velocity| [°/s])
-        self.velocity = Window(WINDOW_S)  # (t, [vx, vy]) measured
-        self.setpoint = Window(WINDOW_S)  # (t, [vx, vy]) asked (trajectory_setpoint)
-        self.modes = Window(WINDOW_S)  # (t, nav_state)
-        self.in_view = Window(WINDOW_S)  # (t, visible share) ground truth, every frame
-        self.distance = Window(WINDOW_S)  # (t, horizontal distance drone - person [m]) ground truth
-        self.series: list[tuple[float, float, float, int]] = []  # since the last message: t, speed asked, tilt, state
-        self.source: str | None = None  # "ulog_akisi" | "px4_listener"
-        self.nav_state: int | None = None
-        self.armed: bool | None = None
-        self.mode_at: float = -math.inf  # sim time of the last vehicle_status of the stream
-        self.motion_at: float = -math.inf  # ... of the last vehicle_attitude of the stream
-        self.velocity_at: float = -math.inf
-        self.last_tilt = math.nan
-        self.last_rate = math.nan
-        self.last_velocity: list[float] | None = None
-        self.follow_rate, self.drone_rate = RateCounter(), RateCounter()
-        self.truth_wall = -math.inf  # real time of the last message of the ground truth
-        self.metrics: dict[str, dict[str, object]] = {"takip_modu": {}, "dron": {}}
-        self.truth_counted = False  # the ground truth was there when the metrics were counted
-        self.last_request: dict[str, object] | None = None
+        self.forget()
+
+    def forget(self) -> None:
+        """Everything known of the PX4 (and of its simulation): at the start, and when PX4 started again, so that
+        nothing of the old one is shown as the new one's (r2's Y1). In place: Gazebo's threads hold this object."""
+        with self.lock:
+            self.latest: dict[str, tuple[float, dict[str, object]]] = {}  # topic -> (t, values)
+            self.parameters: dict[str, float] = {}
+            self.follow = Window(WINDOW_S)  # (t, (state, mode_active, hold_request_count, range_est))
+            self.tilt = Window(WINDOW_S)  # (t, tilt [°])
+            self.rate = Window(WINDOW_S)  # (t, |angular velocity| [°/s])
+            self.velocity = Window(WINDOW_S)  # (t, [vx, vy]) measured
+            self.setpoint = Window(WINDOW_S)  # (t, [vx, vy]) asked (trajectory_setpoint)
+            self.modes = Window(WINDOW_S)  # (t, nav_state)
+            self.in_view = Window(WINDOW_S)  # (t, visible share) ground truth, every frame
+            self.distance = Window(WINDOW_S)  # (t, horizontal distance drone - person [m]) ground truth
+            self.series: list[tuple[float, float, float, int]] = []  # since the last message: t, speed, tilt, state
+            self.source: str | None = None  # "ulog_akisi" | "px4_listener"
+            self.nav_state: int | None = None
+            self.armed: bool | None = None
+            self.mode_at: float = -math.inf  # sim time of the last vehicle_status of the stream
+            self.motion_at: float = -math.inf  # ... of the last vehicle_attitude of the stream
+            self.velocity_at: float = -math.inf
+            self.last_tilt = math.nan
+            self.last_rate = math.nan
+            self.last_velocity: list[float] | None = None
+            self.follow_rate, self.drone_rate = RateCounter(), RateCounter()
+            self.truth_wall = -math.inf  # real time of the last message of the ground truth
+            self.metrics: dict[str, dict[str, object]] = {"takip_modu": {}, "dron": {}}
+            self.truth_counted = False  # the ground truth was there when the metrics were counted
+            self.last_request: dict[str, object] | None = None
 
     # -- what comes in
 
@@ -411,14 +424,14 @@ class Live:
     def heartbeat(self, nav_state: int | None, armed: bool, t: float | None) -> None:
         """The mode of PX4's HEARTBEAT: used while the stream tells none (path C, or before it runs)."""
         with self.lock:
-            if t is not None and t - self.mode_at > FRESH_S and nav_state is not None:
+            if t is not None and not fresh(t - self.mode_at) and nav_state is not None:
                 self.nav_state, self.armed = nav_state, armed
                 self.modes.add(t, nav_state)
 
     def attitude(self, t: float, roll: float, pitch: float, rates: tuple[float, float, float]) -> None:
         """MAVLink's ATTITUDE (10 a second on the link): the tilt and the rate while the stream tells none."""
         with self.lock:
-            if t - self.motion_at > FRESH_S:
+            if not fresh(t - self.motion_at):
                 self.last_tilt = tilt_of_angles(roll, pitch)
                 self.last_rate = math.degrees(math.sqrt(sum(r * r for r in rates)))
                 self.tilt.add(t, self.last_tilt)
@@ -427,7 +440,7 @@ class Live:
     def position(self, t: float, velocity: list[float], wall: float) -> None:
         """GLOBAL_POSITION_INT's velocity [m/s, NED] while the stream tells none."""
         with self.lock:
-            if t - self.velocity_at > FRESH_S:
+            if not fresh(t - self.velocity_at):
                 self.last_velocity = velocity
                 self.velocity.add(t, velocity[:2])
                 self.drone_rate.tick(wall)
@@ -519,10 +532,16 @@ class Live:
         return {name: compact(self.parameters[name]) for name in self.cards.get(slot, {}).get(option, [])
                 if name in self.parameters}  # fmt: skip
 
+    def fresh_sample(self, topic: str, t_sim: float | None) -> dict[str, object] | None:
+        """The values of the last sample of a topic if it is fresh at PX4's clock t_sim (FRESH_S), else None: a
+        value that no longer comes is not shown as if it were now (lock held)."""
+        last = self.latest.get(topic)
+        return last[1] if last is not None and t_sim is not None and fresh(t_sim - last[0]) else None
+
     def follow_entry(self, t_sim: float | None, wall: float, status: str, reason: str | None) -> dict[str, object]:
         with self.lock:
             af = self.latest.get("auto_follow_status")
-            values = af[1] if af else None
+            values = self.fresh_sample("auto_follow_status", t_sim)
             option = self.option()
             output: dict[str, object] = self.mode()
             output["auto_follow"] = steps_of(values) if values else None
@@ -550,10 +569,9 @@ class Live:
 
     def drone_entry(self, t_sim: float | None, wall: float, status: str, reason: str | None) -> dict[str, object]:
         with self.lock:
-            sp = self.latest.get("trajectory_setpoint")
             # an old one is not shown as if it were still asked (no mode publishes one, or the stream lost it)
-            fresh = sp is not None and t_sim is not None and t_sim - sp[0] <= FRESH_S
-            asked = list(sp[1]["velocity"]) if fresh else None
+            sp = self.fresh_sample("trajectory_setpoint", t_sim)
+            asked = list(sp["velocity"]) if sp is not None else None
             output = self.mode()
             output.update({
                 "vel": compact(self.last_velocity, 3),
@@ -676,6 +694,8 @@ class Bridge:
             self.control.restart()
             self.stream = None
             self.late_done = False
+            self.live.forget()  # nothing of the old PX4 is shown as the new one's (r2's Y1)
+            self.next_metrics = 0.0  # counted again at once, from the empty windows
             self.t = t
         elif self.t is None or t > self.t:
             self.t = t
@@ -846,12 +866,19 @@ class Bridge:
             return "stopped", reason, "stopped", reason
         if control.fallback:
             follow = "canlı akış yok: px4-listener, saniyede ~5"
-            if self.live.source != "px4_listener":
+            af = self.live.latest.get("auto_follow_status")
+            if self.live.source != "px4_listener" or af is None:
                 follow += " (henüz örnek yok)"
+            elif self.t is None or not fresh(self.t - af[0]):
+                follow += " (son örnek 1 sim-sn'den eski)"
             return "warning", follow, "warning", "canlı akış yok: değerler MAVLink'ten (ATTITUDE, GLOBAL_POSITION_INT)"
         if control.phase == StreamControl.STREAMING:
-            if "auto_follow_status" not in self.live.latest:
+            af = self.live.latest.get("auto_follow_status")
+            if af is None:
                 return "warning", "akışta auto_follow_status yok: bu PX4'te Kurt'un modu yok", "running", None
+            if self.t is None or not fresh(self.t - af[0]):
+                age = f"{self.t - af[0]:.1f} sim-sn" if self.t is not None else "bir süre"
+                return "warning", f"auto_follow_status {age}'dir gelmiyor: akış kesildi mi?", "running", None
             return "running", None, "running", None
         if control.phase == StreamControl.BACKING_OFF:
             reason = f"ULog akışı istenemedi ({control.reason}); yeniden {control.next_try - (self.t or 0):.0f} s sonra"

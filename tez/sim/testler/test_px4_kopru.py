@@ -321,6 +321,90 @@ def test_px4_started_again_is_asked_from_the_beginning():
     assert any("PX4 yeniden başladı" in line for line in px4.said)
 
 
+def restart_px4(px4: FakePx4, ulog: FakeUlog) -> None:
+    """PX4 starts again (its clock from 2 s, r2's c2): the bridge sees it in ATTITUDE, asks from the beginning
+    (STOP, its ACCEPTED, START) and the new stream comes."""
+    px4.t = 2.0
+    px4.wait(0.2)
+    assert px4.commands()[-1] == px4_kopru.LOGGING_STOP
+    px4.send(px4.ack(px4_kopru.LOGGING_STOP, 0))
+    assert px4.commands()[-1] == px4_kopru.LOGGING_START
+    px4.send(px4.ack(px4_kopru.LOGGING_START, 0))
+    for frame in px4.chunks(ulog):
+        px4.send(frame)
+    px4.wait(0.5)
+
+
+def test_px4_started_again_without_kurts_module_shows_nothing_of_the_old_px4():
+    """r2's Y1 (c2): PX4 #1 flew AUTO FOLLOW with Kurt's module, armed, asked 1.5 m/s; PX4 #2 (a build without his
+    module) is on the ground in Hold, disarmed, and its stream has only vehicle_attitude. Nothing of PX4 #1 may look
+    like PX4 #2's: no Kurt's values, no speed asked, the mode of its HEARTBEAT, no parameters."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["output"]["mode"] == "AUTO FOLLOW" and px4.last("dron")["output"]["speed_sp"] == 1.5
+    px4.t = 2.0
+    px4.wait(0.2)  # the restart is seen; nothing of the new stream yet
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert follow["status"] == "no_data" and drone["status"] == "no_data"
+    assert follow["output"]["auto_follow"] is None and follow["input"] is None and follow["ayarlar"] == {}
+    assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None
+    assert (follow["output"]["mode"], follow["output"]["armed"]) == ("Hold", False)  # its HEARTBEAT
+    assert follow["metrikler"]["lost_count"] == 0 and drone["metrikler"]["vel_err_median"] is None
+    ulog = FakeUlog(start_us=2_100_000).topic("vehicle_attitude").header()
+    ulog.data("vehicle_attitude", timestamp=2_200_000, q=[1.0, 0.0, 0.0, 0.0])
+    restart_px4(px4, ulog)
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert follow["status"] == "warning" and "auto_follow_status yok" in follow["reason"]
+    assert follow["option"] == "hold" and follow["output"]["auto_follow"] is None
+    assert (drone["status"], drone["output"]["speed_sp"], drone["output"]["armed"]) == ("running", None, False)
+    assert px4.commands().count(px4_kopru.LOGGING_START) == 2  # kp's order again: STOP, its ACCEPTED, START
+
+
+def test_px4_started_again_of_the_same_build_has_no_speed_asked_before_it_asks_one():
+    """r2's Y1 (c2b): the new PX4 has Kurt's module, is in Hold, disarmed, and publishes no trajectory_setpoint yet."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    ulog = FakeUlog(start_us=2_100_000)
+    for topic in ("auto_follow_status", "vehicle_status", "vehicle_local_position"):
+        ulog.topic(topic)
+    ulog.header()
+    for i in range(20):
+        t = 2_200_000 + 20_000 * i
+        ulog.data("vehicle_status", timestamp=t, nav_state=4, arming_state=1)
+        ulog.data("vehicle_local_position", timestamp=t, vx=0.0, vy=0.0, vz=0.0)
+        ulog.data("auto_follow_status", timestamp=t, mode_nav_state=23, mode_active=False, state=0)
+    restart_px4(px4, ulog)
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert (follow["status"], follow["option"], follow["output"]["armed"]) == ("running", "hold", False)
+    assert follow["output"]["auto_follow"]["state_name"] == "STATE_PASIF"
+    assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None and drone["output"]["speed"] == 0.0
+
+
+def test_kurts_values_that_stopped_coming_are_not_shown_as_running():
+    """The stream goes quiet (a logger starting again: ~5-7 s until the stream is asked again): after a second the
+    box Takip modu says so, and shows none of the old values as if they were now."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["status"] == "running"
+    px4.wait(1.5)  # no chunk: its last sample (29.98 s) is 1.7 s old, the stream is not asked again before 5 s
+    follow = px4.last("takip_modu")
+    assert follow["status"] == "warning" and "auto_follow_status 1.7 sim-sn" in follow["reason"]
+    assert follow["output"]["auto_follow"] is None and follow["input"] is None
+
+
+def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
+    """The stream's samples can be newer than the last ATTITUDE (10 a second): a speed asked 0.05 s after PX4's
+    clock is shown; one from a clock that went back (an old PX4) is not."""
+    live = Live({})
+    live.sample("trajectory_setpoint", {"timestamp": 30_050_000, "velocity": [1.0, 0.0, 0.0]}, "u", 0)
+    assert live.drone_entry(30.0, 0.0, "running", None)["input"]["vel_sp"] == [1.0, 0.0, 0.0]
+    assert live.drone_entry(2.0, 0.0, "running", None)["input"]["vel_sp"] is None
+
+
 def test_closing_sends_stop_and_the_last_messages_are_off():
     px4 = FakePx4()
     px4.start_stream(flight())
