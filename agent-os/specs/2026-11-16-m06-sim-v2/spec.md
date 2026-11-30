@@ -896,7 +896,8 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   `algilama.csv` (kare başına): `kare_no, t_kare, t_bitti, t_duvar_gelis, t_duvar_bitti, model_ms, atlanan,
   kutu_sayisi, secilen, guven, u_min, v_min, u_max, v_max, kutular, hata`;
   `af_los.csv` (karar başına): `seq, t_kare, t_gonderim, t_duvar_gonderim, los_x, los_y, los_z, yas_ms, hedef, karar,
-  gonderildi, duvar_gecikme_ms, sec_ms, yon_ms`; `karar` ∈ {gonder, yok, bekle, eski, durdu} (durum JSON'u, UDP 5610);
+  gonderildi, duvar_gecikme_ms, sec_ms, yon_ms, kare_no` (`kare_no` kararın karesi, `algilama.csv`'dekiyle aynı; en
+  sonda, 30.11'den önceki kayıtlarda yok, onlar da okunur); `karar` ∈ {gonder, yok, bekle, eski, durdu} (durum JSON'u, UDP 5610);
   `tarif.yaml` (`ad`, `algilayici: {model, sha256, guven}`, `vision_commit`); `olaylar.txt`'ye satır ekler:
   `<t_sim>\tvision\t<olay>\t<not>` (dosyayı ekleme kipinde açar, `flock` alır, tek satır yazar).
   `t_kare`, `t_bitti`, `t_gonderim` sim saatinde [s]; `t_duvar_*` duvar saatinde; kutu tam çözünürlükte piksel.

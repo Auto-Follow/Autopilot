@@ -2843,3 +2843,16 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   `MPC_VEL_MANUAL 5`; `sim_kur --denetle`: 14 ✓, 0 uyarı, 0 HATA.
 - Simi açık olan kullanıcı: köprünün portu değişti (Adım 56e: 15560 + örnek), sim yeniden açılmalı. Önceden elle
   `param set` edilmiş hız/eğim değerleri airframe'in `set-default`'unu ezer (gerekirse `param reset`; Adım 55 rapor §7).
+
+## Adım 58 — `af_los.csv`'ye `kare_no` (30.11.2026)
+
+(Adım 57 başka bir dalda: kamera yayınının kasması.)
+
+- **Neden:** Vision zinciri (m12, Görev grubu 25, r3 D6; yerel kopyada `649fc81`) `af_los.csv`'nin en sonuna `kare_no`
+  ekledi: aynı sim zamanlı karelerin kararları Vision'ın kendi ölçümünde birbirine karışıyordu. m06'nın sütun listesinde
+  (`deneme_klasoru.py` `LOS_COLUMNS`) ve dosya sözleşmesinde (spec, Varsayımlar) bu sütun yoktu.
+- **m06'nın hesabı değişmez:** `ozet.los_metrics` her kararı karenin sim zamanındaki ground truth ile karşılaştırır, aynı
+  zamanlı karelerde bu değer de aynıdır; sütunlar adlarıyla okunur. Sütunu olmayan eski kayıtlar da okunur.
+- **Yapılacak:** 58a spec ve bu bölüm; 58b `LOS_COLUMNS`, örnek deneme ve test (sütun listesi dosyayla aynı; sütunsuz eski
+  kayıt aynı sayıları verir; test eski listeyle kalmalı).
+- **Açık:** sözleşmenin kesin hâli ortak spec m05'te yazılacak; `kare_no` oraya da girmeli.
