@@ -100,6 +100,7 @@ def write_vision(folder: Path, lost: tuple[float, float]) -> None:
     los["los_x"], los["los_y"], los["los_z"] = LOS[0] / norm, LOS[1] / norm, LOS[2] / norm
     los["yas_ms"], los["hedef"], los["gonderildi"] = 40.0, seen.astype(int), 1
     los["karar"] = np.where(seen, "gonder", "yok")
+    los["kare_no"] = range(len(t))
     los.to_csv(folder / dk.LOS, index=False)
     frames = np.round(4.0 + np.arange(0, 12 * 30) / 30, 4)
     copies = np.zeros(len(frames), dtype=int)

@@ -80,6 +80,15 @@ def test_the_records_of_a_perfect_vision_chain_are_read_if_they_are_there(tmp_pa
     assert (camera["kare"], camera["kopya_kare"], camera["rota_basi_video_s"]) == (360, 3, 1.0)
 
 
+def test_a_record_made_before_af_los_had_the_frame_number_gives_the_same_numbers(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "vision", vision=True)
+    rows = pd.read_csv(folder / dk.LOS)
+    assert list(rows.columns) == dk.LOS_COLUMNS and dk.LOS_COLUMNS[-1] == "kare_no"  # last, as the Vision chain
+    new = ozet.write_summary(folder)["af_los"]
+    rows.drop(columns="kare_no").to_csv(folder / dk.LOS, index=False)
+    assert ozet.write_summary(folder)["af_los"] == new
+
+
 def test_a_frame_is_paired_with_the_ground_truth_as_the_ground_truth_preset_pairs_it(tmp_path):
     """rv's O2: sim_yon_paylas and sim_kutu_paylas pair a frame with the newest pose not later than it
     (places_of_frame); ozet paired it with the nearest line of gercek_degerler.csv, the next one for a third of the

@@ -66,13 +66,14 @@ STORAGE_WARNING = 20e9  # [bytes] the trials together above this: the recording 
 FRAME_COLUMNS = ["kare_no", "t_sim", "t_duvar", "kopya"]
 # The columns of algilama.csv and af_los.csv: the Vision chain writes them (m12 spec, "Varsayımlar"; the shared
 # spec m05 settles them). Sim times in t_kare / t_bitti / t_gonderim, wall times in t_duvar_*.
+# kare_no of af_los.csv is last and not in the records made before 30.11.2026: read the columns by name.
 DETECTION_COLUMNS = [
     "kare_no", "t_kare", "t_bitti", "t_duvar_gelis", "t_duvar_bitti", "model_ms", "atlanan", "kutu_sayisi",
     "secilen", "guven", "u_min", "v_min", "u_max", "v_max", "kutular", "hata",
 ]  # fmt: skip
 LOS_COLUMNS = [
     "seq", "t_kare", "t_gonderim", "t_duvar_gonderim", "los_x", "los_y", "los_z", "yas_ms", "hedef", "karar",
-    "gonderildi", "duvar_gecikme_ms", "sec_ms", "yon_ms",
+    "gonderildi", "duvar_gecikme_ms", "sec_ms", "yon_ms", "kare_no",
 ]  # fmt: skip
 
 # olaylar.txt: one event per line, columns separated by a tab, in this order. t_sim [s] sim time (in the simulation
