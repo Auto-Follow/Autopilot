@@ -2859,3 +2859,9 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   yok), yeni listeyle geçti; `kare_no`'suz kayıt aynı `af_los` sayılarını verdi. Hepsi: 586 geçti, 2 atlandı; ruff temiz;
   `verify_pin.sh --worktree`: KILIT SAGLAM. Gerçek bir deneme kaydıyla denenmedi (örnek denemeyle sınandı).
 - **Açık:** sözleşmenin kesin hâli ortak spec m05'te yazılacak; `kare_no` oraya da girmeli.
+
+## Adım 58 asıl dalda (30.11.2026 ~21:34)
+
+- Ahmet'in onayıyla `deney/m06-los-kare-no` (`7d0641e199`; asıl ucun, `3cae703f94`'ün üstünde) ileri sarıldı; dosyalar
+  dalın ucuyla aynı. Asıl klasörde 586 test geçti, 2 atlandı; `verify_pin.sh --worktree`: KILIT SAGLAM.
+- `kur.sh` ve derleme gerekmez (yalnız Python sütun listesi, testler ve belge); sim ve uçuş davranışı değişmez.
