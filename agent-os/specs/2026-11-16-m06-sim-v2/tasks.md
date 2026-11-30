@@ -2855,4 +2855,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   zamanlı karelerde bu değer de aynıdır; sütunlar adlarıyla okunur. Sütunu olmayan eski kayıtlar da okunur.
 - **Yapılacak:** 58a spec ve bu bölüm; 58b `LOS_COLUMNS`, örnek deneme ve test (sütun listesi dosyayla aynı; sütunsuz eski
   kayıt aynı sayıları verir; test eski listeyle kalmalı).
+- **Yapıldı (30.11):** 58a `dab4fe1c4c`, 58b `7e1507a6e5`. Yeni test eski listeyle kaldı (dosyada `kare_no` var, listede
+  yok), yeni listeyle geçti; `kare_no`'suz kayıt aynı `af_los` sayılarını verdi. Hepsi: 586 geçti, 2 atlandı; ruff temiz;
+  `verify_pin.sh --worktree`: KILIT SAGLAM. Gerçek bir deneme kaydıyla denenmedi (örnek denemeyle sınandı).
 - **Açık:** sözleşmenin kesin hâli ortak spec m05'te yazılacak; `kare_no` oraya da girmeli.
