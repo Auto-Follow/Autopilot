@@ -50,6 +50,7 @@ from sim_ortak import (
     pose_topic,
     quantile,
     rounded,
+    run_script,
     seconds,
     status_entry,
     status_text,
@@ -355,4 +356,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_script(main)
