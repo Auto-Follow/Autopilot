@@ -49,13 +49,19 @@ def make(
     max_speed: float = 2.0,
     vision: bool = False,
     old_names: bool = False,
+    drop: float | None = 12.0,
+    end: float = 20.0,
+    follows: bool = True,
 ) -> Path:
     """Writes a made-up trial folder into root and returns it. command_before_drop: a ground station asked for the
     mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
-    old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did."""
+    old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did; drop: when it
+    drops to Hold (None: it follows to the end); end: the record stops before this time (a route cut short if < 15);
+    follows: False if it never enters the follow mode."""
     name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}
     folder = dk.new_folder(root, name, datetime.datetime(2026, 11, 24, 3, minute, 0))
-    truth(lost).to_csv(folder / dk.TRUTH, index=False)
+    rows = truth(lost)
+    rows[rows.t < end].to_csv(folder / dk.TRUTH, index=False)
     card = {
         "deneme": {"ad": name, "amac": "test"},
         "bloklar": {
@@ -71,9 +77,11 @@ def make(
         "sim": {"rota": "takip_testi", "insan_boyu_m": 1.72, "kamera": {"genislik": 2304, "yukseklik": 1296}},
     }
     dk.write_card(folder, card)
-    events = [dk.Event(4.0, "ulog", "mod: Follow Target"), dk.Event(12.0, "ulog", "mod: Hold")]
+    events = [dk.Event(4.0, "ulog", "mod: Follow Target")] if follows else []
+    if follows and drop is not None:
+        events.append(dk.Event(drop, "ulog", "mod: Hold"))
     if command_before_drop:
-        events.append(dk.Event(11.5, "ulog", "komut: DO_SET_MODE 1 4 3", "sistem 255, bileşen 190"))
+        events.append(dk.Event(drop - 0.5, "ulog", "komut: DO_SET_MODE 1 4 3", "sistem 255, bileşen 190"))
     dk.add_events(folder, events)
     if vision:
         write_vision(folder, lost)
