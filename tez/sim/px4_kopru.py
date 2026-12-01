@@ -14,6 +14,10 @@ of it, the mode and Follow Target's topics. Ten times a second it sends the boxe
 Target (UDP 5612) to PX4 as DO_SET_MODE (1, 4, 8). Its events (the stream started, with the hole it leaves in PX4's
 ULog file; stopped, path C ...) go to the terminal and, while sim_kayit records, into the trial's olaylar.txt.
 
+It also asks PX4 for its mode list (AVAILABLE_MODES) on its own link and puts it into the Dron message
+(output.available_modes; m06 Adım 62): PX4 sends the list only when asked, and QGC asks only when it connects, so an
+interface opened after QGC had no names for the modes (Kurt's AUTO FOLLOW was "Dış mod 1"; ENGEL 1 of ua, 01.12).
+
 kp's four conditions: (1) LOGGING_STOP, its ACCEPTED, then LOGGING_START; every acked chunk acknowledged at once;
 LOGGING_STOP at the end. (2) The stream asked for as soon as PX4 talks (before take-off), again after 5 s of
 silence, after a failed try only 10, 20, 40 s later; every start an event. (3) The socket read by the bridge itself,
@@ -95,9 +99,20 @@ REQUEST_WAIT_S = 3.0  # [s of real time] for PX4's answer to a request of the in
 LISTENER_PERIOD = 0.2  # [s of real time] between two px4-listener calls of path C (kp C2: 4.7 a second)
 FRESH_S = 1.0  # [s of sim time] a value this near to PX4's clock is fresh: shown, and used before the one of MAVLink
 
+# PX4's mode list (Adım 62), in seconds of real time: PX4 answers at once, also while the simulation is slow
+MONITOR_INTERVAL_US = 1_000_000  # AVAILABLE_MODES_MONITOR on the bridge's link: once a second (a 4-byte message)
+MODES_WAIT_S = 3.0  # for the whole list after asking; then asked again
+MODES_DENIED_S = 30.0  # PX4 denied the request (a PX4 without the list): asked again this much later
+MODES_NAME_WAIT_S = 1.0  # a selectable external mode came without its name: asked again this much later ...
+MODES_NAME_TRIES = 2  # ... at most this many times for one list
+
 LOGGING_START = mavutil.mavlink.MAV_CMD_LOGGING_START
 LOGGING_STOP = mavutil.mavlink.MAV_CMD_LOGGING_STOP
 DO_SET_MODE = mavutil.mavlink.MAV_CMD_DO_SET_MODE
+REQUEST_MESSAGE = mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE
+SET_MESSAGE_INTERVAL = mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL
+AVAILABLE_MODES = mavutil.mavlink.MAVLINK_MSG_ID_AVAILABLE_MODES  # its stream also sends AVAILABLE_MODES_MONITOR
+NOT_SELECTABLE = mavutil.mavlink.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE
 ACCEPTED, IN_PROGRESS = 0, 5
 RESULTS = {0: "ACCEPTED", 1: "TEMPORARILY_REJECTED", 2: "DENIED", 3: "UNSUPPORTED", 4: "FAILED", 5: "IN_PROGRESS",
            6: "CANCELLED"}  # fmt: skip
@@ -382,6 +397,7 @@ class Live:
             self.metrics: dict[str, dict[str, object]] = {"takip_modu": {}, "dron": {}}
             self.truth_counted = False  # the ground truth was there when the metrics were counted
             self.last_request: dict[str, object] | None = None
+            self.available_modes: dict[str, object] | None = None  # PX4's mode list (ModeList), for the Dron message
 
     # -- what comes in
 
@@ -583,6 +599,7 @@ class Live:
                 "speed": compact(speed(self.last_velocity), 2),
                 "tilt_deg": compact(self.last_tilt, 1),
                 "rate_dps": compact(self.last_rate, 1),
+                "available_modes": self.available_modes,
             })  # fmt: skip
             metrics = dict(self.metrics["dron"])
             hz = self.drone_rate.per_second(wall)
@@ -615,6 +632,96 @@ def steps_of(values: dict[str, object]) -> dict[str, object]:
         placed.update(names)
     out["other"] = {name: compact(value) for name, value in values.items() if name not in placed}
     return out
+
+
+# --- PX4's mode list (Adım 62) ---------------------------------------------------------------------------------------
+
+
+class ModeList:
+    """PX4's mode list as the bridge asks for it on its own link. PX4 v1.17 sends AVAILABLE_MODES only when asked
+    (MAV_CMD_REQUEST_MESSAGE 435, param2 0: all), on the link that asked (mavlink_receiver.cpp:762,
+    AVAILABLE_MODES.hpp); its AVAILABLE_MODES_MONITOR (a seq that counts the changes of the list: an external mode
+    registered or left) only on a link whose stream of the list has a rate, which the minimal link has not: the bridge
+    sets one (SET_MESSAGE_INTERVAL) once a boot. Asked when PX4 talks, again when the monitor's seq is new, when the
+    list did not come whole in MODES_WAIT_S, MODES_DENIED_S after PX4 denied it, and MODES_NAME_WAIT_S after a list
+    whose selectable external mode had no name yet (PX4 makes the stream on the first request and gathers the names of
+    the external modes in its update, which may come after the answer). Times: real (wall) seconds."""
+
+    def __init__(self) -> None:
+        self.forget()
+
+    def forget(self) -> None:
+        """At the start, and when PX4 started again."""
+        self.seq: int | None = None  # the monitor's last seq
+        self.due_at: float | None = -math.inf  # asked from this real time on; None: the list is whole
+        self.interval_set = False  # the monitor's rate was asked for, this boot
+        self.parts: dict[int, dict[str, object]] = {}  # mode_index -> mode, of the list being read
+        self.count = 0  # number_modes of the list being read
+        self.name_tries = 0
+        self.denied_told = False
+
+    def due(self, now: float) -> bool:
+        return self.due_at is not None and now >= self.due_at
+
+    def asked(self, now: float) -> None:
+        self.due_at = now + MODES_WAIT_S
+        self.parts, self.count = {}, 0
+
+    def denied(self, now: float) -> bool:
+        """PX4 denied the request; True the first time (to be said)."""
+        self.due_at = now + MODES_DENIED_S
+        first, self.denied_told = not self.denied_told, True
+        return first
+
+    def monitor(self, seq: int, now: float) -> None:
+        if seq != self.seq:
+            self.seq = seq
+            self.due_at = now
+            self.name_tries = 0
+
+    def mode(self, message: Any, now: float) -> list[dict[str, object]] | None:
+        """One AVAILABLE_MODES; the whole list (in PX4's order) when this one completed it. A list of another length,
+        or one that starts again from its first mode, is a new list."""
+        if message.number_modes != self.count or message.mode_index == 1:
+            self.parts, self.count = {}, message.number_modes
+        self.parts[message.mode_index] = mode_row(message)
+        if self.count == 0 or set(self.parts) != set(range(1, self.count + 1)):
+            return None
+        rows = [self.parts[i] for i in range(1, self.count + 1)]  # the list's order is PX4's (mode_index)
+        self.parts, self.count = {}, 0
+        nameless = any(row["external"] and row["selectable"] and not row["name"] for row in rows)
+        if nameless and self.name_tries < MODES_NAME_TRIES:
+            self.name_tries += 1
+            self.due_at = now + MODES_NAME_WAIT_S
+        else:
+            self.due_at = None
+        return rows
+
+
+def mode_row(message: Any) -> dict[str, object]:
+    """One mode of the list for the interface (the list in PX4's order, its mode_index): its name as PX4 sent it (a
+    standard mode has none: the interface names it, as it does those QGC forwards), its nav_state, whether it is an
+    external mode and can be chosen. Short: 31 modes with names of 34 bytes fit in the Dron message (MESSAGE_LIMIT)."""
+    custom = message.custom_mode
+    nav_state = HEARTBEAT_MODES.get((custom >> 16 & 0xFF, custom >> 24 & 0xFF))
+    name = message.mode_name
+    if isinstance(name, bytes):
+        name = name.split(b"\0", 1)[0].decode("utf-8", "replace")
+    return {
+        "custom_mode": custom,
+        "nav_state": nav_state,
+        "name": name,
+        "standard_mode": message.standard_mode,
+        "external": nav_state is not None and EXTERNAL_FIRST <= nav_state < EXTERNAL_FIRST + 8,
+        "selectable": not message.properties & NOT_SELECTABLE,
+    }
+
+
+def modes_line(rows: list[dict[str, object]]) -> str:
+    """The terminal's line of a new list: how many, and the external modes by name."""
+    external = [f"{row['name'] or '(adsız)'}{'' if row['selectable'] else ' (seçilemez)'}" for row in rows
+                if row["external"]]  # fmt: skip
+    return f"PX4'ün mod listesi geldi: {len(rows)} mod; dış modlar: {', '.join(external) if external else 'yok'}"
 
 
 # --- The bridge -----------------------------------------------------------------------------------------------------
@@ -682,6 +789,8 @@ class Bridge:
         self.chunks_line = 0
         self.closing = False  # close() was called: no new try
         self.late_done = False  # the logger was started again for Follow Target's late topics (LateTopics), this boot
+        self.mode_list = ModeList()  # PX4's mode list (Adım 62)
+        self.modes_said: str | None = None  # the last line said of it
 
     def ready(self) -> bool:
         """PX4 talks and its system id is known: the stream can be asked for."""
@@ -712,6 +821,8 @@ class Bridge:
             self.stream = None
             self.late_done = False
             self.live.forget()  # nothing of the old PX4 is shown as the new one's (r2's Y1)
+            self.mode_list.forget()  # its modes neither: a build without Kurt's mode may have come
+            self.modes_said = None
             self.next_metrics = 0.0  # counted again at once, from the empty windows
             self.t = t
         elif self.t is None or t > self.t:
@@ -776,6 +887,39 @@ class Bridge:
             self.command_ack(m.command, m.result)
         elif kind == "STATUSTEXT":
             self.say(f"PX4: {m.text}")
+        elif kind in ("AVAILABLE_MODES", "AVAILABLE_MODES_MONITOR") and self.from_px4(m):
+            if kind == "AVAILABLE_MODES_MONITOR":
+                self.mode_list.monitor(m.seq, self.wall())
+            else:
+                rows = self.mode_list.mode(m, self.wall())
+                if rows is not None:
+                    self.modes_came(rows)
+
+    def from_px4(self, m: object) -> bool:
+        """A message of the autopilot of the PX4 the bridge talks to."""
+        return self.target is not None and m.get_srcSystem() == self.target and m.get_srcComponent() == 1
+
+    def modes_came(self, rows: list[dict[str, object]]) -> None:
+        with self.live.lock:
+            self.live.available_modes = {"system": self.target, "seq": self.mode_list.seq, "modes": rows}
+        line = modes_line(rows)
+        if line != self.modes_said:
+            self.modes_said = line
+            self.say(line)
+
+    def ask_modes(self) -> None:
+        """Asks for PX4's mode list when ModeList says so (and PX4 talks: a paused simulation is asked nothing)."""
+        now = self.wall()
+        if not self.ready() or not self.mode_list.due(now):
+            return
+        if not self.mode_list.interval_set:
+            self.mode_list.interval_set = True
+            command = self.mav.command_long_encode(self.target, 1, SET_MESSAGE_INTERVAL, 0, AVAILABLE_MODES,
+                                                   MONITOR_INTERVAL_US, 0, 0, 0, 0, 0)  # fmt: skip
+            self.send_px4(command.pack(self.mav))
+        command = self.mav.command_long_encode(self.target, 1, REQUEST_MESSAGE, 0, AVAILABLE_MODES, 0, 0, 0, 0, 0, 0)
+        self.send_px4(command.pack(self.mav))
+        self.mode_list.asked(now)
 
     def command_ack(self, command: int, result: int) -> None:
         t = self.t or 0.0
@@ -789,6 +933,11 @@ class Bridge:
             self.request_waiting = None
             self.answer(reply, asked, "accepted" if result == ACCEPTED else "rejected",
                         None if result == ACCEPTED else f"PX4: {RESULTS.get(result, result)}")  # fmt: skip
+        elif command == REQUEST_MESSAGE and result not in (ACCEPTED, IN_PROGRESS):
+            if self.mode_list.denied(self.wall()):
+                self.say(
+                    f"PX4 mod listesini vermedi ({RESULTS.get(result, result)}); {MODES_DENIED_S:g} s sonra yeniden"
+                )
 
     def run(self, actions: list[str]) -> None:
         """Does what StreamControl asked for, and tells its events."""
@@ -910,6 +1059,7 @@ class Bridge:
     def tick(self) -> None:
         now = self.wall()
         self.run(self.control.tick(self.t, self.ready()))
+        self.ask_modes()
         if self.request_waiting is not None and now - self.request_waiting[2] > REQUEST_WAIT_S:
             reply, asked, _ = self.request_waiting
             self.request_waiting = None
