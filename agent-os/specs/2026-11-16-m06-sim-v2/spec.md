@@ -727,6 +727,16 @@ hata verir (`fb9ac2ae21`); paylaşan betikler `kill -INT` / `-TERM` ile düzgün
 dinleyen sekiz betiğin hepsi kapanırken Python'u kapatmadan `os._exit` ile çıkar; yoksa gz-transport'un iş parçacığı
 "terminate called without an active exception" ile çökebiliyordu (`sim_ortak.run_script`, Adım 59).
 
+`karsilastir` denemeleri hepsinin kaydettiği ortak kısımda karşılaştırır (Adım 60): rotanın ilk *T* saniyesi, *T* en
+kısa kayıt (elle takipten çıkarılan denemede o anda biter). Sıra: takip moduna girdi mi → kopmadı mı → hepsi koptuysa
+daha geç kopan → insanın en az yarısı görüntüde (%, `ozet`'in ölçüm işleviyle); ilk fark karar verir, eşik yok (m01).
+Karar cümlesi dayandığı kısmı ve süresini yazar; kayıt uzunlukları farklıysa rota boyu sayılarında kalın işaret yoktur,
+kalın işaret yalnız kararın ayıramadığı denemeler arasında konur. `karsilastirma.txt`, terminal ve rapor aynı kararı
+yazar. Raporda ayarlar ayrı bir tablodadır; programların tam yolları ve komut satırları ayrı, küçük bir listededir.
+Vision zincirinin deneme klasörüne yazdığı `tarif.yaml`'da (çalışan ayarlar `tarif` altında, blokların dosyası ve
+sha256'sı `bloklar` altında) kart preset'in adını, modeli ve güven eşiğini buradan alır; `ozet.txt` "Vision zinciri"
+satırında yazar (Adım 61).
+
 ## Varsayımlar
 
 Ortak spec'ler (m03 eksenler, m04 haberleşme, m05 ICD) yazılmadı. Aşağıdakiler bu simde kullanılan varsayımlardır,
