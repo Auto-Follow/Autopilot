@@ -552,7 +552,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   - Bölümler beklenen sürelerle geldi: `yaklas` 28 sn, `capraz` 16 sn, `gecisler` 21 sn, `sinirlar` 65 sn; toplam
     130 sn.
   - Duyurulan yüzde, gerçek geçen süreden en çok 4.9 yüzde puanı saptı. `gecisler` başında 35'ten 39'a sıçradı, çünkü
-    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/m06_bolum_yuzde_deneme.png`.
+    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/3_m06_Simulasyon/Deneme/m06_bolum_yuzde_deneme.png`.
   - `sinirlar`'dan başlatınca yüzde %54'ten başladı; klavye komutuyla duyuru `rota yok`'a döndü.
 - Kendi simimde Topic Echo'da önce `rota yok` göründü. Rota başlayınca `model_testi yaklas %0, %1, %2…` geldi, bölüm
   geçişinde `capraz %22`. Değiştirilmiş kayıt betiği simime bağlanınca 37 sütun yazdı; bölüm geçişi kayıtta da aynı anda
@@ -746,7 +746,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Projedeki derlemeyle rotalar eski kodla aynı yürüdü: `model_testi` 131,0 sn (dün 131,0), `takip_testi` 163,4 sn
   (dün 163,5); ikisi de aynı yerde bitti (en çok 1 cm fark).
 - `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
-- Araştırma raporu, ölçüm tablosu ve yolların resmi: `~/Desktop/Follow/m06_Klavye_Kontrolu.pdf` (depoda değil).
+- Araştırma raporu, ölçüm tablosu ve yolların resmi: `~/Desktop/Follow/3_m06_Simulasyon/Klavye_Arastirmasi/m06_Klavye_Kontrolu.pdf` (depoda değil).
 
 **Bilinen sınırlar**
 - Bu komutu klavyeden gönderecek program (panel) henüz yok; komut yalnız deneme betiğiyle gönderildi. Kendi simimde
@@ -1845,3 +1845,1023 @@ ve PX4 açılmadı)
   göre yazılmalı.
 - Kurt'un modunu simde denemek için yerel deneme dalı `deney/m06-m15-birlesik` (push yok), ayrı çalışma klasörü
   `~/Desktop/Projects/Autopilot-m15-deneme` (git worktree; kendi derlemesi var, bu dala dokunmaz).
+
+## Adım 42 — Kurt'un modu (AUTO FOLLOW) simde uçtan uca, yerel deneme dalında (24.11.2026)
+
+**Ne yapıldı**
+- Yerel deneme dalı `deney/m06-m15-birlesik` (push yok) = bu dal + `origin/ozellik/m15-takip-kodu` (çakışmasız);
+  ayrı çalışma klasörü `~/Desktop/Projects/Autopilot-m15-deneme` (git worktree; alt modüller asıl klasörün
+  kopyalarından, PX4 kendi derlemesi). `kur.sh` orada da çalıştı.
+- Yalıtılmış, penceresiz iki koşu (`takip_testi`, yön kaynağı sim-yon; PX4 instance 1, ayrı Gazebo bölümü). Betikler
+  ve kayıtlar repo dışında: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/m15_birlesik/`.
+
+**Ne görüldü**
+- Açılışta `mode 'AUTO FOLLOW' registered: nav_state 23`; Adım 41'in iki değeri okundu (`AF_TRK_ANG` 35,
+  `AF_TGT_HGT` 0,86).
+
+| | Kurt'un varsayılanları | `AF_VEL_MAX` 5, `AF_K_FF` 1 |
+|---|---|---|
+| Hold'a düşüş | 85,8 s (insan koşunca geride kaldı) | rota boyunca yok |
+| İnsanın en az yarısı / tamamı görüntüde | %17,1 / %16,3 | %98,7 / %95,0 |
+| Dron–insan yatay uzaklık, ortanca (en az–en çok) | 49,3 m (12,0–62,6) | 12,2 m (6,8–20,3) |
+| İnsanın burna göre yönü, mutlak ortalama | 82,6° | 3,5° |
+| Yarısından azının göründüğü en uzun süre | 135,0 s | 0,2 s |
+
+- Entegrasyon çalışıyor. Varsayılan 2 m/s hız sınırı koşan insanı (3,5–6 m/s) izlemeye yetmiyor: Kurt'un ayar
+  seçimi; 22.11'deki proje dışı denemeyle aynı.
+
+**Kararlar ve sınırlar**
+- Kalıcı birleşme Hüseyin'in kararı: Kurt'un dalı kilitli 5 PX4 dosyasını değiştiriyor ve 2 yeni yol ekliyor;
+  seçenekler (izin listesi / `EXTERNAL_MODULES_LOCATION` / ayrı kart dosyası) tasarım belgesinde.
+- Ahmet'in QGC ile deneme adımları: `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/bolum6_kurt.md`.
+
+## Adım 43 — `.pt` → `.onnx` için `onnx` 1.17.0 sabitlendi (24.11.2026)
+
+**Ne yapıldı**
+- Ahmet'in onayıyla `.venv-tez`'e `onnx==1.17.0` kuruldu; `VERSIONS.md` (bölüm 2) ve `analiz-requirements.txt`'ye
+  yazıldı (kural 4). Aynı onayla PlotJuggler 3.17.2 (VERSIONS.md'de zaten sabit) `~/Applications`'a kuruldu, sha256
+  tuttu.
+
+**Neden 1.17.0**
+- Ultralytics 8.4.174 `onnx>=1.12.0,<2.0.0` istiyor. 1.18.0 ve sonrası `protobuf` 7.36.2'yi de kuruyor; venv'deki bu
+  sürüm Gazebo Python bağlarının kullandığı sistem protobuf'unu (python3-protobuf 3.21.12, Python'da `4.21.12`
+  görünür) gölgelerdi. 1.17.0 başka hiçbir paketi değiştirmeden kuruluyor (`pip install --dry-run --report`).
+
+**Ne görüldü**
+- `YOLO("person_detection_model_v0.2.pt").export(format="onnx", imgsz=640, simplify=False, opset=17)` 1,3 sn;
+  `onnx.checker` temiz; çıkış (5, 8400). Aynı sim karesinde OpenCV DNN + `.onnx` ile Ultralytics + `.pt` aynı kutuyu
+  buluyor (köşe farkı < 0,6 px, güven 0,709 / 0,706).
+- `simplify=False` verilmeli: yoksa Ultralytics `onnxslim` ister (kurulu değil). Ultralytics'in `.onnx`'i kendisi
+  çalıştırması `onnxruntime` ister; tasarımda `.onnx`'i OpenCV çalıştırıyor, kurulmadı. Kendiliğinden paket kurmasın
+  diye `YOLO_AUTOINSTALL=False`, `YOLO_OFFLINE=1`.
+
+**Açık**
+- `docs/02-ortak-yazilim-surumleri.md` ve `agent-os/product/tech-stack.md` (çatı repo) PR aşamasında güncellenecek;
+  torch ve Ultralytics'in nerede sabitleneceği Hüseyin'e soruldu (tasarım belgesi H8).
+
+## Adım 44 — İnsanın boyu sim açılırken seçilir: `INSAN_BOYU` (24.11.2026)
+
+**Ne yapıldı**
+- Kullanıcı: `INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan`. 1,50–2,00 m, nokta ya da virgülle
+  (`1.85`, `1,85`), milimetreye yuvarlanır. Yazılmazsa 1,72 m (herkeste aynı). Sayı değilse ya da aralık dışındaysa
+  simin terminaline Türkçe hata satırı yazılır (`185` gibi santimetreye "metre yazın" uyarısı) ve sim 1,72 m'lik
+  insanla yine açılır. Açık simde boy değişmez: Ctrl+C, sonra komut yeni boyla.
+- `InsanHareket` eklentisi (`Configure`'da, simin ilk adımından önce): actor'ün dört dosyasının (görünüş
+  `walk.dae` + `stand_tez`, `walk_tez`, `run_tez`) `<unit meter>` satırı ölçekle (boy / 1,716) çarpılmış kopyalarını
+  `~/.cache/auto_follow/insan_boyu/<mm>_<iz>/` altına yazar (`<iz>`: kaynak dosyaların yolunun FNV-1a'sı; iki klon ya
+  da worktree aynı klasörü paylaşmaz; önce başka adla yazılıp tek adımda yeniden adlandırılır, aynı anda açılan iki
+  sim yarım dosya okumaz) ve actor'ü kendi SDF öğesinden (kopyası, dosya adları değiştirilmiş) `sdf::Actor::Load` ile
+  yeniden kurar. Denemedeki `const_cast` yok. Ölçek üye değişken; kalça hızları ve kalça yüksekliği onunla çarpılır.
+  Kopyalar yazılamazsa dosyalardaki insan (1,716 m) açılır ve hata satırı bunu söyler.
+- Eklenti boyu `/model/insan/boy`'da (`gz.msgs.Double`) gerçek zamanla saniyede bir duyurur, sim duraklatılmışken de
+  (gz-transport son mesajı saklamaz).
+- `sim_ortak.py`: `MESH_HEIGHT` 1,716, `PERSON_HEIGHT` 1,72 (varsayılan), `person_of(boy)` (kalça, omuz aynı oranla),
+  `HeightListener` (boyu topic'ten alır; gelene dek bekletir; 3 sn gelmezse 1,72 ve uyarı; sonra yeni boy gelirse
+  ona geçer); `seen_by_camera` insanın ölçüsünü alır. `gercek_degerler.py` (`sim_kayit`), `yon_paylas.py`
+  (`sim_yon_paylas`), `konum_paylas.py` (`sim_konum_paylas`) boyu buradan alır ve açılışta yazar; kayıtta yeni sütun
+  `person_height` (38 sütun).
+- `AF_TGT_HGT` 0,86 kaldı: varsayılan boyun yarısı (`test_tek_kaynak.py`); gerçek uçuşta da boy bilinmez.
+- Belgeler: TEZ_README (komut + iki sorun giderme satırı), `models/insan/KAYNAK.md` ("Boy"), `duz_alan.sdf`'te actor'ün
+  yanına not.
+- Testler: 54 yeni, toplam 177. `test_insan_boyu.py` `InsanBoyu.hpp`'yi g++ ile (`-Wall -Wextra -Werror`) derleyip
+  `INSAN_BOYU` değerlerini (aralık uçları, virgül, santimetre, sayı olmayanlar, `nan`, `inf`), dört dosyanın ölçekli
+  kopyasını (yalnız `<unit>` satırı değişir) ve kopya klasörlerini dener; `HeightListener`; üç betik 1,85 m'yle ve
+  topic yokken; eklentinin sayıları = `sim_ortak`'ınkiler.
+
+**Ne görüldü** (yalıtılmış, penceresiz Gazebo; ölçüm dünyası = `duz_alan` zemin resmi olmadan; yan kamera 15 m,
+1600 × 1000, hfov 0,5; her biri iki koşu)
+
+| | Duyurulan boy | Yan kamerada (duruş, 10 karenin ortancası) | Basan ayak yürürken (1,6 m/s); ilk satır ölçülen, ötekiler bugünküne göre fark | Koşarken (3,5 m/s); aynı |
+|---|---|---|---|---|
+| Bugünkü eklenti | — | 1,714 m | +0,227 m/s | +0,331 m/s |
+| `INSAN_BOYU=1.50` | 1,50 | 1,496 | −0,012 (fark) | +0,101 (fark) |
+| Değişkensiz | 1,72 | 1,719 | +0,005 | +0,002 |
+| `INSAN_BOYU=1.85` | 1,85 | 1,843 | +0,044 | +0,014 |
+| `INSAN_BOYU=2.00` | 2,00 | 2,006 / 1,992 | −0,005 | +0,020 |
+| Karşı deneme: 1,85, kalça hızları ölçeksiz | 1,85 | 1,843 / 1,858 | −0,098 | −0,272 |
+
+- Boy: ölçülen / duyurulan 0,996–1,003 (duruş hareketi baş tepesini ±5 mm oynatıyor; bugünkü insan da 1,714). Gazebo'nun
+  kendi COLLADA okuyucusunda ağın boyu: dosya 1,71603, kopyalar 1,85004 ve 1,50003 m. Tabanlar her boyda zeminde.
+- Ayak kayması: basan ayağın orta noktasının hızı (a4'ün yöntemi; topuktan parmağa yuvarlanma yüzünden bugünkü
+  insanda da +0,23 / +0,33). Kalça hızlarını ölçeklemenin etkisi 1,85'te yürürken +0,14, koşarken +0,29 m/s (karşı
+  denemeyle fark; hesap +0,125 ve +0,273): ölçüm kaymayı yakalıyor, düzeltme tutuyor. 1,50'de koşuda +0,10 iki koşuda
+  da aynı; kalça hızı hatası olsaydı 1,85 ve 2,00'de de görülürdü (orada +0,01/+0,02); büyük olasılıkla küçük ayakta
+  ölçüm bandının (zeminin 4 cm üstü) ayağın daha büyük kısmını kapsaması. Gözle bakılacak.
+- Gazebo penceresinin açılışta aldığı dünya durumunda (`/world/duz_alan/state`) insanın dört dosyası da ölçekli
+  kopyalar; depodaki dosya adları hiç geçmiyor. Pencereyle gözle: Ahmet'le bakılacak.
+- Geçersiz değer (`abc`, `185`): PX4'ün Gazebo'yu açtığı ayrıntı düzeyinde (`--verbose=1`) kırmızı hata satırı
+  çıkıyor, duyurulan boy 1,72.
+- Uçtan uca (PX4 instance 3 Gazebo'yu kendisi açtı, `INSAN_BOYU=1.85`): Gazebo sunucusunun ortamında
+  `INSAN_BOYU=1.85` (make → `cmake -E env ... bin/px4` → rcS → `gz sim` yolu), topic 1,85; `commander takeoff`;
+  `sim_yon_paylas` ve `sim_kayit` "İnsanın boyu 1.85 m (Gazebo'daki insan eklentisinin söylediği)."; kayıtta 3192 satırın
+  hepsinde `person_height` 1.850, `person_z` 0.000. Eski eklentiyle: iki betik 3 sn sonra uyarıp 1,72'ye düştü.
+- Sim hızı (RTF): dron kamerası açıkken eski ve yeni eklentiyle 1,000; uçtan uca iki koşuda 1,000.
+- 177 test, `ruff check`, `ruff format --check`, `shellcheck`: temiz; `verify_pin.sh --worktree`: KILIT SAĞLAM.
+
+**Kararlar ve sınırlar**
+- Varsayılan 1,72 m'de de kopyalar üretilir (ölçek 1,0023): duyurulan boy her zaman gerçek boy olsun, `INSAN_BOYU=1.72`
+  ile değişkensiz aynı insan olsun diye. Bugünkü insan 4 mm uzadı.
+- Actor dünya dosyası okunduktan sonra kurulduğu için "yüklenmeden önce değiştirmek" yok; temiz yol, actor'ü kendi
+  SDF öğesinden yeni dosya adlarıyla yeniden kurmak (Gazebo'nun dünya dosyasından kurduğu gibi). Tasarımın 2.
+  seçeneğine (insanı açılışta yaratan dünya eklentisi) gerek kalmadı.
+- Kalça: `z += (ölçek − 1) × 1,0` (dünya dosyasındaki z, ölçeklenmemiş kalçayla zemin yüksekliğinin toplamı;
+  çarpmak yalnız zemin 0'dayken doğru olurdu).
+- Boy kayda `person_height` sütunuyla girer; tasarımdaki deneme tarifi (`deneme.yaml`) 4. adımda gelecek.
+- Sim yeniden başlatılınca betikler yeni boya en çok 1 sn içinde geçer (o arada önceki boy).
+- Başarı satırı (`gzmsg`) PX4'ün terminalinde görünmez (`GZ_VERBOSE=1`); boyu `sim_yon_paylas`/`sim_kayit` açılışta yazar.
+- Kopyalar `~/.cache/...`'te birikir (boy başına ~9 MB); silmek güvenli, her açılışta yeniden yazılır.
+- Gazebo penceresinin yeni boyu gösterdiğine gözle bakılmadı (pencere açılmadı); Ahmet'le bakılacak.
+
+## Adım 45 — Deneme kaydı ve karşılaştırma: `sim_kayit`, `ozet`, `karsilastir` (24–27.11.2026)
+
+**Ne yapıldı**
+- Tasarım belgesi Bölüm 7 / karar K5 uygulandı; k1 prototipi (`ozet.py`, `karsilastir.py`) projeye taşındı.
+  Her deneme repo dışında tek klasör: `~/auto_follow_kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/`
+  (`deneme_klasoru.py`): `deneme.yaml` (kart), `px4.ulg` (+ `px4_2.ulg`), `gercek_degerler.csv`, `kamera.mkv` +
+  `kamera_kareler.csv`, `olaylar.txt` (sim saatinde, kaynağıyla), `gazebo_kaydi.yaml` + `gazebo/state.tlog`,
+  `terminal/`; `ozet` yazar: `ozet.json`, `ozet.txt`, `<ad>.csv`. Vision'ın `algilama.csv` / `af_los.csv` /
+  `tarif.yaml`'ı varsa okunur (sözleşme spec.md Varsayımlar'da).
+- `sim_kayit [ad]` (`kayit.py`): açık PX4'ü bulur, kaydediciyi yeniden başlatır (`logger stop`, `start`, `on`),
+  gerçek değerleri ve kamerayı kaydeder, Gazebo'nun söylediklerini sim saatiyle `olaylar.txt`'ye yazar; Ctrl+C'de
+  ULog'u klasöre koyar, olayları ekler, oturumun Gazebo kaydına başvurur, kartı bitirir, özeti yazar. 20 GB'ı geçince
+  uyarır, silmez. `ozet [deneme]`, `karsilastir [deneme] [deneme]` (rapor HTML/PDF, grafikler, PlotJuggler düzeni,
+  yan yana video) kısa komutları (`kur.sh` bağlar).
+- `duz_alan.sdf`: LogRecord (oturum başına bir Gazebo kaydı) ve bu yüzden PX4 `server.config`'inin 13 sistemi dünyada;
+  GstCameraSystem QGC'nin görüntüsünü `127.255.255.255:5600`'e yollar. Airframe 22001: `SDLOG_MODE 0`.
+- Kamera videosu varsayılan olarak GstCameraSystem'in QGC için ürettiği H.264 yayınıdır, yeniden kodlanmadan
+  (`--video yayin`); eski yol (`--video 720p`, Gazebo'nun her karesi libx264) seçenek olarak kaldı.
+- Commit'ler `deney/m06-kayit` dalında, 45a–45n (rapor.md'de liste).
+
+**Benim tespitlerim ve kararlar**
+- Video: Gazebo'nun her karesini (2304×1296 RGB, ~9 MB, saniyede 30) Python'a alıp yeniden kodlamak simi
+  yavaşlatıyordu (27.11, kayıt açık 0,943 / 0,916, kapalı 1,000). Seçenekler iç içe ölçüldü (kaydedicinin işlemci
+  payı, bir çekirdeğin yüzdesi; temiz pencerelerin RTF'si): yayın %8, 1,003; 720p libx264 %142, 0,938;
+  `nice -n 19` %135, 0,927; VAAPI (RX 6600M) %76, 0,884; 640×360 %90. Boş çekirdekte RTF hepsinde ~1,0 kalabiliyor,
+  makine meşgulken ayrışıyor. Seçilen yayın: ek kodlama yok, ham kare kopyası yok, QGC'nin gördüğü görüntünün
+  aynısı (tam boy, daha keskin). Bedeli: disk ~30 MB/dk (720p ~10–13) ve kare zamanı geldiği andaki sim saati
+  (Gazebo damgasından ortanca 60 ms, %90'ı 48–68 ms geç; GstCameraSystem duvar saatiyle damgalıyor).
+- 127.0.0.1'e giden UDP'yi yalnız son bağlanan soket alır: kayıt 5600'e bağlansaydı QGC görüntüyü kaybederdi. Loopback
+  yayın adresine giden paketi kapıdaki her soket alır (testi var). QGC 5.1.4 `udp://0.0.0.0:5600`'e bağlanır
+  (ikilisindeki adres; yalnız 127.0.0.1'e bağlansaydı yayını almazdı); görüntünün QGC'de geldiği simde gözle
+  doğrulanacak (Açık).
+- Follow Target'ın tahmincisi yalnız mod çalışırken yayında; kaydedici isteğe bağlı konuyu yalnız açılışta varsa alır
+  (`logged_topics.cpp:70-72, 463`). Kayıt konuyu görünce kaydediciyi bir kez daha başlatır (`px4_2.ulg`), `ozet`
+  birleştirir.
+- Gazebo Harmonic'in `gz sim`'i (Ruby) adını değiştirip komut satırını tek satır yapar: Gazebo kaydı `/proc`'ta bu
+  biçimle aranır.
+- Gazebo kaydı dron uçarken ~19 MB/sim-dk (a3'ün 3,2–3,5'i dronsuz sahneydi): her fizik adımında (250 Hz) 9 varlık
+  değişiyor. `<record_period>` gz-sim 8.15'te etkisiz kaldı (denendi, geri alındı). RTF'ye etkisi görülmedi: eski
+  dünya (LogRecord'suz) 4 pencerede 1,000, kayıtlı dünyada videosuz 0,997–1,000 (aynı gün, ayrı oturumlar); Gazebo
+  sunucusu %303–310 → %351–407 çekirdek.
+
+**Ne görüldü**
+- İki Follow Target denemesi (`ft_yavas` FLW_TGT_MAX_VEL 2, `ft_hizli` 5) kaydedildi ve karşılaştırıldı; rapor,
+  PlotJuggler düzeni, yan yana video `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kayit/`.
+- k1'in iki koşusunda özet sayıları k1'inkiyle aynı (190 + 360 sayı, tablolar hücre hücre).
+- 210 test geçer; `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz.
+
+**Açık**
+- `docs/02-ortak-yazilim-surumleri.md` ve `agent-os/product/tech-stack.md` (çatı repo): ffmpeg 6.1.1, PyYAML 6.0.1,
+  PyGObject 3.48.2 PR aşamasında (kural 4).
+- PlotJuggler düzeninin pencerede açıldığı Ahmet'le görülecek (`-n -l`).
+- QGC'nin yayın adresinden görüntüyü aldığı Ahmet'in simde gözle doğrulanacak.
+
+## Adım 46 — Kusursuz kutu: insanın kameradaki gerçek kutusu her karede, `sim_kutu_paylas` (24.11 / 27.11.2026)
+
+**Ne yapıldı**
+- 46a: `tez/sim/kutu_paylas.py`: her kamera karesinde (`camera_info`) bir `gz.msgs.Float_V`, konu
+  `/model/insan/kutu`; damga karenin kendi damgası; `data = [u_min, v_min, u_max, v_max, görünen]` [px,
+  kırpılmamış] ya da insan kameranın arkasındaysa `[]`. Kutu `seen_by_camera`'dan (`sim_yon_paylas`'la aynı hesap). İnsanın
+  boyu eklentiden; boy gelmeden yayın yok. Görüntüyü dinlemez. 9 test (`test_kutu_paylas.py`; `sahte.py`'ye
+  yayınlananı tutan sahte `advertise`).
+- 46b: kısa komut `sim_kutu_paylas` (`tez/sim/komutlar/`), TEZ_README'de üç satır (kısa komutlar, insan boyu, sorun giderme); `test_komutlar.py` ve
+  `test_tek_kaynak.py` yeni komutu tanır.
+- 46c: `places_of_frame` (`sim_ortak.py`): kare, damgasından geç olmayan en yeni poz mesajının konumlarıyla eşlenir;
+  `sim_yon_paylas` ve `sim_kutu_paylas` artık aynı kuralı kullanır. 189 test.
+
+**Neden ayrı betik**
+- m12'nin "kusursuz kutu" algılayıcısı kutuyu Vision zincirinin içinde okur; zincir yönü PX4'e kendisi gönderirken
+  `sim_yon_paylas` kapalıdır, kutu yine gerekir. Biçim m12 spec'inin "Varsayımlar"ındaki öneri (A1); adı ve biçimi m06
+  belirler.
+- Kare zamanı `camera_info`'dan: Gazebo onu her karede görüntüyle aynı damgayla yollar (ölçüldü). Görüntüyü dinlemek
+  simi yavaşlatırdı (1. ölçümde görüntü dinlenirken RTF 0,909).
+
+**Ne görüldü (yalıtılmış, penceresiz sim; dron 9 m'de, `model_testi`)**
+- 1. ölçüm (24.11, 46c'den önce): 1818 karenin 1818'ine kutu; `sim_yon_paylas`'ın kutusundan fark 15 karede en çok 2,45 px.
+  Neden: Gazebo poz mesajlarını ve kareleri ayrı iş parçacıklarından yolluyor; karenin 4 ms sonrasının poz mesajı
+  bazen kareden önce geliyordu; `sim_yon_paylas` gelen en yeniyi, `sim_kutu_paylas` kareden geç olmayan en yeniyi alıyordu. 46c
+  ikisini aynı kurala bağladı.
+- 2. ölçüm (27.11, 46c ile; dört koşu, 5569 kare): 5569 karenin 5569'una kutu, karesiz kutu 0. `sim_yon_paylas`'ın aynı
+  karedeki kutusundan fark en çok 1,2e-4 px; tek istisna insan neredeyse kameranın düzlemindeyken (değer 308474 px)
+  1,5e-2 px. İkisi de `Float_V`'nin float32 yuvarlaması (göreli ≤ 6e-8): gerçek fark 0. Sonraki poz mesajı 8 karede
+  yine kareden önce geldi; artık ikisi de aynı konumu aldı. Boş/dolu uyuşmazlığı 0.
+- Zaman: kutu `camera_info`'dan ortanca 1,1–1,2 ms sonra (en çok 3,8 ms), görüntüden ortanca 16 ms önce gelir (en
+  geç durumda 3,4 ms önce; görüntüden sonra gelen 0, m12'nin 50 ms'lik beklemesini aşan 0). Sim saniyesinde 30,3
+  kutu; kare arası 32–36 ms.
+- Sim hızı (iç içe A/B, aynı oturum, 30'ar sn): kapalı / açık / kapalı / açık = 1,000 / 1,000 / 1,000 / 1,000; 1 dk
+  yük ortalaması 0,12 / 0,31 / 0,41 / 0,38. `sim_kutu_paylas` simi yavaşlatmıyor.
+- Boş kutu: insan dronun ~6 m arkasına koşunca `data` boş geldi (607 karenin 423'ü; `sim_yon_paylas` da aynı 423 karede
+  "arkada"). Kenardan çıkarken kutu görüntüyü
+  aşar, görünen pay doğru azalır (resimler `~/Desktop/Follow/3_m06_Simulasyon/Deneme/sim_kutu/01…05_*.jpg`).
+
+**Kararlar ve sınırlar**
+- Kutu ayakta duran insanın ölçülerinden (boy, omuz 0,5 m, kalça 1,0 m) hesaplanan kutudur; bir algılama modelinin
+  ya da etiketçinin çizeceği kutu biraz farklıdır (m08/m10'da karşılaştırılabilir).
+- Konu ve biçim kesin değil: m05 ICD / m12 kesinleşince değişebilir ("Varsayımlar").
+- Bu commit'ler `deney/m06-m15-birlesik`'e de alınacak (m12 GG2'den önce).
+
+## Adım 47 — Kısa komutların adları alt çizgili: `sim_rota`, `sim_yon_paylas` … (27.11.2026)
+
+**Ne yapıldı**
+- 8 kısa komut `git mv` ile yeni adına taşındı; `--help` metinleri, hata ve ipucu satırları (ör. "sim açık değil,
+  önce make …" sonrası "yeniden sim_rota"), `kur.sh`'ın açıklaması, airframe'in `AF_TGT_HGT` notu, testler ve
+  belgeler (TEZ_README, spec.md) yeni adlarla. Eski adlara takma ad yok.
+
+  | Eski | Yeni |
+  |---|---|
+  | `sim-rota` | `sim_rota` |
+  | `sim-dur` | `sim_dur` |
+  | `sim-yon` | `sim_yon_paylas` |
+  | `sim-konum` | `sim_konum_paylas` |
+  | `sim-kare` | `sim_kare` |
+  | `sim-kayit` | `sim_kayit` |
+  | `sim-test` | `sim_test` |
+  | `sim-kur` | `sim_kur` |
+
+- Yeni test `tez/sim/testler/test_eski_adlar.py` (7 test, toplam 130): her kısa komutun adı `[a-z0-9]` ve `_`
+  (Türkçe harf yok); eski adlar (yukarıdaki 8 ve deney dallarında değişecek `sim-kutu`, `vision-zinciri`,
+  `vision-ayar`) `tez/`, TEZ_README, spec.md ve tasks.md'nin Adım 43'ten sonraki adımlarında geçmiyor; `kur.sh`
+  eski adların bu depoyu gösteren kısayollarını siliyor, başka bir klonu gösterene dokunmuyor. Eski adları yazan tek
+  dosya bu test. `test_komutlar.py`'nin `kur.sh` için kurduğu sahte depo düz bir işlev de oldu (yeni test kullanıyor).
+
+**Neden (kararlar.md K11)**
+- Ahmet'in yazdığı öbür her şey (make hedefi `gz_x500_kamera_35_duz_alan`, rota ve bölüm adları `takip_testi donus`,
+  parametreler) zaten alt çizgili; düz çizgi bunların da değişmesini isterdi. Bir değeri PX4'e paylaşan komutlar
+  betiklerinin adını taşıyor (`yon_paylas.py` → `sim_yon_paylas`).
+- Tarihçe olduğu gibi kaldı: bu dosyanın Adım 1–43'ü ve `planning/requirements.md` eski adlarla. `sim-ac`,
+  `sim-baslat`, `sim-in`, `sim-kalk`, `sim-kapat` (Adım 36 ve 40'ta kalktı) yeni ad almadı; spec.md'de geçmiş olarak
+  anılıyorlar.
+
+**`kur.sh` ne yapıyor**
+- Yeni bir kod gerekmedi: Adım 26/40'taki temizlik (`~/.local/bin`'de bir `tez/sim/komutlar` dosyasını gösteren
+  kırık kısayol silinir) eski adların kısayollarını da siliyor, çünkü gösterdikleri dosya artık yok. Eski adla başka
+  bir klonu (dosyası hâlâ duran) gösteren kısayol, kullanıcının kendi dosyaları ve başka kırık kısayollar kalıyor.
+- Sahte HOME ile aynı çalışma klasöründe gerçek geçiş denendi (`cmake` sahte; yalnız `~/.local/bin`'e bakıldı):
+  `ozellik/m06-sim-v2` (`ee12a312f3`) üzerinde eski `kur.sh` 7 eski kısayolu kurdu (`sim-kare` başka bir klonu
+  gösterdiği için `ATLANDI`); `deney/m06-adlar`'a geçip yeni `kur.sh`: 7 satır `kısa komut silindi: sim-… (gösterdiği
+  dosya artık yok)`, 8 yeni kısayol; başka klonu gösteren `sim-kare`, kullanıcının dosyası ve kırık aracı aynı kaldı.
+  İkinci çalıştırma hiçbir şey değiştirmedi. Asıl klasörün `.git/info/exclude`'u değişmedi (sha256 aynı).
+
+**Ne görüldü (yalıtılmış, penceresiz sim; PX4 instance 8)**
+- `sim_rota takip_testi duz` → eklentinin durumu `takip_testi duz %7`; `sim_dur` → `rota yok`; `sim_dur x` → Türkçe
+  hata, 1.
+- `sim_kare` 2304×1296 kare kaydetti; `sim_yon_paylas` 15 sn'de 433 mesaj (saniyede 30), PX4'te `debug_array`
+  `AF_LOS` geldi; `sim_konum_paylas` konumu paylaştı (~2–3 m hatalı, Adım 19'daki gibi).
+- 130 test geçer; `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz.
+
+**Deney dallarından alınacak commit'ler nasıl uyar**
+- Bir commit'in değiştirdiği komut dosyası (ör. `deney/m06-kayit`'te `sim-kayit`) git'in yeniden adlandırma bulmasıyla
+  yeni adlı dosyaya uygulanır; yeni eklenen komut (`sim-kutu`) cherry-pick'ten sonra `git mv` ile `sim_kutu_paylas`
+  olur. Metinlerdeki eski adlar (betik mesajları, testler, TEZ_README, tasks.md'nin 44–46. adımları) aynı
+  commit'lerde yeni adlarla yazılır; `test_eski_adlar.py` kalanı dosya ve satır numarasıyla gösterir.
+- Ayrıntılı liste (dal dal, dosya ve satır): `~/Desktop/Follow/3_m06_Simulasyon/Deneme/komut_adlari/rapor.md`.
+
+## Adım 48 — Deney dallarının birleşimi: insan boyu, kusursuz kutu, deneme kaydı (28.11.2026)
+
+**Ne alındı** (yerel dal `deney/m06-birlesim`, `ozellik/m06-sim-v2` `98abe54166`'nın üstünde; `git cherry-pick -x`,
+commit mesajları olduğu gibi)
+- `deney/m06-insan-boyu` (Adım 44a–44d, 4 commit), `deney/m06-sim-kutu` (46a–46c, 3 commit), `deney/m06-kayit`
+  (45a–45n, 16 commit; 45k ile 45l arka arkaya). `deney/m06-m15-birlesik` (Kurt'un dalı) alınmadı.
+
+**Çakışmalar** (5; hepsi Adım 47'nin yeni adlarıyla dalın eklediği satırın aynı yerde buluşması)
+- 46b `TEZ_README.md` kısa komutlar satırı: asıl dalın satırı + dalın eklediği kutu komutu.
+- 46b `test_komutlar.py` `PYTHON_SCRIPTS`: asıl dalın sözlüğü + `kutu_paylas.py`.
+- 45f `tez/sim/komutlar/sim_kayit` (git yeniden adlandırmayı buldu): dalın içeriği (`kayit.py`, `analiz_python.sh`),
+  dosyanın adı zaten yeni olduğu için içindeki ad da yeni (`NAME=sim_kayit`).
+- 45f `test_komutlar.py`: `PYTHON_SCRIPTS`'ten `sim_kayit` çıktı (artık `kayit.py`), yeni `ANALYSIS_SCRIPTS`'te
+  `sim_kayit`; dalın eklediği testler + asıl dalın `sim_test` başlığı.
+- 45g `TEZ_README.md` kısa komutlar satırı: `sim_kayit [ad]`, `ozet`, `karsilastir` asıl dalın satırına eklendi.
+- Kilitli PX4 dosyası değişmedi (`verify_pin.sh --worktree`; değişen dosyalar yalnız `tez/`, `agent-os/`, TEZ_README).
+
+**Ad düzeltmeleri** (eski adlara takma ad yok)
+- 48a: TEZ_README'de Adım 44'ün iki satırı. 48b: kutu komutu `git mv` ile `sim_kutu_paylas`; `kutu_paylas.py`,
+  `sim_ortak.py`, `yon_paylas.py`, testler, TEZ_README. 48c: deneme kaydının metinleri (kullanım, Türkçe hata ve
+  olay notları, karşılaştırma raporunun alt notu, yorumlar, dünya, airframe, `VERSIONS.md`).
+- 48d (veri adı): `kayit.py` deneme kartına (`deneme.yaml`) blokları `sim_yon_paylas`, `sim_konum_paylas` diye
+  yazar. Adım 47'den önce kaydedilmiş deneme klasörlerinin kartında eski adlar kalır: `deneme_klasoru.read_card`
+  onları yeni adla okur (`OLD_BLOCK_NAMES`; dosya değişmez), böylece `ozet` tek ad yazar, `karsilastir` eski ve yeni
+  denemenin yön kaynağını "farklı ayar" saymaz (iki test). `test_eski_adlar.py` yalnız o tek satırı atlar ve
+  dosyanın başka satırında eski ad olmadığını, sözlükte yalnız Adım 47'nin adları olduğunu denetler.
+- 48e: dalların `tasks_md_notu.md` metinleri Adım 44, 45, 46 olarak (47'den önce) yeni adlarla. 48f: dalların
+  `spec_md_notu.md` metinleri spec.md'ye; deneme kaydı gereksinim 11 oldu (9 ve 10'un numarası değişmesin diye).
+- Ara commit'lerde (46b–48d arası) bekçi test eski adları gösterir; dalın ucunda her şey temiz.
+
+**Ne görüldü**
+- 286 test geçer (asıl dal 130; insan boyu +54, kutu +12, kayıt +87, Adım 48 +3); `ruff check`, `ruff format
+  --check`, `shellcheck` (kur.sh, 11 komut, `analiz_python.sh`, calistir.sh), `verify_pin.sh --worktree`: temiz.
+- `kur.sh` geçici `HOME`'la: eski adlı 4 kırık kısayol silindi, 11 kısa komut kuruldu (`karsilastir ozet sim_dur
+  sim_kare sim_kayit sim_konum_paylas sim_kur sim_kutu_paylas sim_rota sim_test sim_yon_paylas`), başka klonu
+  gösteren kısayol kaldı; ikinci çalıştırma bir şey değiştirmedi; asıl klasörün `.git/info/exclude`'u aynı.
+- Yalıtılmış, penceresiz sim (PX4 instance 11, `INSAN_BOYU=1.85`, kısa komutlar geçici `HOME`'daki kısayollardan):
+  `/model/insan/boy` 1.85; kalkış 9 m; `sim_kutu_paylas` 10 sim-sn'de 303–304 mesaj (30,3/sim-sn, hepsi dolu, damga
+  arası 32–36 ms); `sim_kayit bi_deneme` Follow Target'la `takip_testi`'nin 107,5 sn'sini kaydetti: `px4.ulg` +
+  `px4_2.ulg`, `gercek_degerler.csv` 6122 satır 38 sütun (`person_height` hepsi 1.850), `kamera.mkv` 3662 kare
+  (2304×1296 H.264, kopya kare 0), kartta `sim_yon_paylas` / `sim_konum_paylas`, `insan_boyu_m` 1.85; `ozet` okudu
+  (en az yarısı görüntüde %74,6, takip modunda %95,3). Sim hızı 0,986–1,000 (yük 8–8,5). Kartı eski adlarla
+  değiştirilmiş kopyası: `ozet` "Yön kaynağı: sim_yon_paylas", `karsilastir` farklı ayar listesi boş.
+
+**Açık**
+- Ekranda bakılacaklar (Ahmet): Gazebo penceresinde 1,85 m'lik insan, QGC'de video (deneme kaydı yayını
+  `127.255.255.255:5600`'e yolluyor), PlotJuggler'da karşılaştırma düzeni.
+- Asıl dala alınınca asıl klasörde bir kez `sim_kur` (eski adlı kısayolları siler, yenileri ve eklentiyi kurar).
+
+## Adım 49 — Açık bloklar, m06'nın payı: ground truth yönü ve blok kataloğu (28.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §1.1 c, §3, §5.3, §6, §7.1)
+- Ahmet 28.11'de açık bloklar tasarımını onayladı: takip zincirinin her parçası görünen, değiştirilebilir bir kutu.
+  `sim_yon_paylas`'ın beş işi beş kutuya dağılıyor; "yönü gerçek geometriden hesapla" işi için zincirin (m12) bir
+  "ground truth yönü" seçeneği olacak ve yönü `sim_kutu_paylas`'tan okuyacak. Kartların sabit metinleri katalog
+  dosyalarında; Vision'ın 6 slotu Vision'da (m12), PX4 ve sim tarafının kutuları burada.
+
+**Ne yapıldı** (gereksinim 12; yerel dal `deney/m06-acik-bloklar`, `ed24e0d670`'nın üstünde)
+- 49a: spec (gereksinim 12, Kabul ölçütleri, Varsayımlar: kataloğun şeması ve üç eki, H23, H26) ve bu bölüm.
+- 49b: `sim_kutu_paylas` her karede `[u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z]` ya da `[]`. `los`
+  `seen_by_camera`'nın, kutuyla aynı karenin aynı konumlarından (`box_of` yalnız üç sayı ekler). İlk 5 değer aynı;
+  m06'da tam 5 değer bekleyen tek okuyucu testlerdi (4 test güncellendi). Terminal satırı yönü de yazar
+  (`yön 11.5° solda, 32.5° aşağıda`, `sim_yon_paylas`'ın biçimi). 2 yeni test: aynı senaryo üç betikten geçer, her
+  karede kutunun yönü `sim_yon_paylas`'ın AF_LOS'uyla (float32, < 1e-5°) ve `gercek_degerler.csv`'nin `los_x/y/z`'siyle
+  (5 basamak) aynı; insan kadraj dışında ama öndeyken de yön var (görünen 0). Vision zinciri "en az 5 değer" okuyor
+  (vb'nin dalında `bloklar.py`, `golge.py`, `metrikler.py`).
+- 49c: `tez/sim/bloklar/` 7 kart (`takip_modu`, `dron`, `dunya_insan`, `rota`, `ground_truth`, `kayit`,
+  `konum_kaynagi`) + `test_bloklar.py` (20 test) + TEZ_README'de bir satır. Kurt'un AUTO FOLLOW'unun kartı bizim
+  dosyamızda; onun dosyalarına dokunulmadı.
+
+**Kararlar**
+- Şema m12'ninki (vb'nin dalı, spec "Varsayımlar"; okuyucu `vision/zincir/katalog.py`), üç ekle: `row`
+  (`pipeline` / `sim` / `konum`, tasarım §4.2'nin üç sırası; `order` 7–13 tek başına satırı söylemiyordu), seçenekte
+  `params` (PX4 parametresi → Türkçe satır), `swap`'ta `build` ve `sim_restart` (tasarım §3'ün "Değişince" sütunu).
+  Neden `params`: tasarım §5.3 PX4 parametrelerinin açıklaması ve sınırları kopyalanmasın diyor; m12'nin `settings`'i
+  ise sayıları zorunlu tutuyor, ayrıca `parameters.json`'da `FLW_TGT_DST`'nin üst sınırı yok. Ad listesi + Türkçe
+  satır; sayılar `parameters.json`'dan, değer PX4'ten.
+- Ayar yalnız bugün gerçekten değişen ikisi: `insan_boyu` (`INSAN_BOYU`, 1,50–2,00, varsayılan 1,72; test
+  `InsanBoyu.hpp` ile karşılaştırır) ve `hata` (`sim_konum_paylas --hata`, varsayılan 3,0). Betik `--hata`'ya üst sınır
+  koymuyor: kartın 10 m'si bir öneri ve kartta öyle yazıyor. Konum hatasının dolaşma süresi, güncelleme aralığı
+  betiğin sabitleri: önce dışarı açılmalı (tasarım §7.1, sonraki iş).
+- Kurt'un modülü bu dalda yok: `AF_*` testi `TEZ_AUTO_FOLLOW_YAML` ile gösterilen `module.yaml`'ı okur, yoksa atlanır
+  ve nedenini yazar. Birleşik ağaçla (`~/Desktop/Projects/Autopilot-m15-deneme`): kartta 15 `AF_*`, onun dosyasında
+  16 (`AF_ENABLE` açılışta modülü başlatır, takip ayarı değil).
+
+**Ne görüldü** (yalıtılmış, penceresiz sim: `GZ_PARTITION=claude_sy`, PX4 instance 13; dron 9 m'de, `takip_testi`
+Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir alıcıya gönderdi; 28.11 02:40–02:43)
+- `sim_kutu_paylas`'ın 1963 mesajının 1963'ü 8 değerli. Aynı karede (kare damgasından geç olmayan en yeni poz =
+  AF_LOS'un `time_usec`'i) `sim_yon_paylas`'ın "hedef var" AF_LOS'uyla 1394 karenin 1394'ünde fark tam 0 (iki float32
+  aynı sayı); öbür 569 karede AF_LOS "hedef yok" ve son geçerli yön (karşılaştırılmaz). `gercek_degerler.csv`'nin
+  aynı konum satırıyla ortanca 2,1e-4°, en çok 4,6e-4°: CSV yönü 5 basamakla yazıyor (bileşen başına ≤ 5e-6); asıl
+  hesap aynı. Yön uzunluğunun 1'den farkı en çok 4e-8.
+- Saniyede 30,3 mesaj (iki açık evrede 917 ve 913 mesaj / 30 sim-sn); damga arası 32–36 ms; boş mesaj 0 (insan
+  hep önde).
+- Sim hızı (iç içe A/B, 30'ar sim-sn; sim saatinin 0,25 sn'lik örnekleriyle): kutu kapalı / açık / kapalı / açık
+  = 0,969 / 1,000 / 0,999 / 0,979; 1 dk yük ortalaması 3,2 → 4,5 / 4,5 → 5,2 / 5,2 → 6,3 / 5,8 → 5,4. Düşüşler
+  kapalı evrede de var: `sim_kutu_paylas` simi yavaşlatmıyor (Adım 46'nın 1,000'leri gibi); yük başka işlerden.
+- Testler: 308 (Adım 48: 286; 49b +2, 49c +20; Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format
+  --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar:
+  `~/Desktop/Follow/3_m06_Simulasyon/Deneme/acik_bloklar_m06/`.
+
+**Açık**
+- PX4 köprüsü (tasarım §5.6) ve onun canlı verdiği Takip modu / Dron metrikleri: deneme kapısından sonra.
+- Kataloğun şeması (H23) ve Kurt'un kart metni (H26): Hüseyin'e ve Kurt'a.
+- Arayüz (m20) iki kataloğu tek okuyucuyla okumak isterse `row`, `params` ve `swap` değerleri m12'nin şemasına da
+  yazılmalı.
+
+## Adım 50 — Dört alan adı Türkçe (Ahmet, 28.11.2026)
+
+**Ne yapıldı** (yerel dal `deney/m06-alan-adlari`, `bb5e1304af`'nin üstünde)
+- Ahmet'in kararı (28.11 ~03:08; `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/terimler_2811.md` "Kod ve
+  veri adları"): katalog dosyalarında ve durum mesajında dört alan adı Türkçe: `slots` → `yuvalar`, `metrics` →
+  `metrikler`, `ground_truth` → `gercek`, `settings` → `ayarlar`. Öbür alanlar (`slot`, `option`, `name`, `what`,
+  `swap`, `row`, `params`, metrik adları ...) İngilizce kalır.
+- 50a: `tez/sim/bloklar/` 7 kart: kartın ve seçeneğin `ayarlar`'ı, kartın `metrikler`'i, metriğin `gercek`'i.
+  `yuvalar` yalnız Vision zincirinin durum mesajında (kataloğumuzda yok). Slot kimliği `ground_truth` ve çıkışın
+  `kind: ground_truth`'u değer olduğu için aynı kaldı. `test_bloklar.py`'nin denetleyicisi yeni adları ister, eskisini
+  (`settings`) bilinmeyen anahtar diye reddeder (1 yeni test).
+- 50b: spec.md "Varsayımlar"daki şema maddesi ve bu not. Vision tarafını ps ajanı yapıyor (dal `deney/m12-presetler`);
+  şema iki yanda aynı adlarla.
+
+**Ne görüldü**
+- 309 test (Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `test_eski_adlar.py`,
+  `verify_pin.sh --worktree`: temiz.
+
+## Adım 51 — SİM satırının kutuları canlı: durum mesajı (28.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §3, §4.2, §6, §7.1)
+- Açık bloklar tasarımında SİM satırının kutuları (Dünya ve insan, Rota, Ground truth, Kayıt) ve konum hattındaki
+  Konum kaynağı da açık kutu: ayarları, canlı durumu ve metrikleri arayüzde görünmeli. Bugün `sim_konum_paylas`,
+  `sim_kutu_paylas` ve `sim_kayit` yalnız terminale yazıyor; konum hatasının modeli (~3 m, 60 sn'de dolaşan, saniyede
+  bir yeni konum, hız gürültüsü) betiğin içinde gizli.
+
+**Plan** (gereksinim 13; yerel dal `deney/m06-sim-kutulari`, `5f429727a5`'in üstünde; her harf bir commit, testler önce)
+- 51a: spec (gereksinim 13, Varsayımlar: SİM durum mesajının şeması, yayın gecikmesi, Vision durumunun kayda gelmesi)
+  ve bu plan.
+- 51b: `sim_ortak.py`'ye durum mesajının ortak parçaları (konu adı, zarf, JSON, son 30 sim-sn'nin penceresi,
+  ortanca / p95); testleri.
+- 51c: `sim_konum_paylas`: hata modeli adlandırılmış ayarlarla (`--dolasma`, `--guncelleme`, `--hiz-gurultusu`;
+  `--hata`, `--tohum` aynı), durum mesajı (ayarlar, ground truth ↔ paylaşılan konum, konum hatası metrikleri);
+  `konum_kaynagi.yaml` ayarlarla aynı; testler (eski davranış aynı tohumla aynı).
+- 51d: `sim_kutu_paylas`: `--gorunen` ve durum mesajı (son kutu, yön, uzaklık, hedef var; metrikler);
+  `ground_truth.yaml`'a ayar ve metrik; testler.
+- 51e: `sim_kayit`: durum mesajı (dosyalar, MB, uyarılar, son mesaj `off`); kartta `saat.yayin_gecikmesi_ms` ve
+  `bloklar.yuvalar` (Vision durumu `--vision-durum` portundan, SİM slotları `/auto_follow/sim_durum`'dan); eski
+  kartların okunması (geriye uyum testi); `kayit.yaml` ve `rota.yaml` notları.
+- 51f: kısa başsız sim denemesi (dört betik birlikte: `sim_konum_paylas`, `sim_kutu_paylas`, `sim_kayit`,
+  `sim_rota`): durum mesajları geliyor mu (hız, boyut), konum hatası metriği betiğin kendi hatasıyla tutarlı mı,
+  sim hızı (iç içe A/B, `uptime`); bu bölümün "Ne görüldü"sü, Kabul ölçütleri, TEZ_README.
+
+**Ne yapıldı** (yerel dal `deney/m06-sim-kutulari`, `5f429727a5`'in üstünde)
+- 51a spec; 51b `sim_ortak.py`: konu `STATUS_TOPIC`, `status_entry` / `status_text` (zarf + Vision sürüm 2 slot
+  anahtarları, NaN'sız tek satır JSON, ≤ 2 KB), `Window` (son 30 sim-sn), `quantile`, `RateCounter`; `ruff.toml`'da
+  `kutu_paylas` birinci taraf modüllere eklendi (49b'den kalan sıralama hatası).
+- 51c `sim_konum_paylas`: `--dolasma`, `--guncelleme`, `--hiz-gurultusu` (varsayılanlar eski sabitler); varsayılanlarla
+  ve aynı tohumla FOLLOW_TARGET mesajları eski betikle bayt bayt aynı (iki tohum, `hata` 3 ve 5; tek seferlik
+  karşılaştırma testi, depoda değil). `LiveState`: PX4 beklenirken `no_data`, sonra ayarlar, ground truth ↔ paylaşılan
+  konum, konum hatası metrikleri; durunca `off`. `sahte.py`'nin PX4'ü `wait_heartbeat(timeout=...)`'u pymavlink gibi
+  yanıtlıyor.
+- 51d `sim_kutu_paylas`: `--gorunen` (0,5) ve `Boxes.live_state`; eşik yayınlanan kutuyu değiştirmiyor (test).
+- 51e `sim_kayit`: `RecordState` (dosyalar, MB, uyarılar), kartta `saat.yayin_gecikmesi_ms` / `_kaynagi`,
+  `bloklar.yuvalar` (13 slot), `bloklar.vision_durumu`; `VisionStatus` (`--vision-durum`, 5614; kullanımdaki portu
+  çalmaz, söyler); `SimStates`; `deneme_klasoru.stream_delay`, `card_stream_delay`, `card_slots` (eski kartlar);
+  `karsilastir` slotun `kaynak`'ını ve `vision_durumu`'nu ayar farkı saymıyor. `kutu_paylas.py` blok programı.
+- 51g (ana oturumun isteği): kartların metinlerinde K13 terimleri (`ground_truth.yaml` `code_name`: "ground truth").
+- 51f (denemede görüldü, düzeltildi): `sim_kayit` 0,2 sn'lik döngüsünde durumu 0,6 sn'de bir yolluyordu (saniyede
+  1,6) → planla saniyede 1,95; son mesaj (`off`, "kayıt bitti") iki koşunun birinde kayboldu (`os._exit` gz-transport'un
+  iş parçacığından önce geldi) → çıkmadan 0,3 sn bekleme; sonraki koşuda geldi.
+- 51h: bu not, Kabul ölçütleri, TEZ_README'de bir satır.
+- 51i (kl'nin kılavuzda bulduğu, ana oturum iletti): `karsilastir` raporunda "Rota boyunca (ground truth)" ve
+  "Farklı ayarlar" hücresinde her ayar ayrı satır (iki uzun parametre adı birbirine taşıyordu; test); `ozet`'te
+  "RTF (ortalama)", "ground truth"; `sim_kayit` satırı ve yardım metinlerinde K13 terimleri. Testler 345.
+
+**Kararlar**
+- Yol: tek gz konusu `/auto_follow/sim_durum`, `StringMsg` JSON, slot başına mesaj, saniyede 2 (gerekçe gereksinim 13'te:
+  arayüz gz konularını zaten okuyor, çok dinleyici, sim hızına etkisi yok, gerçek uçuşta yok). Vision gibi UDP
+  seçilmedi: 5610'un tek dinleyicisi var, her betiğe ayrı port gerekirdi.
+- Ayar adları kısa komutun seçenek adlarıyla aynı (`hata` = `--hata`, `hiz_gurultusu` = `--hiz-gurultusu`); "hedef var"
+  eşiği Vision'ın adıyla `gorunen_esigi` (seçenek `--gorunen`, `sim_yon_paylas`'ınki gibi). `tohum` kaydırıcı olmadığı
+  için kartın `ayarlar`'ında değil, durumda var.
+- Konum hatası iki türlü: PX4'ün gördüğü (her mesajda paylaşılan ↔ o anki ground truth; konumun eskiliği de içinde) ve
+  modelin kendi hatası (ölçme anında). İkincisi ayarla karşılaştırmak için (ortancası ≈ 0,83 × `hata`).
+- Yayın gecikmesi her denemede ölçülmüyor (Varsayımlar); kart k2'nin ölçümünü kaynağıyla yazar.
+- Kartın slot listesi sözlük (slot → seçenek), liste değil: `karsilastir`'ın düzleştirmesinde
+  `bloklar.yuvalar.<slot>.option` farkı okunur bir satır olur.
+- Rota için kod yok: `/model/insan/bolum` ve rota dosyaları yetiyor (eklentiye C++ değişikliği gerekmedi).
+
+**Ne görüldü** (yalıtılmış, penceresiz sim: `GZ_PARTITION=claude_sk`, PX4 instance 15; dron kalkış yüksekliğinde (9 m)
+duruyor, insan `model_testi`'nde; takip modu yok. Evreler 30'ar sim-sn: A = durum yayınlayan betik yok, B =
+`sim_konum_paylas --tohum 7` + `sim_kutu_paylas` + `sim_kayit --video yayin` + (zaten yürüyen) `sim_rota`. Vision
+zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 2 paketleri yolladı. Koşu 1 28.11
+03:45–03:49 (A1 B1 A2 B2), koşu 2 03:55–03:58 (A1 B1, 51f'den sonra))
+- Sim hızı (RTF, iç içe A/B): koşu 1 A1 / B1 / A2 / B2 = 1,002 / 1,001 / 0,994 / 1,001; koşu 2 A1 / B1 = 0,997 /
+  0,994. 1 dk yük ortalaması 3,9 → 7,4 (koşu 1), 4,2 → 5,2 (koşu 2). Üç betik (ve kaydın kendi video / ground truth
+  kaydedicileri) simi yavaşlatmıyor.
+- Durum mesajları: A evrelerinin içinde 0 (betikler kapalıyken konu boş). B'de `sim_konum_paylas` ve `sim_kutu_paylas`
+  1,99–2,01 mesaj/sn, `sim_kayit` 1,60–1,67 (koşu 1) → 1,95 (koşu 2, 51f); en büyüğü 719 bayt (sınır 2048), ortanca
+  597–658. Durumlar: başta `no_data` ("PX4 bekleniyor", insanın boyu henüz gelmedi), sonra `running`, durunca `off`;
+  kayıtta uyarı yok (video, ULog, ground truth büyüdü).
+- Konum kaynağı (`hata` 3, `tohum` 7): son 30 sim-sn'de konum hatası ortanca 2,66 / 2,57 / 2,56 m, p95 3,87 / 4,19 /
+  3,64 m; modelin kendi hatası ortanca 2,72 / 2,67 / 2,67 m. Betiğin terminale yazdığı iç hatanın son 30 değeri
+  ortanca 2,70 / 2,70 / 2,65 m (1,70–3,70): metrik iç hatayla tutarlı. Bağımsız denetim: durum mesajındaki paylaşılan
+  konum ↔ kaydın `gercek_degerler.csv`'si (aynı sim anı) ortanca 2,64 / 2,59 / 2,51 m; betiğin ground truth konumu
+  kayıttakinden en çok 7 mm farklı. 4,0 mesaj/sim-sn.
+- Ground truth: 30,3 mesaj/sim-sn, mesajsız kare 0 (pencere başında, boy gelene dek ilk 16 kare), boş mesaj 0; durumdaki
+  kutu kaydın aynı konum satırının kutusuyla aynı (en çok 0,00 px, 66–67 mesaj); hedef var payı 1,0 / 0,595 (koşu 1
+  B2'de insan kısmen kadrajdan çıkıyor) / 1,0.
+- Kayıt kartı: `saat.yayin_gecikmesi_ms` 60 ve kaynağı; `bloklar.yuvalar`'ın 13 slotu (Vision'ın altısı sahte
+  göndericiden `Vision durumu (UDP 5635)`, 70–71 paket; `ground_truth: acik` ve `konum_kaynagi: sim_konum_paylas`
+  ayarlarıyla `/auto_follow/sim_durum`'dan; `takip_modu: yok`, `rota: model_testi`, `kayit: yayin`). `ozet` her üç
+  kayıtta çalıştı. Kayıt 35 sn'de ~28 MB (ULog 10,9, video 16,9, ground truth 0,47).
+- Testler: 343 (Adım 50: 309; 51b +8, 51c +9 (`test_bloklar` güncellendi), 51d +6, 51e +13 (−2 sayım farkı birleşik
+  parametrelerden); Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `shellcheck`,
+  `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar:
+  `~/Desktop/Follow/3_m06_Simulasyon/Deneme/sim_kutulari/`.
+
+**Açık**
+- Vision'ın profiline `127.0.0.1:5614` eklenmeden kartın Vision slotları "yok" (Vision'ın işi; bu dalda yapılmadı).
+- Yayın gecikmesi her denemede ölçülmüyor (Varsayımlar); GstCameraSystem değişirse yeniden ölçülür (H28).
+- Arayüz (m20) bu konuyu okuyacak (ar'a not raporda); PX4 köprüsü, Takip modu ve Dron kutuları ayrı iş.
+
+## Adım 52 — PX4 köprüsü: Takip modu ve Dron kutularının içi canlı (28.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §4.9, §5.6, §5.7)
+- Pipeline'ın 7. ve 8. kutusu (Takip modu, Dron) PX4'ün içinde: Kurt'un modunun (m15) içini bugün yalnız uçuştan sonra
+  ULog'dan görüyoruz. Tasarım simde ULog'un MAVLink üstünden canlı akışını (yol B) seçti, önce yarım günlük bir deneme
+  kapısıyla. kp'nin kapısı (28.11, `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor.md`): B çalışıyor
+  (`auto_follow_status` saniyede 50, dosya ULog'uyla birebir; RTF farkı yok; kopan parça < %0,01; hızlı okumayla köprü
+  işlemcisi %5,4), dört koşulla: STOP → ACCEPTED → START sırası ve geri çekilme, akış kalkıştan önce ve her başlangıç
+  olay olarak, soketten `struct` ile okuma, iki denemede tutmazsa tek mesajlık `px4-listener` (yol C).
+
+**Plan** (gereksinim 14; yerel dal `deney/m06-px4-kopru`, `f01675b9cd`'nin üstünde; her harf bir commit, testler önce)
+- 52a: spec (gereksinim 14; Varsayımlar: köprünün mesajı, istek kanalı, olay satırları; H25, H27) ve bu plan.
+- 52b: `.post` (tek ek MAVLink bağlantısı) ve `kur.sh`'ın onu yalnız derlemenin airframe klasörüne bağlaması; test.
+- 52c: `ulog_akisi.py` (MAVLink çerçeveleri, parçaların birleştirilmesi, ULog iletileri, konuların çözülmesi) ve
+  testleri (sahte ULog: başlık + veri, sıra boşluğu, yeniden yakalama, iç içe biçim, parametreler).
+- 52d: `px4_kopru.py` ve `sim_px4_kopru`: sıra ve geri çekilme, yol C, Kurt'un alanlarının adımlara eşlemesi,
+  metrikler, arayüze mesaj (5613), istek kanalı (5612), olaylar; testleri (sahte PX4).
+- 52e: `ozet`: PX4 ULog'undaki delikler ve köprünün olaylarıyla nedenleri; test.
+- 52f: kısa headless sim denemesi (Kurt'un modlu birleşik ağacın ikilisi, `takip_testi`, AUTO FOLLOW, `sim_yon_paylas`,
+  Follow Target isteği, `sim_kayit`'in kaydediciyi yeniden başlatması): mesaj hızı, `auto_follow_status` Hz, köprünün
+  işlemcisi, RTF (iç içe A/B, `uptime`), dosya ULog'unun delikleri; bu bölümün "Ne görüldü"sü, Kabul ölçütleri,
+  TEZ_README.
+- (eklendi) 52g: K13 terimleri; 52h: Dron kutusunun istenen hızı (ar2'nin bulgusu); 52i: Gazebo'nun konumları
+  saniyede 10; 52j: bu not, Kabul ölçütleri, Varsayımlar, TEZ_README.
+
+**Ne yapıldı** (yerel dal `deney/m06-px4-kopru`, `f01675b9cd`'nin üstünde)
+- 52a spec (gereksinim 14, Varsayımlar: köprünün mesajı, istek kanalı, olay satırları; H27).
+- 52b `tez/sim/airframes/22001_gz_x500_kamera_35.post`: `mavlink start -u $((14560+px4_instance)) -r 4000000 -m minimal
+  -o $((24560+px4_instance))`; `kur.sh` onu yalnız derlemenin airframe klasörüne bağlar (ROMFS'a bağlanınca gz
+  köprüsünün CMake'i `.post`'tan sahte make hedefleri üretiyordu); test.
+- 52c `ulog_akisi.py` (yalnız standart kütüphane): datagramdaki MAVLink çerçeveleri, LOGGING_DATA(_ACKED)'in `struct`
+  ile açılması, parçaların sıra numarasıyla birleşmesi (boşlukta `first_message_offset`'ten yeniden yakalama, geç ya da
+  iki kez gelen parça), ULog iletileri (F, A, P, D; iç içe biçimler boyuyla atlanır), istenen konuların ve alanların
+  çözülmesi (yalnız örnek 0).
+- 52d `px4_kopru.py` + `sim_px4_kopru`: `StreamControl` (kp'nin dört koşulu), `Live` (son değerler, 30 sim-sn'lik
+  pencereler, metrikler, iki slotun mesajı), `STEPS` (Kurt'un alanları → dört adım + durum makinesi; tabloda olmayan
+  `other`'a), `Truth` (ground truth: `/model/insan/kutu`, `pose/info`), `Record` (olaylar `olaylar.txt`'ye), istek
+  kanalı, yol C (`Listener`: `px4-listener` tek mesajlık).
+- 52e `ozet`: PX4 ULog'undaki delikler (`vehicle_local_position`'da ≥ 0,3 sn) ve köprünün olaylarıyla nedenleri.
+- 52f (deneme 1'in bulgusu) `sim_kayit` kaydediciyi yeniden başlatınca yeni kaydedici `vehicle_command`'daki son
+  komutu (köprünün `LOGGING_START`'ı) yeniden işleyip akışı kendisi yeniden başlatıyor; 52d'nin köprüsü bu yeni
+  başlığı tanımadan ~10 sn yanlış çözüyordu → akışın ortasında başka başlangıç zamanlı dosya başlığı = yeni akış
+  (biçimler, konu numaraları, parametreler baştan). Parça başına daha az iş: hızlı konular 20 ms'de bir çözülür,
+  istenmeyen iletiler kopyasız atlanır, tik 20 ms.
+- 52g K13 terimleri (TEZ_README "ground truth değerleri"; spec ve tasks'ta "headless").
+- 52h (ar2'nin bulgusu) deneme 1'de Dron kutusunun `speed_sp`'si AUTO FOLLOW boyunca 0'dı. Ahmet'in 27.11 ULog'larında
+  AUTO FOLLOW'da `trajectory_setpoint.velocity` Kurt'un `vel_cmd`'si (z NaN): konu doğru. Nedeni 52f'nin hatası:
+  kaydedici yeniden başladıktan sonra `trajectory_setpoint`'in yeni numarası alınmamış, kutu Hold'un son değerinde
+  kalmıştı. Yeni akışta başka numaralı konularla test; ayrıca 1 sim-sn'den (`FRESH_S`) eski istek gösterilmez (`null`).
+- 52i deneme 3'te köprü rota boyunca bir çekirdeğin %10,4'ünü kullandı (ölçüt < %10): ana iş parçacığı %6,0, Gazebo'nun
+  `pose/info`'sunun (dünyanın bütün link'leri) Python çağrısı %2,4 → `SubscribeOptions.msgs_per_sec` 10 (uzaklık
+  hatası metriği her örneğe 0,1 sn içinde bir konum bulur; test).
+
+**Kararlar**
+- Okuma kp'nin H1'i gibi soketten ve `struct` ile; pymavlink yalnız öbür çerçeveler için. Konu biçimleri ULog'un
+  kendi F iletilerinden (Kurt'un depo dosyasına bağımlılık yok).
+- Arayüze UDP 5613, SİM kutularının zarfıyla (aynı ayrıştırıcı); gz konusu seçilmedi: Takip modu mesajı ~2 KB ve
+  saniyede 10, arayüz zaten Vision'ın UDP durumunu okuyor (m20 spec'iyle uyumlu, H27).
+- Yeniden isteme kp'nin kuralıyla en az 5 sim-sn sessizlikten sonra; kaydedici yeniden başlayınca daha erken istemek
+  (PX4'ün `[logger]` STATUSTEXT'i) kp'nin koşulunu değiştirir: yapılmadı, açık.
+- Olaylar ve delik nedenleri `olaylar.txt` üstünden (`ozet` başka bir kaynağa bakmaz).
+
+**Ne görüldü** (yalıtılmış, penceresiz sim: `GZ_PARTITION=claude_kb`, PX4 örneği 17; Kurt'un modlu birleşik ağacın
+ikilisi (yalnız okundu), bu dalın airframe'i ve `.post`'u; `AF_VEL_MAX 5`, `AF_K_FF 1`. Deneme 1 28.11 04:32–04:39
+(52d/e), deneme 2 29.11 00:18–00:24 (52f: iç içe B1 A1 B2 A2 B3 A3 B4, 30'ar sim-sn, havada; `sim_kayit`; `kill -9`),
+deneme 3 00:27–00:31 (52h: `sim_kayit`, AUTO FOLLOW `takip_testi`, Follow Target isteği), deneme 4 00:43–00:48 (52i; deneme 3'ün aynısı))
+- `.post` tuttu: `mode: Minimal, data rate: 4000000 B/s on udp port 14577 remote port 24577`. Akış PX4 konuşur
+  konuşmaz (arm'dan önce) başladı; başlık 415–424 parça; `running` iken `auto_follow_status` saniyede 50 (ortanca);
+  her slot saniyede 9,6–10,4 mesaj; Takip modu ortanca 1,8–2,2 KB, Dron ~0,6 KB. Kopan parça bir akışta 3–26,
+  neredeyse hepsi başlıktan sonraki ilk saniyelerde.
+- RTF (deneme 2, iç içe): B1 / A1 / B2 / A2 / B3 / A3 / B4 = 0,943 / 0,956 / 0,902 / 0,912 / 0,982 / 1,000 / 1,000;
+  köprü açık ortalama 0,957, kapalı 0,956; 1 dk yük 6,1–9,1 (başka ajanların işleri). Köprünün ölçülebilir etkisi yok;
+  yükün oynattığı fark (0,90–1,00) daha büyük.
+- Köprünün işlemcisi (bir çekirdeğin %'si): deneme 2 havada 9,1–9,8 (ana iş parçacığı 5,1–5,4; Gazebo çağrısı
+  2,1–2,3; ZMQ ~2); deneme 3 rota boyunca 10,4 (6,0; 2,4; yük 8–11); deneme 4 (52i: Gazebo'nun konumları saniyede 10) rota boyunca 8,2 (5,3; Gazebo çağrısı 2,4 → ~0,9; yük 6,8);
+  Gazebo `pose/info`'yu saniyede 50,8 kez (78 konum) yayınlıyor. Uzaklık hatası metriği 52i'den sonra da her AUTO
+  FOLLOW mesajında dolu (924 / 924, ortanca −0,44 m; deneme 3'te de −0,44). Deneme 1 (52d) 10,0–11,4.
+- Dosya ULog'unun delikleri: akış dosya açıkken başlarsa 1,65–1,70 sn, durunca 0,19–0,20 sn (deneme 1–3, bütün olaylar;
+  köprünün olayındaki aralık dosyayla ±5 ms). Arm'dan önce başlayan akışın uçuşun ULog'unda deliği yok (deneme 2).
+- `sim_kayit` kaydediciyi yeniden başlatınca: son komut köprünün `LOGGING_START`'ıysa PX4 akışı kendisi yeniden
+  başlattı (deneme 2'de 2/2, deneme 3'te kaydın sonunda 1/1); köprü yeni başlığı okudu, bir şey istemedi, olayı yazdı;
+  kaydın ULog'u ~1,6 sn geç başladı (içinde delik yok). Son komut başkasıysa (kalkış, DO_SET_MODE) akış durdu; köprü
+  5,1 sn sonra yeniden istedi; delik kaydın ULog'unun içine düştü ve `ozet` "delik (köprü akışı başladı)" dedi
+  (deneme 3: t_rota −7,2 sn ve Follow Target'a geçince `sim_kayit`'in yeni konular için yeniden başlatmasında
+  t_rota 170,5 sn).
+- `kill -9`: yeni köprü 2 sn sonra; STOP (eski akış sürüyordu) → START; dosyada 0,19 + 1,69 sn; arayüz en uzun
+  2,3 sn mesajsız, 4,7 sn sonra yine `running`.
+- Dron kutusu (deneme 3, 52h): AUTO FOLLOW'da 1230 mesajın `speed_sp`'si dosya ULog'unun `trajectory_setpoint`'iyle
+  aynı (fark ortanca 0,002 m/s, %95 0,005; 0,1'den büyük olan 1154 / 1154); `vel_err_median` her mesajda dolu (ortanca
+  0,52 m/s). Follow Target'a geçince akış ~6,7 sn yokken `speed_sp` `null` (219 mesajın 54'ü): eski değer gösterilmedi.
+- Follow Target isteği köprüden: deneme 1'de 2 ms, deneme 3'te 1 ms `accepted`; `olaylar.txt`'de `istek: Follow Target`.
+- Testler: 406 (Adım 51: 345; Adım 52 +61: `px4_kopru` 40, `ulog_akisi` 15, kısa komut ve `.post` 4, `ozet` 2;
+  Kurt'un dosyaları (`TEZ_AUTO_FOLLOW_MSG`, `TEZ_AUTO_FOLLOW_YAML`) yokken 2'si atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `test_eski_adlar.py`,
+  `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru/`.
+
+**Açık**
+- Yol C simde denenmedi (B hep tuttu); testlerde ve kp'nin C2 ölçümünde.
+- Kaydedici yeniden başlayınca (ör. `sim_kayit` Follow Target'ın konuları için) canlı kutular ~6,7 sn veri almıyor;
+  PX4'ün `[logger]` STATUSTEXT'iyle hemen yeniden istemek kp'nin "en az 5 sn" koşulunu değiştirir (kp'ye / ana oturuma).
+- PX4 akışı kendisi yeniden başlatınca deliğin ~1,7 sn'si boyunca kutular `running` kalıyor (son değerler).
+- Arayüz (m20, ar2) Takip modu ve Dron kartlarını bu mesajdan okuyacak (rapor §7).
+
+## Adım 53 — rv'nin bağımsız incelemesinin bulguları (29.11.2026)
+
+**Neden.** rv ajanı Adım 44–51'in kodunu bağımsız inceledi (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/
+rapor.md`, kanıt betikleri `betikler/b1–b6`): 1 yüksek, 5 orta, 8 düşük kesin bulgu, 1 şüphe. Bu adım onları düzeltir
+(O5 hariç: Gazebo oturum kaydı, Adım 54'te k6'nın). Açık bloklar tasarımı §6'nın "Kamera yayını" satırı (yalnız bilgi)
+da burada, çünkü Y1 ile aynı yer (yayın videosu).
+
+**Plan** (yerel dal `deney/m06-rv-duzeltme`, `6864572954`'ün üstünde; her bulgu: önce eski kodda kalan test, sonra
+düzeltme; birbirine bağlı olmayanlar ayrı commit)
+
+| Bulgu | Düzeltme | Test |
+|---|---|---|
+| Y1 yan yana video sim saatinde değil | `karsilastir`: her çıktı karesi 1/30 sim-sn; her girişten görüntü anı (`kamera_kareler.csv`'nin `t_sim`'i − yayın gecikmesi) o andan geç olmayan en yeni kare; etiket ve `yan_yana_kare` anı aynı saatle; iki video ortak bir andan başlar | kare numarası resmine yazılı iki örnek video, RTF 0,9 ve 1,0: çıktının her karesinde iki yarının anı aynı; aynı `t_sim`'li kareler |
+| (ek) yayın karelerinde aynı `t_sim` | `kamera_kaydi`: kaydın sim saati bayatsa (kayıt başında ~90 ms görüldü) karenin sim saati duvar saatiyle ileri kestirilir; sütunun anlamı aynı | bayat saat, taze saat, sınır, RTF |
+| O1 geç yeniden başlatmadan sonra eski ULog izleniyor | `restart_for_late_topics` yeni ULog'u `log_file_seen`'e yazar, büyüme ölçüsünü sıfırlar | yeniden başlatmadan sonra canlı durumda uyarı yok, MB yeni ULog'un |
+| O2 `ozet` kareyi en yakın satırla eşliyor | eşleşme kuralı tek yerde (`sim_ortak.place_index`): karenin damgasından geç olmayan en yeni satır; `sim_yon_paylas`, `sim_kutu_paylas`, `ozet` onu kullanır | dönen yön, 4 ms adımlı kareler: ground truth preset'i 0° ve IoU 1 |
+| O3 kapanan terminalde kapanış yarıda | `say` OSError'ı yutar, çıktı `terminal/sim_kayit.txt`'ye de gider; kapanış `try/finally`: kaydedici her durumda yeniden başlar | `say` OSError fırlatırken kapanış kaydediciyi yeniden başlatır, kart "bitti" |
+| O4 çıktı klasörü deneme adından | klasör adı deneme klasörlerinin adlarından (tarih-saat dahil); karşılaştırmanın kendi dosyaları her koşuda yeniden yazılır, eskisi silinir; rapor yalnız bu koşunun karesini gömer | aynı adlı iki çift arka arkaya; `--video-yok` raporunda kare yok |
+| D1 `--video` doğrulanmıyor | başlamadan reddedilir (çıkış 2, klasör açılmaz) | geçersiz `--video` |
+| D2 açılıştaki Ctrl+C | sinyal işleyicileri `Node()`'dan hemen sonra; kaydedicinin yeniden başlatılması kesilse de "start" çalışır | `logger start` kesilirken |
+| D3 karttaki slotlar son ana göre | kayıt sürerken blok programları ve slot durumları toplanır; kapanan/sonradan açılan söylenir | `running` → `off` |
+| D4 `msg_hz` mesajsız kareleri sayıyor | süre yayınlanan mesajların ilk ve sonundan | ilk 1 sn'si mesajsız pencere |
+| D5 "yaş" terimi | "gecikme" (`yas_ms` adı aynı) | ekrandaki yazılarda "yaş" yok |
+| D6 `test_insan_boyu` klon yolu | başka klonun yolu `tmp_path`'ten | kendisi |
+| D7 README'deki uyarı | README gerçekte görüneni yazar | belge |
+| D8 kapanışta `state.tlog`'un sha256'sı | `file_list` atlanacak klasörü alır | atlanan klasör okunmaz |
+| D9 (şüphe) ULog'un ilk komutu | gerçek ULog'la doğrulandı (aşağıda); kural "damgası ULog'un başından önce" | başından 0,5 sn sonraki komut olay |
+| Kamera yayını (tasarım §6) | kayıt kartında ve Kayıt kutusunun durumunda ölçülen gecikme, kodlama, kopya kare için dürüst bilgi | kart ve durum |
+
+kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu dala `cherry-pick` ile alındı (29.11
+00:51; `tasks.md` çakıştı: Adım 52'nin sonu ve bu adım ikisi de kaldı).
+
+**Ne yapıldı** (her harf bir commit; her bulgunun testi önce yazıldı ve eski kodda kaldı, çıktıları
+`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/kanit_rd/ciktilar/*_eski_kod.txt`)
+- 53a: bu plan, spec'te değişen metinler.
+- 53b **Y1**: `karsilastir` yan yana videoyu sim saatiyle kurar (`picture_times`, `side_by_side_plan`): her çıktı karesi
+  1/30 sim-sn, her denemeden görüntüsü (`t_sim` − kartın yayın gecikmesi) o andan geç olmayan en yeni kare; iki video
+  aynı andan başlar (en çok 5 s önce); videolar ffmpeg'le bir kez çözülür, kareleri Python seçer, ffmpeg kodlar.
+  Test: karelerinde kendi numarası yazılı iki video (biri 30 kare/sim-sn, öbürü RTF 0,9'da 30 kare/duvar-sn ve 60 ms
+  gecikmeli, üç aynı `t_sim`'li kare): çıktının her karesi kuralın verdiği kare (eski kod ilk kareden başlayarak başka
+  kareler gösterdi). 53r: etiketin saniyesi bir milisaniye eksik kalmasın (gerçek karşılaştırmada "t_rota 1 s" yazan
+  t_rota 2,0 karesi).
+- 53c (ana oturumun isteği, kök neden): `kamera_kaydi` saati bayatken (son saat mesajı 20 ms'den eski) karenin sim
+  saatini duvar saatiyle ve son 2 sn'nin RTF'siyle ileri taşır (`ArrivalClock`, en çok 0,25 sn, geri gitmez); taze saatte
+  sütun aynı kalır (60 ms'lik gecikme geçerli). 4 test.
+- 53d **O2**: kare ↔ ground truth eşleşmesi tek kural `sim_ortak.place_index` (bisect): `places_of_frame` ve `ozet`
+  (`truth_rows`, `paired_truth`) onu kullanır; `FRAME_MATCH_S` = en çok bir poz aralığı (20 ms) önce. Test: dönen yön
+  (60°/s), kayan kutu, 4 ms adımlı kareler: ground truth preset'i 0° ve IoU 1 (eski kod 1,2°).
+- 53e **O3**: `sim_kayit`'in ekranı `Screen`: terminale (yazamayınca ya da SIGHUP gelince bırakır) ve her zaman
+  `terminal/sim_kayit.txt`'ye; kapanış `close_recording()`: her adım ayrı (biri hata verirse uyarı, öbürleri sürer),
+  önce kaydedici; döngünün hatası da kaydı aynı yoldan bitirir. 2 test.
+- 53f **O1**: geç yeniden başlatma yeni ULog'u `log_file_seen` yapar, eskisi `earlier_logs`'a; MB ikisinin toplamı; yol
+  değişince "büyüdü" sayılır. Test (rv'nin b1'i): uyarı yok, MB iki ULog'un; yeni ULog durunca uyarı yine gelir.
+- 53g **O4**: çıktı klasörü deneme klasörlerinin adlarından (`<klasör1>__<klasör2>`, çok uzunsa tarih-saat + sha1);
+  karşılaştırmanın kendi dosyaları önce silinir; rapor yalnız bu koşunun karesini gösterir. Test (rv'nin b5'i).
+- 53h **D1**: `--video` argparse `choices` (katalogla aynı): çıkış 2, klasör açılmaz, PX4'e dokunulmaz.
+- 53i **D2**: sinyal işleyicileri argümanlardan hemen sonra; saat beklenirken Ctrl+C klasörü siler; `restart_logger`
+  durdurduktan sonra kesilse de yeniden başlatır. 2 test.
+- 53j **D3**: `BlockWatch` blok programlarını 2 sn'de bir ve sonda arar (`calisti_sim_s`); `SimStates` kutunun ilk
+  duyulduğu ve "off" dediği sim anını tutar: slotta "deneme sırasında kapandı / başladı" notu; `karsilastir` bunları
+  ayar saymaz.
+- 53k **D4**: `msg_hz`'in süresi mesajların ilk ve sonundan (eski: 26,99, yeni: 30).
+- 53l **D5**: "AF_LOS gecikmesi (`yas_ms`)"; ekrandaki yazılarda "yaş" arayan test.
+- 53m **D6**: başka klonun yolu `tmp_path`'ten.
+- 53n **D8**: `file_list(..., skip=("gazebo",))`: oturum kaydı sha256 için okunmaz.
+- 53o **D9** (şüphe → doğrulandı): 7 gerçek ULog'da `vehicle_command`'ın ilk satırı başlangıçtan 0,3–40 sn önce, damgası
+  değişmeden; kural "damgası ULog'un başından önce" (kuyruktaki ikinci eski satır da). 7 ULog'da olaylar aynı kaldı.
+- 53p **D7**: TEZ_README'nin sorun giderme satırı `sim_kayit`'in gerçekte gösterdiğini yazar.
+- 53q **Kamera yayını** (tasarım §6, yalnız bilgi; GstCameraSystem'e dokunulmadı): Kayıt durumunda `output.stream`
+  (`delay_ms`, `frames`, `gazebo_frames` (camera_info'dan), `copies`: yayinda `null`), metrik `missing_frames`;
+  kartın `kayitlar.video`'su `kodlama` (ffprobe), `kopya_kare` `null` + `kopya_notu`, `gazebo_karesi`, `eksik_kare`;
+  `ozet` "kopya kare yok (ölçülmez)" der, "%0" demez; `kayit.yaml` kodlamayı, gecikmeyi, kopyaları anlatır; 2 KB'yi
+  aşan durum mesajı ilk uyarıyla gider (kayıt durmaz). 53s: kare sayımı her 2 sn'de dosyanın yalnız yeni satırlarını
+  okur (53q bütün dosyayı ayrıştırıyordu: bir saatte 108 000 satır).
+- 53t (ana oturumun ek işi; ar2'nin gerçek simdeki bulgusu: Follow Target uçarken köprünün `output.follow_target`'ı
+  boş): kaydedici isteğe bağlı konuyu yalnız başlarken alır, akışın `LOGGING_START`'ı listeyi tazelemez. Köprü,
+  Follow Target'ta, tahminci ve durum akışın başlığında yokken ve kayıt sürmüyorken (`aktif` yok) bu konular
+  görünür görünmez kaydediciyi bir kez yeniden başlatır: `sim_kayit`'ın yolu tek işlev oldu
+  (`kayit.restart_if_appeared`), köprü onu `logger on`'suz çağırır (SDLOG_MODE neyse o). `logger_topics.txt`
+  seçilmedi (bütün varsayılan listeyi değiştirir). 3 test: kayıt yokken bir kez, `sim_kayit` sürerken hiç, Follow
+  Target dışında hiç.
+- 53v (köprü denemesinde bulundu): 53t'den sonra da `output.follow_target` boştu. PX4'ün kaydedicisi konuyu sondaki
+  dolgusu olmadan yazar (`logger.cpp:761`, `o_size_no_padding`), biçim dolguyu adıyla taşır; `ulog_akisi.Decoder`
+  biçimden kısa mesajı reddediyordu. Artık son çözülen alana dek uzanan mesaj çözülür. Gerçek ULog'lar akış gibi
+  verilince (eski / yeni / pyulog): `vehicle_attitude` 0 / 65012 / 65012, `vehicle_status` 0 / 525 / 525, Follow
+  Target'ın konuları 0 / 78–184 / aynı; `auto_follow_status` 13032 ve `trajectory_setpoint` 1305 her üçünde aynı
+  (kb'nin 50/sn ve istenen hız eşitliği etkilenmedi; eğim MAVLink ATTITUDE'undan 10/sn gelmişti).
+
+**Benim tespitlerim ve kararlar**
+- rv'nin Y1 mekanizması yanlış, bulgu doğru: GstCameraSystem'in `videorate`'i drop-only (en çok 30 kare/duvar-sn) ve
+  döngü her Gazebo karesini bir kez iter: yayın duvar saatinde 30 kare değil, Gazebo'nun kare hızında (ölçüm: bi, ft_*,
+  Y1, Y2'de 30,30 kare/sim-sn; RTF 0,925'te 30,29). Hata yine var: video n/30 sn, kareler 30,3/sim-sn (200 sn'de ~2 sn),
+  kayıp kareler ve videosu rotadan 5 sn'den az önce başlayan deneme. Düzeltme her durumda CSV'nin `t_sim`'i.
+- Yayında kopya kare yok: bi'nin 3662 karesi çözüldü (ffmpeg framemd5, 47,6 sn, %219 çekirdek), iki aynı kare yok;
+  ko'nun bulduğu aynı `t_sim`'li 10–12. kareler üç farklı resim: kaydın sim saati ~90 ms bayattı (her yayin kaydının
+  ilk saniyesinde bir kez, yükte bir kez daha). Kök düzeltme 53c; eski kayıtlarda yan yana video aynı `t_sim`'li
+  karelerden sonuncusunu gösterir (≤ 0,1 sn duraklama, test).
+- O2'nin bedeli: gerçek bir modelin karesi `t_kare` anının resmidir, eşlendiği satır en çok 16 ms eski. 9 gerçek Vision
+  koşusunda (p1, vz) yön farkı %95 +0,01–0,07°, IoU ortanca −0,004; ground truth preset'i ise tam 0. Kural spec'in
+  (gereksinim 12) ve "kusursuz sınaması"nın kuralı; iki tarafı da `t_kare`'ye ara değerlemek ayrı iş (Açık).
+- O3'te rv'nin "SIGHUP'ta çıktıyı dosyaya yönlendir" önerisi genişletildi: çıktı baştan beri dosyaya da gider
+  (terminal kapanmasa da kayıt kendi günlüğünü tutar).
+- O4'te klasör adı "aynı ad varsa _2" yerine klasör adlarından: aynı iki deneme her zaman aynı klasöre gider (yeniden
+  karşılaştırma eskisinin yerine yazar), farklı iki çift asla.
+
+**Ne görüldü** (kanıtlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/kanit_rd/`; rapor
+`inceleme_2811/duzeltme_rapor.md`)
+- rv'nin betikleri yeni kodla: b1 uyarı yok, MB 0,0051 → 0,0901; b2 (rv'nin modeli RTF 0,9) etiket farkı −20 sn → −0,02
+  sn; b3 yön farkı 1,2° → 0°; b4 en uzun adla durum 1966 bayt (sınır 2048); b5 iki klasör, eski kare yok; b6 `Screen`'le
+  kapanış sürüyor, satırlar dosyada.
+- Gerçek kayıtlar: k2'nin ft_yavas/ft_hizli'si yan yana (rota boyunca 4905 kare): etiketle görüntünün anı arası eski en
+  çok 1,02 / 1,22 sn, yeni 0,06 / 0,10 sn; iki yarı arası eski 0,70, yeni 0,09 sn. Gerçek karşılaştırma (iki 2304×1296
+  4:4:4 video, 173 sn) 55,6 sn'de (`nice -n 19`, %931 çekirdek, 343 MB). bi'nin `ozet`'i: yalnız kamera alanları
+  değişti (Vision kaydı yok). O2 9 gerçek Vision koşusunda: yön farkı %95 +0,01–0,07°, IoU −0,002–0,008.
+- Sim denemesi (yalıtılmış, penceresiz: `GZ_PARTITION=claude_rd`, PX4 örnek 23; 29.11 01:14–01:22; iki Follow Target
+  kaydı, `sim_konum_paylas` + `sim_kutu_paylas` + `sim_kayit --video yayin`, `takip_testi`; ikincisi Gazebo'nun
+  `set_physics`'iyle RTF 0,92):
+  - Kayıt kutusu: geç yeniden başlatmadan (Follow Target'tan 1 sn sonra, `px4_2.ulg`) sonra "ULog büyümüyor" uyarısı
+    yok (382 + 438 mesajda yalnız "sim yavaş", 19 / 20); `px4.ulg` MB küçülmeden 0,19 → 57,8 / 62,4.
+  - Yayın: Gazebo'nun karesi = videonun karesi (eksik 0 / 1); kare/sim-sn 30,31 / 30,30, kare/duvar-sn 29,72 / 27,79
+    (RTF 0,981 / 0,917): yayın Gazebo'nun kare hızında, duvar saatinde değil. Kaydın başındaki aynı `t_sim`'li kareler
+    yok (53c; rd_a'da ortada tek bir 2'li). Kartta kodlama "h264 High 4:4:4 Predictive, yuv444p, 2304×1296".
+  - D3: rd_b'de 60. sn'de durdurulan `sim_kutu_paylas`: slotta "deneme sırasında kapandı (sim 310,3 s)", programın
+    `calisti_sim_s`'i [242,6, 309,9].
+  - Y1, iki RTF yan yana (rota boyunca 4917 kare): etiket hatası eski 1,69 / 1,68 sn, yeni 0,06 / 0,05 sn; iki yarının
+    anı arası eski 0,08 sn (ikisi de aynı %1 kayıyor), yeni 0,06 sn.
+- Testler 437 (Adım 53: +25), 2'si atlanır (Kurt'un dosyaları yok); `ruff check`, `ruff format --check`,
+  `shellcheck`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz.
+
+**Açık**
+- O2: ground truth'u `t_kare`'ye ara değerlemek (preset'te ve `ozet`'te birlikte); bugünkü taban ≤ 16 ms.
+- Tasarım PDF'inin §5.5'i "karenin zamanına en yakın satır" diyor; kural artık "geç olmayan en yeni" (PDF güncellenecek).
+- O5 (Gazebo oturum kaydı) k6'da, Adım 54.
+
+## Adım 54 — Öbür kapalı kutular: Kurulum denetimi ve Rota (29.11.2026)
+
+**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §6, §3, A4; rv'nin O5'i)
+- Tasarım §6'nın m06'da kalan iki kapalı kutusu: `kur.sh` (neyi bağladığı, kısa komutların hangi klasörü gösterdiği;
+  27.11'de kısa komutlar bir worktree'yi gösteriyordu) ve rota (yürünen satır görünmüyor; kendi rota dosyası yalnız
+  depoya konarak kullanılabiliyor). rv'nin O5'i: dünyadaki `LogRecord` her simde `~/.gz/sim/log`'a sınırsız yazıyor
+  (uçuşta ~19 MB/sim-dk), kimse görmüyor; dünyadaki yorum 3,5 MB/dk diyor.
+
+**Plan** (gereksinim 15; yerel dal `deney/m06-kapali-kutular`, `842159e805`'in (Adım 52) üstünde; her harf bir commit,
+testler önce; Kamera yayını ve rv'nin öbür bulguları Adım 53'te, ayrı dalda)
+- 54a: spec (gereksinim 15; Varsayımlar: Rota slotunun mesajı, iki denetimin JSON'u) ve bu plan.
+- 54b: `kurulum_denetimi.py` + `kur.sh --denetle` (`sim_kur --denetle`): PX4 derlemesi, bağlar, eklentiler, kısa
+  komutlar, `.venv-tez` sürümleri, Gazebo oturum kaydı; hiçbir şey değiştirmez; testler (sahte HOME, sahte depo).
+- 54c: eklenti: rota dosyasının okunması `RotaDosyasi.hpp`'ye (satır numarası ve metni, kendi dosyası, tam yol, ad
+  çakışması, Rota slotunun JSON'u); `InsanHareket` Rota slotunu `/auto_follow/sim_durum`'a yayınlar; g++ testleri.
+- 54d: `rota.py` + `sim_rota`: kendi rota dosyası, tam yol, `--denetle` (HATA / uyarı, satır numaralı, `--json`),
+  göndermeden önce denetim; testler (Python ↔ C++ okuyucu aynı satırları kabul eder).
+- 54e: katalog `bloklar/rota.yaml`; `duz_alan.sdf`'in kayıt yorumu ölçülen sayıyla.
+- 54f: kısa headless sim denemesi (kendi rota dosyasıyla `sim_rota`, Rota slotunun Hz'i ve satırın doğruluğu, sahte
+  HOME'la `kur.sh` + bozulmuş bağla denetim, Gazebo kaydının dronsuz boyu, `LogRecord`'u çalışırken ekleme denemesi);
+  bu bölümün "Ne görüldü"sü, Kabul ölçütleri, TEZ_README.
+- (eklendi) 54f: `duz_alan.sdf`'in yorum satırları (54e'nin satırları uzundu); 54g: denemenin gösterdiği iki düzeltme
+  (aşağıda); 54h: bu not, Kabul ölçütleri, TEZ_README.
+
+**Ne yapıldı** (yerel dal `deney/m06-kapali-kutular`, `842159e805`'in üstünde)
+- 54a spec (gereksinim 15; Varsayımlar: Rota slotunun mesajı, kurulum ve rota denetiminin JSON'u).
+- 54b `tez/sim/kurulum_denetimi.py` + `kur.sh --denetle` (`sim_kur --denetle`): her şeyden önce çalışır (PX4 derlemesi
+  yokken de), yalnız standart kütüphane, hiçbir şeyi değiştirmez; satırlar `✓` / `uyarı` / `HATA` + ne yapılmalı;
+  `--json`; HATA'da çıkış 1.
+- 54c `plugins/insan_hareket/RotaDosyasi.hpp` (Gazebo'suz C++, testler g++ `-Werror` ile derler): rota dosyasının
+  okunması (her iş satır numarası ve metniyle; BOM ve Windows satır sonu okunur; okunamayan satır numarası ve beklenen
+  biçimiyle), istenen rotanın dosyası (depo → `~/auto_follow_rotalar` ya da tam yol; çakışan ad reddedilir), Rota
+  slotunun JSON'u. `InsanHareket` onu `/auto_follow/sim_durum`'a yollar; `/model/insan/bolum` değişmedi.
+- 54d `tez/sim/rota.py` + `sim_rota` (ince bash): kendi rota dosyası, tam yol, `--denetle [--json]`, göndermeden önce
+  denetim. Python ↔ C++ çapraz testi (36 satır) bir fark buldu: eklentinin `>>`'ı `don 90 +`'yı varsayılan hızla
+  alıyordu; eklenti artık sayıları tam kelime okuyor (`from_chars`), ikisi aynı.
+- 54e `bloklar/rota.yaml` (yürünen satır, kendi dosya, metrik yok gerekçesi; test) ve `duz_alan.sdf`'in kayıt yorumu
+  (uçuşta ~19 MB/sim-dk, dronsuz ~3,5).
+- 54g denetimde: kısa komutların bir kısmı eksik bir kısmı worktree'yi gösterince düzeltme iki kez verilmiyordu → tek
+  düzeltme önce; Gazebo oturumlarından kaç tanesinde gerçekten kayıt (`state.tlog`) olduğu sayılıyor.
+
+**Ne görüldü** (29.11, 01:23–01:27; yalıtılmış, penceresiz, dronsuz sim: `GZ_PARTITION=claude_k6`, sahte HOME; PX4
+gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapali_kutular_m06/sp_yedek_2911/`)
+- Sahte HOME'la `kur.sh` (çıkış 0, eklenti bu dalın koduyla derlendi, uyarısız) → `sim_kur --denetle`: 12 ✓, 2 uyarı.
+  Uyarılardan biri tam 27.11'in sorunu: kısa komutlar worktree'yi (`Autopilot-birlesim`) gösteriyor, asıl klon
+  `~/Desktop/Projects/Auto-Follow/Autopilot`; öbürü sahte HOME'da `.venv-tez` yok. Bilerek bozulmuş bağ (dünyanın
+  kısayolu `/nowhere`'e) ve silinmiş bir kısa komutla: 2 HATA, çıkış 1; `kur.sh`'tan sonra yine 0 HATA.
+- Gerçek kurulumda (yalnız okuyarak, gerçek HOME): `Autopilot-birlesim`'in derlemesinde `.post` bağı yoktu (HATA;
+  kb kendi kopyasıyla denemişti), `sim_px4_kopru` asıl klonda olmadığı için kısa komutu yok (uyarı), `.venv-tez`'in 56
+  sabit sürümü tutuyor. `~/.gz/sim/log`: 84,9 MB, 1110 oturum klasörü, yalnız 1'inde kayıt (`state.tlog`, 58 MB,
+  28.11); öbürleri Gazebo'nun her oturumda açtığı konsol yazıları (`server_console.log`, LogRecord'dan bağımsız).
+- Rota slotu: 96,7 sn'de 206 mesaj (2,13/sn; iki mesaj arası ortanca 500 ms, en çok 504 ms; satır değişince 4 ms'de
+  ek mesaj), en büyük 1152 bayt (sınır 2048). Sim 5 sn duraklatılınca 9 mesaj (1,87/sn), `t_sim` 46,7'de sabit.
+  `/model/insan/bolum`: 97 mesajın hepsi eski biçimde.
+- Kendi rota dosyası (`~/auto_follow_rotalar/k6_deneme.txt`, `sim_rota k6_deneme` ve `... ikinci`): 88 mesajın
+  88'inde metin dosyadaki satırla aynı; aynı satırdaki ardışık 66 mesaj çiftinin hiçbirinde hareket satıra ters
+  değil (`git`'te noktaya yaklaşıyor, `don`/`bekle`'de yerinde). Satır geçişlerinde insan: duracağı `git` noktasına
+  0,26 m / 0,05 m, durmadan geçtiği köşede 1,5–1,6 m (yürüyüş) ve 4,0 m (koşu) önce döner (eklentinin köşe
+  kavisi, Adım 10). İlk satır (`git 13 0`) atlandı: insan zaten oradaydı (K10).
+- Hatalı istekler: okunamayan dosya `sim_rota`'dan gönderilmedi (iki HATA satırı, numaralarıyla); doğrudan eklentiye
+  gidince Rota slotu `warning`, `reason` eklentinin satır numaralı hatası; depodakiyle aynı adlı kendi dosya `sim_rota`
+  tarafından reddedildi. `option`'lar sırayla: `yok` → `dosya` → `yok` (uyarı) → `takip_testi` → `klavye`
+  (`sim_dur`).
+- Gazebo oturum kaydı dronsuz: 91 sim-sn'de 5,21 MB (~3,4 MB/sim-dk; uçuştaki ~19 MB/sim-dk Adım 45'in).
+- **LogRecord'u çalışan dünyaya eklemek** (kayıtsız dünya kopyası): gz-sim 8.15'in `/world/duz_alan/entity/system/add`
+  servisi (`gz.msgs.EntityPlugin_V`, `record_path` ile) `true` döndü; kayıt eklendiği andan yazmaya başladı (20 sn'de
+  1,15 MB, verilen klasöre) ve `gz sim --playback` onu açıp konumları yayınladı. Kaldırmanın servisi yok (sim
+  kapanana dek yazar) ve bir süreçte tek LogRecord olabilir ("A LogRecord instance has already been started").
+- Testler: 500 (Adım 52: 406; Adım 54 +94: kurulum denetimi 19, eklentinin okuyucusu ve mesajı 57 (36 çapraz satır
+  dahil), `rota.py` ve katalog 18; `sim_rota`'nın eski 14 testi değişmeden geçiyor; Kurt'un dosyaları yokken 2'si atlanır);
+  `ruff check`, `ruff format --check`, `shellcheck -x`, `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz.
+
+**Gazebo oturum kaydını yalnız `sim_kayit` sırasında açmak** (rv O5; araştırıldı, uygulanmadı)
+- A — bugünkü gibi (dünyada LogRecord) + denetimde boyut: her oturum kayıtlı (sonradan oynatmaya karar verilebilir);
+  uçuşta saatte ~1,1 GB birikir, silmek kullanıcıda.
+- B — iki dünya (kayıtlı / kayıtsız, iki make hedefi): standart ve basit; ama simi açarken karar vermek gerekir,
+  kayıt için sim yeniden açılır; iki dosya aynı kalmalı (test).
+- C — `sim_kayit` başlarken LogRecord'u servisle eklemek (`record_path` = deneme klasörü): kayıt doğrudan denemenin
+  klasörüne, yalnız denemeden sonrası. Ama kaldırılamıyor (sim kapanana dek yazar) ve aynı simde ikinci `sim_kayit`
+  ikinci bir LogRecord ekleyemez (ilkinin klasörüne yazmayı sürdürür); dünya kayıtsız olmalı, yani A'dan vazgeçilir.
+- D — en eski oturumları kendiliğinden silmek: dosya siler, karar Ahmet'in.
+- Öneri: bugün A + denetim (bu adım). Kayıttan oynatmanın Gazebo kaydı gerçekten kullanılınca C (`sim_kayit`'in işi,
+  `kayit.py` rd'de): deneme başına bir sim açılışıyla tek kayıt kuralı yazılır; o güne dek gerçek HOME'da birikme
+  küçük (1 kayıt, 58 MB: Ahmet'in asıl dalının dünyasında LogRecord yok, birleşim dallarında var).
+
+**Açık**
+- Arayüz (m20, ar2) Rota kutusunu `/auto_follow/sim_durum`'un `rota` slotundan okuyacak (rapor §"Arayüz bunu böyle
+  okur"); Yardım → Kurulum denetimi `sim_kur --denetle --json`.
+- Ö3 (eklentinin rota kataloğunu konuda duyurması) yapılmadı: arayüz depo klasörünü ve `~/auto_follow_rotalar`'ı
+  okur ya da `sim_rota --denetle <rota> --json`'u çağırır.
+- Kamera yayını satırı (tasarım §6) Adım 53'te (rd).
+
+## Adım 53 ve 54 asıl dalda (29.11.2026 ~20:10)
+
+- Ahmet'in onayıyla: önce `deney/m06-kapali-kutular` (Adım 54, `f7dfc6b52b`) ileri sarıldı, sonra
+  `deney/m06-rv-duzeltme`'nin yalnız kendi 23 commit'i (Adım 53a–w; o daldaki 52i/52j kopyaları alınmadı) sırayla
+  `cherry-pick` edildi. Kodda çakışma yok; `tasks.md`, `spec.md`, `TEZ_README.md` çakıştı, iki tarafın metni de kaldı
+  (Adım 53 bölümü Adım 54'ün önünde). Bütün kod dosyaları kendi dal uçlarındakiyle aynı (dosya dosya denetlendi).
+- 529 test geçti, 2 atlandı (toplam 531); `verify_pin.sh --worktree`: KILIT SAGLAM.
+- Köprünün gerçek simdeki Follow Target denemesi (53t + 53v sonrası, `rd_kopru.sh`'ın kopyası, 29.11 17:24–17:26):
+  kaydedici 42,1 sn'de Follow Target'ın konuları için yeniden başladı, akış 47,2 sn'de yeniden geldi; Takip modu
+  kutusunun `output.follow_target`'ı 49,8 sn'den Hold'a kadar her tam mesajda dolu (`estimator` `valid` True, `stale`
+  False). Kutunun durumu `warning`: bu derlemede `auto_follow_status` yok (Kurt'un modu yok), beklenen.
+
+## Adım 55 — Takipte hız ve eğim sınırları; kamera açısı (29–30.11.2026)
+
+**Neden** (Ahmet, 29.11 01:45 ve 02:20)
+- Ahmet köprüyü kendi simiyle denerken Follow Target'ı "dron hızı, anlık ivmelenmesi tehlikeli derecede hızlı" buldu.
+  ULog'u (`22_35_08.ulg`): yatay hız en çok 11,7 m/s, ivme 9,1 m/s², eğim 47°; parametreler PX4 varsayılanı
+  (`MPC_XY_VEL_MAX 12`, `MPC_TILTMAX_AIR 45`). g1'in bulgusu: Kurt'un modu kayıpta ivme sınırı olmadan frenliyor.
+- Ahmet 02:20: hangi kamera eğimi insanı takip için en iyi (35, 30, 40, 45)?
+
+**Plan** (yerel dal `deney/m06-hiz-siniri`, k6'nın ucu `f7dfc6b52b`'nin üstünde; fh ajanı)
+- Kaynaktan: iki modda hangi sınır gerçekten etkili. A/B: `takip_testi`, aynı `sim_konum_paylas` tohumu, her ayar en az
+  2 koşu, yalıtılmış headless sim. Seçilen değerler airframe'e (55a), spec ve bu not (55b, 55c). Açı: modelin yalnız
+  kamera eğimi değişmiş kopyalarıyla, seçilen sınırlarla; kalıcı açı değişikliği yok (yalnız öneri).
+
+**Ne yapıldı**
+- 55a airframe: `MPC_XY_VEL_MAX 5`, `MPC_TILTMAX_AIR 30`, `MPC_VEL_MANUAL 5` (gerekçeli yorumlarla).
+- 55b spec (gereksinim 7'nin airframe satırı, Kabul ölçütleri); 55c bu not.
+
+**Kaynak bulgusu** (PX4 v1.17.0, yalnız okundu)
+- Follow Target'ın görevi `FlightTask`'tan türer (yumuşatma yok); konum + hız + ivme isteği olduğu gibi
+  `mc_pos_control`'e gider. Kurt'un modu `trajectory_setpoint`'i kendisi yayımlar; kayıpta hız isteği bir adımda 0.
+- `PositionControl`'de yalnız iki sınır: hız isteği `MPC_XY_VEL_MAX` ile kırpılır, itkinin eğimi `MPC_TILTMAX_AIR` ile.
+  İvme sınırı yok. `MPC_ACC_HOR`, `MPC_ACC_HOR_MAX`, `MPC_JERK_AUTO` yalnız FlightTaskAuto / Manual / Orbit / Goto'da:
+  bu iki modda etkisiz.
+- Ahmet'in uçuşu: Follow Target'a istenen noktadan 41 m uzakta girilmiş; hız isteği 12,00'de, eğim isteği 45,00°'de
+  kırpık; gerçek eğim 47,0° (0,29 sn, tutum denetleyicisinin aşması).
+
+**Ne görüldü** (29.11 17:35 – 30.11 01:38; yalıtılmış, penceresiz sim, PX4 örneği 25, `GZ_PARTITION=claude_fh`; her
+koşu taze sim, RTF 0,998–1,000; betikler, ham sonuçlar ve rapor `~/Desktop/Follow/3_m06_Simulasyon/Deneme/hiz_siniri/`)
+- A/B (ayar başına 2 koşu): Follow Target 17 m'den girişte PX4 varsayılanıyla en çok 10,2 m/s, 8,5 m/s², 43,6°,
+  152°/s; 5 m/s + 30° ile 5,4 m/s, 5,4 m/s², 28,9°, 103°/s; insanın en az yarısı görüntüde %72,8 → %74,7, insana en
+  yakın 3,5 → 4,6 m. `MPC_ACC_HOR`/`_MAX`/`MPC_JERK_AUTO` değişince uçuş aynı (kaynak bulgusu ölçümle doğrulandı).
+  Kurt'un modu (`AF_VEL_MAX 5`) sınırlarla aynı uçuyor; 25° kayıp frenini yumuşatıyor ama insan drona koşarken iki
+  koşuda da kaybettirdi; `MC_ROLLRATE_MAX`/`MC_PITCHRATE_MAX` 90 fren açısal hızını %12–18 düşürdü. Kayıp freni
+  Kurt'un kodunda basamak (sözlü öneri raporda).
+- Kamera açısı (seçilen sınırlarla; Follow Target `FLW_TGT_DST` = 14,4 / 11,9 / 9,9 / 8,3 m, Kurt'un modu
+  `AF_TRK_ANG` = açı; Follow Target 2, Kurt'un modu 3 koşu):
+  - Follow Target (açı küçüldükçe insan görüntüde daha çok, dron insandan daha uzak): insanın en az yarısı
+    görüntüde 30° %80,9, 35° %74,4, 40° %71,4, 45° %67,0; insana en yakın (yerde) 8,1 / 5,1 / 3,1 / 1,4 m; insanın
+    görüntüdeki boyu (ortanca) 173 / 188 / 194 / 202 px. İki koşu arası fark ≤ 1 puan.
+  - Kurt'un modu (ground truth yön): Hold'a düşüş 30° 3/3 (üçü de slalomda), 35° 1/3, 40° 2/3 ("geri"de), 45° 3/3;
+    hepsi insan drona koşarken: dron yön değiştirirken burnunu kaldırıyor, insan görüntünün altından çıkıyor,
+    KAYIP_BEKLE'de dron duruyor, 1 sn sonra Hold (kök neden kayıp freni). Uzaklık hatası |%95| 35–40°'ta en küçük
+    (5,1–5,4 m); insan 159 / 173 / 183 / 185 px; insana en yakın, Hold'dan hemen önce 2,6 (35°), 2,8 (40°), 0,9 m (45°).
+  - Denetimler: kameranın eğimi her koşuda ground truth'tan 30,00 / 35,00 / 40,00 / 45,00°; Python tarafı açıyı
+    Gazebo'dan okuyor (kodda sabit değil). 30.11'deki Follow Target koşuları asıl derlemenin yeni ikilisiyle (PX4
+    kaynağı aynı, md5 git hash'i yüzünden farklı): aynı açıda eski ↔ yeni %74,9 ↔ %73,9.
+- Önerilen açı: 35° (bugünkü model, değişiklik yok), yedek 40°: Kurt'un modunda en az Hold (30° bu kodla
+  sistematik kötü), Follow Target'ta insana en az 5,1 m (40°: 3,1, 45°: 1,4), kadraj 30°'den sonra en iyisi. 3 koşuyla
+  35° ↔ 40° farkı anlamlı değil; eşitlikte bugünkü açı kalır (model, airframe, ölçümler, Vision'ın varsayımları).
+  Simde olmayanlar (gökyüzü/pozlama, rüzgârda sabit eğim, algılama modelinin bakış açısı) raporda söz olarak.
+
+**Açık**
+- Gerçek dron için hız/eğim önerisi (ilk uçuşlarda `MPC_XY_VEL_MAX` 3–4, `MPC_TILTMAX_AIR` 25–30; geofence) ve Kurt'un
+  freni: Hüseyin ve Kurt'un kararı (rapordaki mesaj taslakları).
+- Kalıcı bir kamera açısı seçeneği (`INSAN_BOYU` gibi) yalnız öneri; model 35°'te kalıyor.
+
+## Adım 56 — r2'nin bağımsız incelemesinin bulguları (29.11.2026)
+
+**Neden.** r2 ajanı asıl daldaki Adım 52–54 kodunu (PX4 köprüsü, rv'nin bulgularının düzeltmeleri, kapalı kutular)
+bağımsız inceledi (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/rapor.md`, kanıt betikleri
+`betikler/c1–c6b`): 1 yüksek, 1 orta, 7 düşük kesin bulgu. Bu adım onları düzeltir. (Adım 55 fh'nin, ayrı dalda:
+`deney/m06-hiz-siniri`, yalnız airframe parametreleri.)
+
+**Plan** (yerel dal `deney/m06-r2-duzeltme`, asıl dalın ucu `57f0b318b4`'ün üstünde; her bulgu: önce eski kodda kalan
+test, sonra düzeltme; birbirine bağlı olmayanlar ayrı commit; arayüzün okuduğu mesajların biçimi (alan adları,
+`status` değerleri, `reason`) değişmez)
+
+| Bulgu | Düzeltme | Test |
+|---|---|---|
+| Y1 PX4 yeniden açılınca köprü eski PX4'ün değerlerini taze ve `running` gösteriyor | PX4'ün saati geri gidince köprünün o PX4'ten bildiği her şey silinir (son değerler, pencereler, metrikler, parametreler, son istek); tazelik iki yönlü (`0 ≤ t_sim − t ≤ 1 sim-sn`); Takip modu yalnız `auto_follow_status`'un son örneği 1 sim-sn'den gençken `running`, değilse `warning` + nedeni ve Kurt'un değerleri `null`. kp'nin dört koşulu (sıra, zaman, okuma, yol C) değişmez | r2'nin c2 / c2b senaryoları: Kurt'un modlu PX4 → modsuz PX4 (`warning`, `speed_sp` `null`, mod HEARTBEAT'ten); aynı ikili Hold'da ve disarmed (`speed_sp` `null`); yeniden başlamadan sonra STOP → ACCEPTED → START; akış susunca Takip modu `warning` |
+| O1 Follow Target bitince de onun değerleri gösteriliyor | her konu son örneği 1 sim-sn'den gençken gösterilir; hiçbiri değilse `output.follow_target` `null` | Follow Target → Hold: 2 sn sonra `null`; Follow Target sürerken dolu |
+| D3 akış dönünce metrik pencereleri siliniyor | köprünün pencereleri (iki saatten: akışın örnekleri ve MAVLink'in) geri giden zamanı sırasına koyar; silmek yalnız PX4 yeniden açılınca (Y1) | r2'nin c6b'si: 2 sn `vehicle_status`'suz, sonra HEARTBEAT'lerden eski damgalı örnek: pencere korunur ve sıralı |
+| D4 `in_view_share` kutusuz kareleri atlıyor | boş kutu mesajı (insanın bir parçası kameranın arkasında) "görüntüde değil" sayılır | takip modunda boş kutu mesajlarıyla pay düşer |
+| D1 `sim_rota --denetle` ile eklenti bazı satırlarda farklı karar veriyor | iki okuyucuda tek kural (gereksinim 15): satır yalnız `\n`'de biter (CRLF'nin `\r`'si satır sonunun parçası); dosya UTF-8 değilse Latin-1 okunur; komut kısmında (`#`'ten önce) boşluk ve sekme dışında görünmez ya da kontrol karakteri HATA, adıyla (ör. "U+00A0 bölünmez boşluk"); sayılar yalnız ASCII rakamla; sıfır olmayan ama 0'a yuvarlanan sayı (1e-400) HATA | ortak test dosyası `testler/rota_satirlari.json` (r2'nin 16 kenar satırı, Latin-1, sayı sınırları) iki okuyucuya da verilir: beklenen karar, satır numarası ve nedeni ikisinde de aynı |
+| D2 boşluklu klasörden göreli yolla verilen rota: denetim geçiyor, eklenti yolu bölüyor | denetim eklentiye gidecek tam yolu da sınar: boşluk, tırnak, ters bölü varsa HATA + ne yapılmalı | `tmp_path / "a b" / "x.txt"` göreli yolla: HATA, gönderilmez |
+| D5 reddedilen tek istekten sonra Rota kutusu `warning`'de kalıyor | ret, insanı hiçbir şey yürütmüyorsa bir sonraki isteğe ya da klavye komutuna kadar, bir rota ya da klavye sürüyorsa 10 sn `warning`; rota bitince, klavye komutunda ve başlayan istekte kalkar; hata `output.request`'te kalır. Karar `RotaDosyasi.hpp`'de (Gazebo'suz, g++ ile test edilir) | rota yürürken ret: 10 sn `warning`, sonra `running`; rota yokken ret: `warning`, süresiz; klavyeden ya da bitişten sonra uyarı yok |
+| D6 README yol C'nin nedenini yanlış anlatıyor | PX4 kaynağına göre: köprünün STOP'u başka programın ULog akışını keser; yol C, PX4 START'ı iki kez kabul etmeyince ya da 10 sn veri vermeyince | belge |
+| D7 `.post`'un portu 20 ve üstü örnekte başka örneğin offboard portuyla çakışıyor | PX4'ün dinlediği port 15560 + örnek: `px4-rc.mavlink`'in bütün portlarıyla 0–99 arası her örnekte ayrı; spec'teki söz düzeltilir | `test_komutlar.py`: 0–99 arası her örnek çiftinde `.post`'un iki portu `px4-rc.mavlink`'in portlarından ve birbirinden ayrı |
+
+Kanıt: r2'nin betikleri (c1–c6b) düzeltilmiş kodla yeniden; kısa headless sim: köprü açıkken PX4 kapatılıp açılır
+(kutular "veri yok"a düşer, yeni PX4'ün değerleriyle döner) ve Follow Target → Hold (`follow_target` `null`).
+Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md`.
+
+**Yapılanlar** (her bulgu: önce test, test eski kodda kaldı, sonra düzeltme; eski kodun çıktıları
+`inceleme_2911/kanit_rf/ciktilar/*_eski_kod.txt`)
+- Y1: 56b (`Live.forget`, tazelik ±1 sim-sn, Kurt'un konusu susunca `warning`; 4 test), 56g (PX4 yalnız son 3 sn'de
+  ATTITUDE'u geldiyse canlı; sim 1'de bulundu; 1 test), 56n (PX4 konuşup saati gelmiyorken kutular hiçbir değer
+  taşımaz; sim 2'de bulundu; 1 test).
+- O1: 56c (`output.follow_target`'ta yalnız taze konular, hiçbiri değilse `null`; 2 test).
+- D1: 56h (iki okuyucuda tek kural; ortak dosya `testler/rota_satirlari.json`, 40 durum, eski okuyucularla 25'i
+  kaldı), 56l (reddedilen görünmez karakter iki okuyucuda da satırda `<U+XXXX>`; 1 test), 56m (`--help`'in rota
+  listesi dosyayı denetimin okuyuşuyla okur; 1 test).
+- D2 56i, D3 56d, D4 56f, D5 56j, D6 56k (belge), D7 56e (port 15560 + örnek); her biri birer ya da ikişer test.
+
+**Benim tespitlerim ve kararlar**
+- Y1'de tazelik `|t_sim − t| ≤ 1 sim-sn`, yukarıdaki plandaki ve r2'nin önerdiği `0 ≤ t_sim − t ≤ 1` değil: akışın bir
+  örneği son ATTITUDE'tan biraz yeni olabilir (test). Yeniden başlama saatin geri gitmesiyle ayrıca yakalanır.
+- Sahte PX4'te görünmeyen iki kalıntıyı gerçek sim gösterdi:
+  - sim 1: PX4 #2'nin HEARTBEAT'i ilk ATTITUDE'undan 0,2 sn önce geldi, o mesajda kutular PX4 #1'in değerleriyle
+    `warning` / `running` gösterdi (56g);
+  - sim 2: aynı aralık 3,8 sn sürdü, kutular `no_data`'ydı ama `output`'larında PX4 #1'in `armed`'ı, modu ve
+    istenen hızı vardı. Arayüzün pipeline kutuları bunları gri gösterir (`bridgeBox` değerleri durumdan bağımsız
+    yazar). 56n: saat gelene dek değerlerin hangi PX4'ün olduğu bilinmez, mesaj boş bir `Live`'dan kurulur.
+    `stopped` (duraklatılmış sim) son değerleri tutar, aynı PX4'ün saati sürerse değerler geri gelir.
+- r2'nin c6 (a)'sı yeni kodda da dolu gösteriyor, çünkü betik sahte saati 0,2 sn ilerletip 20 sn'lik Hold'u bir anda
+  veriyor: köprünün saatinde (30,2) Follow Target hâlâ sürüyor. Betiğin niyetine uyan c6c saati gerçekten ilerletiyor:
+  eski kod 0,5 / 2 / 20 sn sonra dolu, yeni kod 0,5 sn sonra dolu (≤ 1 sn), 2 ve 20 sn sonra `null`.
+- r2'nin c3'ü yeni kodda 1 FARKLI gösteriyor ("yalnız CR satır sonu"): betik Python'a dosyayı `Path.read_text` ile
+  veriyor, evrensel satır sonları tek CR'yi satır sonu yapıyor. Komutun kendi okuyuşuyla (c3b) 0 / 16. r2'nin raporu
+  eski kod için "16'nın 10'u" diyor; kendi çıktısında 11 FARKLI satır var.
+- D5'te klavye de "insanı yürüten" sayıldı (kutu klavyede de `running`); süre 10 sn (gerçek zaman).
+- D7'de "örnek < 20" sınırı yerine çakışmayan taban (15560): sınır unutulur.
+
+**Ne görüldü** (kanıtlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/kanit_rf/`)
+- r2'nin betikleri, eski kod (`57f0b318b4`) → yeni kod: c2 PX4 #2'de `running` AUTO FOLLOW armed `speed_sp 1.5` →
+  `warning` "Kurt'un modu yok", Hold, disarmed, `speed_sp None`; c2b `speed_sp 1.5` → `None`; c3 11 / 16 FARKLI →
+  1 (c3b: 0); c4 "HATA yok", eklenti başka dosya arar → HATA, gönderilmez; c6b pencere 65 → 1 / 67 → 68; c6c yukarıda;
+  c1 (çözücü, `ulog_akisi.py` dalda değişmedi) r2'nin çıktısıyla aynı.
+- Sim 2 (yalıtılmış, penceresiz: `GZ_PARTITION=claude_rf`, PX4 örnek 27; 30.11 01:12–01:17):
+  - O1: Follow Target'ta 299 mesaj (konular kaydedicinin geç yeniden başlamasından sonra dolu); Hold'a geçince
+    `estimator` ve `status` 0,9 sim-sn içinde çıktı, `target` konum paylaşımı sürdükçe kaldı; konum paylaşımı
+    durunca `follow_target` 1,1 sn (duvar) sonra `null`, 2 sn'den sonra dolu mesaj 0.
+  - Y1: PX4 #2'nin saati geldikten sonra 957 + 957 `running` / `warning` mesajında PX4 #1'in değeri 0. Önceki
+    3,7 sn'deki 38 "saati bekleniyor" mesajının 38'i PX4 #1'in değerlerini taşıyordu → 56n.
+  - D5 (istekler `gz topic` ile; `sim_rota` yanlış adı göndermez): rota yürürken ret 10,0 sn `warning`, sonra
+    `running`; ret + klavye komutu: klavye komutunda kalktı; klavyedeyken ret 10,0 sn; kendi 3 sn'lik rotası
+    yürürken ret: rota bitince `no_data` "rota yok". Hata her durumda `output.request`'te. Simin ilk isteği
+    (`rf_yok_1`) eklentiye ulaşmadı (Gazebo günlüğünde yok): "hiçbir şey yürütmüyorken" durumu sim 3'te.
+- Sim 3 (56n'den sonra; 30.11 01:26–01:28): kalkış (armed, havada), sonra:
+  - D5: kendi 3 sn'lik rotası bitince (hiçbir şey yürütmüyor) ret 15,1 sn boyunca, bir sonraki isteğe dek `warning`;
+    başlayan rota onu kapattı.
+  - Y1: PX4 ve Gazebo kapat-aç. PX4 #2'nin "saati bekleniyor" mesajı (bu kez ~0,1 sn) hiçbir değer taşımadı. Saati
+    geldikten sonra 268 + 268 `running` / `warning` mesajında PX4 #1'in değeri 0.
+  - PX4 #1 kapanırken son HEARTBEAT'i son ATTITUDE'undan ~0,1 sn sonra geldi. Kutular bir mesaj boyunca
+    "saati bekleniyor" (değersiz), sonra `stopped` (son değerlerle).
+- Testler 585 (Adım 56: +56), 2'si atlanır (Kurt'un dosyaları yok); `ruff check`, `ruff format --check`,
+  `shellcheck`, `test_eski_adlar.py`, eklentinin g++ testleri, `verify_pin.sh --worktree` (KILIT SAGLAM), `kur.sh`
+  sahte HOME'la (eklenti derlendi): temiz.
+
+**Açık**
+- r2'nin "Testin sınamadığı" listesi: gerçek ULog'la kalıcı çözücü testi (`TEZ_AUTO_FOLLOW_ULOG` yoksa atlanır).
+- `ozet`'in `FRAME_MATCH_S` 20 → 24 ms (r2: bulgu değil).
+- Köprü ile `sim_kayit` farklı `--kok` ile açılırsa köprü kaydın ortasında kaydediciyi yeniden başlatabilir (r2:
+  varsayılan olmayan seçenek).
+
+## Adım 55 ve 56 asıl dalda (30.11.2026 ~01:52)
+
+- Ahmet'in onayıyla: önce `deney/m06-r2-duzeltme` (Adım 56, `774a21d4ca`; asıl ucun üstünde) ileri sarıldı, sonra
+  `deney/m06-hiz-siniri`'nin üç commit'i (Adım 55a–c; dalın tabanı `f7dfc6b52b`) sırayla `cherry-pick` edildi. Kodda
+  çakışma yok; yalnız `tasks.md`'nin sonu çakıştı: sıra "Adım 53 ve 54 asıl dalda" → Adım 55 → Adım 56, iki bölüm de
+  kaynak dallarındakiyle aynı. `tez/` dalların uçlarıyla aynı (Adım 56'nın kodu + Adım 55'in airframe'i).
+- 585 test geçti, 2 atlandı; `verify_pin.sh --worktree`: KILIT SAGLAM; `kur.sh` (gerçek HOME): `.post` tanıtıldı,
+  `insan_hareket` derlendi; `make px4_sitl`: derlemedeki airframe'de `MPC_XY_VEL_MAX 5`, `MPC_TILTMAX_AIR 30`,
+  `MPC_VEL_MANUAL 5`; `sim_kur --denetle`: 14 ✓, 0 uyarı, 0 HATA.
+- Simi açık olan kullanıcı: köprünün portu değişti (Adım 56e: 15560 + örnek), sim yeniden açılmalı. Önceden elle
+  `param set` edilmiş hız/eğim değerleri airframe'in `set-default`'unu ezer (gerekirse `param reset`; Adım 55 rapor §7).
+
+## Adım 58 — `af_los.csv`'ye `kare_no` (30.11.2026)
+
+(Adım 57 başka bir dalda: kamera yayınının kasması.)
+
+- **Neden:** Vision zinciri (m12, Görev grubu 25, r3 D6; yerel kopyada `649fc81`) `af_los.csv`'nin en sonuna `kare_no`
+  ekledi: aynı sim zamanlı karelerin kararları Vision'ın kendi ölçümünde birbirine karışıyordu. m06'nın sütun listesinde
+  (`deneme_klasoru.py` `LOS_COLUMNS`) ve dosya sözleşmesinde (spec, Varsayımlar) bu sütun yoktu.
+- **m06'nın hesabı değişmez:** `ozet.los_metrics` her kararı karenin sim zamanındaki ground truth ile karşılaştırır, aynı
+  zamanlı karelerde bu değer de aynıdır; sütunlar adlarıyla okunur. Sütunu olmayan eski kayıtlar da okunur.
+- **Yapılacak:** 58a spec ve bu bölüm; 58b `LOS_COLUMNS`, örnek deneme ve test (sütun listesi dosyayla aynı; sütunsuz eski
+  kayıt aynı sayıları verir; test eski listeyle kalmalı).
+- **Yapıldı (30.11):** 58a `dab4fe1c4c`, 58b `7e1507a6e5`. Yeni test eski listeyle kaldı (dosyada `kare_no` var, listede
+  yok), yeni listeyle geçti; `kare_no`'suz kayıt aynı `af_los` sayılarını verdi. Hepsi: 586 geçti, 2 atlandı; ruff temiz;
+  `verify_pin.sh --worktree`: KILIT SAGLAM. Gerçek bir deneme kaydıyla denenmedi (örnek denemeyle sınandı).
+- **Açık:** sözleşmenin kesin hâli ortak spec m05'te yazılacak; `kare_no` oraya da girmeli.
+
+## Adım 58 asıl dalda (30.11.2026 ~21:34)
+
+- Ahmet'in onayıyla `deney/m06-los-kare-no` (`7d0641e199`; asıl ucun, `3cae703f94`'ün üstünde) ileri sarıldı; dosyalar
+  dalın ucuyla aynı. Asıl klasörde 586 test geçti, 2 atlandı; `verify_pin.sh --worktree`: KILIT SAGLAM.
+- `kur.sh` ve derleme gerekmez (yalnız Python sütun listesi, testler ve belge); sim ve uçuş davranışı değişmez.

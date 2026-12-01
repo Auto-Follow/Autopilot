@@ -40,7 +40,7 @@ def test_the_camera_model_has_the_link_and_the_sensor() -> None:
     assert f'<sensor name="{sim_ortak.CAMERA_SENSOR}" type="camera">' in link
 
 
-def test_the_follow_mode_of_m15_gets_the_tilt_of_the_camera_and_the_point_sim_yon_aims_at() -> None:
+def test_the_follow_mode_of_m15_gets_the_tilt_of_the_camera_and_the_point_sim_yon_paylas_aims_at() -> None:
     airframe = (SIM / "airframes" / "22001_gz_x500_kamera_35").read_text()
     tilt = float(re.search(r"^param set-default -s AF_TRK_ANG (\S+)", airframe, re.MULTILINE).group(1))
     point = float(re.search(r"^param set-default -s AF_TGT_HGT (\S+)", airframe, re.MULTILINE).group(1))
@@ -48,7 +48,9 @@ def test_the_follow_mode_of_m15_gets_the_tilt_of_the_camera_and_the_point_sim_yo
     link = re.search(rf'<link name="{sim_ortak.CAMERA}">(.*?)</link>', model, re.DOTALL).group(1)
     pitch = float(re.search(rf'<pose relative_to="{sim_ortak.BODY}">(.*?)</pose>', link).group(1).split()[4])
     assert abs(math.degrees(pitch) - tilt) < 0.01
-    assert abs(sim_ortak.PERSON_HEIGHT / 2 - point) < 0.005  # seen_by_camera: the middle of the person
+    # seen_by_camera: the middle of a person of the default height. PX4 is not told another height (INSAN_BOYU):
+    # in a real flight the height of the person is not known either, and the follow mode has to bear that.
+    assert abs(sim_ortak.PERSON_HEIGHT / 2 - point) < 0.005
 
 
 def test_the_drone_is_named_as_px4_names_the_model_of_the_airframe() -> None:
@@ -59,7 +61,7 @@ def test_the_drone_is_named_as_px4_names_the_model_of_the_airframe() -> None:
 
 def test_the_plugin_makes_the_same_topics() -> None:
     plugin = (SIM / "plugins" / "insan_hareket" / "InsanHareket.cpp").read_text()
-    for what in ("cmd_vel", "cmd_yon", "rota", "bolum"):
+    for what in ("cmd_vel", "cmd_yon", "rota", "bolum", "boy"):
         # "/model/" + <name of the actor> + "/<what>"
         assert re.search(rf'"/model/" \+ .*\+ "/{what}"', plugin), what
         assert sim_ortak.person_topic(what) == f"/model/{sim_ortak.ACTOR}/{what}"
@@ -69,3 +71,21 @@ def test_the_plugin_makes_the_same_topics() -> None:
     assert 'text = _route_file + " " + (_section.empty() ? "-" : _section)' in plugin
     assert f'(_approach ? std::string(" {gercek_degerler.APPROACH}")' in plugin
     assert ': " %" + std::to_string(' in plugin
+
+
+def test_the_plugin_has_the_size_of_the_person_of_sim_ortak() -> None:
+    """The plugin makes the person (InsanBoyu.hpp), the scripts work with them (sim_ortak.py): the same numbers."""
+    header = (SIM / "plugins" / "insan_hareket" / "InsanBoyu.hpp").read_text()
+
+    def constant(name: str) -> float:
+        return float(re.search(rf"^constexpr double {name} = (\S+);", header, re.MULTILINE).group(1))
+
+    assert constant("kMeshHeight") == sim_ortak.MESH_HEIGHT
+    assert constant("kDefaultHeight") == sim_ortak.PERSON_HEIGHT
+    assert constant("kMeshHipHeight") == sim_ortak.HIP_HEIGHT
+    assert constant("kMinHeight") <= sim_ortak.PERSON_HEIGHT <= constant("kMaxHeight")
+    # the plugin tells the height as a gz.msgs.Double: the scripts listen for that type
+    plugin = (SIM / "plugins" / "insan_hareket" / "InsanHareket.cpp").read_text()
+    assert "_node.Advertise<gz::msgs::Double>(topic)" in plugin
+    for script in ("gercek_degerler.py", "yon_paylas.py", "konum_paylas.py", "kutu_paylas.py"):
+        assert 'subscribe(Double, person_topic("boy")' in (SIM / script).read_text(), script

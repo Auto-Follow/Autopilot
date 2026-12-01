@@ -3,8 +3,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
+
+#include <unistd.h>
 
 #include <gz/common/Console.hh>
 #include <gz/common/Util.hh>
@@ -13,6 +18,10 @@
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/Pose.hh>
+#include <sdf/Actor.hh>
+#include <sdf/Element.hh>
+
+#include "InsanBoyu.hpp"
 
 using namespace tez;
 using namespace gz::sim;
@@ -63,11 +72,84 @@ const double kDirPivotError = 2.36; // (135 degrees) this far off, or more, they
 const double kDirTimeout = 0.5;     // [s] of real time without a new direction command: the person stops
 
 // The animation files of the person (tez/sim/models/insan/meshes), measured from the files. Each cycle is two
-// steps and begins where the feet pass each other; so do its two halves.
+// steps and begins where the feet pass each other; so do its two halves. A person of another height (SetHeight)
+// takes the same steps at the same pace, each as much longer as they are taller: their hip speeds are these times
+// their scale (InsanHareket::_walk_hip_speed, _run_hip_speed), their cycles the same.
 const double kWalkHipSpeed = 0.2194; // [m/s] hip travel of walk_tez.dae when it plays at its own pace
 const double kRunHipSpeed = 0.5330;  // [m/s] ... of run_tez.dae
 const double kWalkCycle = 5.792;     // [s] one cycle of walk_tez.dae at its own pace
 const double kRunCycle = 7.875;      // [s] ... of run_tez.dae
+
+const double kHeightPeriod = 1.0; // [s] of real time: the height is told this often on /model/<name of the actor>/boy
+const double kStatusPeriod = 0.5; // [s] of real time: the box Rota is told this often (sim_ortak.STATUS_PERIOD)
+const char *const kStatusTopic = "/auto_follow/sim_durum"; // the status of the SİM row (sim_ortak.STATUS_TOPIC)
+
+// The folder the scaled copies of the person go into, each height and clone of the repository in a folder of its
+// own (CopyFolderName): the cache folder of the user (XDG), as they are made again from the files of the repository
+// whenever a simulation starts and may be deleted at any time; nothing goes into the repository.
+std::filesystem::path CopyRoot()
+{
+	const char *cache = std::getenv("XDG_CACHE_HOME");
+	const char *home = std::getenv("HOME");
+	std::filesystem::path root;
+
+	if (cache != nullptr && std::filesystem::path(cache).is_absolute()) {
+		root = cache;
+
+	} else if (home != nullptr && *home != '\0') {
+		root = std::filesystem::path(home) / ".cache";
+
+	} else {
+		root = std::filesystem::temp_directory_path();
+	}
+
+	return root / "auto_follow" / "insan_boyu";
+}
+
+// Writes the copy of the COLLADA file _source scaled by _scale into _folder, under the same name, and returns its
+// path (empty if it could not be done; _why then says why). It is written under another name first and then renamed
+// in one step: a simulation that starts at the same time with the same height reads either the whole old copy or the
+// whole new one, never half of one.
+std::string WriteScaled(const std::string &_source, const std::filesystem::path &_folder, double _scale,
+			std::string &_why)
+{
+	std::ifstream in(_source, std::ios::binary);
+	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+	if (!in || text.empty()) {
+		_why = "[" + _source + "] okunamadı";
+		return "";
+	}
+
+	if (!ScaleUnit(text, _scale)) {
+		_why = "[" + _source + "] dosyasında <unit meter=\"...\"/> satırı yok";
+		return "";
+	}
+
+	const std::filesystem::path copy = _folder / std::filesystem::path(_source).filename();
+	const std::filesystem::path part = copy.string() + "." + std::to_string(getpid()) + ".yaziliyor";
+	std::error_code error;
+	{
+		std::ofstream out(part, std::ios::binary | std::ios::trunc);
+		out << text;
+
+		if (!out.flush()) {
+			out.close();
+			std::filesystem::remove(part, error);
+			_why = "[" + part.string() + "] yazılamadı (disk dolu ya da yazma izni yok mu?)";
+			return "";
+		}
+	}
+	std::filesystem::rename(part, copy, error);
+
+	if (error) {
+		std::filesystem::remove(part, error);
+		_why = "[" + copy.string() + "] yazılamadı: " + error.message();
+		return "";
+	}
+
+	return copy.string();
+}
 
 std::chrono::steady_clock::duration Duration(double seconds)
 {
@@ -121,11 +203,20 @@ void InsanHareket::Configure(const Entity &_entity,
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/bolum";
 		_section_publisher = _node.Advertise<gz::msgs::StringMsg>(topic);
 		gzmsg << "InsanHareket: rotanın bölümü [" << topic << "] topic'inde duyuruluyor" << std::endl;
+
+		// The box Rota of the interface: on the topic of the status of the SİM row.
+		_status_publisher = _node.Advertise<gz::msgs::StringMsg>(kStatusTopic);
 	}
+
+	// The height of the person (INSAN_BOYU), before anything draws them.
+	SetHeight(_ecm);
 
 	// Start where the world file puts the actor (<pose>). From now on the plugin gives the whole pose as the
 	// "trajectory pose", which Gazebo applies on top of the actor's own pose: so the actor's own pose becomes zero.
+	// The world file puts the hip of the person of the files (kMeshHipHeight above the ground); a taller person's
+	// hip is as much higher, so their soles are on the ground too.
 	_pose = _ecm.ComponentData<components::Pose>(_actor).value_or(gz::math::Pose3d::Zero);
+	_pose.Pos().Z() += (_scale - 1.0) * kMeshHipHeight;
 	_ecm.SetComponentData<components::Pose>(_actor, gz::math::Pose3d::Zero);
 	_ecm.CreateComponent(_actor, components::TrajectoryPose(_pose));
 
@@ -140,6 +231,118 @@ void InsanHareket::Configure(const Entity &_entity,
 	_ecm.SetChanged(_actor, components::AnimationTime::typeId, ComponentState::OneTimeChange);
 }
 
+void InsanHareket::SetHeight(EntityComponentManager &_ecm)
+{
+	const char *asked = std::getenv("INSAN_BOYU");
+	const HeightChoice choice = ChooseHeight(asked);
+
+	// Errors, not warnings: PX4 starts Gazebo with GZ_VERBOSE=1, where only errors are shown (see RejectCommand).
+	if (!choice.warning.empty()) {
+		gzerr << "InsanHareket: " << choice.warning << std::endl;
+	}
+
+	std::string why;
+
+	if (UseScaledFiles(_ecm, choice.height, choice.height / kMeshHeight, why)) {
+		_height = choice.height;
+
+	} else {
+		// the person of the files, as the world file names them: the simulation opens anyway
+		_height = kMeshHeight;
+		gzerr << "InsanHareket: insanın " << Metres(choice.height) << " m boyundaki kopyaları yapılamadı (" << why
+		      << "): insan dosyalardaki boyuyla (" << Metres(kMeshHeight) << " m) açıldı." << std::endl;
+	}
+
+	_scale = _height / kMeshHeight;
+	_walk_hip_speed = kWalkHipSpeed * _scale;
+	_run_hip_speed = kRunHipSpeed * _scale;
+
+	const std::string topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/boy";
+	_height_publisher = _node.Advertise<gz::msgs::Double>(topic);
+	gzmsg << "InsanHareket: insanın boyu " << Metres(_height) << " m"
+	      << (choice.warning.empty() && asked != nullptr && *asked != '\0' ? " (INSAN_BOYU)" : " (varsayılan)")
+	      << ", [" << topic << "] topic'inde duyuruluyor" << std::endl;
+}
+
+bool InsanHareket::UseScaledFiles(EntityComponentManager &_ecm, double _height, double _scale, std::string &_why)
+{
+	const std::optional<sdf::Actor> actor = _ecm.ComponentData<components::Actor>(_actor);
+
+	if (!actor) {
+		_why = "insanın (actor) bileşeni yok";
+		return false;
+	}
+
+	// The actor as the world file writes it, with the names of the scaled copies in place of its files: it is built
+	// again from that, the way Gazebo built it from the world file (an sdf::Actor cannot change the file of an
+	// animation it has).
+	const sdf::ElementPtr element = actor->Element() ? actor->Element()->Clone() : actor->ToElement();
+	std::vector<sdf::ElementPtr> names; // the <filename> of <skin> and of every <animation>
+	const sdf::ElementPtr skin = element->FindElement("skin");
+
+	if (skin && skin->HasElement("filename")) {
+		names.push_back(skin->GetElement("filename"));
+	}
+
+	for (sdf::ElementPtr animation = element->FindElement("animation"); animation;
+	     animation = animation->GetNextElement("animation")) {
+		if (animation->HasElement("filename")) {
+			names.push_back(animation->GetElement("filename"));
+		}
+	}
+
+	std::vector<std::string> sources; // where the files are: found the way Gazebo finds them (model://...)
+
+	for (const sdf::ElementPtr &name : names) {
+		const std::string uri = name->Get<std::string>();
+		sources.push_back(gz::common::findFile(uri));
+
+		if (sources.back().empty()) {
+			_why = "[" + uri + "] bulunamadı";
+			return false;
+		}
+	}
+
+	if (sources.empty()) {
+		_why = "insanın (actor) dosyası yok";
+		return false;
+	}
+
+	const std::filesystem::path folder = CopyRoot() / CopyFolderName(_height, sources);
+	std::error_code error;
+	std::filesystem::create_directories(folder, error);
+
+	if (error) {
+		_why = "[" + folder.string() + "] klasörü açılamadı: " + error.message();
+		return false;
+	}
+
+	for (std::size_t i = 0; i < names.size(); ++i) {
+		const std::string copy = WriteScaled(sources[i], folder, _scale, _why);
+
+		if (copy.empty()) {
+			return false;
+		}
+
+		names[i]->Set(copy);
+	}
+
+	sdf::Actor scaled;
+	const sdf::Errors errors = scaled.Load(element);
+
+	if (!errors.empty()) {
+		_why = "insan kopyalarla yeniden kurulamadı: " + errors.front().Message();
+		return false;
+	}
+
+	_ecm.SetComponentData<components::Actor>(_actor, scaled);
+	// so that a Gazebo window that has the world already draws the scaled person too
+	_ecm.SetChanged(_actor, components::Actor::typeId, ComponentState::OneTimeChange);
+	gzmsg << "InsanHareket: " << Metres(_height) << " m boyundaki insanın dosyaları (ölçek " << _scale << "): "
+	      << folder.string() << std::endl;
+	return true;
+}
+
 void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 {
 	std::lock_guard<std::mutex> lock(_command_mutex);
@@ -152,6 +355,8 @@ void InsanHareket::OnCommand(const gz::msgs::Twist &_msg)
 	_command_speed = std::max(0.0, _msg.linear().x()); // no walking backwards
 	_command_turn_rate = _msg.angular().z();
 	_direction = false;
+	_keyboard = true;
+	_refusal_open = false; // the box tells the keyboard now, not a refused request before it
 
 	// A command from the keyboard takes over from the route.
 	if (!_route.empty()) {
@@ -168,6 +373,9 @@ void InsanHareket::OnDirection(const gz::msgs::CmdVel2D &_msg)
 		RejectCommand("cmd_yon"); // as in OnCommand; a NaN speed would also pass the "<= 0.0" below as a speed
 		return;
 	}
+
+	_keyboard = true;
+	_refusal_open = false;
 
 	if (_msg.velocity() <= 0.0) {
 		// the key was let go: the person stops (a route that is being followed is not touched)
@@ -227,108 +435,170 @@ void InsanHareket::DirectionCommand(double _dt, double &_speed_out, double &_tur
 
 void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 {
-	// The message: the name of the route file and, if wanted, the name of the section to start from.
+	// The message: the route (its name, or its file by the full path) and, if wanted, the section to start from.
 	std::istringstream message(_msg.data());
-	std::string name;
+	std::string asked;
 	std::string section;
-	message >> name >> section;
+	message >> asked >> section;
 
-	// Find the file the way Gazebo finds the files of a model (model://...).
-	const std::string uri = _route_folder + "/" + name + ".txt";
-	const std::string path = gz::common::findFile(uri);
-	std::ifstream file(path);
+	// The route of the repository of that name, found the way Gazebo finds the files of a model (model://...); then
+	// the user's own folder (FindRoute).
+	const std::string name = RouteName(asked);
+	const std::string repo_file = name.empty() ? "" : gz::common::findFile(_route_folder + "/" + name + ".txt");
+	const char *home = std::getenv("HOME");
+	const std::string own_folder = home != nullptr && *home != '\0' ? std::string(home) + "/" + kOwnRouteFolder : "";
+	const RouteLocation where = FindRoute(asked, repo_file, own_folder);
 
-	if (path.empty() || !file) {
-		gzerr << "InsanHareket: rota dosyası [" << uri << "] bulunamadı" << std::endl;
+	if (!where.error.empty()) {
+		RefuseRoute(_msg.data(), where.error);
 		return;
 	}
 
-	// Read it: one job per line; anything after a # is a note. A file with a line that cannot be read is not
-	// started at all.
-	std::vector<RouteJob> route;
-	std::size_t first_job = 0;            // the job to start from
-	bool section_found = section.empty(); // no section asked for: start from the first line
-	std::string current_section;          // the last "bolum" line read: the jobs after it belong to it
-	std::string line;
+	std::ifstream file(where.path);
 
-	for (int number = 1; std::getline(file, line); ++number) {
-		std::istringstream text(line.substr(0, line.find('#')));
-		std::string word;
-		std::string rest;
-		RouteJob job;
-		bool ok = true;
-		bool is_job = true;
+	if (!file) {
+		RefuseRoute(_msg.data(), "rota dosyası [" + where.path + "] okunamadı");
+		return;
+	}
 
-		if (!(text >> word)) {
-			continue; // an empty line or only a note
+	// Read it (RotaDosyasi.hpp): a file with a line that cannot be read is not started at all.
+	const RouteFile read = ReadRoute(file, kRouteDefaultTurn);
+
+	if (!read.error.empty()) {
+		RefuseRoute(_msg.data(), "[" + where.path + "] " + read.error);
+		return;
+	}
+
+	std::size_t first_job = 0; // the job to start from: the first, or where the last section of that name begins
+
+	if (!section.empty()) {
+		bool found = false;
+		std::string names;
+
+		for (const auto &[title, job] : read.sections) {
+			names += (names.empty() ? "" : " ") + title;
+
+			if (title == section) {
+				first_job = job;
+				found = true;
+			}
 		}
 
-		if (word == "git") {
-			job.kind = RouteJob::Kind::Go;
-			ok = static_cast<bool>(text >> job.x >> job.y >> job.speed) && job.speed > 0.0;
-
-		} else if (word == "don") {
-			double degrees = 0.0;
-			double rate = kRouteDefaultTurn;
-			job.kind = RouteJob::Kind::Turn;
-			ok = static_cast<bool>(text >> degrees);
-
-			if (ok && !(text >> rate)) {
-				text.clear(); // no rate given
-				rate = kRouteDefaultTurn;
-			}
-
-			job.angle = degrees * M_PI / 180.0;
-			job.rate = rate * M_PI / 180.0;
-			ok = ok && rate > 0.0;
-
-		} else if (word == "bekle") {
-			job.kind = RouteJob::Kind::Wait;
-			ok = static_cast<bool>(text >> job.duration) && job.duration >= 0.0;
-
-		} else if (word == "bolum") {
-			// The name of a section: not a job, only a mark on the job that comes after it.
-			std::string title;
-			is_job = false;
-			ok = static_cast<bool>(text >> title);
-			current_section = title;
-
-			if (ok && title == section) {
-				first_job = route.size();
-				section_found = true;
-			}
-
-		} else {
-			ok = false;
-		}
-
-		if (!ok || (text >> rest)) {
-			gzerr << "InsanHareket: [" << path << "] satır " << number << " okunamadı: " << line << std::endl;
+		if (!found) {
+			RefuseRoute(_msg.data(), "[" + where.path + "] dosyasında [" + section + "] bölümü yok (bölümleri: "
+				    + (names.empty() ? std::string("yok") : names) + ")");
 			return;
 		}
-
-		if (is_job) {
-			job.section = current_section;
-			route.push_back(job);
-		}
 	}
 
-	if (!section_found) {
-		gzerr << "InsanHareket: [" << path << "] dosyasında [" << section << "] bölümü yok" << std::endl;
-		return;
+	std::vector<RouteJob> route;
+
+	for (const RouteLine &line : read.jobs) {
+		RouteJob job;
+		job.kind = line.kind == RouteLine::Kind::Go ? RouteJob::Kind::Go
+			   : line.kind == RouteLine::Kind::Turn ? RouteJob::Kind::Turn : RouteJob::Kind::Wait;
+		job.x = line.x;
+		job.y = line.y;
+		job.speed = line.speed;
+		job.angle = line.angle;
+		job.rate = line.rate;
+		job.duration = line.duration;
+		job.section = line.section;
+		job.line = line.line;
+		job.text = line.text;
+		route.push_back(job);
 	}
 
 	// Start it. If a route is being followed, this one takes its place: the person goes on from where they are, to
 	// where this one begins (BeginRoute).
 	std::lock_guard<std::mutex> lock(_command_mutex);
 	_route = route;
-	_route_name = name;
+	_route_name = where.name;
+	_route_path = where.path;
+	_route_own = where.own;
+	_keyboard = false;
+	_request = _msg.data();
+	_request_result = "started";
+	_request_reason.clear();
+	_refusal_open = false;
 	_route_new = true;
 	_route_job = first_job;
 	_route_progress = 0.0;
 	_route_arrived = false;
-	gzmsg << "InsanHareket: rota [" << path << "] başladı: " << route.size() << " rota komutunun "
+	gzmsg << "InsanHareket: rota [" << where.path << "] başladı: " << route.size() << " rota komutunun "
 	      << first_job + 1 << ".'sinden" << std::endl;
+}
+
+void InsanHareket::RefuseRoute(const std::string &_request_text, const std::string &_why)
+{
+	gzerr << "InsanHareket: " << _why << std::endl;
+	std::lock_guard<std::mutex> lock(_command_mutex);
+	_request = _request_text;
+	_request_result = "error";
+	_request_reason = _why;
+	_refusal_open = true;
+	_refused_at = std::chrono::steady_clock::now();
+}
+
+void InsanHareket::TellStatus(double _now)
+{
+	if (!_status_publisher) {
+		return; // no routes in this world
+	}
+
+	RouteStatus status;
+	status.t_sim = _now;
+	{
+		std::lock_guard<std::mutex> lock(_command_mutex);
+
+		if (_route_job < _route.size()) {
+			const RouteJob &job = _route[_route_job];
+			status.option = _route_own ? "dosya" : _route_name;
+			status.path = _route_path;
+			status.status = "running";
+			status.command = "rota";
+			status.route = _route_name;
+			status.section = job.section;
+			status.approach = job.approach;
+
+			// just started (BeginRoute has not run yet) or on the way to where it begins: no line, no percent
+			if (!_route_new && !job.approach) {
+				status.percent = static_cast<int>(std::floor(RoutePercent()));
+				status.line = job.line;
+				status.text = job.text;
+				status.job = job.kind == RouteJob::Kind::Go ? "git" : job.kind == RouteJob::Kind::Turn ? "don" : "bekle";
+			}
+
+		} else if (_keyboard) {
+			status.option = "klavye";
+			status.status = "running";
+			status.command = "klavye";
+
+		} else {
+			status.reason = "rota yok";
+		}
+
+		status.request = _request;
+		status.request_result = _request_result;
+		status.request_reason = _request_reason;
+		ShowRefusal(status, _refusal_open, std::chrono::duration<double>(std::chrono::steady_clock::now()
+				- _refused_at).count());
+	}
+
+	// The line, the section or the state changed: told at once; else twice a second.
+	const std::string told = status.option + "|" + status.status + "|" + status.section + "|" + std::to_string(status.line)
+				 + "|" + (status.approach ? "1" : "0") + "|" + status.request + "|" + status.request_result;
+	const auto now = std::chrono::steady_clock::now();
+
+	if (told == _status_told && now - _status_at < Duration(kStatusPeriod)) {
+		return;
+	}
+
+	gz::msgs::StringMsg message;
+	message.set_data(StatusJson(status));
+	_status_publisher.Publish(message);
+	_status_told = told;
+	_status_at = now;
 }
 
 void InsanHareket::BeginRoute()
@@ -434,7 +704,7 @@ double InsanHareket::StopDistance() const
 
 	const bool running = _animation == "run";
 	const double half_cycle = (running ? kRunCycle : kWalkCycle) / 2; // [s] one step of the animation
-	const double step = half_cycle * (running ? kRunHipSpeed : kWalkHipSpeed); // [m] ... and how far it carries the person
+	const double step = half_cycle * (running ? _run_hip_speed : _walk_hip_speed); // [m] ... and how far it carries the person
 	const double braking = _speed * _speed / (2 * (running ? kRunAccel : kWalkAccel)); // [m] the way braking takes
 	double room = (1.0 - std::fmod(_anim_time, half_cycle) / half_cycle) * step;
 
@@ -480,7 +750,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 			// one step of walking: told to stop, the person stops where a step ends (this one, or a later one if
 			// they are too fast to brake in it); so they are told when that is as close to the point as a step end
 			// can be (at most half a step away)
-			const double walk_step = kWalkCycle / 2 * kWalkHipSpeed;
+			const double walk_step = kWalkCycle / 2 * _walk_hip_speed;
 			// The job asks for walking speed but the person still runs (they slow down from a run) and will fall
 			// into a walk where a running step ends. A running step is long: they are told to stop while running
 			// only if that ends close to the point, or when they are at the point already. Otherwise they are told
@@ -541,6 +811,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 	_speed_out = 0.0;
 	_turn_rate_out = 0.0;
 	_route.clear();
+	_refusal_open = false; // a request refused while it was walked is older than its end
 	gzmsg << "InsanHareket: rota bitti" << std::endl;
 }
 
@@ -619,6 +890,18 @@ void InsanHareket::Announce(double _now, const std::string &_route_file, const s
 
 void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_ecm)
 {
+	// The height, once a second of real time, also while the simulation is paused: gz-transport keeps no last
+	// message for a script that starts listening later, so it is told again and again.
+	if (std::chrono::steady_clock::now() - _height_told_at >= Duration(kHeightPeriod)) {
+		gz::msgs::Double message;
+		message.set_data(_height);
+		_height_publisher.Publish(message);
+		_height_told_at = std::chrono::steady_clock::now();
+	}
+
+	// The box Rota, also while the simulation is paused.
+	TellStatus(std::chrono::duration<double>(_info.simTime).count());
+
 	if (_info.paused) {
 		return;
 	}
@@ -677,7 +960,7 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	const bool standing = _animation == "stand";
 	const bool running = _animation == "run";
 	const double accel = running ? kRunAccel : kWalkAccel;
-	const double hip_speed = running ? kRunHipSpeed : kWalkHipSpeed;
+	const double hip_speed = running ? _run_hip_speed : _walk_hip_speed;
 	const double half_cycle = (running ? kRunCycle : kWalkCycle) / 2; // [s] one step of the animation
 
 	// 1. What is wanted. A person asked to turn without going forward steps on the spot, turning faster than a

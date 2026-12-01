@@ -27,9 +27,12 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 |---|---|---|
 | GCC / CMake / Ninja | 13.3.0 / 3.28.3 / 1.11.1 | Ubuntu 24.04 paketleriyle gelir |
 | PlotJuggler | **3.17.2** (x86_64 AppImage, sha256 `6d427ca15f2d937699587eec668d1583e2468bc27bab8aaaee81276ad85941df`) — 4.0 kullanılmıyor | Sürüm adıyla indirilir |
-| Laptop analiz/araç Python | `analiz-requirements.txt` (pyulog 1.2.4, MAVProxy 1.8.75, pandas, matplotlib, SciPy…) | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
+| OpenSCAD (kamera tutucusunun parametrik çizimi ve STL'si; m22 hazırlığı, simi çalıştırmak için gerekmez) | **2021.01** (x86_64 AppImage, sha256 `f758528f2cd213f773c7a105fb63bf3b45bf754b0f586fbb7c9cd653ffcd0882`; son kararlı sürüm, gecelik sürümler kullanılmıyor) | `~/Applications/`'a sürüm adıyla indirilir (`files.openscad.org`); başsız: `-o parca.stl` |
+| Laptop analiz/araç Python | `analiz-requirements.txt` (MAVProxy 1.8.75, SciPy 1.18.1, pytest, ruff…); pyulog 1.2.4, pandas 3.0.6, matplotlib 3.11.2 ve NumPy 2.5.3 `requirements-lock.txt`'ten gelir (kullanıcı sitesi, venv görür) | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
 | Git | 2.43.0 | Ubuntu paketi |
+| Model dönüşümü (`.pt` → `.onnx`, laptop) | onnx **1.17.0** (`analiz-requirements.txt`) — daha yenisi protobuf 7 ister ve Gazebo Python bağlarının protobuf 3.21.12'sini gölgeler | venv: `~/Desktop/Projects/Auto-Follow/.venv-tez` |
 | Zemin üretimi Python (`tez/sim/zemin_uret.py`; simi çalıştırmak için gerekmez) | NumPy 2.5.3 (`requirements-lock.txt`), Pillow 10.2.0 (python3-pil 10.2.0-1ubuntu1.5) | Sistem `python3` ile |
+| Deneme kaydı ve karşılaştırma (`sim_kayit`, `ozet`, `karsilastir`; `tez/sim/kayit.py` …) | Kamera videosu (varsayılan): GStreamer'ın Python bağları **PyGObject 3.48.2** (`python3-gi` 3.48.2-1, `gir1.2-gstreamer-1.0` 1.24.2-1ubuntu0.2) ile alttaki GStreamer satırının eklentileri (`udpsrc`, `rtph264depay`, `h264parse`, `matroskamux`): QGroundControl'ün yayını yeniden kodlanmadan; ffmpeg **6.1.1** (Ubuntu paketi `ffmpeg` 7:6.1.1-3ubuntu5: `--video 720p` libx264, yan yana video), PyYAML **6.0.1** (`python3-yaml` 6.0.1-2build2: deneme kartı); pandas, matplotlib, NumPy, pyulog yukarıdaki satırdaki gibi `requirements-lock.txt`'ten | Ubuntu 24.04 paketi; venv sistem paketlerini görür |
 | GStreamer (PX4'ün kamera görüntüsünü QGroundControl'e yollaması) | 1.24.2 (gstreamer1.0-tools, -plugins-good, -plugins-bad), gstreamer1.0-libav 1.24.1 | Ubuntu 24.04 paketi |
 
 ## 3. Kişiden kişiye farklı olabilir (proje sonucunu etkilemez)
@@ -39,6 +42,7 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 | NVIDIA sürücüsü | Donanıma bağlı (referans makine: 595.91.07). NVIDIA kartı yoksa gerekmez. |
 | VS Code, Claude Code | Kendi kendini günceller. |
 | Linux çekirdeği | Ubuntu güncellemeleriyle değişir. |
+| Google Chrome | Yalnız `karsilastir`'ın `rapor.pdf`'i için (başsız, `rapor.html`'den basar); yoksa yalnız HTML yazılır. Kendi kendini günceller; sayılara etkisi yok. |
 
 ## Gazebo paketlerini dondurmak
 ```bash
@@ -106,6 +110,6 @@ arm-none-eabi-gcc --version | head -1                  # 13.2.1
 python3 -V                                             # 3.12.3
 dpkg-query -W -f='${Version}\n' qtbase5-dev            # 5.15.13+dfsg-1ubuntu1
 python3 -c "import numpy, PIL; print(numpy.__version__, PIL.__version__)"   # 2.5.3 10.2.0
-ls ~/Applications/                                     # QGroundControl-v5.1.4..., PlotJuggler-3.17.2...
+ls ~/Applications/                                     # QGroundControl-v5.1.4..., PlotJuggler-3.17.2..., OpenSCAD-2021.01...
 grep ^version ~/agent-os/config.yml                    # 2.1.1
 ```

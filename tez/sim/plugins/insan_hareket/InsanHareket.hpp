@@ -7,10 +7,13 @@
 
 #include <gz/math/Pose3.hh>
 #include <gz/msgs/cmd_vel2d.pb.h>
+#include <gz/msgs/double.pb.h>
 #include <gz/msgs/stringmsg.pb.h>
 #include <gz/msgs/twist.pb.h>
 #include <gz/sim/System.hh>
 #include <gz/transport/Node.hh>
+
+#include "RotaDosyasi.hpp"
 
 namespace tez
 {
@@ -55,6 +58,26 @@ namespace tez
 // expected time ("model_testi capraz %35"). During the approach it tells the section the person is going to instead
 // ("model_testi capraz başına gidiyor"). It is told at once when the section changes and again once a second. With
 // no route (not started, finished, or stopped by the keyboard) the message is "rota yok".
+//
+// A route file is one of the repository (<route_folder> in the world file: tez/sim/models/insan/rotalar), one of the
+// user (~/auto_follow_rotalar/<name>.txt, outside the repository) or any file by its full path (/.../<name>.txt);
+// by name the repository comes first, and a file of the user may not have the name of a route of the repository
+// (RotaDosyasi.hpp, FindRoute). The box Rota of the interface is told on /auto_follow/sim_durum, as the other boxes of
+// the SİM row are (m06 spec requirements 13 and 15): which route, which section, the number and the text of the
+// line being walked, what moves the person, and the last route request and why it was refused, if it was (that is
+// also written to the terminal of Gazebo). Twice a second of real time, also while the simulation is paused, and at
+// once when the line, the section or the state changes (StatusJson in RotaDosyasi.hpp).
+//
+// The height of the person is chosen when the simulation starts, with INSAN_BOYU in metres:
+//   INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan
+// from 1.50 to 2.00 m; without it (or with a value that is not such a number, which is told) the person is 1.72 m,
+// the same for everyone. The plugin writes copies of the four files of the actor (the look and the three
+// animations) scaled to that height into a cache folder (CopyFolder) and builds the actor again from them, before
+// the first step of the simulation, so the camera of the drone and the Gazebo window see only the scaled person.
+// The hip is as much higher and the legs carry the person as much further per step, so the feet do not slide.
+// It cannot be changed while the simulation runs: Gazebo 8 cannot remove an actor from a running world.
+// /model/<name of the actor>/boy (gz.msgs.Double) tells the height [m] once a second, also while the simulation
+// is paused: gercek_degerler.py, yon_paylas.py and konum_paylas.py take it from there.
 class InsanHareket:
 	public gz::sim::System,
 	public gz::sim::ISystemConfigure,
@@ -98,6 +121,13 @@ private:
 	// the next job when the current one is done.
 	void RouteCommand(double _dt, double &_speed, double &_turn_rate);
 
+	// Refuses a route request: tells why in the terminal and in the box Rota. Called without the mutex held.
+	void RefuseRoute(const std::string &_request, const std::string &_why);
+
+	// Tells the box Rota on /auto_follow/sim_durum what the person is doing (see above), if it changed or half a
+	// second of real time has gone by. _now: the time of the simulation [s]. Called in PreUpdate.
+	void TellStatus(double _now);
+
 	// Tells on /model/<name of the actor>/bolum which route and which section the person is in (see above).
 	// _now: the time of the simulation [s]; _route_file: the name of the route file (empty: no route); _approach:
 	// the person is running to where the section begins.
@@ -111,6 +141,14 @@ private:
 	// How far the person still goes before they can stand still [m] (0 while standing): to the end of the step
 	// they are taking, and as many whole steps more as they need to brake.
 	double StopDistance() const;
+
+	// Makes the person as tall as INSAN_BOYU asks (see above): the scaled copies, the actor built again from them,
+	// the hip speeds. Called once, in Configure, before the pose of the actor is read.
+	void SetHeight(gz::sim::EntityComponentManager &_ecm);
+
+	// Writes the copies of the files of the actor, scaled by _scale, and builds the actor again with them. False
+	// (and the actor as it was) if that could not be done; _why then says why.
+	bool UseScaledFiles(gz::sim::EntityComponentManager &_ecm, double _height, double _scale, std::string &_why);
 
 	gz::sim::Entity _actor{gz::sim::kNullEntity};
 
@@ -146,11 +184,21 @@ private:
 		double from_y{0.0};
 		double expected{0.0}; // [s] how long the job is expected to take: way / speed, angle / rate, or duration
 		bool approach{false}; // Go: not a line of the file but the run to where the route begins (expected 0)
+		int line{0};          // its line in the file (0: the approach)
+		std::string text;     // that line as written
 	};
 
 	// The route that is being followed (empty: none). Guarded by the same mutex as the last command.
 	std::string _route_folder;   // where the route files are (<route_folder> in the world file)
-	std::string _route_name;     // the name of the route file that is being followed
+	std::string _route_name;     // the name of the route file that is being followed (without .txt)
+	std::string _route_path;     // ... the file itself
+	bool _route_own{false};      // ... a file of the user, not of the repository
+	bool _keyboard{false};       // the last command was one of the keyboard (cmd_vel or cmd_yon), after any route
+	std::string _request;        // the last route request, as it came
+	std::string _request_result; // "started" or "error" (empty: none yet)
+	std::string _request_reason; // why it was refused
+	bool _refusal_open{false};   // the last request was refused and nothing has moved the person since (ShowRefusal)
+	std::chrono::steady_clock::time_point _refused_at{}; // when
 	std::vector<RouteJob> _route;
 	std::size_t _route_job{0};   // the job that is being done
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
@@ -166,9 +214,23 @@ private:
 	std::string _announced_where; // the route and the section told last
 	double _announced_at{-1e9};   // [s] when, in the time of the simulation
 
+	// Telling the box Rota (/auto_follow/sim_durum).
+	gz::transport::Node::Publisher _status_publisher;
+	std::string _status_told;                         // what changes it at once: the state told last
+	std::chrono::steady_clock::time_point _status_at; // when it was told last (real time)
+
 	gz::math::Pose3d _pose;          // where the person is, in the world
 	double _speed{0.0};              // [m/s] how fast the person is moving forward now
 	std::string _animation{"stand"}; // the animation that is playing: stand, walk or run
 	double _anim_time{0.0};          // [s] how far that animation has played
+
+	// The height of this person (SetHeight). The scale is kept for each actor: two people in one world are each
+	// scaled once.
+	double _height{0.0};         // [m] from the soles to the top of the head
+	double _scale{1.0};          // how much larger than the person of the files (kMeshHeight)
+	double _walk_hip_speed{0.0}; // [m/s] hip travel of the walk animation at its own pace, at this height
+	double _run_hip_speed{0.0};  // [m/s] ... of the run animation
+	gz::transport::Node::Publisher _height_publisher;      // /model/<name of the actor>/boy
+	std::chrono::steady_clock::time_point _height_told_at; // when it was told last (real time)
 };
 } // namespace tez

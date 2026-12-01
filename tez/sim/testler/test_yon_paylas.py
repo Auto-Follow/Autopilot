@@ -4,6 +4,7 @@ simulation it uses, and the option values it refuses."""
 import math
 import re
 import sys
+from collections.abc import Callable
 
 import pytest
 
@@ -14,6 +15,7 @@ from sahte import SahteSim
 
 AHEAD = (13.0, 0.0, 1.0)  # the person in the picture, 13 m in front of the drone
 BEHIND = (-15.0, 0.0, 1.0)  # behind the camera: not in the picture
+FILES_PERSON = sim_ortak.person_of(sim_ortak.MESH_HEIGHT)  # what sahte.scenario tells by default: hip at 1.0 m
 
 
 def hip(t: float) -> tuple[float, float, float]:
@@ -29,9 +31,13 @@ def run(monkeypatch: pytest.MonkeyPatch, *options: str, rtf: float = 1.0) -> tup
     return sim, link.messages()
 
 
-def expected_los(t: float) -> tuple[float, float, float]:
-    """What the camera sees at the time t, from the same places the scenario sends."""
-    message = sahte.poses(t, hip(t))
+def expected_los(
+    t: float,
+    where: Callable[[float], tuple[float, float, float]] = hip,
+    person: sim_ortak.Person = FILES_PERSON,
+) -> tuple[float, float, float]:
+    """What the camera sees at the time t, from the same places the scenario sends, of a person of that size."""
+    message = sahte.poses(t, where(t))
     places = {pose.name: pose for pose in message.pose}
     links = {name: sim_ortak.link_of(places[name]) for name in (sim_ortak.BODY, sim_ortak.CAMERA)}
     drone = places[sim_ortak.DRONE]
@@ -41,6 +47,7 @@ def expected_los(t: float) -> tuple[float, float, float]:
         sim_ortak.position_of(drone),
         sim_ortak.rotation_of(drone.orientation),
         sim_ortak.position_of(places[sim_ortak.PERSON]),
+        person,
     )
     return seen["los"]
 
@@ -128,7 +135,9 @@ def test_clock_is_listened_to_only_while_the_world_runs(monkeypatch: pytest.Monk
     # no world: nothing listed; world open: Gazebo's own clock (and the script listens too)
     assert [line_35(sim.listed[at]) for at in probes] == ["", "", "duz_alan", "", "", "duz_alan", "duz_alan"]
     assert [clock in sim.listening[at] for at in probes] == [False, False, True, False, False, True, True]
-    assert sim.listening[0.5] == sorted([sim_ortak.pose_topic(sim_ortak.WORLD), sahte.world_topics()[2]])
+    assert sim.listening[0.5] == sorted(
+        [sim_ortak.pose_topic(sim_ortak.WORLD), sahte.world_topics()[2], sim_ortak.person_topic("boy")]
+    )
 
     # The age is measured with the clock: 10 ms late, and the clock steps every 4 ms -> 12 ms, or 16 ms when the
     # frame came 16 ms after the places it carries. Before the first look after the world opened (at most
@@ -173,3 +182,49 @@ def test_wrong_values_are_refused(
         yon_paylas.main()
     assert stop.value.code == 2
     assert message in capsys.readouterr().err
+
+
+def test_the_direction_goes_to_the_middle_of_a_person_of_the_height_the_plugin_tells(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """INSAN_BOYU=1.85: the plugin tells the height, and the direction goes to the middle of a person that tall (with
+    their soles on the ground), not where a script that took the default height would aim."""
+    tall = sim_ortak.person_of(1.85)
+
+    def tall_hip(t: float) -> tuple[float, float, float]:
+        return (AHEAD[0], 0.5 * t, tall.hip)
+
+    sim = SahteSim(monkeypatch, yon_paylas, sahte.scenario(2.0, tall_hip, person_height=1.85))
+    monkeypatch.setattr(sys, "argv", ["yon_paylas.py"])
+    yon_paylas.main()
+    (link,) = sim.links
+    messages = link.messages()
+    assert len(messages) > 20
+    for message in messages:
+        t = message.time_usec / 1e6
+        assert message.data[0:3] == pytest.approx(expected_los(t, tall_hip, tall), abs=1e-6)
+        wrong = expected_los(t, tall_hip, sim_ortak.DEFAULT_PERSON)  # soles 7.6 cm above the ground, middle 1 cm high
+        assert abs(message.data[2] - wrong[2]) > 3e-4
+    assert "İnsanın boyu 1.85 m (Gazebo'daki insan eklentisinin söylediği)." in capsys.readouterr().out
+
+
+def test_without_the_height_nothing_is_sent_until_the_default_is_taken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A plugin that does not tell the height (built before it could): nothing is sent for HEIGHT_WAIT seconds,
+    then the direction to the middle of a person of the default height, and the script says why."""
+
+    def standing(t: float) -> tuple[float, float, float]:
+        return AHEAD
+
+    sim = SahteSim(monkeypatch, yon_paylas, sahte.scenario(6.0, standing, person_height=None))
+    monkeypatch.setattr(sys, "argv", ["yon_paylas.py"])
+    yon_paylas.main()
+    (link,) = sim.links
+    messages = link.messages()
+    # PX4 is found at 1 s (FakeLink): the first frame after it asks for the height, and waits
+    assert 1.0 + sim_ortak.HEIGHT_WAIT - 0.05 <= messages[0].time_usec / 1e6 <= 1.0 + sim_ortak.HEIGHT_WAIT + 0.1
+    for message in messages:
+        expected = expected_los(message.time_usec / 1e6, standing, sim_ortak.DEFAULT_PERSON)
+        assert message.data[0:3] == pytest.approx(expected, abs=1e-6)
+    assert "UYARI: Gazebo insanın boyunu söylemedi" in capsys.readouterr().out

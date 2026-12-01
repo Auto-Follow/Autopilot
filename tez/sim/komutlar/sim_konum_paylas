@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# sim-konum [seçenekler]: insanın konumunu PX4'e telefon gibi paylaşır, Follow Target için (konum_paylas.py).
+# sim_konum_paylas [seçenekler]: insanın konumunu PX4'e telefon gibi paylaşır, Follow Target için (konum_paylas.py).
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
-# The script explains its options itself: sim-konum --help
+# The script explains its options itself: sim_konum_paylas --help
 exec python3 "$REPO/tez/sim/konum_paylas.py" "$@"

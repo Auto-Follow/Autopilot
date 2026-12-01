@@ -1,0 +1,266 @@
+"""Two made-up trials side by side (karsilastir.py): the table, the verdict, the files it writes, the PlotJuggler layout
+and the videos side by side (made with a real ffmpeg from two small test videos)."""
+
+import shutil
+import subprocess
+import xml.etree.ElementTree
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import deneme_klasoru as dk
+import karsilastir
+import ornek_deneme
+import ozet
+
+
+def run(tmp_path, monkeypatch, *names, video=False):
+    out = tmp_path / "karsilastirma"
+    options = ["--kok", str(tmp_path / "denemeler"), "--cikti", str(out), "--pdf-yok"]
+    monkeypatch.setattr("sys.argv", ["karsilastir", *names, *options, *([] if video else ["--video-yok"])])
+    return karsilastir.main(), out
+
+
+@pytest.fixture
+def two(tmp_path):
+    root = tmp_path / "denemeler"
+    slow = ornek_deneme.make(root, "yavas", minute=1, lost=(8.0, 9.0))
+    fast = ornek_deneme.make(root, "hizli", minute=2, lost=(8.0, 8.4), max_speed=5.0)
+    return slow, fast
+
+
+def test_two_trials_are_compared_by_their_names(two, tmp_path, monkeypatch, capsys):
+    code, out = run(tmp_path, monkeypatch, "yavas", "hizli")
+    printed = capsys.readouterr().out
+    assert code == 0
+    for name in ("karsilastirma.txt", "zaman.png", "bolumler.png", "rapor.html", "karsilastirma.csv"):
+        assert (out / name).is_file(), name
+    assert "Daha iyi: hizli." in printed
+    assert "FLW_TGT_MAX_VEL 2 → 5" in printed
+    table = (out / "karsilastirma.txt").read_text(encoding="utf-8")
+    assert "İnsanın en az yarısı görüntüde" in table and "+6,0 %" in table
+
+
+def test_without_names_the_two_newest_trials_are_compared(two, tmp_path, monkeypatch, capsys):
+    code, _ = run(tmp_path, monkeypatch)
+    assert code == 0
+    assert "Deneme karşılaştırması" not in capsys.readouterr().err
+
+
+def test_a_trial_that_is_not_there_is_said_in_turkish(two, tmp_path, monkeypatch, capsys):
+    code, _ = run(tmp_path, monkeypatch, "yavas", "yok")
+    assert code == 1
+    assert "Deneme bulunamadı: yok" in capsys.readouterr().out
+
+
+def test_only_the_settings_that_differ_are_listed(two):
+    summaries = [ozet.write_summary(folder) for folder in two]
+    differ = dict(karsilastir.differing_settings(summaries))
+    assert differ == {"FLW_TGT_MAX_VEL": ["2", "5"]}
+
+
+def test_a_trial_of_before_the_renaming_has_the_same_blocks_as_a_new_one(tmp_path):
+    """The card of a trial recorded before Adım 47 gives its blocks the old names: they are the same programs."""
+    root = tmp_path / "denemeler"
+    trials = [ornek_deneme.make(root, "eski", minute=1, old_names=True), ornek_deneme.make(root, "yeni", minute=2)]
+    summaries = [ozet.write_summary(folder) for folder in trials]
+    assert karsilastir.differing_settings(summaries) == []
+    for s in summaries:
+        assert karsilastir.block_name(s["kart"], "yon_kaynagi") == "sim_yon_paylas"
+        assert karsilastir.block_name(s["kart"], "konum_kaynagi") == "sim_konum_paylas"
+        assert "Yön kaynağı: sim_yon_paylas " in ozet.text_report(s)
+
+
+def test_a_row_no_trial_has_is_left_out_of_the_tables(two):
+    summaries = [ozet.write_summary(folder) for folder in two]
+    keys = [row[1] for row in karsilastir.shown_rows(summaries)]
+    assert "en_az_yarisi_goruntude_yuzde" in keys
+    assert "kayip_bekle_girisi" not in keys and "yakalama_yuzde" not in keys
+
+
+def test_the_plotjuggler_layout_loads_both_tables_with_their_names_as_prefixes(two, tmp_path, monkeypatch):
+    _, out = run(tmp_path, monkeypatch, "yavas", "hizli")
+    root = xml.etree.ElementTree.parse(out / "plotjuggler_karsilastir.xml").getroot()
+    files = root.findall("previouslyLoaded_Datafiles/fileInfo")
+    assert [f.get("prefix") for f in files] == ["yavas", "hizli"]
+    for f in files:
+        assert (out / f.get("filename")).resolve().is_file()
+        assert f.find("plugin/parameters").get("time_axis") == "t_rota"
+    curves = [c.get("name") for c in root.iter("curve")]
+    assert "yavas/uzaklik_m" in curves and "hizli/dron_hizi_m_s" in curves
+    assert root.find("use_relative_time_offset").get("enabled") == "0"
+
+
+# --- The videos side by side on the sim clock (Adım 53, rv's Y1) ------------------------------------------------------
+# A test video whose every frame shows its own number: BITS stripes in its lower half, white for a 1, black for a 0
+SMALL = (320, 180)
+BITS = 12
+
+
+def numbered_video(path, count):
+    """A video of `count` frames, 30 a second of video as kamera.mkv is (frame n at n / 30 s); frame n shows n."""
+    width, height = SMALL
+    frames = np.zeros((count, height, width, 3), dtype=np.uint8)
+    for n in range(count):
+        for bit in range(BITS):
+            if n >> bit & 1:
+                frames[n, 100:170, 16 + 24 * bit : 16 + 24 * bit + 24] = 255
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
+         "-framerate", "30", "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "10", "-g", "30", str(path)],
+        input=frames.tobytes(), check=True,
+    )  # fmt: skip
+
+
+def numbers_shown(video, halves):
+    """The number every frame of the side-by-side video shows in each half (each half 640 x 360)."""
+    raw = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", str(video), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    frames = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 360, 640 * halves)
+    scale = 360 / SMALL[1]
+    row = int(135 * scale)
+    columns = [int((16 + 24 * bit + 12) * scale) for bit in range(BITS)]
+    return np.array([
+        [sum(1 << bit for bit, x in enumerate(columns) if frame[row, 640 * h + x] > 128) for h in range(halves)]
+        for frame in frames
+    ])  # fmt: skip
+
+
+def frame_times(folder, t_sim, delay_ms=None):
+    """kamera_kareler.csv with these sim times (one frame each), and the card's stream delay."""
+    pd.DataFrame({"kare_no": range(len(t_sim)), "t_sim": np.round(t_sim, 3), "t_duvar": 0.0, "kopya": 0}).to_csv(
+        folder / dk.FRAMES, index=False
+    )
+    if delay_ms is not None:
+        card = dk.read_card(folder)
+        card["saat"] = {"yayin_gecikmesi_ms": delay_ms}
+        dk.write_card(folder, card)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg yok")
+def test_the_videos_side_by_side_show_the_same_moment_of_their_routes_whatever_the_rtf(tmp_path, monkeypatch):
+    """Frame n of kamera.mkv is at n / 30 s of the video, but its picture is of the sim time its row of
+    kamera_kareler.csv tells (minus the stream delay of the card): the side-by-side video shows, at every one of its
+    frames, the frame of each trial whose picture is the newest not later than the same moment of the route. One trial
+    has 30 frames a sim second (as 720p, delay 0), the other more (a video 30 frames a wall second at RTF 0.9, delay
+    60 ms) and three frames of the same sim time (the stale clock of the recorder, kept as it was written)."""
+    root = tmp_path / "denemeler"
+    one = ornek_deneme.make(root, "a", minute=1)
+    two = ornek_deneme.make(root, "b", minute=2)
+    count = 12 * 30
+    times = {
+        one: 4.0 + np.arange(count) / 30,
+        two: 4.5 + 0.9 * np.arange(count) / 30,
+    }
+    times[one][100:103] = times[one][100]  # three frames with one sim time
+    for folder, delay in ((one, None), (two, 60.0)):
+        numbered_video(folder / dk.VIDEO, count)
+        frame_times(folder, times[folder], delay)
+    code, out = run(tmp_path, monkeypatch, "a", "b", video=True)
+    assert code == 0
+    shown = numbers_shown(out / "yan_yana.mp4", 2)
+    route = 5.0  # the made-up trials' routes begin at sim time 5
+    pictures = [np.round(times[one], 3) - route, np.round(times[two], 3) - 0.060 - route]
+    begin = max(-karsilastir.BEFORE_ROUTE_S, pictures[0][0], pictures[1][0])  # the later video begins later
+    assert begin == pytest.approx(4.5 - 0.06 - route)
+    moments = begin + np.arange(len(shown)) / 30
+    for half, picture in enumerate(pictures):
+        expected = np.searchsorted(picture, moments + 1e-6, side="right") - 1
+        assert (shown[:, half] == expected).all(), f"yarı {half}: {np.flatnonzero(shown[:, half] != expected)[:5]}"
+        assert (picture[shown[:, half]] <= moments + 1e-6).all()  # never a picture of later than the moment
+        later = np.append(picture[1:], np.inf)[shown[:, half]]
+        assert (later > moments + 1e-6).all()  # ... and the newest one: the next frame's picture is later
+    # the two halves show the same moment, within one frame of each video (but where the three frames of one sim
+    # time are: their picture is held for three frames)
+    held = (moments >= pictures[0][100]) & (moments < pictures[0][103])
+    apart = np.abs(pictures[0][shown[:, 0]] - pictures[1][shown[:, 1]])
+    assert apart[~held].max() < 1 / 30 + 1e-6 and apart[held].max() < 3 / 30 + 1e-6
+    assert len(shown) == int((min(p[-1] for p in pictures) - begin) * 30 + 1e-6) + 1
+    # of three frames with one sim time the last is shown (its picture is the newest of that moment)
+    assert 102 in shown[:, 0] and 100 not in shown[:, 0] and 101 not in shown[:, 0]
+    assert (np.diff(shown, axis=0) >= 0).all()  # never back in time
+
+
+def test_the_label_of_the_side_by_side_video_is_the_route_clock_from_where_it_begins():
+    command = karsilastir.side_by_side_writer(["a", "b"], [640, 640], -4.56, dk.ROOT / "y.mp4")
+    graph = command[command.index("-vf") + 1]
+    assert graph.count("drawtext") == 2 and "x=10:" in graph and "x=650:" in graph
+    # a millisecond more: the frame of t_rota 2 s must not say 1 for a rounding of the start (seen on yan_yana_kare)
+    assert "floor(t-4.560+0.001)" in graph and "t_rota" in graph
+    assert command[command.index("-s") + 1] == "1280x360" and command[command.index("-framerate") + 1] == "30"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg yok")
+def test_two_videos_are_put_side_by_side_with_a_frame_of_them(tmp_path, monkeypatch):
+    root = tmp_path / "denemeler"
+    for minute, name in ((1, "a"), (2, "b")):
+        folder = ornek_deneme.make(root, name, minute=minute, vision=True)
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=12",
+             "-c:v", "libx264", "-preset", "ultrafast", str(folder / dk.VIDEO)],
+            check=True,
+        )  # fmt: skip
+    code, out = run(tmp_path, monkeypatch, "a", "b", video=True)
+    assert code == 0
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of",
+         "csv=p=0", str(out / "yan_yana.mp4")],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+    assert probe == "1280,360"
+    assert (out / "yan_yana_kare.png").is_file()
+
+
+def test_an_old_card_and_a_card_with_the_slots_side_by_side(two):
+    """A card of before Adım 51 next to one with the list of the slots: both are read; an option that differs is a
+    setting that differs, where it came from is not."""
+    slow, fast = two
+    card = dk.read_card(fast)
+    card["bloklar"]["yuvalar"] = {"konum_kaynagi": {"option": "sim_konum_paylas", "kaynak": "sim_durum"}}
+    card["saat"] = {"yayin_gecikmesi_ms": 60.0}
+    dk.write_card(fast, card)
+    summaries = [ozet.write_summary(folder) for folder in two]
+    differ = dict(karsilastir.differing_settings(summaries))
+    assert differ["bloklar.yuvalar.konum_kaynagi.option"] == ["–", "sim_konum_paylas"]
+    assert not any(key.endswith(".kaynak") for key in differ)
+
+
+def test_every_setting_that_differs_is_a_line_of_its_own_in_the_report(two, tmp_path, monkeypatch):
+    """Two long parameter names in the cell "Farklı ayarlar" ran into each other: one a line, and a long name may
+    break."""
+    slow, fast = two
+    card = dk.read_card(fast)
+    card["bloklar"]["takipci"]["px4_parametreleri"]["FLW_TGT_DST"] = 8.0
+    dk.write_card(fast, card)
+    code, out = run(tmp_path, monkeypatch, "yavas", "hizli")
+    assert code == 0
+    page = (out / "rapor.html").read_text(encoding="utf-8")
+    assert "<td class=s>FLW_TGT_DST 11.4<br>FLW_TGT_MAX_VEL 2</td>" in page
+    assert "<td class=s>FLW_TGT_DST 8<br>FLW_TGT_MAX_VEL 5</td>" in page
+    assert "overflow-wrap: anywhere" in page and "Rota boyunca (ground truth)" in page
+
+
+def test_two_pairs_of_trials_of_one_name_get_two_folders_and_no_old_picture(tmp_path, monkeypatch):
+    """rv's O4 (b5): sim_kayit names every trial "deneme" unless told; the output folder was <ad1>__<ad2>, so a second
+    pair wrote over the first, and rapor.html showed the frame of the videos of the first pair."""
+    root = tmp_path / "denemeler"
+    a, b, c, d = (ornek_deneme.make(root, "deneme", minute=m) for m in (1, 2, 3, 4))
+    monkeypatch.setattr(dk, "COMPARISONS", tmp_path / "karsilastirmalar")
+
+    def compare(*folders):
+        monkeypatch.setattr("sys.argv", ["karsilastir", *map(str, folders), "--kok", str(root), "--pdf-yok",
+                                         "--video-yok"])  # fmt: skip
+        assert karsilastir.main() == 0
+
+    compare(a, b)
+    (first,) = (tmp_path / "karsilastirmalar").iterdir()
+    assert first.name == f"{a.name}__{b.name}"
+    (first / "yan_yana_kare.png").write_bytes(b"a frame of the videos of a and b")
+    compare(c, d)
+    assert sorted(p.name for p in (tmp_path / "karsilastirmalar").iterdir()) == [first.name, f"{c.name}__{d.name}"]
+    compare(a, b)  # the same pair again, into its own folder: what it made before is made again or gone
+    assert not (first / "yan_yana_kare.png").exists()
+    assert "Yan yana video karesi" not in (first / "rapor.html").read_text(encoding="utf-8")

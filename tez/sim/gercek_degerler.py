@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Records the ground truth of the simulation while it runs: where the person and the drone really are, and what
 follows from that for the camera of the drone (the true direction to the person, the distance, where the person
-is in the picture and how much of them is visible). One line per pose message of Gazebo (50 per second).
+is in the picture and how much of them is visible). One line per pose message of Gazebo (50 per second). The height
+of the person is the one the plugin of the person tells (INSAN_BOYU); the record begins once it is known.
 
 The vision code and the follow controller are judged against this file: it is what they should have found.
 
@@ -23,6 +24,7 @@ import threading
 import time
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.transport13 import Node
@@ -31,6 +33,7 @@ from sim_ortak import (
     BODY,
     CAMERA,
     Camera,
+    HeightListener,
     Link,
     Vector,
     add_sim_arguments,
@@ -54,6 +57,7 @@ COLUMNS = {
     "t": ".3f",                                               # [s] time of the simulation
     "person_x": ".3f", "person_y": ".3f", "person_z": ".3f",  # the soles of the person
     "person_yaw": ".4f", "person_speed": ".3f",               # the way they face (0 = east, + = to the left); [m/s]
+    "person_height": ".3f",                                   # [m] their height, as the plugin of the person tells it
     "drone_x": ".3f", "drone_y": ".3f", "drone_z": ".3f",     # the body of the drone (base_link)
     "drone_roll": ".4f", "drone_pitch": ".4f",                # as Gazebo counts: yaw 0 = east, + = left;
     "drone_yaw": ".4f",                                       # pitch + = nose down
@@ -103,6 +107,7 @@ class Recorder:
         # route, section, progress, and the message itself (for the screen): told by the plugin of the person once a
         # second
         self.where = ("", "", "", "rota yok")
+        self.height = HeightListener()  # the height of the person: told by the plugin too, once a second
         self.file = open(arguments.cikti, "x", newline="")  # "x": a file that is already there is not overwritten
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
@@ -148,6 +153,9 @@ class Recorder:
                 self.links[pose.name] = link_of(pose)
         if len(poses) < 2 or len(self.links) < 2 or self.camera is None:
             return
+        person = self.height.person(time.monotonic())
+        if person is None:  # the height of the person is not known yet (it comes within a second)
+            return
         t = seconds(message.header.stamp)
         if self.restarted:
             return
@@ -156,13 +164,13 @@ class Recorder:
             # of two runs would not make sense; main() ends this one
             self.restarted = t < self.last[0]
             return
-        person, drone = poses[self.person_name], poses[self.drone_name]
+        hip, drone = poses[self.person_name], poses[self.drone_name]
         seen = seen_by_camera(
-            self.camera, self.links, position_of(drone), rotation_of(drone.orientation), position_of(person)
+            self.camera, self.links, position_of(drone), rotation_of(drone.orientation), position_of(hip), person
         )
         feet, drone_position, camera_position = seen["feet"], seen["drone_position"], seen["camera_position"]
         distance, los, visible = seen["range"], seen["los"], seen["visible"]
-        person_yaw = angles_of(rotation_of(person.orientation))[2]
+        person_yaw = angles_of(rotation_of(hip.orientation))[2]
         roll, pitch, yaw = angles_of(seen["body"])
         q = drone.orientation
         quaternion = multiply((q.w, q.x, q.y, q.z), self.links[BODY].quaternion)
@@ -188,6 +196,7 @@ class Recorder:
             "person_z": feet[2],
             "person_yaw": person_yaw,
             "person_speed": person_speed,
+            "person_height": person.height,
             "drone_x": drone_position[0],
             "drone_y": drone_position[1],
             "drone_z": drone_position[2],
@@ -249,7 +258,8 @@ class Recorder:
             print("Hiç satır yazılmadı: sim çalışıyor mu, dron ve insan adları doğru mu?")
             print(
                 f"  kamera bilgisi geldi mi: {'evet' if self.camera else 'hayır'}   "
-                f"gövde ve kamera bulundu mu: {'evet' if len(self.links) == 2 else 'hayır'}"
+                f"gövde ve kamera bulundu mu: {'evet' if len(self.links) == 2 else 'hayır'}   "
+                f"insanın boyu biliniyor mu: {'evet' if self.height.used else 'hayır'}"
             )
             return
         print(f"\n{self.lines} satır yazıldı, {s['last'] - s['first']:.1f} saniye.")
@@ -263,7 +273,7 @@ class Recorder:
 def main() -> int | None:
     """Records until Ctrl+C (or until the simulation starts again); 1 if the file is there already."""
     default = pathlib.Path.home() / "auto_follow_kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
-    parser = argparse.ArgumentParser(description="Simülasyondaki gerçek değerleri (insan, dron, kamera) kaydeder.")
+    parser = argparse.ArgumentParser(description="Simülasyonun ground truth'unu (insan, dron, kamera) kaydeder.")
     parser.add_argument("--cikti", default=str(default), help="yazılacak CSV dosyası")
     add_sim_arguments(parser)
     arguments = parser.parse_args()
@@ -279,6 +289,7 @@ def main() -> int | None:
     node.subscribe(Pose_V, pose_topic(arguments.dunya), recorder.on_poses)
     # always the actor insan of the world, whatever --insan says (that names the model carried along with it)
     node.subscribe(StringMsg, person_topic("bolum"), recorder.on_route_state)
+    node.subscribe(Double, person_topic("boy"), recorder.height.on_height)
     print(f"Kayıt: {arguments.cikti}\nDurdurmak için Ctrl+C.", flush=True)
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(True))

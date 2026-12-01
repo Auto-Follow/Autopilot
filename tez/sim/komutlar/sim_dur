@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sim-dur: açık simde insanı yerinde durdurur; yürüdüğü rotayı keser.
+# sim_dur: açık simde insanı yerinde durdurur; yürüdüğü rotayı keser.
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
@@ -9,15 +9,15 @@ REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
 TOPIC=/model/insan/cmd_vel
 
 if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
-    echo "Kullanım: sim-dur"
+    echo "Kullanım: sim_dur"
     echo "Açık simde insanı durdurur: yürüdüğü rotayı keser, insan adımını bitirip yerinde durur (Gazebo'nun"
-    echo "Teleop'undaki Stop gibi). Rota kaldığı yerden sürmez; yeniden yürütmek için: sim-rota <rota> [bölüm]"
+    echo "Teleop'undaki Stop gibi). Rota kaldığı yerden sürmez; yeniden yürütmek için: sim_rota <rota> [bölüm]"
     echo "Panel çalışmasa da kullanılır."
     exit 0
 fi
 if [ $# -gt 0 ]; then
-    echo "HATA: sim-dur bir şey almaz (verilen: $*)."
-    echo "Kullanım: sim-dur"
+    echo "HATA: sim_dur bir şey almaz (verilen: $*)."
+    echo "Kullanım: sim_dur"
     exit 1
 fi
 # gz topic -p sends into the void, and ends with 0, when no simulation runs: look for the plugin's topic first
@@ -25,8 +25,8 @@ if ! gz topic -l | grep -qxF "$TOPIC"; then
     echo "HATA: sim açık değil ($TOPIC topic'i yok). Önce başka bir terminalde simi açın:"
     echo "  cd $REPO"
     echo "  make px4_sitl gz_x500_kamera_35_duz_alan"
-    echo "Gazebo penceresinde insan görününce yeniden sim-dur."
+    echo "Gazebo penceresinde insan görününce yeniden sim_dur."
     exit 1
 fi
 gz topic -t "$TOPIC" -m gz.msgs.Twist -p "linear: {x: 0} angular: {z: 0}"
-echo "Gönderildi: insan durur, rota kesildi. Yeniden yürütmek için: sim-rota <rota> [bölüm]"
+echo "Gönderildi: insan durur, rota kesildi. Yeniden yürütmek için: sim_rota <rota> [bölüm]"

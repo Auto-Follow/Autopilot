@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# ozet [deneme]: bir denemenin özetini yazar ve gösterir; deneme verilmezse en yenisi (ozet.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+NAME=ozet
+# shellcheck source-path=SCRIPTDIR source=../analiz_python.sh
+. "$REPO/tez/sim/analiz_python.sh"
+# The script explains its options itself: ozet --help
+exec "$PYTHON" "$REPO/tez/sim/ozet.py" "$@"

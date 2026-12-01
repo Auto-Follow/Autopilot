@@ -1,0 +1,896 @@
+"""px4_kopru.py, the PX4 bridge (sim_px4_kopru; m06 spec requirement 14): kp's four conditions, the mapping of Kurt's
+auto_follow_status to the steps of his mode, the metrics, the messages to the interface, the request for Follow
+Target and the events. PX4 is played by FakePx4 (MAVLink frames packed by pymavlink, made-up ULog streams of
+sahte.FakeUlog); no simulation, no Kurt's module.
+
+Kurt's msg file is read only by the test of the mapping: msg/AutoFollowStatus.msg when it is in this tree, else the
+file TEZ_AUTO_FOLLOW_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
+"""
+
+import json
+import math
+import os
+import re
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+from pymavlink import mavutil  # MAVLink 2: conftest.py sets MAVLINK20 before any test imports pymavlink
+
+import deneme_klasoru as dk
+import px4_kopru
+from px4_kopru import Bridge, Live, StreamControl
+from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses, stamp
+
+REPO = Path(px4_kopru.__file__).resolve().parents[2]
+KURT_MSG = Path("msg/AutoFollowStatus.msg")
+KURT_ENV = "TEZ_AUTO_FOLLOW_MSG"
+SLOT_KEYS = ["surum", "program", "t_sim", "slot", "option", "name", "status", "reason", "hz", "ms", "input", "output",
+             "ayarlar", "metrikler", "gercek"]  # fmt: skip
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class FakePx4:
+    """PX4 on the bridge's link: its frames packed by pymavlink; what the bridge sends read back."""
+
+    def __init__(self, record: px4_kopru.Record | None = None) -> None:
+        self.mav = mavutil.mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+        self.clock = Clock()
+        self.got: list = []  # what the bridge sent to PX4, parsed
+        self.parser = mavutil.mavlink.MAVLink(None)
+        self.interface: list[dict] = []
+        self.said: list[str] = []
+        self.bridge = Bridge(
+            self.receive, self.ui, self.said.append, record, self.clock, cards=px4_kopru.card_parameters()
+        )
+        self.t = 30.0  # PX4's clock [s]
+
+    def receive(self, data: bytes) -> None:
+        self.got += self.parser.parse_buffer(data) or []
+
+    def ui(self, data: bytes) -> None:
+        assert len(data) <= px4_kopru.MESSAGE_LIMIT
+        self.interface.append(json.loads(data))
+
+    def send(self, *frames: bytes) -> None:
+        self.bridge.datagram(b"".join(frames))
+
+    def heartbeat(self, main: int = 4, sub: int = 3, armed: bool = False) -> bytes:
+        return self.mav.heartbeat_encode(2, 12, 128 if armed else 0, main << 16 | sub << 24, 3).pack(self.mav)
+
+    def attitude(self) -> bytes:
+        return self.mav.attitude_encode(int(self.t * 1000), 0.0, 0.1, 0.0, 0.0, 0.0, 0.0).pack(self.mav)
+
+    def ack(self, command: int, result: int) -> bytes:
+        return self.mav.command_ack_encode(command, result, 0, 0, px4_kopru.SYSTEM, px4_kopru.COMPONENT).pack(self.mav)
+
+    def chunks(self, ulog: FakeUlog, first_sequence: int = 0) -> list[bytes]:
+        return [chunk_frame(self.mav, *c) for c in ulog.chunks(first_sequence)]
+
+    def wait(self, seconds: float, step: float = 0.1) -> None:
+        """Time goes on: PX4 sends ATTITUDE (its clock) and a heartbeat now and then; the bridge ticks."""
+        for _ in range(round(seconds / step)):
+            self.t += step
+            self.clock.now += step
+            self.send(self.attitude(), self.heartbeat())
+            self.bridge.tick()
+
+    def commands(self) -> list[int]:
+        return [m.command for m in self.got if m.get_type() == "COMMAND_LONG"]
+
+    def acks(self) -> list[int]:
+        return [m.sequence for m in self.got if m.get_type() == "LOGGING_ACK"]
+
+    def last(self, slot: str) -> dict:
+        return [m for m in self.interface if m["slot"] == slot][-1]
+
+    def start_stream(self, ulog: FakeUlog) -> None:
+        """PX4 talks; the bridge asks: STOP is answered, START is answered, the stream comes."""
+        self.wait(0.2)
+        assert self.commands()[-1] == px4_kopru.LOGGING_STOP
+        self.send(self.ack(px4_kopru.LOGGING_STOP, 0))
+        assert self.commands()[-1] == px4_kopru.LOGGING_START
+        self.send(self.ack(px4_kopru.LOGGING_START, 0))
+        for frame in self.chunks(ulog):
+            self.send(frame)
+
+
+def flight(n: int = 50, t0_us: int = 29_000_000, nav_state: int = 23, **values: object) -> FakeUlog:
+    """A stream of n samples of auto_follow_status and PX4's topics at 50 Hz, AUTO FOLLOW following; it began 0.5 s
+    before its first sample (the hole its header leaves). PX4's clock (FakePx4.t) is ahead of the samples, as in
+    PX4: the logger writes what was published before."""
+    ulog = FakeUlog(start_us=t0_us - 500_000)
+    for topic in ("auto_follow_status", "vehicle_attitude", "vehicle_angular_velocity", "vehicle_local_position",
+                  "trajectory_setpoint", "vehicle_status"):  # fmt: skip
+        ulog.topic(topic)
+    ulog.header(AF_VEL_MAX=5.0, AF_K_FF=1.0, MPC_XY_VEL_MAX=12.0, SDLOG_MODE=0)
+    for i in range(n):
+        t = t0_us + 20_000 * i
+        ulog.data("vehicle_status", timestamp=t, nav_state=nav_state, arming_state=2)
+        ulog.data("vehicle_attitude", timestamp=t, q=[math.cos(0.05), math.sin(0.05), 0.0, 0.0])  # 5.73° roll
+        ulog.data("vehicle_angular_velocity", timestamp=t, xyz=[0.0, 0.0, 0.5])
+        ulog.data("vehicle_local_position", timestamp=t, vx=1.0, vy=0.0, vz=0.0)
+        ulog.data("trajectory_setpoint", timestamp=t, velocity=[1.5, 0.0, math.nan])
+        ulog.data("auto_follow_status", timestamp=t, mode_nav_state=23, mode_active=True, state=1,
+                  vel_cmd=[1.5, 0.0], range_est=11.0, accept_count=i, los_seq=100 + i, los_age=16.0,
+                  los_target=True, **values)  # fmt: skip
+    return ulog
+
+
+# --- StreamControl --------------------------------------------------------------------------------------------------
+
+
+def test_the_stream_is_asked_for_by_stop_its_accepted_then_start():
+    c = StreamControl()
+    assert c.tick(None, True) == []  # PX4's clock not known yet
+    assert c.tick(10.0, False) == []  # PX4 silent
+    assert c.tick(10.0, True) == ["stop"]
+    assert c.command_ack(px4_kopru.LOGGING_STOP, px4_kopru.IN_PROGRESS, 10.1) == []  # an old stream's last chunks
+    assert c.command_ack(px4_kopru.LOGGING_START, 0, 10.1) == []
+    assert c.command_ack(px4_kopru.LOGGING_STOP, 0, 10.3) == ["start"]
+    assert c.chunk(True, 10.4) is False  # the header
+    assert c.chunk(False, 12.0) is True and c.phase == StreamControl.STREAMING
+
+
+def test_an_unanswered_stop_is_followed_by_start_after_five_seconds():
+    c = StreamControl()
+    c.tick(10.0, True)
+    assert c.tick(14.9, True) == []
+    assert c.tick(15.1, True) == ["start"]
+
+
+def test_failed_tries_back_off_and_two_in_a_row_go_to_path_c():
+    c = StreamControl()
+    waits = []
+    for k in range(4):
+        t = c.next_try if k else 10.0
+        assert c.tick(t, True) == ["stop"]
+        c.command_ack(px4_kopru.LOGGING_STOP, 0, t)
+        assert c.command_ack(px4_kopru.LOGGING_START, 1, t) == []  # TEMPORARILY_REJECTED
+        waits.append(c.next_try - t)
+        assert c.fallback is (k >= 1)
+    assert waits == [10.0, 20.0, 40.0, 40.0]
+    olaylar = [e[1] for e in c.events]
+    assert olaylar.count("yol C: canlı akış yok") == 1
+    assert olaylar.count("ULog akışı istenemedi") == 4
+
+
+def test_no_data_ten_seconds_after_start_is_a_failed_try():
+    c = StreamControl()
+    c.tick(10.0, True)
+    c.command_ack(px4_kopru.LOGGING_STOP, 0, 10.0)
+    assert c.tick(19.9, True) == []
+    c.tick(20.1, True)
+    assert c.phase == StreamControl.BACKING_OFF and "10 s veri gelmedi" in c.reason
+
+
+def test_five_seconds_of_silence_ask_again_and_a_stream_that_runs_ends_path_c():
+    c = StreamControl()
+    c.fallback, c.fails = True, 2
+    c.tick(10.0, True)
+    c.command_ack(px4_kopru.LOGGING_STOP, 0, 10.0)
+    c.chunk(False, 11.7)
+    assert not c.fallback and c.fails == 0
+    assert c.tick(16.6, True) == []
+    assert c.tick(16.6, False) == []  # paused: PX4's clock stands, nothing is asked
+    assert c.tick(16.8, True) == ["stop"]
+    assert [e[1] for e in c.events] == ["yol B: canlı akış yeniden var", "ULog akışı kesildi"]
+
+
+def test_closing_stops_a_stream_that_runs():
+    c = StreamControl()
+    assert c.close(5.0) == []
+    c.tick(10.0, True)
+    c.command_ack(px4_kopru.LOGGING_STOP, 0, 10.0)
+    c.chunk(False, 11.7)
+    assert c.close(12.0) == ["stop"]
+    assert c.events[-1][1] == "ULog akışı durduruldu"
+
+
+# --- The bridge against a stand-in PX4 ------------------------------------------------------------------------------
+
+
+def test_the_bridge_acknowledges_the_header_decodes_the_stream_and_tells_the_boxes():
+    px4 = FakePx4()
+    assert px4.interface == [] and px4.commands() == []
+    px4.wait(0.2)
+    assert px4.last("takip_modu")["status"] == "no_data"
+    ulog = flight()
+    px4.start_stream(ulog)
+    header = [c for c in ulog.chunks() if c[0]]
+    assert px4.acks() == [c[1] for c in header]  # every acked chunk, at once, in order
+    assert any("ULog akışı başladı" in line for line in px4.said)
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert list(follow) == SLOT_KEYS and list(drone) == SLOT_KEYS
+    assert follow["status"] == "running" and follow["option"] == "auto_follow"
+    assert follow["program"] == "sim_px4_kopru" and follow["name"] == "px4_kopru.py"
+    out = follow["output"]
+    assert out["source"] == "ulog_akisi" and out["mode"] == "AUTO FOLLOW" and out["armed"] is True
+    assert out["auto_follow"]["state_name"] == "STATE_TAKIP"
+    assert out["auto_follow"]["guidance"]["vel_cmd"] == [1.5, 0.0]
+    assert out["auto_follow"]["other"] == {}
+    assert follow["input"] == {"los_seq": 149, "los_age": 16.0, "los_target": True}
+    assert follow["ayarlar"] == {"AF_VEL_MAX": 5.0, "AF_K_FF": 1.0}
+    assert len(out["series"]["t"]) == px4_kopru.SERIES_MAX
+    assert out["series"]["tilt_deg"][-1] == pytest.approx(5.7, abs=0.1)
+    assert drone["input"]["vel_sp"][:2] == [1.5, 0.0] and drone["input"]["vel_sp"][2] is None
+    assert drone["output"]["speed"] == 1.0 and drone["output"]["rate_dps"] == pytest.approx(28.6, abs=0.1)
+    assert drone["ayarlar"] == {"MPC_XY_VEL_MAX": 12.0}
+    assert follow["t_sim"] == pytest.approx(30.4, abs=0.01)  # PX4's clock: two waits of 0.2 s
+
+
+def test_the_start_of_the_stream_is_told_with_the_hole_it_leaves(tmp_path):
+    folder = tmp_path / "2026-11-28_05-00-00_deneme"
+    folder.mkdir()
+    (tmp_path / dk.ACTIVE).symlink_to(folder.name)
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight())
+    events = dk.read_events(folder / dk.EVENTS)
+    assert [(e.kaynak, e.olay) for e in events] == [("kopru", "ULog akışı başladı")]
+    assert events[0].t_sim == pytest.approx(28.5)
+    assert "delik 28.500–29.000 s (0.50 s)" in events[0].not_
+
+
+def test_no_event_goes_anywhere_without_a_recording(tmp_path):
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_start_waits_for_the_accepted_of_stop_and_the_old_streams_chunks_are_acknowledged():
+    """kp's F1: a START sent before STOP is ACCEPTED is lost and the logger waits 2.5 s per chunk."""
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(px4.ack(px4_kopru.LOGGING_STOP, px4_kopru.IN_PROGRESS))
+    old = [chunk_frame(px4.mav, True, 900 + i, 0, b"perf") for i in range(3)]
+    px4.send(*old)
+    assert px4.acks() == [900, 901, 902]
+    assert px4.commands() == [px4_kopru.LOGGING_STOP]
+    px4.wait(1.0)
+    assert px4.commands() == [px4_kopru.LOGGING_STOP]
+    px4.send(px4.ack(px4_kopru.LOGGING_STOP, 0))
+    assert px4.commands() == [px4_kopru.LOGGING_STOP, px4_kopru.LOGGING_START]
+
+
+def test_after_five_seconds_without_a_chunk_the_stream_is_asked_for_again():
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.wait(4.8)
+    assert px4.commands().count(px4_kopru.LOGGING_STOP) == 1
+    px4.wait(0.4)
+    assert px4.commands().count(px4_kopru.LOGGING_STOP) == 2
+    assert any("ULog akışı kesildi" in line for line in px4.said)
+
+
+def test_a_silent_px4_is_not_asked_again_and_its_boxes_say_so():
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    for _ in range(100):  # 10 s of real time, nothing from PX4 (paused simulation)
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert px4.commands().count(px4_kopru.LOGGING_STOP) == 1
+    assert px4.last("takip_modu")["status"] == "stopped"
+    assert "sim duraklatıldı" in px4.last("dron")["reason"]
+
+
+def test_two_rejected_starts_go_to_path_c_and_the_boxes_say_no_live_stream():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    for _ in range(2):
+        px4.send(px4.ack(px4_kopru.LOGGING_STOP, 0))
+        px4.send(px4.ack(px4_kopru.LOGGING_START, 2))  # DENIED
+        px4.wait(10.1)
+    assert px4.bridge.control.fallback
+    follow = px4.last("takip_modu")
+    assert follow["status"] == "warning" and follow["reason"].startswith("canlı akış yok: px4-listener")
+    px4.bridge.live.sample("auto_follow_status", {"timestamp": 50_000_000, "state": 2, "mode_active": True},
+                           "px4_listener", px4.clock.now)  # fmt: skip
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    out = px4.last("takip_modu")["output"]
+    assert out["source"] == "px4_listener" and out["auto_follow"]["state_name"] == "STATE_KAYIP_BEKLE"
+
+
+def test_a_px4_without_kurts_module_is_a_warning_of_its_box():
+    px4 = FakePx4()
+    ulog = FakeUlog().topic("vehicle_attitude").header()
+    ulog.data("vehicle_attitude", timestamp=29_000_000, q=[1.0, 0.0, 0.0, 0.0])
+    px4.start_stream(ulog)
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["status"] == "warning"
+    assert "auto_follow_status yok" in px4.last("takip_modu")["reason"]
+    assert px4.last("dron")["status"] == "running"
+
+
+def test_px4_started_again_is_asked_from_the_beginning():
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.t = 2.0
+    px4.wait(0.2)
+    assert px4.commands()[-1] == px4_kopru.LOGGING_STOP
+    assert any("PX4 yeniden başladı" in line for line in px4.said)
+
+
+def restart_px4(px4: FakePx4, ulog: FakeUlog) -> None:
+    """PX4 starts again (its clock from 2 s, r2's c2): the bridge sees it in ATTITUDE, asks from the beginning
+    (STOP, its ACCEPTED, START) and the new stream comes."""
+    px4.t = 2.0
+    px4.wait(0.2)
+    assert px4.commands()[-1] == px4_kopru.LOGGING_STOP
+    px4.send(px4.ack(px4_kopru.LOGGING_STOP, 0))
+    assert px4.commands()[-1] == px4_kopru.LOGGING_START
+    px4.send(px4.ack(px4_kopru.LOGGING_START, 0))
+    for frame in px4.chunks(ulog):
+        px4.send(frame)
+    px4.wait(0.5)
+
+
+def test_px4_started_again_without_kurts_module_shows_nothing_of_the_old_px4():
+    """r2's Y1 (c2): PX4 #1 flew AUTO FOLLOW with Kurt's module, armed, asked 1.5 m/s; PX4 #2 (a build without his
+    module) is on the ground in Hold, disarmed, and its stream has only vehicle_attitude. Nothing of PX4 #1 may look
+    like PX4 #2's: no Kurt's values, no speed asked, the mode of its HEARTBEAT, no parameters."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["output"]["mode"] == "AUTO FOLLOW" and px4.last("dron")["output"]["speed_sp"] == 1.5
+    px4.t = 2.0
+    px4.wait(0.2)  # the restart is seen; nothing of the new stream yet
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert follow["status"] == "no_data" and drone["status"] == "no_data"
+    assert follow["output"]["auto_follow"] is None and follow["input"] is None and follow["ayarlar"] == {}
+    assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None
+    assert (follow["output"]["mode"], follow["output"]["armed"]) == ("Hold", False)  # its HEARTBEAT
+    assert follow["metrikler"]["lost_count"] == 0 and drone["metrikler"]["vel_err_median"] is None
+    ulog = FakeUlog(start_us=2_100_000).topic("vehicle_attitude").header()
+    ulog.data("vehicle_attitude", timestamp=2_200_000, q=[1.0, 0.0, 0.0, 0.0])
+    restart_px4(px4, ulog)
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert follow["status"] == "warning" and "auto_follow_status yok" in follow["reason"]
+    assert follow["option"] == "hold" and follow["output"]["auto_follow"] is None
+    assert (drone["status"], drone["output"]["speed_sp"], drone["output"]["armed"]) == ("running", None, False)
+    assert px4.commands().count(px4_kopru.LOGGING_START) == 2  # kp's order again: STOP, its ACCEPTED, START
+
+
+def test_the_new_px4s_first_heartbeat_does_not_make_the_old_values_live():
+    """Seen in rf's trial (29.11): PX4 #2's first message was a HEARTBEAT, 0.2 s before its first ATTITUDE (the clock by
+    which the bridge sees the restart); for that message the boxes were warning / running with PX4 #1's values. PX4 is
+    alive only once its clock comes again."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    for _ in range(50):  # 5 s of real time: PX4 #1 is gone
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert px4.last("dron")["status"] == "stopped"
+    px4.send(px4.heartbeat())  # PX4 #2 talks: its heartbeat first
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    for slot in ("takip_modu", "dron"):
+        assert px4.last(slot)["status"] == "no_data" and "saati (ATTITUDE) bekleniyor" in px4.last(slot)["reason"]
+    px4.t = 2.0
+    px4.wait(0.1)  # its ATTITUDE: the restart is seen, nothing of PX4 #1 is kept
+    assert px4.last("dron")["status"] == "no_data" and px4.last("dron")["output"]["speed_sp"] is None
+
+
+def test_a_px4_without_its_clock_has_no_values_in_its_boxes_until_the_clock_tells_whose_they_are():
+    """rf's second trial (30.11): PX4 #2's HEARTBEAT came 3.8 s before its first ATTITUDE; the boxes were no_data, but
+    their output had PX4 #1's values (armed, the speed asked), which the interface shows greyed. Until PX4's clock
+    comes the bridge does not know whose they are: no values. A paused simulation (stopped) keeps its last values;
+    the same PX4 going on (its clock goes on) has them again."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    for _ in range(50):  # 5 s of real time: no message
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert px4.last("dron")["status"] == "stopped" and px4.last("dron")["output"]["speed_sp"] == 1.5
+    px4.send(px4.heartbeat())  # a HEARTBEAT (Hold, disarmed), no ATTITUDE yet
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert follow["status"] == drone["status"] == "no_data"
+    for slot in (follow, drone):
+        assert slot["output"]["mode"] is None and slot["output"]["armed"] is None, slot["output"]
+    assert drone["output"]["speed_sp"] is None and drone["input"]["vel_sp"] is None
+    assert follow["output"]["auto_follow"] is None and follow["input"] is None and follow["option"] == "yok"
+    px4.wait(0.1)  # the same PX4's ATTITUDE: its clock went on, its values are its own again
+    assert px4.last("dron")["output"]["armed"] is True and px4.last("dron")["output"]["speed_sp"] == 1.5
+
+
+def test_px4_started_again_of_the_same_build_has_no_speed_asked_before_it_asks_one():
+    """r2's Y1 (c2b): the new PX4 has Kurt's module, is in Hold, disarmed, and publishes no trajectory_setpoint yet."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    ulog = FakeUlog(start_us=2_100_000)
+    for topic in ("auto_follow_status", "vehicle_status", "vehicle_local_position"):
+        ulog.topic(topic)
+    ulog.header()
+    for i in range(20):
+        t = 2_200_000 + 20_000 * i
+        ulog.data("vehicle_status", timestamp=t, nav_state=4, arming_state=1)
+        ulog.data("vehicle_local_position", timestamp=t, vx=0.0, vy=0.0, vz=0.0)
+        ulog.data("auto_follow_status", timestamp=t, mode_nav_state=23, mode_active=False, state=0)
+    restart_px4(px4, ulog)
+    follow, drone = px4.last("takip_modu"), px4.last("dron")
+    assert (follow["status"], follow["option"], follow["output"]["armed"]) == ("running", "hold", False)
+    assert follow["output"]["auto_follow"]["state_name"] == "STATE_PASIF"
+    assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None and drone["output"]["speed"] == 0.0
+
+
+def test_kurts_values_that_stopped_coming_are_not_shown_as_running():
+    """The stream goes quiet (a logger starting again: ~5-7 s until the stream is asked again): after a second the
+    box Takip modu says so, and shows none of the old values as if they were now."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["status"] == "running"
+    px4.wait(1.5)  # no chunk: its last sample (29.98 s) is 1.7 s old, the stream is not asked again before 5 s
+    follow = px4.last("takip_modu")
+    assert follow["status"] == "warning" and "auto_follow_status 1.7 sim-sn" in follow["reason"]
+    assert follow["output"]["auto_follow"] is None and follow["input"] is None
+
+
+def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
+    """The stream's samples can be newer than the last ATTITUDE (10 a second): a speed asked 0.05 s after PX4's
+    clock is shown; one from a clock that went back (an old PX4) is not."""
+    live = Live({})
+    live.sample("trajectory_setpoint", {"timestamp": 30_050_000, "velocity": [1.0, 0.0, 0.0]}, "u", 0)
+    assert live.drone_entry(30.0, 0.0, "running", None)["input"]["vel_sp"] == [1.0, 0.0, 0.0]
+    assert live.drone_entry(2.0, 0.0, "running", None)["input"]["vel_sp"] is None
+
+
+def test_a_mode_of_the_stream_older_than_the_heartbeats_keeps_the_window():
+    """r2's D3 (c6b): 2 s without vehicle_status in the stream (a logger starting again), the HEARTBEAT's mode is
+    added at the bridge's clock; the stream's next vehicle_status is a little older. The window of the modes (by which
+    in_view_share counts the frames) is kept, in time order; it was forgotten."""
+    px4 = FakePx4()
+    px4.start_stream(flight(n=50))  # samples 29.00-29.98 s, PX4's clock 30.2 s
+    px4.wait(0.2)
+    live = px4.bridge.live
+    px4.wait(2.0)  # the HEARTBEAT's mode (Hold) at the bridge's clock, once the stream's mode is a second old
+    count, last = len(live.modes.items), live.modes.items[-1][0]
+    assert count > 50
+    live.sample("vehicle_status", {"timestamp": int((last - 0.2) * 1e6), "nav_state": 23, "arming_state": 2},
+                "ulog_akisi", px4.clock.now)  # fmt: skip
+    times = [t for t, _ in live.modes.items]
+    assert len(times) == count + 1 and times == sorted(times)
+    px4.t = 2.0  # PX4 started again: now the windows are forgotten
+    px4.wait(0.1)
+    assert [nav for _, nav in live.modes.items] == [4]  # only the new PX4's HEARTBEAT
+
+
+ESTIMATOR = [("uint64_t", "timestamp"), ("bool", "valid"), ("bool", "stale"), ("float[3]", "pos_est")]
+
+
+def test_follow_targets_values_are_shown_while_they_come_and_null_after_the_mode():
+    """r2's O1 (c6): Follow Target's estimator starts and stops with its mode (FlightTaskAutoFollowTarget.cpp:57, 63);
+    its last sample says valid. 1 s of Follow Target, then Hold: two seconds later output.follow_target is null, not
+    an estimator that looks alive."""
+    px4 = FakePx4()
+    ulog = FakeUlog(start_us=28_500_000).topic("vehicle_status").topic("follow_target_estimator", ESTIMATOR).header()
+    for i in range(50):  # 29.00-29.98 s: Follow Target
+        t = 29_000_000 + 20_000 * i
+        ulog.data("vehicle_status", timestamp=t, nav_state=19, arming_state=2)
+        ulog.data("follow_target_estimator", timestamp=t, valid=True, stale=False, pos_est=[10.0, 2.0, 0.0])
+    px4.start_stream(ulog)
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    follow = px4.last("takip_modu")
+    assert follow["option"] == "follow_target"
+    assert follow["output"]["follow_target"]["estimator"]["valid"] is True
+    assert follow["output"]["follow_target"]["estimator"]["pos_est"] == [10.0, 2.0, 0.0]
+    px4.wait(2.0)  # the mode ended (the HEARTBEAT says Hold), the estimator was stopped: no new sample
+    follow = px4.last("takip_modu")
+    assert follow["option"] == "hold" and follow["output"]["follow_target"] is None
+
+
+def test_each_of_follow_targets_topics_is_shown_only_while_it_is_fresh():
+    live = Live({})
+    live.sample("follow_target", {"timestamp": 29_000_000, "lat": 1}, "u", 0)
+    live.sample("follow_target_status", {"timestamp": 30_000_000, "follow_angle": 0.5}, "u", 0)
+    assert set(live.follow_entry(30.2, 0.0, "running", None)["output"]["follow_target"]) == {"status"}
+    assert live.follow_entry(31.5, 0.0, "running", None)["output"]["follow_target"] is None
+
+
+def test_closing_sends_stop_and_the_last_messages_are_off():
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.bridge.close()
+    assert px4.commands()[-1] == px4_kopru.LOGGING_STOP
+    assert px4.last("takip_modu")["status"] == "off" and px4.last("dron")["status"] == "off"
+    px4.wait(10.0)  # nothing more is asked once it closes
+    assert px4.commands().count(px4_kopru.LOGGING_STOP) == 2
+
+
+# --- Requests -------------------------------------------------------------------------------------------------------
+
+
+def request(px4: FakePx4, data: bytes) -> list[dict]:
+    answers: list[dict] = []
+    px4.bridge.request(data, lambda answer: answers.append(json.loads(answer)))
+    return answers
+
+
+def test_follow_target_is_asked_of_px4_as_do_set_mode_1_4_8_and_answered():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    answers = request(px4, b'{"request": "mode", "mode": "follow_target"}')
+    long = [m for m in px4.got if m.get_type() == "COMMAND_LONG" and m.command == px4_kopru.DO_SET_MODE][0]
+    assert (long.param1, long.param2, long.param3, long.target_system) == (1, 4, 8, 1)
+    assert answers == []
+    px4.send(px4.ack(px4_kopru.DO_SET_MODE, 0))
+    assert answers[0]["result"] == "accepted" and answers[0]["mode"] == "follow_target"
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["output"]["last_request"]["result"] == "accepted"
+
+
+def test_a_request_px4_does_not_answer_is_told_after_three_seconds():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    answers = request(px4, b'{"request": "mode", "mode": "follow_target"}')
+    px4.wait(3.2)
+    assert [a["result"] for a in answers] == ["no_answer"]
+
+
+@pytest.mark.parametrize(
+    "data", [b'{"request": "mode", "mode": "auto_follow"}', b"follow_target", b'["mode"]', b"\xff"]
+)
+def test_only_follow_target_is_taken(data):
+    px4 = FakePx4()
+    px4.wait(0.2)
+    answers = request(px4, data)
+    assert [a["result"] for a in answers] == ["unsupported"]
+    assert not any(m.get_type() == "COMMAND_LONG" and m.command == px4_kopru.DO_SET_MODE for m in px4.got)
+
+
+def test_without_px4_a_request_has_no_link():
+    px4 = FakePx4()
+    answers = request(px4, b'{"request": "mode", "mode": "follow_target"}')
+    assert [a["result"] for a in answers] == ["no_link"]
+
+
+# --- The mapping and the metrics ------------------------------------------------------------------------------------
+
+
+def kurt_msg() -> Path:
+    here = REPO / KURT_MSG
+    if here.is_file():
+        return here
+    told = os.environ.get(KURT_ENV)
+    if told and Path(told).is_file():
+        return Path(told)
+    pytest.skip(f"Kurt'un {KURT_MSG}'si bu ağaçta yok ve {KURT_ENV} bir dosya göstermiyor")
+
+
+def test_the_steps_hold_every_field_of_kurts_message_once():
+    text = kurt_msg().read_text(encoding="utf-8")
+    fields = re.findall(r"^\w+(?:\[\d+\])? (\w+)\s*(?:#|$)", text, re.MULTILINE)
+    constants = re.findall(r"^uint8 ((?:STATE|CHECK)_\w+) = (\d+)", text, re.MULTILINE)
+    placed = [name for names in px4_kopru.STEPS.values() for name in names]
+    assert sorted(placed) == sorted(set(fields) - {"timestamp"})
+    assert len(placed) == len(set(placed))
+    assert [n for n, v in sorted(constants, key=lambda c: int(c[1])) if n.startswith("STATE")] == list(
+        px4_kopru.STATE_NAMES
+    )
+    assert [n for n, v in sorted(constants, key=lambda c: int(c[1])) if n.startswith("CHECK")] == list(
+        px4_kopru.CHECK_NAMES
+    )
+
+
+def test_the_stand_in_of_kurts_topic_has_the_fields_of_the_steps():
+    names = {name for _, name in AUTO_FOLLOW_FIELDS if not name.startswith("_")} - {"timestamp"}
+    assert names == {name for names in px4_kopru.STEPS.values() for name in names}
+
+
+def test_a_field_kurt_adds_is_shown_under_other():
+    steps = px4_kopru.steps_of({"timestamp": 1, "state": 9, "check_result": 5, "new_field": 2.5, "accept_count": 3})
+    assert steps["other"] == {"new_field": 2.5}
+    assert steps["state_name"] is None and steps["check_name"] == "CHECK_AGE"
+    assert steps["check"] == {"check_result": 5, "accept_count": 3}
+
+
+def af(t: float, state: int, holds: int = 0, range_est: float = 11.0, active: bool = True) -> dict:
+    return {"timestamp": round(t * 1e6), "state": state, "mode_active": active, "hold_request_count": holds,
+            "range_est": range_est, "vel_cmd": [1.0, 0.0], "mode_nav_state": 23}  # fmt: skip
+
+
+def test_the_metrics_count_as_g1_and_the_catalogue_name_them():
+    live = Live(px4_kopru.card_parameters())
+    states = [1] * 10 + [2] * 5 + [1] * 10 + [2] * 3 + [3] * 2  # two losses (0.1 s and 0.06 s), then Hold asked
+    for i, state in enumerate(states):
+        t = 100.0 + 0.02 * i
+        live.sample("auto_follow_status", af(t, state, holds=1 if state == 3 else 0, range_est=12.0), "ulog_akisi", 0)
+        live.sample("vehicle_status", {"timestamp": round(t * 1e6), "nav_state": 23, "arming_state": 2}, "u", 0)
+        live.sample("vehicle_attitude", {"timestamp": round(t * 1e6), "q": [math.cos(0.1), 0.0, math.sin(0.1), 0.0]},
+                    "u", 0)  # fmt: skip
+        live.sample("vehicle_angular_velocity", {"timestamp": round(t * 1e6), "xyz": [0.0, 1.0, 0.0]}, "u", 0)
+        live.truth_in_view(t, 1.0 if i % 4 else 0.2, 0.0)  # 3 of every 4 frames at least half in view
+        live.truth_distance(t, 11.5)
+        live.sample("trajectory_setpoint", {"timestamp": round(t * 1e6), "velocity": [2.0, 0.0, 0.0]}, "u", 0)
+        live.sample("vehicle_local_position", {"timestamp": round(t * 1e6), "vx": 1.0, "vy": 0.0, "vz": 0.0}, "u", 0)
+    live.count_metrics(0.5)
+    m = live.metrics["takip_modu"]
+    assert m["lost_count"] == 2
+    assert m["lost_max_s"] == pytest.approx(0.1)
+    assert m["hold_count"] == 1
+    assert m["range_err_m"] == pytest.approx(0.5)
+    assert m["tilt_max_deg"] == pytest.approx(11.5, abs=0.05)  # 2 × 0.1 rad pitch
+    assert m["rate_max_dps"] == 57
+    assert m["in_view_share"] == 73.3  # 8 of the 30 frames (every 4th) below half
+    assert live.metrics["dron"] == {"vel_err_median": 1.0, "tilt_max_deg": pytest.approx(11.5, abs=0.05)}
+    assert live.truth_counted
+    for slot in ("takip_modu", "dron"):
+        card = yaml.safe_load((px4_kopru.CATALOGUE / f"{slot}.yaml").read_text(encoding="utf-8"))
+        assert set(live.metrics[slot]) == set(card["metrikler"])
+
+
+def test_without_the_ground_truth_its_metrics_are_empty():
+    live = Live({})
+    for i in range(10):
+        live.sample("auto_follow_status", af(100.0 + 0.02 * i, 1), "ulog_akisi", 0)
+    live.count_metrics(0.5)
+    assert live.metrics["takip_modu"]["in_view_share"] is None
+    assert live.metrics["takip_modu"]["range_err_m"] is None
+    assert not live.truth_counted
+
+
+def test_the_share_in_view_counts_only_while_a_follow_mode_is_on():
+    live = Live({})
+    for i in range(20):
+        t = 100.0 + 0.1 * i
+        live.sample("vehicle_status", {"timestamp": round(t * 1e6), "nav_state": 2 if i < 10 else 19,
+                                       "arming_state": 2}, "u", 0)  # fmt: skip
+        live.truth_in_view(t + 0.01, 0.0 if i < 10 else 1.0, 0.0)
+    live.count_metrics(0.5)
+    assert live.metrics["takip_modu"]["in_view_share"] == 100.0
+
+
+def test_a_frame_with_the_person_partly_behind_the_camera_counts_as_not_in_view():
+    """r2's D4: sim_kutu_paylas sends an empty box when a part of the person is behind the camera (kutu_paylas.box_of);
+    those frames were left out of in_view_share, which ozet counts from gercek_degerler.csv's visible (in 41 real runs
+    all 4185 such rows had visible < 0.5). They count as not in view."""
+    from gz.msgs10.float_v_pb2 import Float_V
+
+    live = Live({})
+    truth = px4_kopru.Truth(live, "x500_kamera_35_0", "insan_izle")
+    for i in range(20):
+        t = 100.0 + 0.1 * i
+        live.sample("vehicle_status", {"timestamp": round(t * 1e6), "nav_state": 23, "arming_state": 2}, "u", 0)
+        box = Float_V()
+        stamp(box.header.stamp, t + 0.01)
+        box.data.extend([] if i % 2 else [10.0, 20.0, 30.0, 40.0, 1.0, 1.0, 0.0, 0.0])
+        truth.on_box(box)
+    live.count_metrics(time.monotonic())
+    assert live.metrics["takip_modu"]["in_view_share"] == 50.0
+
+
+def test_the_horizontal_distance_of_the_ground_truth_is_drone_body_to_person():
+    live = Live({})
+    truth = px4_kopru.Truth(live, "x500_kamera_35_0", "insan_izle")
+    truth.on_poses(poses(12.0, hip=(13.0, 4.0, 1.0), drone=(1.0, -1.0, 9.0)))
+    assert live.distance.items[0] == (12.0, pytest.approx(13.0))
+
+
+def test_the_option_follows_the_mode():
+    live = Live({})
+    assert live.option() == "yok"
+    for nav_state, option in ((23, "auto_follow"), (19, "follow_target"), (4, "hold"), (2, "yok")):
+        live.nav_state = nav_state
+        assert live.option() == option
+    live.sample("auto_follow_status", af(1.0, 0) | {"mode_nav_state": 24}, "ulog_akisi", 0)
+    live.nav_state = 24
+    assert live.option() == "auto_follow"
+
+
+def test_the_heartbeat_tells_the_mode_only_while_the_stream_tells_none():
+    live = Live({})
+    live.heartbeat(19, True, 10.0)
+    assert (live.nav_state, live.armed) == (19, True)
+    live.sample("vehicle_status", {"timestamp": 10_500_000, "nav_state": 23, "arming_state": 2}, "u", 0)
+    live.heartbeat(4, True, 10.9)
+    assert live.nav_state == 23
+    live.heartbeat(4, True, 11.6)
+    assert live.nav_state == 4
+
+
+def test_the_custom_modes_of_px4_become_nav_states():
+    assert px4_kopru.HEARTBEAT_MODES[(4, 8)] == 19
+    assert px4_kopru.HEARTBEAT_MODES[(4, 11)] == 23
+    assert px4_kopru.HEARTBEAT_MODES[(4, 3)] == 4
+
+
+def test_the_listener_text_of_one_message_is_read():
+    text = """
+TOPIC: auto_follow_status
+ auto_follow_status
+    timestamp: 73940000 (0.016000 seconds ago)
+    los_timestamp: 73936000 (0.020000 seconds ago)
+    los_frd: [0.83500, -0.00800, 0.54600]
+    mode_active: True
+    state: 1
+    latency: 28.00000
+    range_est: nan
+"""
+    values = px4_kopru.parse_listener(text)
+    assert values["timestamp"] == 73940000 and values["los_timestamp"] == 73936000
+    assert values["los_frd"] == [0.835, -0.008, 0.546]
+    assert values["mode_active"] is True and values["state"] == 1 and values["latency"] == 28.0
+    assert math.isnan(values["range_est"])
+    assert px4_kopru.parse_listener("never published\n") is None
+
+
+def test_the_cards_give_the_parameters_of_each_option():
+    cards = px4_kopru.card_parameters()
+    assert "AF_VEL_MAX" in cards["takip_modu"]["auto_follow"]
+    assert "FLW_TGT_DST" in cards["takip_modu"]["follow_target"]
+    assert cards["takip_modu"]["hold"] == []
+    assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"]
+
+
+def test_the_message_of_a_full_box_stays_under_its_limit():
+    """The worst case: every field of Kurt's topic, Follow Target's three topics, a full series."""
+    live = Live(px4_kopru.card_parameters())
+    values = {name: (12345.678901 if "[" not in kind else [12345.678901] * int(kind[kind.index("[") + 1 : -1]))
+              for kind, name in AUTO_FOLLOW_FIELDS if not name.startswith("_")}  # fmt: skip
+    for i in range(px4_kopru.SERIES_MAX + 5):
+        live.sample("auto_follow_status", values | {"timestamp": 1_000_000 + 20_000 * i}, "ulog_akisi", 0)
+    for topic in px4_kopru.FOLLOW_TARGET_TOPICS:
+        live.sample(topic, {"timestamp": 1_000_000, **{f"field_{k}": [123.456789] * 3 for k in range(8)}}, "u", 0)
+    live.parameters = {f"AF_{k}": 1.2345 for k in range(20)} | {"AF_VEL_MAX": 5.0}
+    live.count_metrics(0.0)
+    text = px4_kopru.status_text(live.follow_entry(1.0, 0.0, "running", None), px4_kopru.MESSAGE_LIMIT)
+    assert len(text.encode()) <= px4_kopru.MESSAGE_LIMIT
+
+
+def test_a_stream_px4_begins_again_by_itself_is_followed_and_told(tmp_path):
+    """sim_kayit starts the logger again; the new logger handles the bridge's last LOGGING_START again and sends a
+    new header without being asked (seen 28.11): the bridge reads the new header, asks nothing, tells the hole."""
+    folder = tmp_path / "2026-11-28_05-00-00_deneme"
+    folder.mkdir()
+    (tmp_path / dk.ACTIVE).symlink_to(folder.name)
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight())
+    again = flight(n=10, t0_us=31_000_000)
+    for frame in px4.chunks(again, first_sequence=0):
+        px4.send(frame)
+    assert px4.commands() == [px4_kopru.LOGGING_STOP, px4_kopru.LOGGING_START]
+    events = [e for e in dk.read_events(folder / dk.EVENTS) if e.olay == dk.BRIDGE_STARTED]
+    assert [round(e.t_sim, 1) for e in events] == [28.5, 30.5]
+    assert "kendisi yeniden başlattı" in events[1].not_
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("takip_modu")["input"]["los_seq"] == 109  # the samples of the new stream
+
+
+def test_after_the_logger_starts_again_the_drone_box_has_the_speed_of_the_new_stream():
+    """ar2's finding in the trial of 28.11 (52d's bridge): after sim_kayit started the logger again, the speed asked
+    of the drone stayed at Hold's last 0 all through AUTO FOLLOW. The new logger numbers its topics anew; the bridge
+    must take the new numbers (52f), and trajectory_setpoint's velocity is Kurt's vel_cmd (z NaN: altitude held)."""
+    px4 = FakePx4()
+    px4.start_stream(flight(n=10))
+    again = FakeUlog(start_us=30_500_000)
+    for topic in ("trajectory_setpoint", "vehicle_status", "vehicle_local_position", "auto_follow_status"):
+        again.topic(topic)  # another order: other msg_ids than the first stream's
+    again.header()
+    for i in range(10):
+        t = 31_000_000 + 20_000 * i
+        again.data("vehicle_status", timestamp=t, nav_state=23, arming_state=2)
+        again.data("vehicle_local_position", timestamp=t, vx=0.0, vy=3.9, vz=0.0)
+        again.data("trajectory_setpoint", timestamp=t, velocity=[0.0, 4.0, math.nan])
+        again.data("auto_follow_status", timestamp=t, mode_nav_state=23, mode_active=True, state=1,
+                   vel_cmd=[0.0, 4.0], los_seq=500 + i)  # fmt: skip
+    px4.t = 31.4
+    for frame in px4.chunks(again, first_sequence=0):
+        px4.send(frame)
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    drone = px4.last("dron")
+    assert drone["input"]["vel_sp"] == [0.0, 4.0, None]
+    assert drone["output"]["speed_sp"] == 4.0 and drone["output"]["speed"] == 3.9
+    assert px4.last("takip_modu")["output"]["auto_follow"]["guidance"]["vel_cmd"] == [0.0, 4.0]
+
+
+def test_a_speed_asked_more_than_a_second_ago_is_not_shown():
+    """A trajectory_setpoint that no longer comes (no mode publishes one, or the bridge lost its number) is not shown
+    as if it were still asked: the box says nothing (null) rather than an old value."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    assert px4.last("dron")["output"]["speed_sp"] == 1.5  # its last sample (29.98 s) is 0.22 s old
+    px4.wait(1.0)  # no new chunk: 1.22 s old
+    drone = px4.last("dron")
+    assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None
+
+
+def test_ten_poses_a_second_are_enough_for_the_range_error():
+    """Gazebo's pose/info (every link of the world) is taken ten times a second (POSES_PER_S; its Python callback was
+    the bridge's second costliest work, 29.11): each sample of Kurt's topic still finds a ground truth MATCH_S near."""
+    assert 0.5 / px4_kopru.POSES_PER_S <= px4_kopru.MATCH_S
+    live = Live({})
+    for i in range(50):
+        t = 100.0 + 0.02 * i
+        live.sample("auto_follow_status", af(t, 1, range_est=12.0), "ulog_akisi", 0)
+        live.sample("vehicle_status", {"timestamp": round(t * 1e6), "nav_state": 23, "arming_state": 2}, "u", 0)
+        if i % 5 == 0:  # 10 a second
+            live.truth_distance(t + 0.013, 11.0)
+    live.count_metrics(0.5)
+    assert live.metrics["takip_modu"]["range_err_m"] == pytest.approx(1.0)
+
+
+# --- Follow Target's late topics (Adım 53t) ---------------------------------------------------------------------------
+
+
+def logger_px4(folder: Path) -> tuple[object, list[tuple], set[str]]:
+    """PX4's client programs as kayit.Px4 runs them: px4-listener knows the topics published, the logger answers."""
+    import kayit
+
+    client = kayit.Px4(1, 17, folder, folder)
+    calls, published = [], set()
+
+    def run(module, *arguments):
+        calls.append((module, *arguments))
+        if module == "listener":
+            return "TOPIC" if arguments[0] in published else "never published\n"
+        if module == "param":
+            return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
+        return "INFO  [logger] Running in mode: all" if arguments[:1] == ("status",) else ""
+
+    client.run = run
+    return client, calls, published
+
+
+def test_follow_targets_late_topics_start_the_logger_again_once_when_no_trial_records(tmp_path):
+    """The logger takes an optional topic only if it is there when it starts (logged_topics.cpp:70-72, 463; a
+    LOGGING_START does not make it look again, logger.cpp:598): without sim_kayit the inside of Follow Target was never
+    in the stream (ar2, 29.11: output.follow_target null). In Follow Target, its estimator not in the stream, no trial
+    recorded: once the topics are there the bridge starts the logger again as sim_kayit does, with PX4's own options
+    (no `logger on`), and says so; once."""
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight(nav_state=px4_kopru.FOLLOW_TARGET))
+    client, calls, published = logger_px4(tmp_path)
+    late = px4_kopru.LateTopics(px4.bridge, lambda: client)
+    late.look()  # Follow Target runs, its estimator not published yet: nothing
+    assert ("logger", "stop") not in calls
+    published.update({"follow_target_estimator", "follow_target_status"})
+    late.look()
+    assert ("logger", "stop") in calls and ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
+    assert ("logger", "on") not in calls  # SDLOG_MODE as PX4 has it: the flight's ULog goes on in a second file
+    told = [line for line in px4.said if "Follow Target'ın konuları geldi" in line]
+    assert len(told) == 1 and "kaydedici yeniden başlatıldı" in told[0] and "iki dosya" in told[0]
+    calls.clear()
+    late.look()
+    assert calls == []  # once
+
+
+def test_while_sim_kayit_records_the_bridge_leaves_the_logger_alone(tmp_path):
+    folder = tmp_path / "2026-11-29_01-00-00_deneme"
+    folder.mkdir()
+    (tmp_path / dk.ACTIVE).symlink_to(folder.name)
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight(nav_state=px4_kopru.FOLLOW_TARGET))
+    client, calls, published = logger_px4(tmp_path)
+    published.update({"follow_target_estimator", "follow_target_status"})
+    px4_kopru.LateTopics(px4.bridge, lambda: client).look()
+    assert calls == []  # sim_kayit starts the logger again itself (kayit.restart_for_late_topics)
+
+
+def test_outside_follow_target_the_logger_is_left_alone(tmp_path):
+    px4 = FakePx4(px4_kopru.Record(tmp_path))
+    px4.start_stream(flight())  # AUTO FOLLOW
+    client, calls, published = logger_px4(tmp_path)
+    published.update({"follow_target_estimator", "follow_target_status"})
+    px4_kopru.LateTopics(px4.bridge, lambda: client).look()
+    assert calls == []

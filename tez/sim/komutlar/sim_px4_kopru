@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# sim_px4_kopru [seçenekler]: PX4 köprüsü; Takip modu ve Dron kutularının içini simde canlı yollar (px4_kopru.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+# The script explains its options itself: sim_px4_kopru --help
+exec python3 "$REPO/tez/sim/px4_kopru.py" "$@"

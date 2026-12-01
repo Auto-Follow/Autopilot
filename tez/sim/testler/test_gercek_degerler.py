@@ -16,10 +16,14 @@ from sahte import SahteSim
 COLUMNS = list(gercek_degerler.COLUMNS)
 
 
-def recorder(path: Path) -> gercek_degerler.Recorder:
+def recorder(path: Path, height: float | None = sim_ortak.MESH_HEIGHT) -> gercek_degerler.Recorder:
+    """A recorder that knows the camera and, unless height is None, the height of the person (by default the person
+    of the files, whose hip is at sim_ortak.HIP_HEIGHT: the hips of these tests)."""
     names = argparse.Namespace(cikti=str(path), dron=sim_ortak.DRONE, insan=sim_ortak.PERSON)
     result = gercek_degerler.Recorder(names)
     result.on_camera(sahte.camera_info())
+    if height is not None:
+        result.height.on_height(sahte.height(height))
     return result
 
 
@@ -35,7 +39,7 @@ def test_every_column_of_the_table_gets_a_value(tmp_path: Path, capsys: pytest.C
         record.on_poses(sahte.poses(1.0 + 0.02 * k, (13.0 + 0.03 * k, 0.0, 1.0)))
     record.close()
     header, *lines = rows(tmp_path / "kayit.csv")
-    assert header == COLUMNS and len(COLUMNS) == 37
+    assert header == COLUMNS and len(COLUMNS) == 38
     assert len(lines) == 5
     for line in lines:
         assert len(line) == len(COLUMNS) and all(line)  # the person is in the picture and on a route: no empty cell
@@ -82,7 +86,7 @@ def test_going_to_where_a_section_begins_is_in_no_section(tmp_path: Path, capsys
         ("takip_testi", "slalom", "55"),
         ("", "", ""),
     ]
-    screen = capsys.readouterr().out.splitlines()
+    screen = [line for line in capsys.readouterr().out.splitlines() if line.startswith("t =")]
     assert screen[1].endswith("   takip_testi slalom başına gidiyor")  # as the plugin tells it
     assert screen[3].endswith("   takip_testi slalom %55")
 
@@ -147,3 +151,54 @@ def test_a_file_that_is_there_already_is_kept(
     assert gercek_degerler.main() == 1
     assert old.read_text() == "eski kayit\n"
     assert f"Bu dosya zaten var: {old}. Başka bir ad verin (--cikti)." in capsys.readouterr().out
+
+
+def test_the_height_the_plugin_tells_is_in_the_record(tmp_path: Path) -> None:
+    """INSAN_BOYU=1.85: the record has the height in its own column, and works the soles and the box out for a
+    person that tall."""
+    tall = sim_ortak.person_of(1.85)
+    record = recorder(tmp_path / "kayit.csv", height=1.85)
+    message = sahte.poses(1.0, (13.0, 0.0, tall.hip))
+    record.on_poses(message)
+    record.close()
+    line = dict(zip(COLUMNS, rows(tmp_path / "kayit.csv")[1], strict=True))
+    assert (line["person_height"], line["person_z"]) == ("1.850", "0.000")
+    places = {pose.name: pose for pose in message.pose}
+    seen = sim_ortak.seen_by_camera(
+        sahte.CAMERA,
+        {name: sim_ortak.link_of(places[name]) for name in (sim_ortak.BODY, sim_ortak.CAMERA)},
+        sim_ortak.position_of(places[sim_ortak.DRONE]),
+        sim_ortak.rotation_of(places[sim_ortak.DRONE].orientation),
+        sim_ortak.position_of(places[sim_ortak.PERSON]),
+        tall,
+    )
+    assert float(line["box_v_min"]) == pytest.approx(seen["picture"][3], abs=0.05)
+    assert float(line["los_z"]) == pytest.approx(seen["los"][2], abs=1e-5)
+
+
+def test_the_record_begins_once_the_height_is_known(tmp_path: Path) -> None:
+    record = recorder(tmp_path / "kayit.csv", height=None)
+    record.on_poses(sahte.poses(1.0, (13.0, 0.0, 1.0)))
+    assert record.lines == 0  # the height comes within a second; a line without it could be wrong
+    record.height.on_height(sahte.height(sim_ortak.MESH_HEIGHT))
+    record.on_poses(sahte.poses(1.02, (13.0, 0.0, 1.0)))
+    record.close()
+    assert [line[0] for line in rows(tmp_path / "kayit.csv")[1:]] == ["1.020"]
+
+
+def test_without_the_height_the_record_takes_the_default_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A plugin that does not tell the height: the record begins HEIGHT_WAIT seconds later, with the default height
+    in its column, and the script says why."""
+
+    def hip(t: float) -> tuple[float, float, float]:
+        return (13.0, 0.0, sim_ortak.DEFAULT_PERSON.hip)
+
+    SahteSim(monkeypatch, gercek_degerler, sahte.scenario(5.0, hip, person_height=None))
+    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti", str(tmp_path / "kayit.csv")])
+    assert gercek_degerler.main() is None
+    lines = [dict(zip(COLUMNS, line, strict=True)) for line in rows(tmp_path / "kayit.csv")[1:]]
+    assert sim_ortak.HEIGHT_WAIT - 0.1 <= float(lines[0]["t"]) <= sim_ortak.HEIGHT_WAIT + 0.3
+    assert {(line["person_height"], line["person_z"]) for line in lines} == {("1.720", "0.000")}
+    assert "UYARI: Gazebo insanın boyunu söylemedi" in capsys.readouterr().out

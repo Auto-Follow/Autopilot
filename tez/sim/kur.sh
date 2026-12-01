@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Makes the worlds in tez/sim/worlds/, the models in tez/sim/models/ and the airframes in tez/sim/airframes/
 # visible to PX4 and builds the Gazebo plugins in tez/sim/plugins/, so that `make px4_sitl gz_<model>_<world>`
-# works. Puts the short commands of tez/sim/komutlar/ (sim-rota, sim-dur, sim-kayit ...) into ~/.local/bin, so that
+# works. Puts the short commands of tez/sim/komutlar/ (sim_rota, sim_dur, sim_kayit ...) into ~/.local/bin, so that
 # they run in every terminal, from any folder. Run after cloning the repository and building PX4 once
-# (make px4_sitl), and after every `git pull`.
+# (make px4_sitl), and after every `git pull`. With --denetle it changes nothing and checks the set-up instead.
 set -e
 shopt -s nullglob  # a folder with nothing to link gives no names, not the pattern itself ("*.sdf")
 
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+# kur.sh --denetle (sim_kur --denetle): only looks at what this script sets up and says what is wrong
+# (tez/sim/kurulum_denetimi.py); it changes nothing and needs no PX4 build, so it comes before anything else.
+if [ "${1:-}" = --denetle ]; then
+    shift
+    exec python3 -B "$REPO/tez/sim/kurulum_denetimi.py" "$@"
+fi
 OUR_WORLDS="$REPO/tez/sim/worlds"
 PX4_WORLDS="$REPO/Tools/simulation/gz/worlds"
 OUR_MODELS="$REPO/tez/sim/models"
@@ -97,6 +103,20 @@ done
 # the make targets, and in the build folder, where PX4 looks for it when it starts.
 for airframe in "$OUR_AIRFRAMES"/*; do
     name="$(basename "$airframe")"
+    # A name with a dot (<airframe>.post: what PX4 runs after its MAVLink links) is no airframe for PX4 (rcS skips it)
+    # and only PX4's start reads it: it goes into the build folder only. Next to PX4's own airframes the CMake of the
+    # gz bridge would make make targets of it, as of every *_gz_* file there (gz_x500_kamera_35.post_duz_alan).
+    if [[ "$name" == *.* ]]; then
+        if [ -e "$BUILD_AIRFRAMES/$name" ] && [ ! -L "$BUILD_AIRFRAMES/$name" ]; then
+            echo "ATLANDI $name: PX4'te bu adla bir dosya zaten var"
+        elif [ -d "$BUILD_AIRFRAMES" ]; then
+            ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
+            echo "PX4'e tanıtıldı: $name"
+        else
+            echo "NOT: $name henüz hazır değil: PX4'ü bir kez derleyin (make px4_sitl), sonra bu betiği yeniden çalıştırın"
+        fi
+        continue
+    fi
     if [ -e "$PX4_AIRFRAMES/$name" ] && [ ! -L "$PX4_AIRFRAMES/$name" ]; then
         echo "ATLANDI $name: PX4'te bu adla bir airframe zaten var"
         continue

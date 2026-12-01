@@ -1,0 +1,51 @@
+# Blok kartı: 10 · Rota (rota), SİM satırı. Açık bloklar tasarımı (K12) §3, §6; m06 spec gereksinim 5, 6, 15.
+slot: rota
+order: 10
+row: sim
+name: Rota
+code_name: rota
+what: >-
+  İnsanın ne yapacağını söyler: bir rota dosyasının satırları (git, dön, bekle) bölüm bölüm, ya da klavyeyle anlık
+  komut. Rota yürürken başka bir rota ya da bölüm anında verilir; insan önce o bölümün başına koşar. Kartta o an
+  yürünen satır (numarası ve dosyada yazıldığı gibi). Kendi rota dosyan depo dışında, ~/auto_follow_rotalar/ içinde;
+  sim_rota --denetle onu sim açmadan satır satır denetler.
+input: {kind: command, text: "rota ve bölüm adı (sim_rota takip_testi donus) ya da hız komutu (cmd_vel)"}
+output: {kind: motion, text: "insanın yürüyüşü; /auto_follow/sim_durum'da (slot rota) rota, bölüm, yüzde ve yürünen satır"}
+# Canlı kısmı eklentinin (InsanHareket) /auto_follow/sim_durum'daki mesajı, slot rota (m06 spec gereksinim 15,
+# "Varsayımlar"): option (rotanın adı, dosya, klavye ya da yok), name (dosyanın tam yolu), output.route, section,
+# percent, approach, line, text, job, request (son istek ve reddedildiyse nedeni); saniyede 2 ve satır değişince.
+# /model/insan/bolum ("<rota> <bölüm> %<yüzde>", saniyede bir) eskisi gibi sürer (kayıt onu yazar). Rota dosyasının
+# bütün satırları: sim_rota --denetle <rota> --json (jobs).
+swap: live
+options:
+  - option: model_testi
+    name: model_testi (kadraj içinde yürüme)
+    owner: Ahmet + Claude
+    item: m06
+    code: Autopilot tez/sim/models/insan/rotalar/model_testi.txt; sim_rota model_testi
+    only: sim
+  - option: takip_testi
+    name: takip_testi (takip denemesi)
+    owner: Ahmet + Claude
+    item: m06
+    code: Autopilot tez/sim/models/insan/rotalar/takip_testi.txt; sim_rota takip_testi
+    only: sim
+  - option: klavye
+    name: Klavye (Gazebo'nun Teleop'u)
+    owner: Gazebo
+    item: m06
+    code: Gazebo penceresinin Teleop aracı → /model/insan/cmd_vel (tez/sim/plugins/insan_hareket/InsanHareket.cpp)
+    only: sim
+  - option: dosya
+    name: Kendi rota dosyam
+    owner: dosyayı yazan
+    item: m06
+    code: >-
+      ~/auto_follow_rotalar/<ad>.txt (depo dışı; sim_rota <ad>) ya da bir dosyanın yolu (sim_rota ~/.../<ad>.txt);
+      satır biçimi depodaki rota dosyalarının başında; önce sim_rota --denetle <ad>. Adı depodaki bir rotanınki
+      olamaz (denemeler rotayı adıyla kaydeder). Autopilot tez/sim/rota.py, plugins/insan_hareket/RotaDosyasi.hpp
+    only: sim
+ayarlar: {}
+# Metrik yok: Rota bir komut kaynağıdır, ground truth'a göre ölçülen bir şey üretmez; rotanın nasıl yüründüğü ozet'in
+# bölüm ölçümlerinde.
+metrikler: {}

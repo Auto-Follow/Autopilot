@@ -1,0 +1,230 @@
+"""The summary of a trial (ozet.py) on a made-up trial whose numbers are known by hand (ornek_deneme.py). That the
+numbers are those of the k1 prototype was checked on its two real runs of 24.11 (190 and 360 numbers, the 50 Hz
+tables cell by cell; Deneme/kayit/rapor.md); the measurements here are the same functions."""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import deneme_klasoru as dk
+import ornek_deneme
+import ozet
+import sim_ortak
+
+
+@pytest.fixture
+def summary(tmp_path):
+    return ozet.write_summary(ornek_deneme.make(tmp_path, "ft"))
+
+
+def test_the_route_and_how_much_of_it_the_person_was_in_the_picture(summary):
+    route, whole = summary["rota"], summary["genel"]
+    assert (route["ad"], route["basi_sim_s"], route["sonu_sim_s"]) == ("takip_testi", 5.0, 14.98)
+    assert whole["en_az_yarisi_goruntude_yuzde"] == pytest.approx(90.0)
+    assert whole["hic_goruntude_degil_yuzde"] == pytest.approx(10.0)
+    assert whole["en_uzun_kayip_s"] == pytest.approx(1.0)
+    assert whole["en_uzun_kayip_basi_t_rota_s"] == pytest.approx(3.0)
+    assert whole["kayip_sayisi"] == 1
+
+
+def test_follow_target_is_a_follow_mode_and_its_distance_is_flw_tgt_dst(summary):
+    whole = summary["genel"]
+    assert whole["takip_modunda_yuzde"] == pytest.approx(70.0)
+    assert whole["istenen_uzaklik_ortanca_m"] == pytest.approx(11.4)
+    assert whole["uzaklik_hatasi_ortanca_m"] == pytest.approx(-0.4)
+    assert whole["yon_hatasi_mutlak_ortalama_derece"] == pytest.approx(5.7296, abs=1e-4)
+
+
+def test_the_sections_are_measured_one_by_one(summary):
+    sections = summary["bolumler"]
+    assert list(sections) == ["duz", "donus"]
+    assert sections["duz"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(80.0)
+    assert sections["donus"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(100.0)
+    assert sections["donus"]["basi_t_rota_s"] == pytest.approx(5.0)
+
+
+def test_a_drop_out_of_the_follow_mode_in_the_route_is_a_loss_with_its_route_time(summary):
+    modes = summary["modlar"]
+    assert modes["takip_modu"] == "Follow Target"
+    assert [d["t_rota_s"] for d in modes["takip_girisi"]] == [-1.0]
+    drop = modes["takipten_dusus"][0]
+    assert (drop["mod"], drop["t_rota_s"], drop["bolum"]) == ("Hold", 7.0, "donus")
+    assert drop["not"].startswith("kayip")
+    assert modes["ilk_takip_kaybi_t_rota_s"] == 7.0
+
+
+def test_a_drop_just_after_a_mode_command_of_a_ground_station_is_by_hand(tmp_path):
+    s = ozet.write_summary(ornek_deneme.make(tmp_path, "elle", command_before_drop=True))
+    assert s["modlar"]["takipten_dusus"][0]["not"].startswith("elle")
+    assert s["modlar"]["ilk_takip_kaybi_t_rota_s"] is None
+
+
+def test_without_a_ulog_the_summary_says_what_it_could_not_measure(summary):
+    assert summary["px4"] is None
+    assert any(u.startswith("PX4 ULog yok") for u in summary["uyarilar"])
+
+
+def test_the_records_of_a_perfect_vision_chain_are_read_if_they_are_there(tmp_path):
+    s = ozet.write_summary(ornek_deneme.make(tmp_path, "vision", vision=True))
+    found, los, camera = s["algilama"], s["af_los"], s["kamera"]
+    assert found["yakalama_yuzde"] == pytest.approx(100.0)
+    assert found["iou_ortanca"] == pytest.approx(1.0)
+    assert found["yanlis_alarm_yuzde"] == pytest.approx(100 / 30, abs=0.01)  # 1 of the 30 frames without the person
+    assert found["model_ms_ortanca"] == 55.0
+    assert los["yon_farki_ortanca_derece"] == pytest.approx(0.0, abs=1e-6)
+    assert los["hedef_uyusmasi_yuzde"] == pytest.approx(100.0)
+    assert los["gonderilen"] == 300 and los["yas_ortanca_ms"] == 40.0
+    assert los["kararlar"] == {"gonder": 270, "yok": 30}
+    assert (camera["kare"], camera["kopya_kare"], camera["rota_basi_video_s"]) == (360, 3, 1.0)
+
+
+def test_a_record_made_before_af_los_had_the_frame_number_gives_the_same_numbers(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "vision", vision=True)
+    rows = pd.read_csv(folder / dk.LOS)
+    assert list(rows.columns) == dk.LOS_COLUMNS and dk.LOS_COLUMNS[-1] == "kare_no"  # last, as the Vision chain
+    new = ozet.write_summary(folder)["af_los"]
+    rows.drop(columns="kare_no").to_csv(folder / dk.LOS, index=False)
+    assert ozet.write_summary(folder)["af_los"] == new
+
+
+def test_a_frame_is_paired_with_the_ground_truth_as_the_ground_truth_preset_pairs_it(tmp_path):
+    """rv's O2: sim_yon_paylas and sim_kutu_paylas pair a frame with the newest pose not later than it
+    (places_of_frame); ozet paired it with the nearest line of gercek_degerler.csv, the next one for a third of the
+    frames. A chain that gives back the ground truth of its own frames (the ground truth preset) must get no
+    direction error and IoU 1 while the drone turns (60°/s) and the box moves (2000 px/s); the frames are 30 a second
+    on the 4 ms steps of the physics, the poses 50 a second."""
+    truth = ornek_deneme.truth()
+    t = truth.t.to_numpy()
+    turn = np.radians(60.0) * t
+    truth["los_x"], truth["los_y"], truth["los_z"] = np.cos(turn), np.sin(turn), 0.0
+    truth["box_u_min"], truth["box_u_max"] = 100 + 100 * t, 200 + 100 * t
+    truth["visible"] = 1.0
+    frames = np.round(np.round(np.arange(5.0, 14.9, 1 / 30) / 0.004) * 0.004, 3)
+    history = [(float(x),) for x in t]
+    rows = truth.iloc[[history.index(sim_ortak.places_of_frame(history, f)) for f in frames]].reset_index(drop=True)
+    los = pd.DataFrame({"t_kare": frames, "los_x": rows.los_x, "los_y": rows.los_y, "los_z": rows.los_z, "hedef": 1,
+                        "yas_ms": 0.0, "gonderildi": 1, "karar": "gonder"})  # fmt: skip
+    found = pd.DataFrame({"t_kare": frames, "u_min": rows.box_u_min, "v_min": rows.box_v_min, "u_max": rows.box_u_max,
+                          "v_max": rows.box_v_max, "kutu_sayisi": 1, "model_ms": 0.0, "atlanan": 0})  # fmt: skip
+    trial = ozet.Trial(tmp_path, {}, truth, [], 5.0, 14.98, los=los, detections=found)
+    direction, boxes = ozet.los_metrics(trial), ozet.detection_metrics(trial)
+    assert direction["yon_farki_en_cok_derece"] == pytest.approx(0.0, abs=1e-6)
+    assert boxes["iou_ortanca"] == pytest.approx(1.0) and boxes["kare_eslesen"] == len(frames)
+    assert boxes["yakalama_yuzde"] == pytest.approx(100.0)
+
+
+def test_a_frame_without_a_line_of_the_ground_truth_in_the_pose_period_before_it_is_not_paired():
+    times = [0.0, 0.02, 0.04, 0.10]  # the lines of 0.06 and 0.08 were lost
+    index, near = ozet.truth_rows(times, np.array([-0.01, 0.0, 0.039, 0.0400005, 0.07, 0.085]))
+    assert index.tolist() == [-1, 0, 1, 2, 2, 2]
+    assert near.tolist() == [False, True, True, True, False, False]
+
+
+def test_without_the_vision_records_their_parts_are_empty(summary):
+    assert summary["algilama"] is None and summary["af_los"] is None and summary["kamera"] is None
+
+
+def test_the_files_of_the_summary_are_written_into_the_folder(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "ft hızlı")
+    ozet.write_summary(folder)
+    data = json.loads((folder / dk.SUMMARY_JSON).read_text(encoding="utf-8"))
+    assert data["deneme"] == "ft hızlı"
+    text = (folder / dk.SUMMARY_TEXT).read_text(encoding="utf-8")
+    assert "Follow Target'a giriş   t_rota −1,0 s" in text
+    assert "Hold'a düşüş   t_rota 7,0 s" in text
+    table = (folder / "ft_hizli.csv").read_text().splitlines()
+    assert table[0].startswith("t_rota,t_sim,uzaklik_m,istenen_uzaklik_m,gorunen_yuzde")
+    assert len(table) == 1 + 20 * ornek_deneme.RATE
+
+
+def test_the_table_of_a_trial_has_a_name_plotjuggler_does_not_cut():
+    assert ozet.table_name("kurt.hızlı 2") == "kurt_hizli_2.csv"
+
+
+def test_the_command_finds_the_newest_trial_and_says_when_there_is_none(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["ozet", "--kok", str(tmp_path)])
+    assert ozet.main() == 1
+    assert "içinde deneme yok" in capsys.readouterr().out
+    ornek_deneme.make(tmp_path, "eski", minute=1)
+    newest = ornek_deneme.make(tmp_path, "yeni", minute=2)
+    assert ozet.main() == 0
+    assert f"Klasör: {newest}" in capsys.readouterr().out
+
+
+def test_the_ulogs_of_a_trial_are_joined_topic_by_topic_in_time_order():
+    first = {"vehicle_status": pd.DataFrame({"timestamp": [1, 2, 3], "nav_state": [4, 19, 19]})}
+    second = {
+        "vehicle_status": pd.DataFrame({"timestamp": [3, 4], "nav_state": [19, 4]}),
+        "follow_target_estimator": pd.DataFrame({"timestamp": [3, 4], "valid": [1, 1]}),
+    }
+    joined = ozet.join_ulogs([first, second])
+    assert list(joined) == ["vehicle_status", "follow_target_estimator"]
+    assert joined["vehicle_status"].timestamp.tolist() == [1, 2, 3, 4]  # the row both have, once
+    assert joined["vehicle_status"].nav_state.tolist() == [4, 19, 19, 4]
+    assert joined["follow_target_estimator"].valid.tolist() == [1, 1]
+
+
+def trial_with_a_ulog(tmp_path, gaps, events):
+    """The made-up trial with a ULog of vehicle_local_position at 50 Hz that has these gaps [(start, length)] and these
+    events in olaylar.txt."""
+    folder = ornek_deneme.make(tmp_path, "delik")
+    dk.add_events(folder, events)
+    trial = ozet.read_trial(folder, with_ulog=False)
+    t = [trial.route_start - 20.0 + 0.02 * i for i in range(4000)]
+    for start, length in gaps:
+        t = [x for x in t if not start < x < start + length]
+    lp = pd.DataFrame({"t": t, "timestamp": [round(x * 1e6) for x in t]})
+    for column in ("x", "y", "vx", "vy"):
+        lp[column] = 0.0
+    trial.ulog = {"vehicle_local_position": lp}
+    return trial
+
+
+def test_the_holes_of_the_ulog_are_named_by_the_events_of_the_bridge(tmp_path):
+    probe = ozet.read_trial(ornek_deneme.make(tmp_path / "x", "x"), with_ulog=False)
+    r = probe.route_start
+    events = [
+        dk.Event(r - 10.0, dk.BRIDGE, dk.BRIDGE_STARTED, "PX4'ün ULog dosyasında delik ..."),
+        dk.Event(r + 5.0, "kayit", dk.LOGGER_RESTARTED + ": yeni konular ULog'a girsin", "follow_target"),
+        dk.Event(r + 20.0, dk.BRIDGE, dk.BRIDGE_STOPPED, "LOGGING_STOP"),
+    ]
+    trial = trial_with_a_ulog(tmp_path, [(r - 10.01, 1.7), (r + 5.0, 0.5), (r + 20.0, 0.25), (r + 30.0, 0.6)], events)
+    holes = ozet.ulog_holes(trial)
+    assert [(round(h["basi_t_rota_s"]), h["neden"]) for h in holes] == [
+        (-10, "delik (köprü akışı başladı)"),
+        (5, "delik (kaydedici yeniden başladı)"),
+        (30, "delik (nedeni bilinmiyor)"),
+    ]  # the stop's 0.25 s (+ one sample) is under HOLE_MIN_S
+    assert holes[0]["sure_s"] == pytest.approx(1.72, abs=0.03)
+    s = ozet.summarize(trial)
+    assert s["px4"]["ulog_delikleri"] == holes
+    assert "delik (köprü akışı başladı)" in ozet.text_report(ozet.clean(s))
+
+
+def test_a_hole_of_the_stop_of_the_bridge_is_named_too(tmp_path):
+    probe = ozet.read_trial(ornek_deneme.make(tmp_path / "x", "x"), with_ulog=False)
+    r = probe.route_start
+    trial = trial_with_a_ulog(tmp_path, [(r + 20.0, 0.4)], [dk.Event(r + 20.1, dk.BRIDGE, dk.BRIDGE_STOPPED, "")])
+    assert [h["neden"] for h in ozet.ulog_holes(trial)] == ["delik (köprü akışı durdu)"]
+    assert "PX4 ULog'unda delik yok" in ozet.text_report(
+        ozet.clean(ozet.summarize(trial_with_a_ulog(tmp_path / "y", [], [])))
+    )
+
+
+def test_a_stream_video_has_no_copies_counted_not_none_of_them(tmp_path):
+    """Design §6 "Kamera yayını": the yayin video has no copies (GstCameraSystem repeats no frame) and they are not
+    counted per trial, so ozet does not say "%0": it says none and why; its frames a sim second are measured."""
+    folder = ornek_deneme.make(tmp_path, "yayin", vision=True)
+    card = dk.read_card(folder)
+    card["kayitlar"] = {"video": {"boyut": "yayin", "kopya_kare": 0, "eksik_kare": 2}}  # a card of before: 0
+    dk.write_card(folder, card)
+    s = ozet.write_summary(folder)
+    camera = s["kamera"]
+    assert camera["kopya_kare"] is None and camera["kopya_yuzde"] is None and "kopya kare yok" in camera["kopya_notu"]
+    assert camera["kare_hizi_sim_hz"] == pytest.approx(30.0) and camera["eksik_kare"] == 2
+    text = ozet.text_report(s)
+    said = "kopya kare yok (yayın: GstCameraSystem kare tekrarlamaz; ölçülmez), Gazebo'nun karesine göre eksik 2"
+    assert said in text
+    assert "%0" not in text.split("Kamera videosu")[1].split("\n")[0]

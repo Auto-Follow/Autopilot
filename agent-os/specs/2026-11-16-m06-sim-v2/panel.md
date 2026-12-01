@@ -103,7 +103,7 @@ kamera zaten sürekli çizildiği için bu olmaz.
 | Tuşa basıştan insanın harekete başlamasına | < 100 ms | ölçülmedi |
 | Panel açıkken simin hızı | ≥ 0,99 | **0,97: tutmuyor** (kamerasız panel 0,99) |
 
-Ölçümlerin ayrıntısı: `~/Desktop/Follow/m06_Arayuz_Olcum_ve_Hawkeye.pdf` (depoda değil).
+Ölçümlerin ayrıntısı: `~/Desktop/Follow/3_m06_Simulasyon/Arayuz_Arastirmasi/m06_Arayuz_Olcum_ve_Hawkeye.pdf` (depoda değil).
 
 ### Panel çökerse iş sürer (23.11.2026)
 

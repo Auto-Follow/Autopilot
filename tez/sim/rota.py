@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""sim_rota: starts a route file in the running simulation, or checks one without it (m06 spec requirements 6 and
+15).
+
+    sim_rota <rota> [bölüm]          the person walks the route, from its start or from the section
+    sim_rota --denetle <rota>        checks the file line by line; no simulation needed (--json for the interface)
+    sim_rota --help                  the routes and their sections
+
+<rota> is the name of a route of the repository (tez/sim/models/insan/rotalar/<name>.txt), the name of an own route
+file in ~/auto_follow_rotalar/<name>.txt (outside the repository), or the path of a file. By name the repository
+comes first, and an own file may not have the name of a route of the repository: trials are kept by the name of
+their route (/model/insan/bolum, the route column of the record), two routes of one name would be compared as one.
+The plugin of the person (InsanHareket, RotaDosyasi.hpp) finds the files in the same order.
+
+The lines are read by the rules of the plugin (read: a line it would refuse is an error, with its number); the
+check adds what the plugin takes but what is most likely a mistake (check). Before a route is sent it is checked:
+an error, and nothing is sent; warnings are written and it is sent. Only the standard library (and sim_ortak):
+it runs with the system's python3; gz (Gazebo's command) sends the route, as before.
+"""
+
+import argparse
+import json
+import math
+import re
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import sim_ortak
+
+SIM = Path(__file__).resolve().parent
+REPO = SIM.parents[1]
+ROUTES = SIM / "models" / "insan" / "rotalar"  # the routes of the repository (<route_folder> of the world)
+OWN_FOLDER = "auto_follow_rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
+TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>" or "<route> <section>"
+# The plugin's numbers (InsanHareket.cpp; test_rota.py checks that they are the same)
+MAX_SPEED = 6.0  # [m/s] kMaxSpeed: a faster "git" is cut to this
+DEFAULT_TURN = 90.0  # [deg/s] kRouteDefaultTurn: "don" without a rate
+# The ground of the world duz_alan (tez/sim/zemin_uret.py; the same test checks them): [m] west, south, east, north
+GROUND = (-250.0, -250.0, 250.0, 250.0)  # WHOLE x WHOLE around the origin: the whole ground; outside it, nothing
+DETAILED = (-30.0, -42.0, 90.0, 78.0)  # CENTRE (30, 18) +- SIZE / 2: the detailed ground with the path
+# A number as the plugin reads one (ParseNumber: the whole word, std::from_chars): ASCII digits only, no "nan" or
+# "inf", no "_", finite, and not a number that is not zero but becomes 0 (1e-400: from_chars says out of range).
+NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+BLANKS = " \t"  # what splits the words of a line
+# What may not be in the command part of a line (before its #), the same in RotaDosyasi.hpp (kInvisible): the control
+# characters but the tab, and the spaces and marks one does not see (a no-break space comes with text copied from a
+# PDF or a web page, and with AltGr+Space). Words are split at spaces and tabs only.
+INVISIBLE = (
+    (0x00, 0x08), (0x0A, 0x1F), (0x7F, 0x9F), (0xA0, 0xA0), (0xAD, 0xAD), (0x1680, 0x1680), (0x2000, 0x200F),
+    (0x2028, 0x202F), (0x205F, 0x2064), (0x2066, 0x206F), (0x3000, 0x3000), (0xFEFF, 0xFEFF),
+)  # fmt: skip
+INVISIBLE_NAMES = {
+    0x0B: "dikey sekme", 0x0C: "sayfa sonu", 0x0D: "satır başı CR", 0x85: "sonraki satır NEL",
+    0xA0: "bölünmez boşluk", 0x200B: "sıfır genişlikli boşluk", 0x2028: "satır ayırıcı", 0x2029: "paragraf ayırıcı",
+    0x202F: "dar bölünmez boşluk", 0x3000: "geniş boşluk", 0xFEFF: "BOM",
+}  # fmt: skip
+FORMS = {
+    "git": "git <x> <y> <hız>: üç sayı, hız 0'dan büyük [m/s]",
+    "don": "don <derece> [<derece/sn>]: bir ya da iki sayı, hız 0'dan büyük",
+    "bekle": "bekle <saniye>: bir sayı, 0 ya da büyük",
+    "bolum": "bolum <ad>: tek kelime",
+}
+# What may not be in the name or the path of a route: the message to the plugin is split at white space, and it is
+# sent in quotes ("data: \"...\"")
+BAD_CHARACTERS = re.compile(r'[\s"\\]')
+
+
+class RouteError(Exception):
+    """A route that cannot be used; the text is Turkish."""
+
+
+@dataclass
+class Job:
+    """One job of a route file: its line, the text of the line, the job and its numbers, its section."""
+
+    line: int
+    text: str
+    job: str  # git | don | bekle
+    section: str | None
+    x: float | None = None
+    y: float | None = None
+    speed: float | None = None  # [m/s] git
+    degrees: float | None = None  # don, + is left
+    rate: float | None = None  # [deg/s] don
+    seconds: float | None = None  # bekle
+
+
+@dataclass
+class Problem:
+    line: int | None  # the line of the file (None: the whole file)
+    text: str
+
+
+@dataclass
+class Checked:
+    """What the check finds in a route file."""
+
+    route: str
+    file: str
+    own: bool
+    errors: list[Problem] = field(default_factory=list)
+    warnings: list[Problem] = field(default_factory=list)
+    sections: list[dict[str, object]] = field(default_factory=list)  # {name, line}
+    jobs: list[Job] = field(default_factory=list)
+    length_m: float = 0.0
+    duration_s: float = 0.0
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def number(word: str) -> float | None:
+    """The number the plugin reads from a word, or None if it reads none."""
+    if not NUMBER.fullmatch(word):
+        return None
+    value = float(word)
+    if value == 0.0 and any(digit in "123456789" for digit in re.split("[eE]", word)[0]):
+        return None  # not zero, but too small for a double: from_chars says out of range
+    return value if math.isfinite(value) else None
+
+
+def decode(data: bytes) -> tuple[str, bool]:
+    """The text of a route file and whether it is UTF-8: UTF-8 if it is (strictly, as Python's codec), else Latin-1
+    (one letter a byte), as the plugin takes it (RotaDosyasi.hpp, IsUtf8)."""
+    try:
+        return data.decode("utf-8"), True
+    except UnicodeDecodeError:
+        return data.decode("latin-1"), False
+
+
+def is_invisible(code: int) -> bool:
+    return any(low <= code <= high for low, high in INVISIBLE)
+
+
+def marked(text: str) -> str:
+    """A line for the error: every INVISIBLE character as <U+XXXX> (a carriage return or a form feed would move the
+    terminal's cursor, a no-break space looks like a space)."""
+    return "".join(f"<U+{ord(c):04X}>" if is_invisible(ord(c)) else c for c in text)
+
+
+def invisible(command: str) -> str | None:
+    """Why the command part of a line cannot be read, if a character in it is one of INVISIBLE: its code and name."""
+    for character in command:
+        code = ord(character)
+        if is_invisible(code):
+            name = INVISIBLE_NAMES.get(code, "kontrol karakteri" if code < 0x20 or 0x7F <= code <= 0x9F else
+                                       "görünmez karakter")  # fmt: skip
+            return f"görünmez karakter U+{code:04X}, {name}: yerine boşluk ya da sekme yazın"
+    return None
+
+
+def read(text: str) -> tuple[list[Job], list[dict[str, object]], list[Problem]]:
+    """The jobs, the sections ({name, line, job: the job it begins at}) and the lines the plugin would refuse
+    (RotaDosyasi.hpp, ReadRoute; it refuses the whole file for one of them, here every one is told). The rules of both
+    (m06 spec requirement 15; testler/rota_satirlari.json gives both the same files): a line ends at a line feed only
+    (a carriage return right before it is part of the end); after a # is a note; in the command part words are split
+    at spaces and tabs, and any other control character or invisible space (INVISIBLE) is an error."""
+    jobs: list[Job] = []
+    sections: list[dict[str, object]] = []
+    errors: list[Problem] = []
+    section: str | None = None
+    text = text.removeprefix("\ufeff")  # a byte order mark, as some editors write
+    for number_of_line, line in enumerate(text.split("\n"), start=1):
+        line = line.removesuffix("\r")
+        command = line.split("#", 1)[0]
+        shown = line.strip(BLANKS)
+        why = invisible(command)
+        if why is not None:
+            errors.append(Problem(number_of_line, f"okunamadı: {marked(shown)} ({why})"))
+            continue
+        words = [word for word in re.split(f"[{BLANKS}]+", command) if word]
+        if not words:
+            continue
+        word, rest = words[0], words[1:]
+        values = [number(w) for w in rest]
+        job = Job(number_of_line, line.rstrip(BLANKS), word, section)
+        ok = False
+        if word == "git" and len(rest) == 3 and None not in values:
+            job.x, job.y, job.speed = values  # type: ignore[assignment]
+            ok = job.speed > 0
+        elif word == "don" and len(rest) in (1, 2) and None not in values:
+            job.degrees = values[0]
+            job.rate = values[1] if len(rest) == 2 else DEFAULT_TURN
+            ok = job.rate > 0
+        elif word == "bekle" and len(rest) == 1 and values[0] is not None:
+            job.seconds = values[0]
+            ok = job.seconds >= 0
+        elif word == "bolum" and len(rest) == 1:
+            section = rest[0]
+            sections.append({"name": section, "line": number_of_line, "job": len(jobs)})
+            continue
+        if not ok:
+            form = FORMS.get(word, f'bilinmeyen komut "{word}": git, don, bekle ya da bolum')
+            errors.append(Problem(number_of_line, f"okunamadı: {shown} (beklenen: {form})"))
+            continue
+        jobs.append(job)
+    return jobs, sections, errors
+
+
+def inside(x: float, y: float, area: tuple[float, float, float, float]) -> bool:
+    return area[0] <= x <= area[2] and area[1] <= y <= area[3]
+
+
+def check(file: Path, route: str, own: bool) -> Checked:
+    """The check of a route file: the lines the plugin refuses (errors) and what it takes but is most likely a
+    mistake (warnings), and what the route is (jobs, sections, length, expected time)."""
+    out = Checked(route, str(file), own)
+    text, utf8 = decode(file.read_bytes())
+    if not utf8:
+        out.warnings.append(Problem(None, "dosya UTF-8 değil (Türkçe harfler bozuk görünür): UTF-8 olarak kaydedin"))
+    jobs, sections, errors = read(text)
+    out.errors += errors
+    out.jobs = jobs
+    out.sections = [{"name": entry["name"], "line": entry["line"]} for entry in sections]
+    if not jobs and not errors:
+        out.errors.append(Problem(None, "rotada hiç iş yok (git, don ya da bekle satırı)"))
+    x = y = None
+    for job in jobs:
+        if job.job == "git":
+            if x is not None:
+                out.length_m += math.hypot(job.x - x, job.y - y)
+                out.duration_s += math.hypot(job.x - x, job.y - y) / min(job.speed, MAX_SPEED)
+            x, y = job.x, job.y
+            if job.speed > MAX_SPEED:
+                out.warnings.append(Problem(job.line, f"hız {job.speed:g} m/s: eklenti {MAX_SPEED:g} m/s'ye kısar"))
+            if not inside(job.x, job.y, GROUND):
+                out.errors.append(Problem(job.line, f"nokta ({job.x:g}, {job.y:g}) zeminin dışında (x ve y "
+                                          f"{GROUND[0]:g}…{GROUND[2]:g} m): insan boşlukta yürür"))  # fmt: skip
+            elif not inside(job.x, job.y, DETAILED):
+                area = f"x {DETAILED[0]:g}…{DETAILED[2]:g}, y {DETAILED[1]:g}…{DETAILED[3]:g} m"
+                out.warnings.append(Problem(job.line, f"nokta ({job.x:g}, {job.y:g}) ayrıntılı zeminin dışında "
+                                            f"({area}): orada yol yok, zemin kaba"))  # fmt: skip
+        elif job.job == "don":
+            out.duration_s += abs(job.degrees) / job.rate
+        else:
+            out.duration_s += job.seconds
+    names = [entry["name"] for entry in sections]
+    for entry in sections:
+        if names.count(entry["name"]) > 1 and entry is sections[-1 - names[::-1].index(entry["name"])]:
+            out.warnings.append(Problem(entry["line"], f"\"{entry['name']}\" adlı {names.count(entry['name'])} bölüm "
+                                        "var: rota bu bölümden başlatılınca sonuncusundan başlar"))  # fmt: skip
+        following = [job for job in jobs if job.line > entry["line"]]
+        if not following or following[0].section != entry["name"]:
+            out.warnings.append(Problem(entry["line"], f"\"{entry['name']}\" bölümünde iş yok: oradan başlatılınca "
+                                        "insan hiçbir şey yapmaz"))  # fmt: skip
+    if jobs and jobs[0].job != "git":
+        out.warnings.append(Problem(jobs[0].line, "rota bir git satırıyla başlamıyor: insan nerede duruyorsa oradan "
+                                    "yürür, her denemede aynı yol olmaz"))  # fmt: skip
+    out.errors.sort(key=lambda p: p.line or 0)
+    out.warnings.sort(key=lambda p: p.line or 0)
+    return out
+
+
+# --- Finding the file -----------------------------------------------------------------------------------------------
+
+
+def own_folder(home: Path | None = None) -> Path:
+    return (home or Path.home()) / OWN_FOLDER
+
+
+def route_name(asked: str) -> str:
+    return Path(asked).name.removesuffix(".txt")
+
+
+def locate(asked: str, home: Path | None = None) -> tuple[Path, str, bool]:
+    """(file, name, own) of a route asked for by name or path, found as the plugin finds it (FindRoute). An own file
+    goes to the plugin by its full path, so that path may not have what BAD_CHARACTERS names either (r2's D2: a
+    relative path from a folder with a space passed and the plugin looked for another file)."""
+    name = route_name(asked)
+    if BAD_CHARACTERS.search(asked):
+        raise RouteError(f'"{asked}": rotanın adında ya da yolunda boşluk, tırnak ya da ters bölü olmasın '
+                         f"(dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koyun)")  # fmt: skip
+    ours = ROUTES / f"{name}.txt"
+    if "/" in asked:
+        path = Path(asked).expanduser().resolve()
+        if not path.is_file():
+            raise RouteError(f"rota dosyası [{path}] yok")
+        if ours.is_file() and path != ours.resolve():
+            raise RouteError(f"depoda [{name}] adlı bir rota var; kendi dosyanın adını değiştir ([{path}]): denemeler "
+                             "rotayı adıyla kaydeder, iki ayrı rota karışırdı")  # fmt: skip
+        if not ours.is_file():
+            sendable(path)
+        return path, name, not ours.is_file()
+    if ours.is_file():
+        return ours, name, False
+    own = own_folder(home) / f"{name}.txt"
+    if own.is_file():
+        return sendable(own), name, True
+    raise RouteError(f'"{name}" adında bir rota yok.')
+
+
+def sendable(path: Path) -> Path:
+    """The full path of an own file, which the plugin gets in a message it splits at white space."""
+    if BAD_CHARACTERS.search(str(path)):
+        raise RouteError(
+            f"rota dosyasının tam yolunda [{path}] boşluk, tırnak ya da ters bölü var (eklenti mesajı boşlukta "
+            f"böler): dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koyup adıyla verin"
+        )
+    return path
+
+
+def listing(home: Path | None = None) -> list[str]:
+    """The routes and their sections, as --help and an error list them."""
+
+    def line(file: Path) -> str:
+        jobs, sections, errors = read(decode(file.read_bytes())[0])  # as the check and the plugin read it
+        if errors:
+            return f"  {file.stem}: (okunamıyor: satır {errors[0].line}; sim_rota --denetle {file.stem})"
+        return f"  {file.stem}: {' '.join(str(entry['name']) for entry in sections)}"
+
+    out = ["Rotalar ve bölümleri:", *(line(file) for file in sorted(ROUTES.glob("*.txt")))]
+    own = sorted(own_folder(home).glob("*.txt")) if own_folder(home).is_dir() else []
+    if own:
+        out.append(f"Kendi rotaların (~/{OWN_FOLDER}):")
+        for file in own:
+            taken = (ROUTES / file.name).is_file()
+            out.append(
+                f"  {file.stem}: (depodaki bir rotanın adı: kullanılmaz, adını değiştir)" if taken else line(file)
+            )
+    return out
+
+
+# --- The command ----------------------------------------------------------------------------------------------------
+
+USAGE = "Kullanım: sim_rota <rota> [bölüm]"
+
+
+def show(checked: Checked, say: Callable[[str], None]) -> None:
+    for problem in checked.errors:
+        say(f"  HATA {f'satır {problem.line}: ' if problem.line else ''}{problem.text}")
+    for problem in checked.warnings:
+        say(f"  uyarı {f'satır {problem.line}: ' if problem.line else ''}{problem.text}")
+
+
+def summary(checked: Checked) -> str:
+    minutes, seconds = divmod(round(checked.duration_s), 60)
+    names = " ".join(str(entry["name"]) for entry in checked.sections) or "yok"
+    return (
+        f"{len(checked.jobs)} iş, {len(checked.sections)} bölüm ({names}); noktalar arası {checked.length_m:.0f} m; "
+        f"beklenen süre {minutes} dk {seconds} sn (eklentinin yüzde hesabı: hızlanıp yavaşlamadan, köşeler dönülmeden)"
+    )
+
+
+def as_json(checked: Checked) -> dict[str, object]:
+    out = asdict(checked)
+    out["jobs"] = [{key: value for key, value in asdict(job).items() if value is not None} for job in checked.jobs]
+    out["length_m"] = round(checked.length_m, 1)
+    out["duration_s"] = round(checked.duration_s, 1)
+    return {"surum": 1, "ok": checked.ok, **out}
+
+
+def tilde(path: Path | str) -> str:
+    home = str(Path.home())
+    text = str(path)
+    return "~" + text[len(home) :] if text.startswith(home + "/") else text
+
+
+def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    say = print
+    if arguments[:1] in (["-h"], ["--help"]):
+        say(f"{USAGE}   (ör. sim_rota takip_testi donus)")
+        say("          sim_rota --denetle <rota> [--json]   (sim gerekmez: dosyayı satır satır denetler)")
+        say("İnsanı rotanın başından ya da verilen bölümünden yürütür; rota yürürken verilirse o bölüme geçer.")
+        say(
+            "İnsan başladığı noktada değilse önce oraya koşar (3,5 m/s), durur, sonra başlar; bu geçiş rotaya sayılmaz."
+        )
+        say(f"<rota>: depodaki bir rotanın adı, ~/{OWN_FOLDER}/<ad>.txt'deki kendi dosyanın adı ya da bir dosyanın")
+        say("yolu. Önce depodakine bakılır; kendi dosyanın adı depodaki bir rotanınki olamaz (denemeler rotayı adıyla")
+        say("kaydeder). Göndermeden önce denetler: HATA'da göndermez, uyarıları yazar. Satır biçimi rota dosyalarının")
+        say("başında yazar (git <x> <y> <hız>, don <derece> [<derece/sn>], bekle <saniye>, bolum <ad>).")
+        say("\n".join(listing()))
+        return 0
+    if arguments[:1] == ["--denetle"]:
+        parser = argparse.ArgumentParser(prog="sim_rota --denetle", description="Rota dosyasını denetler.")
+        parser.add_argument("rota")
+        parser.add_argument("--json", action="store_true", help="arayüz için tek JSON nesnesi")
+        options = parser.parse_args(arguments[1:])
+        try:
+            file, name, own = locate(options.rota)
+        except RouteError as error:
+            if options.json:
+                say(json.dumps({"surum": 1, "ok": False, "route": route_name(options.rota), "file": None,
+                                "errors": [{"line": None, "text": str(error)}]}, ensure_ascii=False))  # fmt: skip
+            else:
+                say(f"HATA: {error}")
+            return 1
+        checked = check(file, name, own)
+        if options.json:
+            say(json.dumps(as_json(checked), ensure_ascii=False))
+            return 0 if checked.ok else 1
+        say(f"Rota denetimi: {name} ({tilde(file)}; {'kendi dosyan' if own else 'depodaki rota'})")
+        show(checked, say)
+        if checked.ok:
+            say(f"  ✓ {summary(checked)}")
+        say(f"Özet: {len(checked.errors)} HATA, {len(checked.warnings)} uyarı")
+        return 0 if checked.ok else 1
+    return send(arguments, say)
+
+
+def fail(text: str, say: Callable[[str], None]) -> int:
+    say(f"HATA: {text}")
+    say(USAGE)
+    say(f"Kendi rota dosyan: ~/{OWN_FOLDER}/<ad>.txt (sim_rota <ad>) ya da dosyanın yolu (sim_rota ~/.../<ad>.txt).")
+    say("\n".join(listing()))
+    return 1
+
+
+def send(arguments: list[str], say: Callable[[str], None]) -> int:
+    """Checks the route and sends it to the plugin."""
+    if not arguments or not arguments[0]:
+        return fail("rota adı verilmedi.", say)
+    if len(arguments) > 2:
+        return fail("en çok iki şey verilir: rota ve bölüm.", say)
+    section = arguments[1] if len(arguments) == 2 else ""
+    try:
+        file, name, own = locate(arguments[0])
+    except RouteError as error:
+        return fail(str(error), say)
+    checked = check(file, name, own)
+    if not checked.ok:
+        say(f"HATA: {name} rotası yürütülemez ({tilde(file)}):")
+        show(checked, say)
+        say(f"Düzeltip yeniden deneyin; bütün denetim: sim_rota --denetle {name}")
+        return 1
+    names = [str(entry["name"]) for entry in checked.sections]
+    if section and section not in names:
+        say(f'HATA: {name} rotasında "{section}" adında bir bölüm yok.')
+        say(f"Bölümleri: {' '.join(names)}")
+        return 1
+    # gz topic -p sends into the void, and ends with 0, when no simulation runs: look for the plugin's topic first
+    topics = subprocess.run(["gz", "topic", "-l"], capture_output=True, text=True).stdout.split()
+    if TOPIC not in topics:
+        say(f"HATA: sim açık değil ({TOPIC} topic'i yok). Önce başka bir terminalde simi açın:")
+        say(f"  cd {REPO}")
+        say("  make px4_sitl gz_x500_kamera_35_duz_alan")
+        say("Gazebo penceresinde insan görününce yeniden sim_rota.")
+        return 1
+    # The plugin finds a route of the repository by its name; an own file goes by its full path (the plugin looks in
+    # its own ~/auto_follow_rotalar too, but Gazebo may run with another HOME)
+    data = (str(file) if own else name) + (f" {section}" if section else "")
+    subprocess.run(["gz", "topic", "-t", TOPIC, "-m", "gz.msgs.StringMsg", "-p", f'data: "{data}"'], check=True)
+    say(f"Gönderildi: {name}{f' ({section} bölümünden)' if section else ''}. Rota başlamazsa nedeni sim terminalinde "
+        f"yazar (ve Rota kutusunda: gz topic -e -t {sim_ortak.STATUS_TOPIC}).")  # fmt: skip
+    if checked.warnings:
+        say(f"{len(checked.warnings)} uyarı (rota yine de gönderildi):")
+        show(checked, say)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

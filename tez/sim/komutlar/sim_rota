@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# sim_rota <rota> [bölüm]: açık simde insanı bir rota dosyasındaki yolda yürütür; --denetle <rota>: simsiz denetler (rota.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+# The script explains its options itself (sim_rota --help): the routes of the repository
+# (tez/sim/models/insan/rotalar), own route files (~/auto_follow_rotalar) and the check. Only the standard library:
+# the system's python3; -B: no __pycache__ in the repository.
+exec python3 -B "$REPO/tez/sim/rota.py" "$@"

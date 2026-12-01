@@ -1,0 +1,110 @@
+"""A made-up trial folder whose measurements are known by hand, for the tests of ozet.py and karsilastir.py.
+
+20 s of ground truth at 50 lines a second (t = 0.00 ... 19.98). The route runs from t = 5.00 to 14.98 (500 lines):
+section duz until 10, donus after. The person is wholly in the picture except from 8.00 to 8.98 (50 lines: 10 % of
+the route, one loss of 1.00 s), always 11 m from the drone, 0.1 rad right of its nose. The drone follows in
+Follow Target from t = 4 until it drops to Hold at t = 12 (70 % of the route). FLW_TGT_DST is 11.4 m.
+"""
+
+import datetime
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+import deneme_klasoru as dk
+
+RATE = 50
+BOX = (1000.0, 500.0, 1100.0, 800.0)  # the true box while the person is in the picture
+LOS = (1.0, 0.0, 0.5)  # the true direction (not of length 1: the tests compare angles)
+
+
+def truth(lost: tuple[float, float] = (8.0, 9.0), distance: float = 11.0, speed: float = 2.0) -> pd.DataFrame:
+    """The ground truth of the made-up trial."""
+    t = np.round(np.arange(0, 20 * RATE) / RATE, 3)
+    on_route = (t >= 5.0) & (t < 15.0)
+    visible = np.where((t >= lost[0]) & (t < lost[1]), 0.0, 1.0)
+    n = len(t)
+    norm = math.hypot(*LOS)
+    return pd.DataFrame({
+        "t": t, "person_x": 13.0 + 0.1 * t, "person_y": 0.0, "person_z": 0.0, "person_yaw": 0.0,
+        "person_speed": speed, "drone_x": 2.0 + 0.1 * t, "drone_y": 0.0, "drone_z": 9.0, "drone_speed": speed,
+        "ground_distance": distance, "range": 13.0, "bearing": 0.1, "elevation": -0.6,
+        "los_x": LOS[0] / norm, "los_y": LOS[1] / norm, "los_z": LOS[2] / norm,
+        "box_u_min": BOX[0], "box_v_min": BOX[1], "box_u_max": BOX[2], "box_v_max": BOX[3], "visible": visible,
+        "route": np.where(on_route, "takip_testi", None),
+        "section": np.where(on_route, np.where(t < 10.0, "duz", "donus"), None),
+        "progress": np.where(on_route, "50", None),
+    }, index=range(n))  # fmt: skip
+
+
+def make(
+    root: Path,
+    name: str,
+    *,
+    minute: int = 0,
+    lost: tuple[float, float] = (8.0, 9.0),
+    command_before_drop: bool = False,
+    max_speed: float = 2.0,
+    vision: bool = False,
+    old_names: bool = False,
+) -> Path:
+    """Writes a made-up trial folder into root and returns it. command_before_drop: a ground station asked for the
+    mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
+    old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did."""
+    name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}
+    folder = dk.new_folder(root, name, datetime.datetime(2026, 11, 24, 3, minute, 0))
+    truth(lost).to_csv(folder / dk.TRUTH, index=False)
+    card = {
+        "deneme": {"ad": name, "amac": "test"},
+        "bloklar": {
+            "yon_kaynagi": {"ad": name_of.get("sim_yon_paylas", "sim_yon_paylas")},
+            "konum_kaynagi": {"ad": name_of.get("sim_konum_paylas", "sim_konum_paylas")},
+            "takipci": {
+                "ad": "Follow Target",
+                "px4_parametreleri": {"FLW_TGT_DST": 11.4, "FLW_TGT_MAX_VEL": max_speed},
+                "varsayilandan_farkli": {"FLW_TGT_MAX_VEL": max_speed} if max_speed != 2.0 else None,
+            },
+        },
+        "yazilim": {"autopilot": {"commit": "abc"}},
+        "sim": {"rota": "takip_testi", "insan_boyu_m": 1.72, "kamera": {"genislik": 2304, "yukseklik": 1296}},
+    }
+    dk.write_card(folder, card)
+    events = [dk.Event(4.0, "ulog", "mod: Follow Target"), dk.Event(12.0, "ulog", "mod: Hold")]
+    if command_before_drop:
+        events.append(dk.Event(11.5, "ulog", "komut: DO_SET_MODE 1 4 3", "sistem 255, bileşen 190"))
+    dk.add_events(folder, events)
+    if vision:
+        write_vision(folder, lost)
+    return folder
+
+
+def write_vision(folder: Path, lost: tuple[float, float]) -> None:
+    """algilama.csv and af_los.csv of a perfect chain, 30 frames a second over the route, with one false alarm while
+    the person is out of the picture; kamera_kareler.csv from t = 4 with three copies."""
+    t = np.round(5.0 + np.arange(0, 10 * 30) / 30, 4)
+    seen = ~((t >= lost[0]) & (t < lost[1]))
+    false_alarm = np.zeros(len(t), dtype=bool)
+    false_alarm[np.flatnonzero(~seen)[0]] = True
+    box = np.where(seen[:, None], np.array(BOX), np.nan)
+    rows = pd.DataFrame({column: np.nan for column in dk.DETECTION_COLUMNS}, index=range(len(t)))
+    rows["kare_no"], rows["t_kare"], rows["model_ms"], rows["atlanan"] = range(len(t)), t, 55.0, 0
+    rows["kutu_sayisi"] = (seen | false_alarm).astype(int)
+    rows[["u_min", "v_min", "u_max", "v_max"]] = box
+    rows["hata"] = None
+    rows.to_csv(folder / dk.DETECTIONS, index=False)
+    norm = math.hypot(*LOS)
+    los = pd.DataFrame({column: np.nan for column in dk.LOS_COLUMNS}, index=range(len(t)))
+    los["seq"], los["t_kare"], los["t_gonderim"] = range(len(t)), t, t + 0.04
+    los["los_x"], los["los_y"], los["los_z"] = LOS[0] / norm, LOS[1] / norm, LOS[2] / norm
+    los["yas_ms"], los["hedef"], los["gonderildi"] = 40.0, seen.astype(int), 1
+    los["karar"] = np.where(seen, "gonder", "yok")
+    los["kare_no"] = range(len(t))
+    los.to_csv(folder / dk.LOS, index=False)
+    frames = np.round(4.0 + np.arange(0, 12 * 30) / 30, 4)
+    copies = np.zeros(len(frames), dtype=int)
+    copies[[100, 101, 200]] = 1
+    pd.DataFrame({"kare_no": range(len(frames)), "t_sim": frames, "t_duvar": frames + 1e9, "kopya": copies}).to_csv(
+        folder / dk.FRAMES, index=False
+    )

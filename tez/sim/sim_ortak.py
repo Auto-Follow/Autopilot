@@ -1,5 +1,7 @@
 """What the scripts of the simulation share, written in one place: the names of things in the world, the size of
-the person, the topics of Gazebo, the time of the simulation, and the geometry of what the camera of the drone sees.
+the person (and the height the plugin of the person tells), the topics of Gazebo, the time of the simulation, the
+geometry of what the camera of the drone sees, and the message of the live state of the boxes of the SİM row
+(status_entry: what sim_konum_paylas, sim_kutu_paylas and sim_kayit publish on STATUS_TOPIC).
 
 gercek_degerler.py, yon_paylas.py, konum_paylas.py and kamera_karesi.py import it by its plain name. Python looks
 for it in the folder of the script that runs, so it is found both when a script is started from the root of the
@@ -10,9 +12,13 @@ a simulation (tez/sim/testler). The functions that take a message of Gazebo only
 """
 
 import argparse
+import bisect
+import collections
+import json
 import math
-from collections.abc import Mapping, Sequence
-from typing import NamedTuple, Protocol, TypedDict
+import threading
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any, NamedTuple, Protocol, TypedDict
 
 # --- Names in the simulation ----------------------------------------------------------------------------------------
 # The defaults of --dunya, --dron and --insan, and the names of the links of the drone. Each one is also written in
@@ -27,12 +33,19 @@ CAMERA = "camera_link"  # the link of the camera, and its sensor: tez/sim/models
 CAMERA_SENSOR = "imager"
 
 # --- The person (tez/sim/models/insan) ------------------------------------------------------------------------------
-# Gazebo reports the pose of the person at the hip, HIP_HEIGHT above the soles. The same height is the z of <pose> of
-# the actor insan and of the model insan_izle in tez/sim/worlds/duz_alan.sdf, and the animations of the person are
-# made for it (tez/sim/models/insan/KAYNAK.md): the three have to stay the same.
-HIP_HEIGHT = 1.0  # [m]
-PERSON_HEIGHT = 1.72  # [m] from the soles to the top of the head
-HALF_WIDTH = 0.25  # [m] half the width of the shoulders
+# The person of the files is MESH_HEIGHT tall. The plugin of the person (InsanHareket) makes them as tall as
+# INSAN_BOYU asks when the simulation starts (INSAN_BOYU=1.85 make px4_sitl ...), PERSON_HEIGHT without it, and
+# tells the height on /model/insan/boy (HeightListener). A person `scale` times as tall as the files is so in every
+# way (person_of): Gazebo reports their pose at the hip, HIP_HEIGHT * scale above the soles, and their shoulders are
+# 2 * HALF_WIDTH * scale wide. HIP_HEIGHT is also the z of <pose> of the actor insan and of the model insan_izle in
+# tez/sim/worlds/duz_alan.sdf, and the animations of the person are made for it (tez/sim/models/insan/KAYNAK.md).
+# The plugin has the same numbers (plugins/insan_hareket/InsanBoyu.hpp); test_tek_kaynak.py checks all of them.
+MESH_HEIGHT = 1.716  # [m] from the soles to the top of the head, the person of the files as they are
+PERSON_HEIGHT = 1.72  # [m] ... the height without INSAN_BOYU, the same for everyone (AF_TGT_HGT is half of it)
+HIP_HEIGHT = 1.0  # [m] the hip of the person of the files above their soles
+HALF_WIDTH = 0.25  # [m] half the width of the shoulders of the person of the files
+HEIGHT_WAIT = 3.0  # [s] of real time: the plugin tells the height once a second; told nothing for this long, the
+# scripts take PERSON_HEIGHT (the plugin is an older one, built before it told the height: HeightListener)
 
 # A place or a direction (x, y, z), and a rotation matrix given by its rows.
 Vector = tuple[float, float, float]
@@ -95,6 +108,20 @@ class Link(NamedTuple):
     quaternion: tuple[float, float, float, float]  # w, x, y, z: the same rotation
 
 
+class Person(NamedTuple):
+    """The size of the person in the simulation (person_of)."""
+
+    height: float  # [m] from the soles to the top of the head
+    hip: float  # [m] the hip above the soles: where Gazebo reports the pose of the person
+    half_width: float  # [m] half the width of the shoulders
+
+
+class HeightMessage(Protocol):
+    """What the plugin of the person tells on /model/insan/boy (gz.msgs.Double): the height [m]."""
+
+    data: float
+
+
 class Seen(TypedDict):
     """What seen_by_camera() finds; see there."""
 
@@ -106,6 +133,21 @@ class Seen(TypedDict):
     los: Vector
     picture: tuple[float, float, float, float, float, float] | None
     visible: float
+
+
+def metres(height: float) -> str:
+    """A height as the scripts print it: two decimals, three if a millimetre needs them ("1.85", "1.716")."""
+    text = f"{height:.3f}"
+    return text[:-1] if text.endswith("0") else text
+
+
+def person_of(height: float) -> Person:
+    """The person of the files made `height` [m] tall, as the plugin makes them: larger in every way."""
+    scale = height / MESH_HEIGHT
+    return Person(height, HIP_HEIGHT * scale, HALF_WIDTH * scale)
+
+
+DEFAULT_PERSON = person_of(PERSON_HEIGHT)
 
 
 # --- Topics of Gazebo -----------------------------------------------------------------------------------------------
@@ -127,9 +169,58 @@ def camera_topic(world: str, drone: str, what: str) -> str:
 
 
 def person_topic(what: str, actor: str = ACTOR) -> str:
-    """A topic of the plugin of the person: cmd_vel, cmd_yon, rota or bolum. The plugin (InsanHareket.cpp,
-    Configure) makes the same names from the name of the actor."""
+    """A topic of the person: cmd_vel, cmd_yon, rota, bolum or boy of their plugin (InsanHareket.cpp, Configure and
+    SetHeight make the same names from the name of the actor), or kutu, their box in the picture and the direction to
+    them (kutu_paylas.py)."""
     return f"/model/{actor}/{what}"
+
+
+# --- The height of the person ---------------------------------------------------------------------------------------
+
+
+class HeightListener:
+    """The height of the person in the running simulation, as the plugin of the person tells it on /model/insan/boy
+    (once a second). The scripts subscribe on_height to that topic and ask person() whenever they need the size of the
+    person; Gazebo calls on_height from its own thread, so both hold a lock.
+
+    Until the height is told, person() gives None: the scripts wait (and write or send nothing) rather than use a
+    height that may be wrong. Told nothing for HEIGHT_WAIT seconds after the first question (the scripts ask once the
+    world runs), it gives the person of PERSON_HEIGHT and says so: the plugin is then one that does not tell the
+    height (built before it could). A new height, told later, takes over and is said too: the simulation was started
+    again with another INSAN_BOYU (its plugin tells it within a second of the start; until then the earlier height
+    is used). say: where the messages go (the screen)."""
+
+    def __init__(self, say: Callable[[str], None] = lambda text: print(text, flush=True)) -> None:
+        self.say = say
+        self.lock = threading.Lock()
+        self.told: float | None = None  # [m] the last height the plugin told
+        self.used: Person | None = None  # the person person() gives
+        self.asked: float | None = None  # [s] of real time: the first question since the height was not known
+
+    def on_height(self, message: HeightMessage) -> None:
+        """Keeps the height the plugin tells; a value that is not a height (not finite, not above zero) is left."""
+        if math.isfinite(message.data) and message.data > 0:
+            with self.lock:
+                self.told = message.data
+
+    def person(self, now: float) -> Person | None:
+        """The person to work with at the real time `now` [s] (time.monotonic()), or None while waiting."""
+        with self.lock:
+            if self.told is not None:
+                if self.used is None or self.used.height != self.told:
+                    self.used = person_of(self.told)
+                    self.say(f"İnsanın boyu {metres(self.told)} m (Gazebo'daki insan eklentisinin söylediği).")
+                return self.used
+            if self.asked is None:
+                self.asked = now
+            if self.used is None and now - self.asked >= HEIGHT_WAIT:
+                self.used = DEFAULT_PERSON
+                self.say(
+                    f"UYARI: Gazebo insanın boyunu söylemedi ({person_topic('boy')} topic'inden {HEIGHT_WAIT:g} "
+                    "saniyede bir şey gelmedi): insan eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştırın. "
+                    f"Varsayılan boy {metres(PERSON_HEIGHT)} m kullanılıyor."
+                )
+            return self.used
 
 
 def add_sim_arguments(parser: argparse.ArgumentParser, drone: bool = True, person: bool = True) -> None:
@@ -147,6 +238,29 @@ def add_sim_arguments(parser: argparse.ArgumentParser, drone: bool = True, perso
 def seconds(stamp: Time) -> float:
     """A time of Gazebo in seconds."""
     return stamp.sec + stamp.nsec * 1e-9
+
+
+# [s] a pose stamped this little after a frame is of the same moment as the frame (the physics steps are 4 ms)
+FRAME_TOLERANCE = 1e-6
+
+
+def place_index(entries: Sequence, t: float, key: Callable[[Any], float] | None = None) -> int:
+    """The one rule that pairs a frame of the camera taken at the time t [s] of the simulation with a moment of the
+    poses: the index of the newest of `entries` (in the order of their times, oldest first; their times, or key gives
+    them) not later than t, -1 if there is none. Never a later one, even if it has come before the frame: Gazebo
+    sends the poses (50 a second) and the frames (30 a second) from different threads, and a pose message of up to
+    4 ms after a frame was seen to come before it (15 of 1818 frames). With the stamp, not the order of arrival,
+    sim_yon_paylas and sim_kutu_paylas pair every frame with the same places, in any process and run after run, and
+    ozet pairs it with the same line of gercek_degerler.csv (one line a pose message): the ground truth preset of the
+    Vision chain then has no error at all (Adım 53, rv's O2)."""
+    return bisect.bisect_right(entries, t + FRAME_TOLERANCE, key=key) - 1
+
+
+def places_of_frame(history: Sequence[tuple], t: float) -> tuple | None:
+    """The places a frame of the camera taken at the time t [s] of the simulation is paired with (place_index): of
+    `history` (the places of the pose messages, oldest first, each starting with its time), or None."""
+    i = place_index(history, t, key=lambda places: places[0])
+    return history[i] if i >= 0 else None
 
 
 def camera_of(info: CameraInfo) -> Camera:
@@ -223,14 +337,19 @@ def pixel(
 
 
 def seen_by_camera(
-    camera: Camera, links: Mapping[str, Link], model_position: Vector, model: Matrix, hip: Vector
+    camera: Camera,
+    links: Mapping[str, Link],
+    model_position: Vector,
+    model: Matrix,
+    hip: Vector,
+    person: Person = DEFAULT_PERSON,
 ) -> Seen:
     """What the camera of the drone sees of the person at one moment. Used by gercek_degerler.py and by
     yon_paylas.py, so that both always agree.
 
     camera: width, height, fx, fy, cx, cy;  links: where BODY ("base_link") and CAMERA ("camera_link") sit in the
     drone model;  model_position, model: the place and the rotation matrix of the drone model;  hip: the place of
-    the person, all as Gazebo reports them.
+    the person, all as Gazebo reports them;  person: their size (the height the plugin tells: HeightListener).
 
     Returns a dictionary:
         feet             the soles of the person
@@ -245,7 +364,7 @@ def seen_by_camera(
         visible          0 ... 1: the share of the person that is inside the picture
     """
     width, height = camera[0], camera[1]
-    feet = (hip[0], hip[1], hip[2] - HIP_HEIGHT)
+    feet = (hip[0], hip[1], hip[2] - person.hip)
     # Gazebo reports the pose of the drone model (its foot); the body and the camera sit above it.
     body = times(model, links[BODY].rotation)
     drone_position = tuple(model_position[i] + apply(model, links[BODY].position)[i] for i in range(3))
@@ -253,22 +372,23 @@ def seen_by_camera(
     camera_rotation = times(model, links[CAMERA].rotation)
 
     # The direction from the camera to the middle of the person, as the drone sees it.
-    center = (feet[0], feet[1], feet[2] + PERSON_HEIGHT / 2)
+    center = (feet[0], feet[1], feet[2] + person.height / 2)
     to_person = tuple(center[i] - camera_position[i] for i in range(3))
     distance = math.hypot(*to_person)
     forward, left, up = apply_inverse(body, to_person)
     los = (forward / distance, -left / distance, -up / distance)
 
     # The person in the picture: a box around the body, and the share of the body that is inside the picture.
-    # The body is taken as a flat rectangle, PERSON_HEIGHT high and 2 * HALF_WIDTH wide, that faces the camera.
+    # The body is taken as a flat rectangle, as high as the person and as wide as their shoulders, that faces the
+    # camera.
     across = (-(feet[1] - camera_position[1]), feet[0] - camera_position[0])
     norm = math.hypot(*across) or 1.0
     across = (across[0] / norm, across[1] / norm)
     us, vs, inside, total, behind = [], [], 0, 0, False
     for k in range(21):
         for j in range(-5, 6):
-            side = HALF_WIDTH * j / 5
-            point = (feet[0] + side * across[0], feet[1] + side * across[1], feet[2] + PERSON_HEIGHT * k / 20)
+            side = person.half_width * j / 5
+            point = (feet[0] + side * across[0], feet[1] + side * across[1], feet[2] + person.height * k / 20)
             p = pixel(camera, camera_position, camera_rotation, point)
             total += 1
             if p is None:
@@ -289,3 +409,144 @@ def seen_by_camera(
         "picture": picture,
         "visible": inside / total,
     }
+
+
+# --- The live state of the boxes of the SİM row (m06 spec requirement 13) -------------------------------------------
+# The box of the SİM row and of the position line that a script is (its slot in tez/sim/bloklar/) tells its live state
+# on one topic, twice a second: one JSON line in a gz.msgs.StringMsg, with the keys of a slot of the Vision chain's
+# status version 2 (yuvalar in the m12 spec) behind three of its own. The interface (m20) keeps the last message of
+# every slot; none for 2 s and the box is "no information". Only in the simulation: these scripts do not fly.
+
+STATUS_TOPIC = "/auto_follow/sim_durum"
+STATUS_VERSION = 1  # surum of the message
+STATUS_PERIOD = 0.5  # [s] of real time between two messages of a script
+STATUS_WINDOW = 30.0  # [s] of sim time the metrics count (as the live metrics of the Vision chain)
+STATUS_LIMIT = 2048  # [bytes] a message is at most this long
+RATE_WINDOW = 2.0  # [s] of real time the rate (hz) counts, as the Vision chain's
+STATUSES = ("running", "warning", "no_data", "stopped", "off")
+
+
+def status_entry(
+    program: str,
+    t_sim: float | None,
+    slot: str,
+    option: str,
+    name: str | None,
+    status: str,
+    *,
+    reason: str | None = None,
+    hz: float | None = None,
+    input: object = None,  # noqa: A002 - the key of the message
+    output: object = None,
+    ayarlar: Mapping[str, object] | None = None,
+    metrikler: Mapping[str, object] | None = None,
+    gercek: bool = False,
+    **extra: object,
+) -> dict[str, object]:
+    """One message of the live state: the envelope (surum, program, t_sim) and the keys of a slot of the Vision
+    chain's status version 2, always all of them, in its order; extra keys (warnings of the record) after them."""
+    if status not in STATUSES:
+        raise ValueError(f"status {status!r}: one of {', '.join(STATUSES)}")
+    entry: dict[str, object] = {
+        "surum": STATUS_VERSION,
+        "program": program,
+        "t_sim": t_sim,
+        "slot": slot,
+        "option": option,
+        "name": name,
+        "status": status,
+        "reason": reason,
+        "hz": hz,
+        "ms": None,  # these scripts do no work per frame worth timing
+        "input": input,
+        "output": output,
+        "ayarlar": dict(ayarlar or {}),
+        "metrikler": {"window_s": round(STATUS_WINDOW), **(metrikler or {})},
+        "gercek": gercek,
+    }
+    entry.update(extra)
+    return entry
+
+
+def _finite(value: object) -> object:
+    """The value with every number that is not finite (NaN, inf) made None, in lists and dicts too: JSON has none."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_finite(item) for item in value]
+    return value
+
+
+def status_text(entry: Mapping[str, object], limit: int = STATUS_LIMIT) -> str:
+    """The message as one line of JSON (Turkish letters as they are). Raises ValueError above limit bytes (the PX4
+    bridge's messages, on UDP, may be longer than the SİM boxes' on the gz topic)."""
+    text = json.dumps(_finite(dict(entry)), ensure_ascii=False, separators=(", ", ": "), allow_nan=False)
+    if len(text.encode()) > limit:
+        raise ValueError(f"durum mesajı {len(text.encode())} bayt, en çok {limit}")
+    return text
+
+
+def rounded(value: float | None, digits: int) -> float | None:
+    """A number for the message: rounded, None if there is none or it is not finite."""
+    if value is None or not math.isfinite(value):
+        return None
+    return round(value, digits)
+
+
+def quantile(values: Iterable[float], percent: float) -> float | None:
+    """The percentile of the finite values, linear between two (as numpy.percentile); None if there are none."""
+    data = sorted(v for v in values if math.isfinite(v))
+    if not data:
+        return None
+    place = (len(data) - 1) * percent / 100
+    low = math.floor(place)
+    high = min(low + 1, len(data) - 1)
+    return data[low] + (data[high] - data[low]) * (place - low)
+
+
+class Window:
+    """The values of the last `span` seconds of sim time, oldest first. A time earlier than the last one means the
+    simulation was started again: what was kept is forgotten. in_order: the values come from two clocks of one
+    simulation (the PX4 bridge: the samples of PX4's stream and the times of its MAVLink messages, a few hundred ms
+    apart): an earlier time is put in its place, and the owner forgets the window itself when the simulation starts
+    again."""
+
+    def __init__(self, span: float = STATUS_WINDOW, in_order: bool = False) -> None:
+        self.span = span
+        self.in_order = in_order
+        self.items: collections.deque[tuple[float, object]] = collections.deque()
+
+    def add(self, t: float, value: object) -> None:
+        if self.items and t < self.items[-1][0]:
+            if not self.in_order:
+                self.items.clear()
+            else:
+                self.items.insert(bisect.bisect_right([item[0] for item in self.items], t), (t, value))
+        if not self.items or t >= self.items[-1][0]:
+            self.items.append((t, value))
+        while self.items[0][0] < self.items[-1][0] - self.span:
+            self.items.popleft()
+
+    def values(self) -> list:
+        return [value for _, value in self.items]
+
+
+class RateCounter:
+    """How many things a second happened over the last RATE_WINDOW seconds of real time (time.monotonic())."""
+
+    def __init__(self) -> None:
+        self.times: collections.deque[float] = collections.deque()
+
+    def tick(self, now: float) -> None:
+        self.times.append(now)
+        self._forget(now)
+
+    def per_second(self, now: float) -> float:
+        self._forget(now)
+        return len(self.times) / RATE_WINDOW
+
+    def _forget(self, now: float) -> None:
+        while self.times and self.times[0] <= now - RATE_WINDOW:
+            self.times.popleft()

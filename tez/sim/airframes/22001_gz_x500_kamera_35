@@ -13,6 +13,12 @@ PX4_SIM_MODEL=${PX4_SIM_MODEL:=x500_kamera_35}
 # area on every computer.
 param set-default MIS_TAKEOFF_ALT 9
 
+# PX4's flight log (ULog) only from arming to disarming, not from the start of PX4 (SITL's own SDLOG_MODE 1, rcS):
+# a simulation left open on the ground wrote 17-18 MB a sim minute into build/px4_sitl_default/rootfs/log (18 GB by
+# 22.11). sim_kayit (tez/sim/kayit.py) makes PX4 log the whole trial, armed or not (logger on), and goes back to this
+# when it stops.
+param set-default SDLOG_MODE 0
+
 # Follow Target mode (PX4's own follow, our baseline). FLW_TGT_HT 9 and FLW_TGT_MAX_VEL 2 are the values that kept the
 # person best in the picture of the fixed camera on the route takip_testi, measured together with FLW_TGT_DST 12
 # (step 18 of agent-os/specs/2026-11-16-m06-sim-v2/tasks.md). FLW_TGT_DST is now 11.4, the distance of m15 (below);
@@ -25,11 +31,26 @@ param set-default FLW_TGT_DST 11.4   # [m] distance to the person: about that of
                                      # the measurements of steps 18 and 26 still hold.
 param set-default FLW_TGT_MAX_VEL 2  # [m/s] how fast the drone may circle around the person (PX4's own value: 5)
 
+# Speed and tilt while following a person (step 55 of tasks.md; takip_testi, two runs a setting). Neither Follow
+# Target nor AUTO FOLLOW (m15) goes through PX4's trajectory smoothing: their setpoints reach the position controller
+# as they are, and there only two limits act (PositionControl.cpp): the velocity setpoint is cut at MPC_XY_VEL_MAX
+# and the tilt of the thrust at MPC_TILTMAX_AIR. MPC_ACC_HOR, MPC_ACC_HOR_MAX and MPC_JERK_AUTO have no effect in these
+# two modes (measured: the same flight). With PX4's own 12 m/s and 45 deg, Follow Target entered 17 m away from the
+# point it wants flew 10.2 m/s, 8.5 m/s2 and 43.6 deg (Ahmet's flight of 28.11, entered 41 m away: 11.7 m/s, 47 deg);
+# with 5 and 30: 5.4 m/s, 5.4 m/s2, 28.9 deg, at least half of the person in the picture as often or more (74.7 % /
+# 72.8 % of the route) and never nearer to the person than 4.6 m (3.5 m). AUTO FOLLOW flies the same with them (its
+# AF_VEL_MAX is at most 5 m/s). 25 deg softened its stop on a lost target more, but held the drone back when the
+# person ran towards it, and it lost them.
+param set-default MPC_XY_VEL_MAX 5    # [m/s] PX4's own: 12; the person runs at 3.5 m/s (6 for 5 s on takip_testi)
+param set-default MPC_TILTMAX_AIR 30  # [deg] PX4's own: 45; largest horizontal acceleration ~ g tan 30 deg = 5.7 m/s2
+param set-default MPC_VEL_MANUAL 5    # [m/s] PX4's own: 10; PX4 would lower it to MPC_XY_VEL_MAX itself, with a
+                                      # warning on the ground station ("Manual speed has been constrained")
+
 # AUTO FOLLOW (m15, Yusuf Kurt): two values that come from this simulation, not from tuning; the other AF_*
 # parameters stay as m15 sets them. -s: no error while the PX4 that is built has no auto_follow module (this branch
 # alone); once m15's code is in the same build they apply by themselves.
 param set-default -s AF_TRK_ANG 35     # [deg] tilt of this model's camera (x500_kamera_35: 0.610865 rad); m15's own: 30
-param set-default -s AF_TGT_HGT 0.86   # [m] the point sim-yon aims at: the middle of the 1.72 m person
+param set-default -s AF_TGT_HGT 0.86   # [m] the point sim_yon_paylas aims at: the middle of the 1.72 m person
                                        # (sim_ortak.py, PERSON_HEIGHT / 2); m15's own: 1.0
 
 # GStreamer (PX4's camera streaming plugin inside Gazebo) normally starts a short helper program when Gazebo opens.

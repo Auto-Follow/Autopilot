@@ -11,12 +11,14 @@ time.
 import io
 import math
 import signal
+import struct
 import time
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.clock_pb2 import Clock
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.image_pb2 import Image
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.stringmsg_pb2 import StringMsg
@@ -118,6 +120,13 @@ def text(data: str) -> StringMsg:
     return message
 
 
+def height(metres: float) -> Double:
+    """The height of the person, as the plugin of the person tells it on /model/insan/boy."""
+    message = Double()
+    message.data = metres
+    return message
+
+
 def image(t: float, width: int = 8, height: int = 4, pixel_format: int = 3) -> Image:
     """A small picture of the camera at the time t (pixel_format 3 = RGB_INT8), with a known pattern."""
     message = Image()
@@ -133,17 +142,24 @@ def scenario(
     rtf: float = 1.0,
     world: str = sim_ortak.WORLD,
     drone_name: str = sim_ortak.DRONE,
+    person_height: float | None = sim_ortak.MESH_HEIGHT,
 ) -> list[Event]:
     """The messages of a simulation that runs for `duration` seconds of its own time, as Gazebo sends them:
     the clock after every physics step (4 ms), the poses 50 times a second, a frame of the camera 30 times a
-    second. hip(t): where the person is. rtf: how fast the simulation runs compared with real time. The world opens
-    at the start (OPENS for its topics) and is still open after the last message."""
+    second, the height of the person once a second of real time. hip(t): where the person is. rtf: how fast the
+    simulation runs compared with real time. person_height: the height the plugin of the person tells (None: it
+    tells none, as an older plugin); by default the person of the files, whose hip is at sim_ortak.HIP_HEIGHT. The
+    world opens at the start (OPENS for its topics) and is still open after the last message."""
     camera = sim_ortak.camera_topic(world, drone_name, "camera_info")
     events: list[Event] = [(0.0, topic, OPENS) for topic in world_topics(world, drone_name)]
     frame = -1
+    told = -1
     for step in range(round(duration / 0.004) + 1):
         t = step * 0.004
         real = t / rtf
+        if person_height is not None and int(real) != told:
+            told = int(real)
+            events.append((real, sim_ortak.person_topic("boy"), height(person_height)))
         events.append((real, sim_ortak.clock_topic(world), clock(t)))
         if step % 5 == 0:
             events.append((real, sim_ortak.pose_topic(world), poses(t, hip(t), drone_name=drone_name)))
@@ -167,14 +183,38 @@ def closed(at: float, world: str = sim_ortak.WORLD, drone_name: str = sim_ortak.
     return [(at, topic, CLOSES) for topic in world_topics(world, drone_name)]
 
 
+class FakePublisher:
+    """Takes the place of the Publisher that Node.advertise() gives: keeps every message the script publishes."""
+
+    def __init__(self, topic: str, message_type: type) -> None:
+        self.topic, self.message_type = topic, message_type
+        self.messages: list = []
+
+    def publish(self, message: object) -> bool:
+        """Keeps a copy of the message (as gz-transport, which sends it at once): the script may change its own."""
+        assert isinstance(message, self.message_type)
+        copy = self.message_type()
+        copy.CopyFrom(message)
+        self.messages.append(copy)
+        return True
+
+
 class FakeNode:
-    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic, and tells which topics
-    the simulation publishes (published: changed by OPENS and CLOSES)."""
+    """Takes the place of gz.transport13.Node: keeps the callbacks of the script by topic, tells which topics
+    the simulation publishes (published: changed by OPENS and CLOSES), and keeps what the script publishes
+    (publishers, by topic)."""
 
     def __init__(self, on_subscribe: Callable[[type, str, Callable], None] | None = None) -> None:
         self.callbacks: dict[str, list[Callable]] = {}
         self.on_subscribe = on_subscribe
         self.published: set[str] = set()
+        self.publishers: dict[str, FakePublisher] = {}
+
+    def advertise(self, topic: str, message_type: type) -> FakePublisher:
+        """A publisher of the topic, as Node.advertise."""
+        assert topic not in self.publishers
+        self.publishers[topic] = FakePublisher(topic, message_type)
+        return self.publishers[topic]
 
     def subscribe(self, message_type: type, topic: str, callback: Callable) -> bool:
         """Keeps the callback; the scenario calls it."""
@@ -214,11 +254,19 @@ class FakeLink:
         self.sim, self.device = sim, device
         self.sent = io.BytesIO()
         self.mav = mavutil.mavlink.MAVLink(self.sent, srcSystem=source_system, srcComponent=source_component)
+        self.found_at: float | None = None  # [s] of the virtual clock: when PX4's first heartbeat comes
 
-    def wait_heartbeat(self) -> None:
-        """PX4 is found after one second; the simulation goes on meanwhile."""
-        for _ in range(100):
+    def wait_heartbeat(self, timeout: float | None = None) -> object | None:
+        """PX4 is found one second after the first call; the simulation goes on meanwhile. As pymavlink: the
+        heartbeat, or None if `timeout` seconds went by first."""
+        if self.found_at is None:
+            self.found_at = self.sim.now + 1.0
+        start = self.sim.now
+        while self.sim.now < self.found_at - 1e-9:
+            if timeout is not None and self.sim.now - start >= timeout - 1e-9:
+                return None
             self.sim.sleep(0.01)
+        return "HEARTBEAT"
 
     def recv_match(self, blocking: bool = False) -> None:
         """PX4 sends nothing the scripts need."""
@@ -276,3 +324,140 @@ class SahteSim:
         if self.now >= self.end and not self.interrupted:
             self.interrupted = True
             self.handlers.get(signal.SIGINT, signal.default_int_handler)(signal.SIGINT, None)
+
+
+# --- A stand-in for PX4's live ULog (the PX4 bridge, px4_kopru.py / ulog_akisi.py) ----------------------------------
+# PX4's logger writes the messages of the ULog format; the MAVLink side cuts them into chunks of 249 bytes and tells
+# in each where its first message begins (255: none begins in it). The header goes in chunks PX4 waits an
+# acknowledgement for (LOGGING_DATA_ACKED), the data in plain ones (LOGGING_DATA).
+
+CHUNK_DATA = 249  # [bytes] the data of one LOGGING_DATA
+ULOG_MAGIC = b"ULog\x01\x12\x35"
+# The fields of Kurt's auto_follow_status (msg/AutoFollowStatus.msg of his branch, m15) as the ULog's format message
+# would list them: only names and types matter to the bridge; the order here is the msg file's, PX4's would differ.
+AUTO_FOLLOW_FIELDS = [
+    ("uint64_t", "timestamp"), ("uint8_t", "mode_nav_state"), ("bool", "mode_active"), ("uint8_t", "state"),
+    ("uint64_t", "los_timestamp"), ("float[3]", "los_frd"), ("float", "los_age"), ("uint32_t", "los_seq"),
+    ("bool", "los_target"), ("uint8_t", "check_result"), ("uint32_t", "accept_count"),
+    ("uint32_t", "reject_name_count"), ("uint32_t", "reject_nonfinite_count"), ("uint32_t", "reject_norm_count"),
+    ("uint32_t", "reject_seq_count"), ("uint32_t", "reject_age_count"), ("uint32_t", "reject_position_count"),
+    ("uint32_t", "reject_depression_count"), ("uint32_t", "reject_range_count"), ("uint32_t", "no_target_count"),
+    ("float", "latency"), ("float[3]", "los_ned"), ("float", "depression"), ("float", "height_diff"),
+    ("float", "range_meas"), ("float[2]", "target_meas_ned"), ("float[2]", "target_est_ned"),
+    ("float[2]", "target_vel_ned"), ("bool", "filter_updated"), ("float", "range_est"), ("float", "range_desired"),
+    ("float[2]", "vel_cmd_law"), ("float[2]", "vel_cmd"), ("float", "yaw_cmd"), ("bool", "yaw_frozen"),
+    ("float", "alt_hold_z"), ("float", "time_since_valid"), ("float", "lost_time"), ("uint8_t", "hold_request_count"),
+    ("uint8_t[5]", "_padding0"),
+]  # fmt: skip
+# A few of PX4's own topics, only the fields the bridge reads and some around them
+PX4_FIELDS = {
+    "vehicle_attitude": [("uint64_t", "timestamp"), ("uint64_t", "timestamp_sample"), ("float[4]", "q"),
+                         ("float[4]", "delta_q_reset"), ("uint8_t", "quat_reset_counter"), ("uint8_t[7]", "_padding0")],
+    "vehicle_angular_velocity": [("uint64_t", "timestamp"), ("uint64_t", "timestamp_sample"), ("float[3]", "xyz"),
+                                 ("float[3]", "xyz_derivative")],
+    "vehicle_local_position": [("uint64_t", "timestamp"), ("float", "x"), ("float", "y"), ("float", "z"),
+                               ("float", "vx"), ("float", "vy"), ("float", "vz"), ("bool", "xy_valid")],
+    "trajectory_setpoint": [("uint64_t", "timestamp"), ("float[3]", "position"), ("float[3]", "velocity"),
+                            ("float[3]", "acceleration"), ("float", "yaw")],
+    "vehicle_status": [("uint64_t", "timestamp"), ("uint8_t", "nav_state"), ("uint8_t", "arming_state"),
+                       ("char[10]", "name")],
+}  # fmt: skip
+STRUCT_CODES = {
+    "int8_t": "b", "uint8_t": "B", "int16_t": "h", "uint16_t": "H", "int32_t": "i", "uint32_t": "I",
+    "int64_t": "q", "uint64_t": "Q", "float": "f", "double": "d", "bool": "?", "char": "s",
+}  # fmt: skip
+
+
+def ulog_message(kind: str, body: bytes) -> bytes:
+    """One message of the ULog format: size, type, body."""
+    return struct.pack("<HB", len(body), ord(kind)) + body
+
+
+def ulog_format(name: str, fields: list[tuple[str, str]]) -> bytes:
+    return ulog_message("F", f"{name}:{''.join(f'{kind} {field};' for kind, field in fields)}".encode())
+
+
+def ulog_subscription(msg_id: int, name: str, multi_id: int = 0) -> bytes:
+    return ulog_message("A", struct.pack("<BH", multi_id, msg_id) + name.encode())
+
+
+def ulog_parameter(name: str, value: float) -> bytes:
+    """A parameter message: float if value is a float, else int32_t (as PX4 writes them)."""
+    kind, code = ("float", "<f") if isinstance(value, float) else ("int32_t", "<i")
+    key = f"{kind} {name}".encode()
+    return ulog_message("P", bytes([len(key)]) + key + struct.pack(code, value))
+
+
+def ulog_data(msg_id: int, fields: list[tuple[str, str]], values: dict) -> bytes:
+    """A data message of a topic of these fields; a field not in values is 0 (NaN for floats)."""
+    body = struct.pack("<H", msg_id)
+    for kind, name in fields:
+        base, count = kind[:-1].split("[") if kind.endswith("]") else (kind, "1")
+        count = int(count)
+        code = STRUCT_CODES[base]
+        value = values.get(name)
+        if base == "char":
+            body += struct.pack(f"{count}s", (value or "").encode())
+            continue
+        default = math.nan if base in ("float", "double") else 0
+        items = value if isinstance(value, list | tuple) else [default if value is None else value] * count
+        body += struct.pack(f"<{count}{code}", *items)
+    return ulog_message("D", body)
+
+
+class FakeUlog:
+    """The bytes of one stream, message by message, and the chunks PX4 would send them in."""
+
+    def __init__(self, start_us: int = 40_000_000) -> None:
+        self.start_us = start_us
+        self.messages: list[bytes] = []
+        self.header_messages = 0  # how many of the messages belong to the header (acked chunks)
+        self.ids: dict[str, tuple[int, list[tuple[str, str]]]] = {}
+
+    def topic(self, name: str, fields: list[tuple[str, str]] | None = None) -> "FakeUlog":
+        """Adds the format and the subscription of a topic (of AUTO_FOLLOW_FIELDS or PX4_FIELDS)."""
+        fields = fields or (AUTO_FOLLOW_FIELDS if name == "auto_follow_status" else PX4_FIELDS[name])
+        msg_id = len(self.ids)
+        self.ids[name] = (msg_id, fields)
+        self.messages += [ulog_format(name, fields), ulog_subscription(msg_id, name)]
+        return self
+
+    def header(self, **parameters: float) -> "FakeUlog":
+        """Ends the header: the parameters, then the flag-bits-like info message; what comes after is data."""
+        self.messages += [ulog_parameter(name, value) for name, value in parameters.items()]
+        self.messages.append(ulog_message("I", b"\x0bchar[3] ver" + b"1.0"))
+        self.header_messages = len(self.messages)
+        return self
+
+    def data(self, name: str, **values: object) -> "FakeUlog":
+        msg_id, fields = self.ids[name]
+        self.messages.append(ulog_data(msg_id, fields, values))
+        return self
+
+    def chunks(self, first_sequence: int = 0) -> list[tuple[bool, int, int, bytes]]:
+        """(acked, sequence, first_message_offset, data) of every chunk: the file header and the header messages in
+        acked chunks, the rest in plain ones; a chunk holds at most CHUNK_DATA bytes and does not mix the two."""
+        file_header = ULOG_MAGIC + b"\x01" + struct.pack("<Q", self.start_us)
+        parts = [(True, file_header + b"".join(self.messages[: self.header_messages]), True)]
+        parts.append((False, b"".join(self.messages[self.header_messages :]), False))
+        out = []
+        sequence = first_sequence
+        for acked, blob, has_file_header in parts:
+            starts, pos = set(), len(file_header) if has_file_header else 0
+            for message in self.messages[: self.header_messages] if acked else self.messages[self.header_messages :]:
+                starts.add(pos)
+                pos += len(message)
+            for begin in range(0, len(blob), CHUNK_DATA):
+                piece = blob[begin : begin + CHUNK_DATA]
+                inside = sorted(s - begin for s in starts if begin <= s < begin + len(piece))
+                offset = 0 if (has_file_header and begin == 0) else (inside[0] if inside else 255)
+                out.append((acked, sequence & 0xFFFF, offset, piece))
+                sequence += 1
+        return out
+
+
+def chunk_frame(mav: object, acked: bool, sequence: int, offset: int, data: bytes, target: int = 245) -> bytes:
+    """A chunk as PX4 sends it: a MAVLink 2 frame packed by pymavlink (which cuts the zeros at the end)."""
+    padded = list(data.ljust(CHUNK_DATA, b"\0"))
+    encode = mav.logging_data_acked_encode if acked else mav.logging_data_encode
+    return encode(target, 191, sequence, len(data), offset, padded).pack(mav)

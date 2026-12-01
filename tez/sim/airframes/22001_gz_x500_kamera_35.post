@@ -1,0 +1,12 @@
+#!/bin/sh
+# shellcheck disable=SC2154  # px4_instance comes from rcS, which sources this file (as px4-rc.mavlink)
+# PX4 runs this after its own MAVLink links (px4-rc.mavlink) and before its logger (rcS: "autostart post script").
+# The PX4 bridge (tez/sim/px4_kopru.py, sim_px4_kopru; m06 spec requirement 14) gets the one extra MAVLink link it needs
+# to ask for PX4's live ULog (MAV_CMD_LOGGING_START): PX4 listens on 15560 + instance, sends to 24560 + instance;
+# for instances 0-99 none of PX4's own ports (px4-rc.mavlink; 14560 + instance was the offboard port of instance - 20)
+#   -r 4000000  LOGGING_START wants a link of at least 5000 B/s (mavlink_receiver.cpp); the stream is ~0.3 MB/s
+#   -m minimal  heartbeat, ATTITUDE 10 a second (the bridge's clock of PX4) and a few slow messages
+#   no -f       nothing of this link goes to the other links, nothing of theirs comes here; no -x: no FTP
+# Only the bridge talks on it (PX4 ties a UDP link to the first one that writes to it); it sends no heartbeat, so it
+# is not taken for a ground station. kur.sh links this file only into the build's airframe folder.
+mavlink start -u $((15560+px4_instance)) -r 4000000 -m minimal -o $((24560+px4_instance))

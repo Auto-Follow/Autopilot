@@ -12,7 +12,9 @@ message for every frame of the camera (30 a second).
 
 The direction is the truth of the simulation (from the places Gazebo reports), not something found in the picture:
 it is what a vision code without any error would send (the same calculation as in gercek_degerler.py:
-seen_by_camera in sim_ortak.py). The follow mode in PX4 can be tried with it before the vision code exists.
+seen_by_camera in sim_ortak.py). The follow mode in PX4 can be tried with it before the vision code exists. The
+middle of the person is that of a person as tall as the plugin of the person tells (INSAN_BOYU); nothing is sent
+until the height is known.
 
 Start it before or while the simulation runs (it waits for PX4):
 
@@ -35,6 +37,7 @@ os.environ["MAVLINK20"] = "1"  # data[] exists only in MAVLink 2; pymavlink read
 
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.clock_pb2 import Clock
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.transport13 import Node
 from pymavlink import mavutil
@@ -43,6 +46,7 @@ from sim_ortak import (
     BODY,
     CAMERA,
     Camera,
+    HeightListener,
     Link,
     Matrix,
     Vector,
@@ -51,6 +55,8 @@ from sim_ortak import (
     camera_topic,
     clock_topic,
     link_of,
+    person_topic,
+    places_of_frame,
     pose_topic,
     position_of,
     rotation_of,
@@ -78,10 +84,14 @@ class Simulation:
         # where the body ("base_link") and the camera ("camera_link") sit in the drone model
         self.links: dict[str, Link] = {}
         self.newest: Places | None = None  # the places in the newest pose message
+        # the places of the pose messages of the last second, oldest first: a frame is paired with one of them by its
+        # stamp (places_of_frame), not with the newest that has come
+        self.recent: collections.deque[Places] = collections.deque(maxlen=50)
         # frames taken since the last look: the places at that moment. At most 10 s of them: while PX4 is awaited
         # nobody looks, and those frames are thrown away anyway when it is found.
         self.frames: collections.deque[Places] = collections.deque(maxlen=300)
         self.clock: float | None = None  # [s] time of the simulation: Gazebo's clock, every physics step
+        self.height = HeightListener()  # the height of the person, as the plugin of the person tells it
 
     def on_poses(self, message: Pose_V) -> None:
         """Keeps where the drone and the person are (Gazebo calls this 50 times a second)."""
@@ -97,10 +107,12 @@ class Simulation:
         with self.lock:
             if self.newest is not None and t < self.newest[0]:  # the simulation was started again
                 self.frames.clear()
+                self.recent.clear()
                 self.clock = None  # the clock of the earlier run, until the clock of this one comes
             # plain numbers: Gazebo's message itself must not be kept after this function returns
             drone, person = found[self.drone_name], found[self.person_name]
             self.newest = (t, position_of(drone), rotation_of(drone.orientation), position_of(person))
+            self.recent.append(self.newest)
 
     def on_clock(self, message: Clock) -> None:
         """Keeps the time of the simulation (Gazebo calls this after every physics step)."""
@@ -108,12 +120,15 @@ class Simulation:
             self.clock = seconds(message.sim)
 
     def on_camera(self, message: CameraInfo) -> None:
-        """Notes a frame of the camera with the places at that moment."""
-        # Gazebo sends this small message with every frame the camera takes; the picture itself is not needed.
+        """Notes a frame of the camera with the places at that moment: those of the newest pose message not later
+        than the frame (places_of_frame; sim_kutu_paylas pairs them the same way)."""
+        # Gazebo sends this small message with every frame the camera takes, stamped as the picture; the picture
+        # itself is not needed.
         with self.lock:
             self.camera = camera_of(message)
-            if self.newest is not None:
-                self.frames.append(self.newest)
+            places = places_of_frame(self.recent, seconds(message.header.stamp))
+            if places is not None:
+                self.frames.append(places)
 
     def new_frames(self) -> list[Places]:
         """The frames taken since the last call, oldest first."""
@@ -183,6 +198,7 @@ def main() -> None:
     node.subscribe(Pose_V, pose_topic(arguments.dunya), simulation.on_poses)
     clock = clock_topic(arguments.dunya)  # listened to only while the world runs: follow_clock
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), simulation.on_camera)
+    node.subscribe(Double, person_topic("boy"), simulation.height.on_height)  # always the actor insan of the world
 
     # PX4 sends its own messages to this port; the first one tells where to send ours. The Pi is a part of the
     # drone: the same system number as PX4 (1), as the component "onboard computer".
@@ -218,13 +234,15 @@ def main() -> None:
                 pass  # nothing is needed from PX4; reading keeps the connection alive
 
             for t, *places in simulation.new_frames():
+                person = simulation.height.person(time.monotonic())
+                if person is None:
+                    continue  # the height of the person is not known yet (it comes within a second)
                 frame += 1
                 if waiting and t < waiting[-1][1]:
                     waiting.clear()  # the simulation was started again
                 if frame % arguments.her == 0:
-                    waiting.append(
-                        (t + arguments.gecikme / 1000, t, seen_by_camera(simulation.camera, simulation.links, *places))
-                    )
+                    seen = seen_by_camera(simulation.camera, simulation.links, *places, person)
+                    waiting.append((t + arguments.gecikme / 1000, t, seen))
 
             while waiting and waiting[0][0] <= simulation.now():
                 _, t, seen = waiting.popleft()
