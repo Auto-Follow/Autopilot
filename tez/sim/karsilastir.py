@@ -380,16 +380,16 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             hand = next(h for h in m["takipten_dusus"] if h["t_rota_s"] == st.by_hand_s)
             out.append(
                 f"<b>{s['deneme']} rota başladıktan {ozet.fmt(st.by_hand_s, ' s')} sonra elle takip modundan "
-                f"çıkarıldı</b> ({ozet.SECTION_NAMES.get(hand['bolum'], hand['bolum'])} bölümü); sonrası "
+                f"çıkarıldı</b> ({section_words(hand['bolum'])}); sonrası "
                 "karşılaştırılmadı."
             )
         elif loss is not None:
             t = loss["t_rota_s"]
-            sec = ozet.SECTION_NAMES.get(loss["bolum"], loss["bolum"])
+            sec = section_words(loss["bolum"])
             after = "; karşılaştırılan kısımdan sonra" if t > d.part_s else ""
             w = tab[(tab.t_rota > t - 6) & (tab.t_rota <= t)]
             out.append(
-                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec} bölümü{after}): insan "
+                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec}{after}): insan "
                 f"{ozet.fmt(w.insan_hizi_m_s.max(), ' m/s', 1)} koşarken dron en çok "
                 f"{ozet.fmt(w.dron_hizi_m_s.max(), ' m/s', 1)} gidebildi, uzaklık "
                 f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı."
@@ -423,6 +423,12 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             out.append(f"<b>{s['deneme']} takip moduna hiç girmedi.</b>")
     out.extend(settings_sentence(summaries))
     return out
+
+
+def section_words(key: str | None) -> str:
+    """Where on the route a drop was: "<section> bölümü", or "bölüm dışında" (on the route, in none of its sections:
+    the person was going to where the route begins)."""
+    return f"{ozet.SECTION_NAMES.get(key, key)} bölümü" if key else "bölüm dışında"
 
 
 def settings_sentence(summaries: list[dict[str, Any]]) -> list[str]:

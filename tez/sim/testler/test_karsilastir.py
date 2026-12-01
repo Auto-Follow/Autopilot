@@ -462,3 +462,17 @@ def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypat
     assert "kaydedilen 9,9 saniyesi (hepsinde aynı; kayıtlar en çok bir satır, 0,02 s farklı)" in printed
     row = page[page.index("<th>İnsanın en az yarısı görüntüde</th>") :].split("</tr>")[0]
     assert row.count('class="b"') == 1
+
+
+def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypatch, capsys):
+    """sr (01.12, kosu2): the route was started again during the first trial's record, and the person only went to
+    where it begins; the trial is on the route but in none of its sections. zaman.png took its section starts and
+    stopped (zip). The comparison is written."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "basa_sardi", minute=1, sections=False)
+    ornek_deneme.make(root, "bolumlu", minute=2, lost=(8.0, 8.4))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
+    for text in (printed, table, page):
+        assert "Daha iyi: bolumlu." in text and "kaydedilen 10,0 saniyesi (hepsinde aynı)" in text
+        assert "None" not in text
+    assert "basa_sardi rota başladıktan 7,0 s sonra koptu (bölüm dışında)" in printed

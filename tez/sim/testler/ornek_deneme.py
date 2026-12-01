@@ -22,7 +22,11 @@ SECTIONS_OF = {"takip_testi": ("duz", "donus"), "model_testi": ("capraz", "gecis
 
 
 def truth(
-    lost: tuple[float, float] = (8.0, 9.0), distance: float = 11.0, speed: float = 2.0, route: str = "takip_testi"
+    lost: tuple[float, float] = (8.0, 9.0),
+    distance: float = 11.0,
+    speed: float = 2.0,
+    route: str = "takip_testi",
+    sections: bool = True,
 ) -> pd.DataFrame:
     """The ground truth of the made-up trial."""
     first, second = SECTIONS_OF[route]
@@ -38,7 +42,7 @@ def truth(
         "los_x": LOS[0] / norm, "los_y": LOS[1] / norm, "los_z": LOS[2] / norm,
         "box_u_min": BOX[0], "box_v_min": BOX[1], "box_u_max": BOX[2], "box_v_max": BOX[3], "visible": visible,
         "route": np.where(on_route, route, None),
-        "section": np.where(on_route, np.where(t < 10.0, first, second), None),
+        "section": np.where(on_route & sections, np.where(t < 10.0, first, second), None),
         "progress": np.where(on_route, "50", None),
     }, index=range(n))  # fmt: skip
 
@@ -58,16 +62,18 @@ def make(
     follows: bool = True,
     route: str = "takip_testi",
     events: tuple[dk.Event, ...] = (),
+    sections: bool = True,
 ) -> Path:
     """Writes a made-up trial folder into root and returns it. command_before_drop: a ground station asked for the
     mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
     old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did; drop: when it
     drops to Hold (None: it follows to the end); end: the record stops before this time (a route cut short if < 15);
     follows: False if it never enters the follow mode; route: "model_testi" has sections ozet.SECTIONS does not know;
-    events: more events (e.g. mode changes before the route)."""
+    events: more events (e.g. mode changes before the route); sections: False if the person only goes to where the
+    route begins (the route started again during the record: the route is named, no section is)."""
     name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}
     folder = dk.new_folder(root, name, datetime.datetime(2026, 11, 24, 3, minute, 0))
-    rows = truth(lost, route=route)
+    rows = truth(lost, route=route, sections=sections)
     rows[rows.t < end].to_csv(folder / dk.TRUTH, index=False)
     card = {
         "deneme": {"ad": name, "amac": "test"},
