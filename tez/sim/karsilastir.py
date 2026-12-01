@@ -304,6 +304,8 @@ def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
         return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı)"
     keys = [k for k in ozet.SECTIONS if any(s["bolumler"].get(k, {}).get("basi_t_rota_s", 1e9) < d.part_s
                                             for s in summaries)]  # fmt: skip
+    if not keys:  # a route of sections ozet.SECTIONS does not know (model_testi): no bolumler
+        return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi, hepsinin kaydettiği kısım"
     ends = [v["basi_t_rota_s"] + v["sure_s"] for s in summaries for k, v in s["bolumler"].items() if k == keys[-1]]
     half = any(e > d.part_s and ozet.fmt(e) != ozet.fmt(d.part_s) for e in ends)
     sections = " → ".join(dict.fromkeys(ozet.SECTION_NAMES[k] for k in (keys[0], keys[-1])))
@@ -391,21 +393,23 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı."
             )
         elif followed(s, 0.0, s["rota"]["sure_s"]):
+            line = f"<b>{s['deneme']} hiç kopmadı</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
             secs = s["bolumler"]
-            k = min(secs, key=lambda x: secs[x]["en_az_yarisi_goruntude_yuzde"])
-            px = ((s.get("px4") or {}).get("bolumler") or {}).get(k, {})
-            extra = (
-                f", {px['kayip_bekle_girisi']} kısa KAYIP_BEKLE (en uzunu "
-                f"{ozet.fmt(px['en_uzun_kayip_bekle_s'], ' s', 2)})"
-                if px and "kayip_bekle_girisi" in px
-                else ""
-            )
-            out.append(
-                f"<b>{s['deneme']} hiç kopmadı</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca). En "
-                f"zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
-                f"%{ozet.fmt(secs[k]['en_az_yarisi_goruntude_yuzde'])}, yön hatası %95 "
-                f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
-            )
+            if secs:  # none on a route of sections ozet.SECTIONS does not know (model_testi)
+                k = min(secs, key=lambda x: secs[x]["en_az_yarisi_goruntude_yuzde"])
+                px = ((s.get("px4") or {}).get("bolumler") or {}).get(k, {})
+                extra = (
+                    f", {px['kayip_bekle_girisi']} kısa KAYIP_BEKLE (en uzunu "
+                    f"{ozet.fmt(px['en_uzun_kayip_bekle_s'], ' s', 2)})"
+                    if px and "kayip_bekle_girisi" in px
+                    else ""
+                )
+                line += (
+                    f" En zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
+                    f"%{ozet.fmt(secs[k]['en_az_yarisi_goruntude_yuzde'])}, yön hatası %95 "
+                    f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
+                )
+            out.append(line)
         elif m["takip_girisi"]:  # only before the route
             last = m["takipten_dusus"][-1]
             how = "elle takip modundan çıkarıldı" if last["not"].startswith("elle") else "takip modundan çıktı"
@@ -483,7 +487,7 @@ def plot_time(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], path:
             t0 = tables[0]
             ax.plot(t0.t_rota, t0.istenen_uzaklik_m, color=INK2, lw=0.9, ls="--", label="istenen", zorder=2)
             starts = section_starts(summaries[0])
-            ends = [b for _, b in starts[1:]] + [summaries[0]["rota"]["sure_s"]]
+            ends = [b for _, b in starts[1:]] + [summaries[0]["rota"]["sure_s"]] if starts else []
             for (name, a), b in zip(starts, ends, strict=True):
                 ax.annotate(
                     name, ((a + b) / 2, 1.02), xycoords=("data", "axes fraction"), fontsize=6.8, color=INK2,

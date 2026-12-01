@@ -436,3 +436,17 @@ def test_a_trial_taken_out_of_the_follow_mode_by_hand_before_the_route_did_not_f
         assert "Daha iyi: takip." in text and "Bu kısımda elle_once takip moduna hiç girmedi" in text
         assert "elle_once: takip moduna girmedi" in text and "elle_once hiç kopmadı" not in text
         assert "elle_once rota boyunca takip modunda değildi" in text
+
+
+def test_two_trials_of_a_route_without_known_sections_and_of_different_lengths_are_compared(
+    tmp_path, monkeypatch, capsys
+):
+    """r10 O3: ozet.SECTIONS has no section of model_testi, so its trials have no bolumler; one stopped early. The
+    comparison (before Adım 60 it ran) is written, the part named by its length alone."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None, route="model_testi")
+    ornek_deneme.make(root, "kisa", minute=2, drop=12.0, end=13.0, route="model_testi")
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "tam", "kisa")
+    for text in (printed, table, page):
+        assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
+        assert "tam hiç kopmadı" in text and "(kaydedilen 10,0 s boyunca)." in text  # no weakest section
