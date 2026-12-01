@@ -18,10 +18,14 @@ import deneme_klasoru as dk
 RATE = 50
 BOX = (1000.0, 500.0, 1100.0, 800.0)  # the true box while the person is in the picture
 LOS = (1.0, 0.0, 0.5)  # the true direction (not of length 1: the tests compare angles)
+SECTIONS_OF = {"takip_testi": ("duz", "donus"), "model_testi": ("capraz", "gecisler")}  # (until 10, after 10)
 
 
-def truth(lost: tuple[float, float] = (8.0, 9.0), distance: float = 11.0, speed: float = 2.0) -> pd.DataFrame:
+def truth(
+    lost: tuple[float, float] = (8.0, 9.0), distance: float = 11.0, speed: float = 2.0, route: str = "takip_testi"
+) -> pd.DataFrame:
     """The ground truth of the made-up trial."""
+    first, second = SECTIONS_OF[route]
     t = np.round(np.arange(0, 20 * RATE) / RATE, 3)
     on_route = (t >= 5.0) & (t < 15.0)
     visible = np.where((t >= lost[0]) & (t < lost[1]), 0.0, 1.0)
@@ -33,8 +37,8 @@ def truth(lost: tuple[float, float] = (8.0, 9.0), distance: float = 11.0, speed:
         "ground_distance": distance, "range": 13.0, "bearing": 0.1, "elevation": -0.6,
         "los_x": LOS[0] / norm, "los_y": LOS[1] / norm, "los_z": LOS[2] / norm,
         "box_u_min": BOX[0], "box_v_min": BOX[1], "box_u_max": BOX[2], "box_v_max": BOX[3], "visible": visible,
-        "route": np.where(on_route, "takip_testi", None),
-        "section": np.where(on_route, np.where(t < 10.0, "duz", "donus"), None),
+        "route": np.where(on_route, route, None),
+        "section": np.where(on_route, np.where(t < 10.0, first, second), None),
         "progress": np.where(on_route, "50", None),
     }, index=range(n))  # fmt: skip
 
@@ -52,15 +56,18 @@ def make(
     drop: float | None = 12.0,
     end: float = 20.0,
     follows: bool = True,
+    route: str = "takip_testi",
+    events: tuple[dk.Event, ...] = (),
 ) -> Path:
     """Writes a made-up trial folder into root and returns it. command_before_drop: a ground station asked for the
     mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
     old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did; drop: when it
     drops to Hold (None: it follows to the end); end: the record stops before this time (a route cut short if < 15);
-    follows: False if it never enters the follow mode."""
+    follows: False if it never enters the follow mode; route: "model_testi" has sections ozet.SECTIONS does not know;
+    events: more events (e.g. mode changes before the route)."""
     name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}
     folder = dk.new_folder(root, name, datetime.datetime(2026, 11, 24, 3, minute, 0))
-    rows = truth(lost)
+    rows = truth(lost, route=route)
     rows[rows.t < end].to_csv(folder / dk.TRUTH, index=False)
     card = {
         "deneme": {"ad": name, "amac": "test"},
@@ -74,15 +81,15 @@ def make(
             },
         },
         "yazilim": {"autopilot": {"commit": "abc"}},
-        "sim": {"rota": "takip_testi", "insan_boyu_m": 1.72, "kamera": {"genislik": 2304, "yukseklik": 1296}},
+        "sim": {"rota": route, "insan_boyu_m": 1.72, "kamera": {"genislik": 2304, "yukseklik": 1296}},
     }
     dk.write_card(folder, card)
-    events = [dk.Event(4.0, "ulog", "mod: Follow Target")] if follows else []
+    more = [dk.Event(4.0, "ulog", "mod: Follow Target")] if follows else []
     if follows and drop is not None:
-        events.append(dk.Event(drop, "ulog", "mod: Hold"))
+        more.append(dk.Event(drop, "ulog", "mod: Hold"))
     if command_before_drop:
-        events.append(dk.Event(drop - 0.5, "ulog", "komut: DO_SET_MODE 1 4 3", "sistem 255, bileşen 190"))
-    dk.add_events(folder, events)
+        more.append(dk.Event(drop - 0.5, "ulog", "komut: DO_SET_MODE 1 4 3", "sistem 255, bileşen 190"))
+    dk.add_events(folder, [*events, *more])
     if vision:
         write_vision(folder, lost)
     return folder
