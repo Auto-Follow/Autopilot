@@ -2904,3 +2904,11 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - Testler 598 geçti (586 + 12), 2 atlandı; `ruff check`, `ruff format --check` temiz; `verify_pin.sh --worktree`:
   KILIT SAGLAM. Dal `deney/m06-kapanis-cokmesi` (`976aedf158`'in üstünde); asıl dala alınmadı.
 - **Açık:** düzeltmeden sonra gerçek simde kapanış denenmedi (çökme gerçek simde seyrek; oran ölçülmedi).
+
+## Adım 59 asıl dalda (01.12.2026 ~21:06)
+
+- Ahmet'in onayıyla ("rapor gelince al") `deney/m06-kapanis-cokmesi` (`0a16c3bf55`; asıl ucun, `976aedf158`'in üstünde)
+  ileri sarıldı; dosyalar dalın ucuyla aynı. Asıl klasörde 598 test geçti, 2 atlandı; `verify_pin.sh --worktree`:
+  KILIT SAGLAM.
+- `kur.sh` ve derleme gerekmez (yalnız Python, testler ve belge): kısa komutlar asıl klasördeki betikleri çalıştırır,
+  değişiklik hemen geçerli. Sim ve uçuş davranışı değişmez; yalnız üç betiğin kapanışı ~0,3 sn uzar.
