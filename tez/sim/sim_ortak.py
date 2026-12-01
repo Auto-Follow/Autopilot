@@ -1,7 +1,8 @@
 """What the scripts of the simulation share, written in one place: the names of things in the world, the size of
 the person (and the height the plugin of the person tells), the topics of Gazebo, the time of the simulation, the
-geometry of what the camera of the drone sees, and the message of the live state of the boxes of the SİM row
-(status_entry: what sim_konum_paylas, sim_kutu_paylas and sim_kayit publish on STATUS_TOPIC).
+geometry of what the camera of the drone sees, the message of the live state of the boxes of the SİM row
+(status_entry: what sim_konum_paylas, sim_kutu_paylas and sim_kayit publish on STATUS_TOPIC), and how a script that
+shares something until Ctrl+C is run and left (run_script).
 
 gercek_degerler.py, yon_paylas.py, konum_paylas.py and kamera_karesi.py import it by its plain name. Python looks
 for it in the folder of the script that runs, so it is found both when a script is started from the root of the
@@ -14,11 +15,17 @@ a simulation (tez/sim/testler). The functions that take a message of Gazebo only
 import argparse
 import bisect
 import collections
+import contextlib
 import json
 import math
+import os
+import signal
+import sys
 import threading
+import time
+import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, NamedTuple, Protocol, TypedDict
+from typing import Any, NamedTuple, NoReturn, Protocol, TypedDict
 
 # --- Names in the simulation ----------------------------------------------------------------------------------------
 # The defaults of --dunya, --dron and --insan, and the names of the links of the drone. Each one is also written in
@@ -550,3 +557,33 @@ class RateCounter:
     def _forget(self, now: float) -> None:
         while self.times and self.times[0] <= now - RATE_WINDOW:
             self.times.popleft()
+
+
+# --- Running a script that listens to Gazebo until Ctrl+C -----------------------------------------------------------
+
+# [s] gz-transport sends from its own thread: the last message must go out before os._exit (as in kayit.py)
+SEND_WAIT = 0.3
+
+
+def run_script(main: Callable[[], None]) -> NoReturn:
+    """Runs the main() of a script that listens to Gazebo, then leaves without shutting Python down: the thread of
+    gz-transport may be inside a callback with a later message, and Python ends such a thread in a way that makes C++
+    call std::terminate ("terminate called without an active exception", exit code 134), as in kamera_karesi.py.
+
+    The exit code is the one Python gives: 0, or 1 after an error and 130 after a Ctrl+C that main() did not expect,
+    both with their traceback. A wrong option (argparse's SystemExit) is left to Python: main() does not listen to
+    Gazebo yet."""
+    code = 0
+    try:
+        main()
+    except (Exception, KeyboardInterrupt) as error:  # the thread of gz-transport runs after an error too
+        code = 130 if isinstance(error, KeyboardInterrupt) else 1
+        with contextlib.suppress(OSError):  # the terminal may be gone
+            traceback.print_exc()
+    for number in (signal.SIGINT, signal.SIGTERM):  # a second Ctrl+C must not cut the ending short
+        signal.signal(number, signal.SIG_IGN)
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(OSError):
+            stream.flush()
+    time.sleep(SEND_WAIT)
+    os._exit(code)

@@ -2865,3 +2865,50 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - Ahmet'in onayıyla `deney/m06-los-kare-no` (`7d0641e199`; asıl ucun, `3cae703f94`'ün üstünde) ileri sarıldı; dosyalar
   dalın ucuyla aynı. Asıl klasörde 586 test geçti, 2 atlandı; `verify_pin.sh --worktree`: KILIT SAGLAM.
 - `kur.sh` ve derleme gerekmez (yalnız Python sütun listesi, testler ve belge); sim ve uçuş davranışı değişmez.
+
+## Adım 59 — Gazebo'yu dinleyen üç betik kapanırken çökmesin (01.12.2026)
+
+(Adım 57 başka bir dalda: kamera yayınının kasması.)
+
+- **Sorun:** `sim_kutu_paylas` Ctrl+C ile kapanırken son satırı ("Kutu yayını durdu: …") yazdıktan sonra SIGABRT ile
+  çöktü: "terminate called without an active exception" (çıkış kodu 134). Gerçek simde iki kez görüldü (01.12 06:09
+  ve 20:36, ikisi de `kutu_paylas`; oran değil).
+- **Neden:** Python kapanırken gz-transport'un kendi iş parçacığı bir geri çağrının içinde olabiliyor; Python bu
+  iş parçacığını C++'ın `std::terminate` çağıracağı biçimde bitiriyor. Aynı sorun `kamera_karesi.py`'de görülmüştü;
+  orada, `gercek_degerler.py`, `kamera_kaydi.py`, `kayit.py` ve `px4_kopru.py`'de çıkış `os._exit(code)` ile
+  yapılıyordu. `kutu_paylas.py`, `konum_paylas.py`, `yon_paylas.py`'de yapılmıyordu.
+- **Yapılan (59a, `46987ce6cc`):** üç betik `sim_ortak.run_script(main)` ile çalışır ve öbür beşi gibi `os._exit`
+  ile çıkar. Önce son ileti (`status: off`) için 0,3 sn beklenir (`kayit.py`'deki bekleme), ekrana yazılanlar
+  diske/terminale yazılır, çıkış kodu korunur (hata olursa 1, beklenmeyen Ctrl+C'de 130; hata metni yine yazılır).
+  Kapanışta ikinci bir Ctrl+C bu adımları kesmez. Ahmet'in gördüğü kapanış satırları aynı; kapanış 0,02–0,06 sn
+  yerine ~0,31 sn sürer.
+- **Test:** `testler/test_kapanis.py` (gz yok, 12 test): Ctrl+C'de ve hatada kapanış `os._exit` ile biter, önce
+  bekleme ve yazma yapılır, çıkış kodu korunur; `tez/sim`'de gz düğümü açan her betik `run_script(main)` ya da
+  `os._exit(code)` ile biter (yeni betik eklenirse de). Yeni test eski kodda 12/12 kaldı, yeni kodda geçti.
+- **Ölçüm (simsiz, yalıtılmış `GZ_PARTITION=claude_ck`; küçük bir gz yayıncısı poz, kamera, saat ve boy konularını
+  yayınlar; konum ve yön için PX4'süz ve sahte MAVLink heartbeat'li iki durum; her durumda 20 deneme, Ctrl+C ile
+  kapanış; çekirdek dökümü kapalı, `/var/crash` ve `apport.log` her koşudan sonra aynı):**
+
+  | Kod | Yayın sıklığı | Deneme | SIGABRT |
+  |---|---|---|---|
+  | eski | gerçek (poz 50, kamera 30, saat 250 /sn) | 101 | 0 |
+  | eski | ×10 (poz 500, kamera 300, saat 2500 /sn) | 100 | 2 (`konum_paylas` ve `yon_paylas`, ikisi heartbeat'li) |
+  | yeni | gerçek | 100 | 0 |
+  | yeni | ×10 | 100 | 0 |
+
+  Çöken iki denemenin son satırları gerçek simdekiyle aynı ("… durdu." + "terminate called without an active
+  exception"). Son `status: off` iletisi yayıncının günlüğünde her `kutu` / `konum` denemesinde var (eski ve yeni).
+  Ayrıntı ve koşu dosyaları: `Follow/3_m06_Simulasyon/Deneme/kapanis_cokmesi/`.
+- **Tarama:** `tez/sim`'de gz düğümü açan 8 betik var; 8'i de artık `os._exit` ile çıkıyor. Vision zinciri
+  (`ana.py`) zaten `os._exit` kullanıyor (yalnız okundu).
+- Testler 598 geçti (586 + 12), 2 atlandı; `ruff check`, `ruff format --check` temiz; `verify_pin.sh --worktree`:
+  KILIT SAGLAM. Dal `deney/m06-kapanis-cokmesi` (`976aedf158`'in üstünde); asıl dala alınmadı.
+- **Açık:** düzeltmeden sonra gerçek simde kapanış denenmedi (çökme gerçek simde seyrek; oran ölçülmedi).
+
+## Adım 59 asıl dalda (01.12.2026 ~21:06)
+
+- Ahmet'in onayıyla ("rapor gelince al") `deney/m06-kapanis-cokmesi` (`0a16c3bf55`; asıl ucun, `976aedf158`'in üstünde)
+  ileri sarıldı; dosyalar dalın ucuyla aynı. Asıl klasörde 598 test geçti, 2 atlandı; `verify_pin.sh --worktree`:
+  KILIT SAGLAM.
+- `kur.sh` ve derleme gerekmez (yalnız Python, testler ve belge): kısa komutlar asıl klasördeki betikleri çalıştırır,
+  değişiklik hemen geçerli. Sim ve uçuş davranışı değişmez; yalnız üç betiğin kapanışı ~0,3 sn uzar.

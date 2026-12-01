@@ -60,6 +60,7 @@ from sim_ortak import (
     pose_topic,
     position_of,
     rotation_of,
+    run_script,
     seconds,
     seen_by_camera,
 )
@@ -293,4 +294,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_script(main)
