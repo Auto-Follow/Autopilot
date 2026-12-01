@@ -401,3 +401,38 @@ def test_a_parameter_two_of_three_trials_have_is_named_if_they_differ(tmp_path):
     assert karsilastir.settings_sentence(summaries) == [
         "Ayar farkı: AF_K_FF – → 0 → 1, 1 PX4 parametresi yalnız bazı denemelerin kartında (ayarlar tablosunda)."
     ]
+
+
+# --- Adım 60c (r10): only the compared part, [0, its end], tells whether a trial followed and lost the person --------
+
+
+def test_a_loss_before_the_route_after_which_the_trial_followed_the_whole_route_is_not_a_loss_of_the_part(
+    tmp_path, monkeypatch, capsys
+):
+    """r10 O1: the follow mode gave up 0,6 s before the route began, was entered again before it and held the whole
+    route; the other trial lost the person at 7 s. The first is better, and nothing says it lost the person."""
+    root = tmp_path / "denemeler"
+    again = (dk.Event(4.4, "ulog", "mod: Hold"), dk.Event(4.7, "ulog", "mod: Follow Target"))
+    ornek_deneme.make(root, "geri_girdi", minute=1, drop=None, events=again)
+    ornek_deneme.make(root, "kopan", minute=2, drop=12.0, lost=(8.0, 8.2))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "geri_girdi", "kopan")
+    for text in (printed, table, page):
+        assert "Daha iyi: geri_girdi." in text and "kopan 7,0 s'de koptu, geri_girdi kopmadı" in text
+        assert "geri_girdi: takip modunda kaldı" in text and "geri_girdi hiç kopmadı" in text
+        assert "−0,6 s'de koptu" not in text and "−0,6 s sonra koptu" not in text
+
+
+def test_a_trial_taken_out_of_the_follow_mode_by_hand_before_the_route_did_not_follow_in_it(
+    tmp_path, monkeypatch, capsys
+):
+    """r10 O2: a ground station took one trial out of the follow mode 0,4 s before the route and it was not entered
+    again: it was not in a follow mode on the route at all, and the trial that followed (and lost the person at 7 s)
+    is better."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "takip", minute=1, drop=12.0)
+    ornek_deneme.make(root, "elle_once", minute=2, drop=4.6, command_before_drop=True)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "takip", "elle_once")
+    for text in (printed, table, page):
+        assert "Daha iyi: takip." in text and "Bu kısımda elle_once takip moduna hiç girmedi" in text
+        assert "elle_once: takip moduna girmedi" in text and "elle_once hiç kopmadı" not in text
+        assert "elle_once rota boyunca takip modunda değildi" in text

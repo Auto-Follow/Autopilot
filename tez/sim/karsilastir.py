@@ -208,9 +208,10 @@ def same_or_each(values: list[str]) -> str:
 
 # --- the verdict ----------------------------------------------------------------------------------------------------
 # The trials are compared on the part of the route every one of them recorded (a route cut short, or a trial taken
-# out of the follow mode by hand, ends its part early), by these, one after the other: in a follow mode at all; did
-# not drop out of it by itself (a loss); if all of them dropped, the later; the share of the time the person was at
-# least half in the picture. The table rows are of each trial's whole record: no bold if those are of different parts.
+# out of the follow mode by hand, ends its part early), by these, one after the other: in a follow mode in that part
+# at all; did not drop out of it by itself there (a loss; one before the route is not); if all of them dropped, the
+# later; the share of the time the person was at least half in the picture. The table rows are of each trial's whole
+# record: no bold if those are of different parts.
 
 ROW_S = 0.02  # [s] one line of the ground truth (50 a second): ozet's sure_s counts the last line's
 
@@ -221,7 +222,7 @@ class Standing:
 
     end_s: float  # [s] route time its comparable record ends: its route's end, or where it was taken out by hand
     by_hand_s: float | None  # [s] route time of a drop out of the follow mode by hand during the route
-    entered: bool  # in a follow mode before the compared part ended
+    entered: bool  # in a follow mode at some time of the compared part
     loss_s: float | None  # [s] route time of its first loss of the follow mode in the compared part
     numbers: dict[str, Any]  # ozet.truth_metrics of the compared part
 
@@ -247,6 +248,16 @@ def by_hand(s: dict[str, Any]) -> float | None:
     return None
 
 
+def followed(s: dict[str, Any], a: float, b: float) -> bool:
+    """In a follow mode at some time of route time [a, b]: ozet's entries and drops, which take turns (the i-th drop
+    ends the stay the i-th entry began; no drop after the last entry: it did not leave)."""
+    m = s["modlar"]
+    drops = m["takipten_dusus"]
+    return any(
+        e["t_rota_s"] <= b and (i >= len(drops) or drops[i]["t_rota_s"] > a) for i, e in enumerate(m["takip_girisi"])
+    )
+
+
 def part_numbers(trial: ozet.Trial, part_s: float) -> dict[str, Any]:
     """ozet's ground-truth measurements of the first part_s seconds of the route of a trial."""
     tr = trial.truth
@@ -267,11 +278,10 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     same = len({ozet.fmt(e) for e in ends}) == 1
     standings = []
     for s, tr, h, e in zip(summaries, trials, hands, ends, strict=True):
-        m = s["modlar"]
         standings.append(Standing(
             end_s=e, by_hand_s=h,
-            entered=any(x["t_rota_s"] <= part for x in m["takip_girisi"]),
-            loss_s=next((x["t_rota_s"] for x in losses(s) if x["t_rota_s"] <= part), None),
+            entered=followed(s, 0.0, part),
+            loss_s=next((x["t_rota_s"] for x in losses(s) if 0.0 < x["t_rota_s"] <= part), None),
             numbers=s["genel"] if same else part_numbers(tr, part),
         ))  # fmt: skip
     order = sorted(range(len(summaries)), key=lambda i: rank(standings[i]), reverse=True)
@@ -361,6 +371,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             )
     for s, tab, st in zip(summaries, tables, d.standings, strict=True):
         m = s["modlar"]
+        loss = next((h for h in losses(s) if h["t_rota_s"] > 0.0), None)  # one before the route is not of it
         if st.by_hand_s is not None:
             hand = next(h for h in m["takipten_dusus"] if h["t_rota_s"] == st.by_hand_s)
             out.append(
@@ -368,9 +379,9 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 f"çıkarıldı</b> ({ozet.SECTION_NAMES.get(hand['bolum'], hand['bolum'])} bölümü); sonrası "
                 "karşılaştırılmadı."
             )
-        elif m["ilk_takip_kaybi_t_rota_s"] is not None:
-            t = m["ilk_takip_kaybi_t_rota_s"]
-            sec = ozet.SECTION_NAMES.get(m["ilk_takip_kaybi_bolum"], m["ilk_takip_kaybi_bolum"])
+        elif loss is not None:
+            t = loss["t_rota_s"]
+            sec = ozet.SECTION_NAMES.get(loss["bolum"], loss["bolum"])
             after = "; karşılaştırılan kısımdan sonra" if t > d.part_s else ""
             w = tab[(tab.t_rota > t - 6) & (tab.t_rota <= t)]
             out.append(
@@ -379,7 +390,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 f"{ozet.fmt(w.dron_hizi_m_s.max(), ' m/s', 1)} gidebildi, uzaklık "
                 f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı."
             )
-        elif m["takip_girisi"]:
+        elif followed(s, 0.0, s["rota"]["sure_s"]):
             secs = s["bolumler"]
             k = min(secs, key=lambda x: secs[x]["en_az_yarisi_goruntude_yuzde"])
             px = ((s.get("px4") or {}).get("bolumler") or {}).get(k, {})
@@ -394,6 +405,13 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 f"zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
                 f"%{ozet.fmt(secs[k]['en_az_yarisi_goruntude_yuzde'])}, yön hatası %95 "
                 f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
+            )
+        elif m["takip_girisi"]:  # only before the route
+            last = m["takipten_dusus"][-1]
+            how = "elle takip modundan çıkarıldı" if last["not"].startswith("elle") else "takip modundan çıktı"
+            out.append(
+                f"<b>{s['deneme']} rota boyunca takip modunda değildi</b>: rota başlamadan "
+                f"{ozet.fmt(abs(last['t_rota_s']), ' s')} önce {how}."
             )
         else:
             out.append(f"<b>{s['deneme']} takip moduna hiç girmedi.</b>")
@@ -439,7 +457,7 @@ def section_starts(s: dict[str, Any]) -> list[tuple[str, float]]:
 
 
 def losses(s: dict[str, Any]) -> list[dict[str, Any]]:
-    """The drops out of the follow mode that were losses (not by hand, not after the route)."""
+    """The drops out of the follow mode that were losses (not by hand, not after the route; also before the route)."""
     return [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip")]
 
 
