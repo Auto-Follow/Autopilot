@@ -26,6 +26,7 @@ from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses, stamp
 REPO = Path(px4_kopru.__file__).resolve().parents[2]
 KURT_MSG = Path("msg/AutoFollowStatus.msg")
 KURT_ENV = "TEZ_AUTO_FOLLOW_MSG"
+MODE_LIST_COMMANDS = (mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL)
 SLOT_KEYS = ["surum", "program", "t_sim", "slot", "option", "name", "status", "reason", "hz", "ms", "input", "output",
              "ayarlar", "metrikler", "gercek"]  # fmt: skip
 
@@ -84,7 +85,27 @@ class FakePx4:
             self.bridge.tick()
 
     def commands(self) -> list[int]:
-        return [m.command for m in self.got if m.get_type() == "COMMAND_LONG"]
+        """The commands of the stream and of the requests; the two of the mode list (Adım 62) are in mode_asks()."""
+        return [m.command for m in self.got if m.get_type() == "COMMAND_LONG" and m.command not in MODE_LIST_COMMANDS]
+
+    def mode_asks(self) -> list[tuple[int, float, float]]:
+        """The mode list's commands the bridge sent: (command, param1, param2), to PX4's autopilot."""
+        found = [m for m in self.got if m.get_type() == "COMMAND_LONG" and m.command in MODE_LIST_COMMANDS]
+        assert all((m.target_system, m.target_component) == (1, 1) for m in found)
+        return [(m.command, m.param1, m.param2) for m in found]
+
+    def modes(
+        self, rows: list[tuple[int, str, int]], count: int | None = None, properties: dict[int, int] | None = None
+    ) -> list[bytes]:
+        """PX4's answer to the request: one AVAILABLE_MODES a mode (custom mode, its name as PX4 sends it, standard
+        mode), mode_index from 1."""
+        count = len(rows) if count is None else count
+        return [self.mav.available_modes_encode(count, i, standard, custom, (properties or {}).get(i, 0),
+                                                name.encode()).pack(self.mav)
+                for i, (custom, name, standard) in enumerate(rows, start=1)]  # fmt: skip
+
+    def monitor(self, seq: int) -> bytes:
+        return self.mav.available_modes_monitor_encode(seq).pack(self.mav)
 
     def acks(self) -> list[int]:
         return [m.sequence for m in self.got if m.get_type() == "LOGGING_ACK"]
@@ -894,3 +915,179 @@ def test_outside_follow_target_the_logger_is_left_alone(tmp_path):
     published.update({"follow_target_estimator", "follow_target_status"})
     px4_kopru.LateTopics(px4.bridge, lambda: client).look()
     assert calls == []
+
+
+# --- PX4's mode list (m06 Adım 62, mk 01.12) ------------------------------------------------------------------------
+# PX4 v1.17 sends AVAILABLE_MODES only when asked, on the link that asked (mavlink_receiver.cpp:762,
+# AVAILABLE_MODES.hpp); QGC asks when it connects, so an interface opened after QGC never got the list (ENGEL 1, ua
+# 01.12). The bridge asks on its own link and puts the list into its Dron message.
+
+REQUEST_MESSAGE = mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE
+SET_MESSAGE_INTERVAL = mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL
+EXT1, EXT2, HOLD_MODE, POSITION = 4 << 16 | 11 << 24, 4 << 16 | 12 << 24, 4 << 16 | 3 << 24, 3 << 16
+LIST = [(POSITION, "", 1), (HOLD_MODE, "Hold", 0), (EXT1, "AUTO FOLLOW", 0)]
+
+
+def listed(px4: FakePx4) -> dict | None:
+    px4.clock.now += 0.2
+    px4.bridge.tick()
+    return px4.last("dron")["output"]["available_modes"]
+
+
+def test_the_mode_list_is_asked_for_on_the_bridges_link_once_px4_talks():
+    px4 = FakePx4()
+    px4.bridge.tick()
+    assert px4.mode_asks() == []  # PX4 not heard yet
+    px4.wait(0.2)
+    # the monitor of the list once a second on this link (minimal mode has none), then the whole list (param2 0)
+    assert px4.mode_asks() == [(SET_MESSAGE_INTERVAL, 435, 1_000_000), (REQUEST_MESSAGE, 435, 0)]
+    assert px4.last("dron")["output"]["available_modes"] is None  # nothing before the whole list
+    px4.wait(2.0)
+    assert len(px4.mode_asks()) == 2  # not asked again while the answer may still come
+
+
+def test_the_whole_list_goes_to_the_interface_in_the_dron_message():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(*px4.modes(LIST))
+    modes = listed(px4)
+    assert modes["system"] == 1 and modes["seq"] is None
+    assert modes["modes"] == [
+        {"custom_mode": POSITION, "nav_state": 2, "name": "", "standard_mode": 1, "external": False,
+         "selectable": True},
+        {"custom_mode": HOLD_MODE, "nav_state": 4, "name": "Hold", "standard_mode": 0, "external": False,
+         "selectable": True},
+        {"custom_mode": EXT1, "nav_state": 23, "name": "AUTO FOLLOW", "standard_mode": 0, "external": True,
+         "selectable": True},
+    ]  # fmt: skip
+    assert list(px4.last("dron")) == SLOT_KEYS  # a new key of the output, the envelope as it was
+    assert any("mod listesi" in line and "AUTO FOLLOW" in line for line in px4.said)
+    px4.wait(5.0)
+    assert len(px4.mode_asks()) == 2  # a whole list is not asked again by itself
+
+
+def test_a_list_that_does_not_come_whole_is_asked_again_after_three_seconds():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(*px4.modes(LIST)[:2])  # the last one lost
+    assert listed(px4) is None
+    px4.wait(2.6)
+    assert px4.mode_asks()[-1] == (REQUEST_MESSAGE, 435, 0) and len(px4.mode_asks()) == 2
+    px4.wait(0.4)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 2
+    assert px4.mode_asks().count((SET_MESSAGE_INTERVAL, 435, 1_000_000)) == 1  # once a boot
+    px4.send(*px4.modes(LIST))
+    assert len(listed(px4)["modes"]) == 3
+
+
+def test_a_new_seq_of_the_monitor_asks_for_the_list_again_and_the_new_list_replaces_the_old():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(*px4.modes(LIST))
+    px4.send(px4.monitor(4))
+    px4.bridge.tick()
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 2
+    px4.send(*px4.modes(LIST))
+    px4.send(px4.monitor(4))  # the same seq, a second later
+    px4.wait(1.0)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 2
+    px4.send(px4.monitor(5))  # an external mode registered or left (PX4 counts the changes)
+    px4.bridge.tick()
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 3
+    shorter = [(POSITION, "", 1), (HOLD_MODE, "Hold", 0)]
+    px4.send(*px4.modes(shorter))
+    modes = listed(px4)
+    assert [m["custom_mode"] for m in modes["modes"]] == [POSITION, HOLD_MODE] and modes["seq"] == 5
+
+
+def test_an_external_mode_whose_name_did_not_come_yet_is_asked_for_once_more():
+    """PX4 makes the list's stream on the first request; the names of the external modes are gathered in the stream's
+    update, which may come after the answer: a selectable external mode without a name (the interface would show
+    "Dış mod 1") is asked for again a second later, at most twice."""
+    px4 = FakePx4()
+    px4.wait(0.2)
+    nameless = [(POSITION, "", 1), (EXT1, "", 0)]
+    px4.send(*px4.modes(nameless))
+    assert listed(px4)["modes"][1]["name"] == ""  # what came is shown meanwhile
+    px4.wait(1.2)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 2
+    px4.send(*px4.modes(nameless))
+    px4.wait(1.2)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 3
+    px4.send(*px4.modes(nameless))
+    px4.wait(5.0)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 3
+    # a mode PX4 says cannot be chosen (not registered) has no name to wait for
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(*px4.modes([(EXT2, "(Mode not available)", 0)], properties={1: 2}))
+    px4.wait(3.0)
+    assert listed(px4)["modes"][0]["selectable"] is False
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 1
+
+
+def test_a_denied_request_is_tried_again_only_after_thirty_seconds():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(px4.ack(REQUEST_MESSAGE, 2))  # DENIED: a PX4 without the list
+    px4.wait(29.0)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 1
+    px4.wait(1.2)
+    assert px4.mode_asks().count((REQUEST_MESSAGE, 435, 0)) == 2
+    assert sum("mod listesi" in line for line in px4.said) == 1  # said once
+
+
+def test_px4_started_again_forgets_its_list_and_is_asked_from_the_beginning():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(*px4.modes(LIST))
+    px4.send(px4.monitor(9))
+    px4.bridge.tick()
+    px4.send(*px4.modes(LIST))
+    assert listed(px4) is not None
+    px4.t = 2.0  # PX4 opened again: a build without Kurt's mode may come
+    px4.wait(0.2)
+    assert listed(px4) is None
+    assert px4.mode_asks()[-2:] == [(SET_MESSAGE_INTERVAL, 435, 1_000_000), (REQUEST_MESSAGE, 435, 0)]
+    px4.send(px4.monitor(0))  # the new PX4 counts from 0: a new seq for the bridge as well
+    px4.bridge.tick()
+    assert px4.mode_asks()[-1] == (REQUEST_MESSAGE, 435, 0) and len(px4.mode_asks()) == 6
+
+
+def test_modes_of_another_sender_are_not_taken():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    camera = mavutil.mavlink.MAVLink(None, srcSystem=1, srcComponent=100)
+    other = mavutil.mavlink.MAVLink(None, srcSystem=2, srcComponent=1)
+    for mav in (camera, other):
+        px4.send(*[mav.available_modes_encode(3, i, s, c, 0, n.encode()).pack(mav)
+                   for i, (c, n, s) in enumerate(LIST, start=1)])  # fmt: skip
+    assert listed(px4) is None
+
+
+def test_a_paused_px4_and_a_closed_bridge_ask_for_nothing():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    px4.send(*px4.modes(LIST[:1], count=3))
+    for _ in range(35):  # PX4 falls silent: 3 s later it is not taken as talking (PX4_QUIET_S)
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    asked = len(px4.mode_asks())
+    for _ in range(100):  # 10 s more, nothing from PX4: the incomplete list is not asked for
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert len(px4.mode_asks()) == asked
+    px4.bridge.close()
+    px4.wait(10.0)
+    assert len(px4.mode_asks()) == asked
+
+
+def test_the_dron_message_with_every_mode_px4_can_have_stays_under_the_limit():
+    """NAVIGATION_STATE_MAX (31) modes with names of 34 letters (mode_name is char[35]), beside the Dron box's own
+    values; FakePx4.ui checks MESSAGE_LIMIT."""
+    px4 = FakePx4()
+    px4.wait(0.2)
+    rows = [(4 << 16 | (11 + i % 8) << 24 if i < 8 else (i + 1) << 16, "W" * 34, 0) for i in range(31)]
+    px4.send(*px4.modes(rows))
+    modes = listed(px4)
+    assert len(modes["modes"]) == 31 and modes["modes"][0]["name"] == "W" * 34
