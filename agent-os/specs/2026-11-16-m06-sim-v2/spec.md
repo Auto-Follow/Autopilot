@@ -510,6 +510,14 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
     gövdenin z ekseniyle düşey arasındaki açı), `rate_max_dps` (g1: `vehicle_angular_velocity`'nin büyüklüğü),
     `hold_count`.
   - Dron: `vel_err_median` (istenen ↔ ölçülen yatay hızın farkının büyüklüğü, ortanca), `tilt_max_deg`.
+  - **PX4'ün mod listesi (Adım 62, mk 01.12).** PX4 v1.17 `AVAILABLE_MODES`'u yalnız istenince ve isteyen bağlantıya
+    yollar; QGC yalnız bağlanırken ister, bu yüzden QGC'den sonra açılan arayüz listeyi almıyordu (ua'nın ENGEL 1'i). Köprü
+    kendi bağlantısında PX4 konuşunca `MAV_CMD_SET_MESSAGE_INTERVAL` 435 / 1 sn (`AVAILABLE_MODES_MONITOR` bu bağlantıda;
+    minimal kipte yok) ve `MAV_CMD_REQUEST_MESSAGE` 435, 0 (hepsi) gönderir; MONITOR'un `seq`'i değişince, liste 3 sn'de
+    tamamlanmazsa, PX4 reddederse 30 sn sonra, seçilebilir dış modun adı boş gelirse 1 sn sonra (en çok 2 kez) yeniden ister;
+    PX4 yeniden açılınca liste unutulur; PX4 susarken ve kapanırken istemez. Tam liste Dron mesajının
+    `output.available_modes`'una: `{system, seq, modes: [{custom_mode, nav_state, name, standard_mode, external,
+    selectable}]}` (PX4'ün sırasıyla; standart modun adı boş, PX4'ün yolladığı gibi), yokken `null`. 31 mod ≤ 8 KB.
   Ground truth gelmiyorsa (sim_kutu_paylas kapalı) ground truth'lu metrikler `null`, `gercek` false. Kartın grafiği
   için Takip modu mesajı son mesajdan beri `auto_follow_status`'un her örneğini (saniyede 50) kısa diziler olarak
   taşır: 0,06 sn'lik bir fren de görünür; arayüz son 10 sn'yi kendisi biriktirir. Pencerelere iki saat yazar (akışın

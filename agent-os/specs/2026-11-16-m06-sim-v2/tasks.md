@@ -2952,3 +2952,17 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   `13189d0df9`, `0f2e4330a8`. Çakışma yok. Asıl klasörde 609 test geçti, 2 atlandı (598 + 8 + 3); `ruff format --check` ve
   `ruff check` temiz; `verify_pin.sh --worktree`: KILIT SAGLAM.
 - `kur.sh` ve derleme gerekmez (yalnız Python, testler ve belge).
+
+## Adım 62 — köprü PX4'ün mod listesini ister (01.12.2026; mk, ua'nın ENGEL 1'inin kökü)
+
+- **Sorun:** arayüz QGC'den sonra açılınca (ya da yeniden açılınca) PX4'ün mod listesi gelmiyordu: Mod ▾'da AUTO FOLLOW
+  seçilemiyor, uçuş modu "Dış mod 1" görünüyordu (PX4 v1.17 listeyi yalnız isteyene yollar; istek QGC'den bağlanırken gider).
+- **62a (`75b35a1d38`; deney dalında `4a35fdb2fa`):** köprü kendi bağlantısından listeyi ister ve Dron mesajının
+  `output.available_modes`'una koyar (spec gereksinim 14). Var olan alanlar ve iletiler aynı. 10 yeni test eski kodda kaldı.
+  Arayüz tarafı Vision `a33d4c8` (QGC'nin listesi yoksa köprününkini kullanır; yalnız sim).
+- **Gerçek sim (PX4 37, penceresiz, tek koşu):** eski köprüyle QGC'den sonra açılan arayüzde mod sayısı 0; yeni köprüyle 26 mod,
+  AUTO FOLLOW menüden seçildi, 789 ms'de PX4 `nav_state` 23, arayüzde adı AUTO FOLLOW. Rapor: `Follow/3_m06_Simulasyon/Deneme/kopru_modlar/`.
+- **Sınır:** gerçek uçuşta köprü yok; QGC'den sonra açılan arayüze liste yine gelmez, çare QGC'yi kapatıp açmak (arayüzün notu).
+
+- **Asıl dalda (01.12 ~22:05):** Ahmet'in onayıyla ("Al") cherry-pick; asıl klasörde 619 test geçti, 2 atlandı (609 + 10); ruff temiz;
+  `verify_pin.sh --worktree`: KILIT SAGLAM. `kur.sh` ve derleme gerekmez (yalnız Python, test ve belge).
