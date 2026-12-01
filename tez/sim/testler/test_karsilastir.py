@@ -228,9 +228,9 @@ def test_an_old_card_and_a_card_with_the_slots_side_by_side(two):
     assert not any(key.endswith(".kaynak") for key in differ)
 
 
-def test_every_setting_that_differs_is_a_line_of_its_own_in_the_report(two, tmp_path, monkeypatch):
-    """Two long parameter names in the cell "Farklı ayarlar" ran into each other: one a line, and a long name may
-    break."""
+def test_every_setting_that_differs_is_a_row_of_its_own_in_the_report(two, tmp_path, monkeypatch):
+    """Two long parameter names in the cell "Farklı ayarlar" ran into each other; then (Adım 60) the cell of long
+    paths filled the page: a table of its own under the two, a setting a row, a long value may break."""
     slow, fast = two
     card = dk.read_card(fast)
     card["bloklar"]["takipci"]["px4_parametreleri"]["FLW_TGT_DST"] = 8.0
@@ -238,9 +238,44 @@ def test_every_setting_that_differs_is_a_line_of_its_own_in_the_report(two, tmp_
     code, out = run(tmp_path, monkeypatch, "yavas", "hizli")
     assert code == 0
     page = (out / "rapor.html").read_text(encoding="utf-8")
-    assert "<td class=s>FLW_TGT_DST 11.4<br>FLW_TGT_MAX_VEL 2</td>" in page
-    assert "<td class=s>FLW_TGT_DST 8<br>FLW_TGT_MAX_VEL 5</td>" in page
+    assert "<tr><th>FLW_TGT_DST</th><td class=s>11.4</td><td class=s>8</td></tr>" in page
+    assert "<tr><th>FLW_TGT_MAX_VEL</th><td class=s>2</td><td class=s>5</td></tr>" in page
     assert "overflow-wrap: anywhere" in page and "Rota boyunca (ground truth)" in page
+
+
+def test_long_names_and_paths_do_not_run_together_and_nothing_is_left_out(tmp_path, monkeypatch, capsys):
+    """01.12: the heads of the columns of two long trial names ran into each other (in the report and in
+    karsilastirma.txt), and the paths of the programs filled the first page. The paths and command lines are listed
+    apart, whole; a program's file name stays in the table if it differs; the parameters of the other follower are
+    one row."""
+    root = tmp_path / "denemeler"
+    one = ornek_deneme.make(root, "uctan_A_follow_target", minute=1)
+    two = ornek_deneme.make(root, "uctan_C_auto_follow_kff1", minute=2)
+    long_path = "/tmp/claude-1000/a/very/long/folder/of/a/copy/of/home/Desktop/Projects/Auto-Follow/Autopilot"
+    for folder, program, extra in (
+        (one, f"{long_path}/tez/sim/kutu_paylas.py", {}),
+        (two, "/m15/kutu.py", {"AF_K_FF": 1.0}),
+    ):
+        card = dk.read_card(folder)
+        card["bloklar"]["ground_truth"] = {"ad": "sim_kutu_paylas", "program": program, "argumanlar": ["--dron", "x"]}
+        card["bloklar"]["takipci"]["px4_parametreleri"] |= extra
+        dk.write_card(folder, card)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "uctan_A_follow_target", "uctan_C_auto_follow_kff1")
+    assert " uctan_A_follow_target  uctan_C_auto_follow_kff1" in table.splitlines()[0]
+    assert "uctan_<wbr>A_<wbr>follow_<wbr>target" in page  # a head may break after "_"
+    assert "<tr><th>ground_truth.program</th><td class=s>kutu_paylas.py</td><td class=s>kutu.py</td></tr>" in page
+    side = page[page.index("<p class=yollar>") :].split("</p>")[0]
+    assert (
+        f"uctan_A_follow_target: {long_path}/tez/sim/kutu_paylas.py" in side
+        and "uctan_C_auto_follow_kff1: /m15/kutu.py" in side
+    )
+    assert long_path not in page.replace(side, "")  # nowhere else on the page
+    assert (
+        "<tr><th>PX4 parametreleri (yalnız bazılarının kartında)</th><td class=s>–</td><td class=s>AF_K_FF 1</td>"
+        in page
+    )
+    assert f"      uctan_A_follow_target: {long_path}/tez/sim/kutu_paylas.py" in table  # whole in the text too
+    assert "Ayar farkı: 1 PX4 parametresi yalnız bazı denemelerin kartında (ayarlar tablosunda)." in printed
 
 
 def test_two_pairs_of_trials_of_one_name_get_two_folders_and_no_old_picture(tmp_path, monkeypatch):
@@ -264,3 +299,105 @@ def test_two_pairs_of_trials_of_one_name_get_two_folders_and_no_old_picture(tmp_
     compare(a, b)  # the same pair again, into its own folder: what it made before is made again or gone
     assert not (first / "yan_yana_kare.png").exists()
     assert "Yan yana video karesi" not in (first / "rapor.html").read_text(encoding="utf-8")
+
+
+# --- The verdict (Adım 60): the part every trial recorded, the follow mode first, the share in the picture last -----
+
+
+def compare(tmp_path, monkeypatch, capsys, *names):
+    """karsilastir on the made-up trials: (what it printed, karsilastirma.txt, rapor.html)."""
+    code, out = run(tmp_path, monkeypatch, *names)
+    assert code == 0
+    return (
+        capsys.readouterr().out,
+        (out / "karsilastirma.txt").read_text(encoding="utf-8"),
+        (out / "rapor.html").read_text(encoding="utf-8"),
+    )
+
+
+def test_a_trial_that_lost_the_follow_mode_on_a_shorter_route_is_not_better(tmp_path, monkeypatch, capsys):
+    """01.12 (uctan_A ↔ uctan_C): the route of one trial was cut short after its follow mode had dropped; on its
+    shorter route the person was in the picture a little more, and it was called better. The part both recorded is
+    compared (the first 8 s), and in it one dropped out of the follow mode and the other did not."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None, lost=(8.0, 9.0))  # 10 s, never drops, 90 % (87,5 % in 8 s)
+    ornek_deneme.make(root, "kesik", minute=2, drop=11.0, end=13.0, lost=(8.0, 8.2))  # 8 s, drops at 6 s, 97,5 %
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "tam", "kesik")
+    for text in (printed, table, page):  # the terminal, karsilastirma.txt and the report say the same
+        assert "Daha iyi: tam." in text and "Daha iyi: kesik" not in text
+        assert "ilk 8,0 saniyesi" in text  # the part it rests on and its length
+        assert "kesik 6,0 s'de koptu" in text and "%87,5" in text and "%97,5" in text
+    assert 'class="b"' not in page  # no bold on numbers of routes of different lengths
+
+
+def test_a_trial_that_lost_the_follow_mode_only_after_the_common_part_is_better_there(tmp_path, monkeypatch, capsys):
+    """uctan_B ↔ uctan_C: one dropped at 5 s and its record ended at 6 s; the other dropped too, but at 9 s."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "erken", minute=1, drop=10.0, end=11.0, lost=(8.0, 8.2))
+    ornek_deneme.make(root, "gec", minute=2, drop=14.0, lost=(8.0, 9.0))
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "erken", "gec")
+    assert "Daha iyi: gec." in printed and "ilk 6,0 saniyesi" in printed
+    assert "erken 5,0 s'de koptu" in printed
+    assert "gec rota başladıktan 9,0 s sonra koptu" in printed and "karşılaştırılan kısımdan sonra" in printed
+
+
+def test_three_trials_are_put_in_order_on_the_part_all_three_recorded(tmp_path, monkeypatch, capsys):
+    """Over their whole routes c has more of the person in the picture than a; in the first 6 s (all that b
+    recorded) a has more: the order is of the 6 s. b dropped in them."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "a", minute=1, drop=None, lost=(12.0, 13.0))  # 90 %; 100 % in 6 s
+    ornek_deneme.make(root, "b", minute=2, drop=10.0, end=11.0, lost=(8.0, 8.2))
+    ornek_deneme.make(root, "c", minute=3, drop=14.0, lost=(8.0, 8.5))  # 95 %; 91,7 % in 6 s
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "a", "b", "c")
+    for text in (printed, table, page):
+        assert "Daha iyi: a." in text and "Sıra: a, c, b." in text and "ilk 6,0 saniyesi" in text
+        assert "a ve c kendi aralarında daha uzun bir kısımda karşılaştırılabilir: karsilastir a c" in text
+    assert 'class="b"' not in page
+
+
+def test_a_trial_that_never_followed_is_not_better_and_two_of_them_get_no_verdict(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "girmedi", minute=1, follows=False, lost=(8.0, 8.2))
+    ornek_deneme.make(root, "girdi", minute=2)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "girmedi", "girdi")
+    assert "Daha iyi: girdi." in printed and "girmedi takip moduna hiç girmedi" in printed
+    ornek_deneme.make(root, "o_da_girmedi", minute=3, follows=False)
+    printed, _, page = compare(tmp_path, monkeypatch, capsys, "girmedi", "o_da_girmedi")
+    assert "Daha iyi" not in printed and "Karar yok: hiçbir deneme takip moduna girmedi." in printed
+    assert 'class="b"' not in page
+
+
+def test_what_follows_a_drop_by_hand_is_not_compared(tmp_path, monkeypatch, capsys):
+    """A ground station took one trial out of the follow mode at 6 s: up to there both followed, and in those 6 s it
+    had more of the person in the picture (its share over the whole route is lower)."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "elle", minute=1, drop=11.0, command_before_drop=True, lost=(12.0, 13.0))
+    ornek_deneme.make(root, "kendi", minute=2, drop=12.0, lost=(8.0, 8.2))
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "elle", "kendi")
+    assert "Daha iyi: elle." in printed and "ilk 6,0 saniyesi" in printed
+    assert "elle rota başladıktan 6,0 s sonra elle takip modundan çıkarıldı" in printed
+
+
+def test_two_trials_of_the_same_part_that_both_followed_get_bold_numbers_as_the_verdict(
+    two, tmp_path, monkeypatch, capsys
+):
+    """Both dropped at 7 s, both recorded 10 s: the share in the picture decides, and its bold is the winner's."""
+    printed, _, page = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed and "kaydedilen 10,0 saniyesi (hepsinde aynı)" in printed
+    row = page[page.index("<th>İnsanın en az yarısı görüntüde</th>") :].split("</tr>")[0]
+    assert row.count('class="b"') == 1 and '<td class="b">96,0 %</td>' in row
+
+
+def test_a_parameter_two_of_three_trials_have_is_named_if_they_differ(tmp_path):
+    """A Follow Target trial next to two AUTO FOLLOW ones (01.12, A–B–C): AF_K_FF 0 → 1 is the difference of the two."""
+    root = tmp_path / "denemeler"
+    folders = [ornek_deneme.make(root, n, minute=m) for m, n in ((1, "ft"), (2, "af0"), (3, "af1"))]
+    extras = ({}, {"AF_K_FF": 0.0, "AF_VEL_MAX": 5.0}, {"AF_K_FF": 1.0, "AF_VEL_MAX": 5.0})
+    for folder, extra in zip(folders, extras, strict=True):
+        card = dk.read_card(folder)
+        card["bloklar"]["takipci"]["px4_parametreleri"] |= extra
+        dk.write_card(folder, card)
+    summaries = [ozet.write_summary(folder) for folder in folders]
+    assert karsilastir.settings_sentence(summaries) == [
+        "Ayar farkı: AF_K_FF – → 0 → 1, 1 PX4 parametresi yalnız bazı denemelerin kartında (ayarlar tablosunda)."
+    ]

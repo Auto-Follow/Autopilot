@@ -745,6 +745,16 @@ def text_report(s: dict[str, Any]) -> str:
         f"Yön kaynağı: {source.get('ad', '–') if isinstance(source, dict) else source}   rota: {route['ad']}   "
         f"rota süresi: {fmt(route['sure_s'], ' s')}  (sim {fmt(route['basi_sim_s'])} → {fmt(route['sonu_sim_s'])} s)"
     )
+    chain = blocks.get("vision_zinciri") or {}
+    preset = chain.get("tarif")
+    if isinstance(preset, dict):  # a card of before m06 Adım 61: the whole mapping of the preset, its name inside
+        preset = preset.get("ad")
+    if preset:
+        model = (chain.get("model") or {}).get("dosya")
+        lines.append(
+            f"Vision zinciri: {preset}   model: {Path(model).name if model else '–'}   "
+            f"güven eşiği: {fmt(chain.get('guven_esigi'), '', 2)}"
+        )
     sim = card.get("sim") or {}
     if sim.get("insan_boyu_m"):
         lines.append(

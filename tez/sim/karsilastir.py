@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,7 @@ OUTPUTS = (  # the files a comparison writes into its folder
 # (where, key, label, unit, decimals, better) — where: "genel" (ground truth), "px4", "algilama" or "af_los" (the
 # Vision chain); better: "az" | "cok" | None
 ROWS = [
+    ("genel", "sure_s", "Kaydedilen rota", " s", 1, None),
     ("genel", "en_az_yarisi_goruntude_yuzde", "İnsanın en az yarısı görüntüde", " %", 1, "cok"),
     ("genel", "tamami_goruntude_yuzde", "İnsanın tamamı görüntüde", " %", 1, "cok"),
     ("genel", "takip_modunda_yuzde", "Takip modunda", " %", 1, "cok"),
@@ -121,12 +123,14 @@ def delta(a: Any, b: Any, unit: str, nd: int) -> str:
     return f"{sign}{ozet.fmt(abs(d), unit, nd)}"
 
 
-def best_index(summaries: list[dict[str, Any]], where: str, key: str, better: str | None) -> int | None:
-    """Which trial is better in a row (to show it in bold), None if no one is."""
+def best_index(
+    summaries: list[dict[str, Any]], where: str, key: str, better: str | None, among: list[int]
+) -> int | None:
+    """Which trial of `among` is better in a row (to show it in bold), None if no one is."""
     if better is None:
         return None
     vals = [value(s, where, key) for s in summaries]
-    ok = [(v, i) for i, v in enumerate(vals) if v is not None]
+    ok = [(v, i) for i, v in enumerate(vals) if v is not None and i in among]
     if len(ok) < 2 or len({v for v, _ in ok}) == 1:
         return None
     return (max if better == "cok" else min)(ok)[1]
@@ -168,27 +172,209 @@ def differing_settings(summaries: list[dict[str, Any]]) -> list[tuple[str, list[
     ]
 
 
+def short_setting(key: str) -> str:
+    """The name of a setting of the card as the tables show it: without "bloklar." and "yazilim."."""
+    key = key.removeprefix("bloklar.").removeprefix("yazilim.")
+    return "yuva " + key.removeprefix("yuvalar.") if key.startswith("yuvalar.") else key
+
+
+def settings_rows(summaries: list[dict[str, Any]]) -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[str]]]]:
+    """The settings that differ as the tables show them: (rows, paths). A program's path and its command line go to
+    paths, whole (a row has the program's file name if that differs); the PX4 parameters only some trials' cards
+    have (the other follower's) are one row; the rest a row each, with a short name."""
+    rows, paths, some = [], [], []
+    for k, vals in differing_settings(summaries):
+        if "." not in k and k.isupper():  # a PX4 parameter of the follower
+            (some if "–" in vals else rows).append((k, vals))
+        elif k.endswith((".program", ".argumanlar")):
+            paths.append((short_setting(k), vals))
+            files = [v if v == "–" else Path(v).name for v in vals]
+            if k.endswith(".program") and len(set(files)) > 1:
+                rows.append((short_setting(k), files))
+        else:
+            rows.append((short_setting(k), vals))
+    if some:
+        rows.append((
+            "PX4 parametreleri (yalnız bazılarının kartında)",
+            [", ".join(f"{k} {v[i]}" for k, v in some if v[i] != "–") or "–" for i in range(len(summaries))],
+        ))  # fmt: skip
+    return rows, paths
+
+
+def same_or_each(values: list[str]) -> str:
+    """One value if every trial has it, else every trial's, in the order of the columns."""
+    return values[0] if len(set(values)) == 1 else " / ".join(values)
+
+
 # --- the verdict ----------------------------------------------------------------------------------------------------
+# The trials are compared on the part of the route every one of them recorded (a route cut short, or a trial taken
+# out of the follow mode by hand, ends its part early), by these, one after the other: in a follow mode at all; did
+# not drop out of it by itself (a loss); if all of them dropped, the later; the share of the time the person was at
+# least half in the picture. The table rows are of each trial's whole record: no bold if those are of different parts.
+
+ROW_S = 0.02  # [s] one line of the ground truth (50 a second): ozet's sure_s counts the last line's
 
 
-def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame]) -> list[str]:
-    """Three plain sentences: which is better, where each breaks, what differs."""
-    names = [s["deneme"] for s in summaries]
-    vis = [s["genel"]["en_az_yarisi_goruntude_yuzde"] for s in summaries]
-    i = int(np.argmax(vis))
-    others = ", ".join(f"{n}: %{ozet.fmt(v)}" for j, (n, v) in enumerate(zip(names, vis, strict=True)) if j != i)
-    out = [
-        f"<b>Daha iyi: {names[i]}.</b> Rota boyunca insanın en az yarısı görüntüde: %{ozet.fmt(vis[i])} "
-        f"({others}). Takip modu açık: rotanın %{ozet.fmt(summaries[i]['genel']['takip_modunda_yuzde'])}."
-    ]
-    for s, tab in zip(summaries, tables, strict=True):
+@dataclass
+class Standing:
+    """How one trial did on the compared part."""
+
+    end_s: float  # [s] route time its comparable record ends: its route's end, or where it was taken out by hand
+    by_hand_s: float | None  # [s] route time of a drop out of the follow mode by hand during the route
+    entered: bool  # in a follow mode before the compared part ended
+    loss_s: float | None  # [s] route time of its first loss of the follow mode in the compared part
+    numbers: dict[str, Any]  # ozet.truth_metrics of the compared part
+
+
+@dataclass
+class Decision:
+    """Which trial is better and on what."""
+
+    part_s: float  # [s] the compared part: the first part_s seconds of the route
+    same_part: bool  # every trial's comparable record is part_s long (to the tenth of a second the tables show)
+    standings: list[Standing]
+    order: list[int]  # the trials, the best first
+    winner: int | None
+    no_verdict: str | None  # why there is no winner
+    bold: list[int]  # the trials a row's bold may mark: those the verdict told apart only by the share in the picture
+
+
+def by_hand(s: dict[str, Any]) -> float | None:
+    """[s] route time a ground station took the trial out of the follow mode during the route, None if it did not."""
+    for h in s["modlar"]["takipten_dusus"]:
+        if h["not"].startswith("elle") and 0.0 < h["t_rota_s"] < s["rota"]["sure_s"]:
+            return h["t_rota_s"]
+    return None
+
+
+def part_numbers(trial: ozet.Trial, part_s: float) -> dict[str, Any]:
+    """ozet's ground-truth measurements of the first part_s seconds of the route of a trial."""
+    tr = trial.truth
+    return ozet.truth_metrics(trial, tr[(tr.t_rota >= 0.0) & (tr.t_rota <= part_s - ROW_S + 1e-3)])
+
+
+def rank(st: Standing) -> tuple[bool, bool, float, float]:
+    """What the trials are put in order by (the larger the better)."""
+    share = float(st.numbers.get("en_az_yarisi_goruntude_yuzde") or 0.0)
+    return st.entered, st.loss_s is None, st.loss_s or 0.0, share
+
+
+def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decision:
+    """The verdict: the compared part, the order of the trials on it, the winner."""
+    hands = [by_hand(s) for s in summaries]
+    ends = [h if h is not None else s["rota"]["sure_s"] for s, h in zip(summaries, hands, strict=True)]
+    part = min(ends)
+    same = len({ozet.fmt(e) for e in ends}) == 1
+    standings = []
+    for s, tr, h, e in zip(summaries, trials, hands, ends, strict=True):
         m = s["modlar"]
-        if m["ilk_takip_kaybi_t_rota_s"] is not None:
+        standings.append(Standing(
+            end_s=e, by_hand_s=h,
+            entered=any(x["t_rota_s"] <= part for x in m["takip_girisi"]),
+            loss_s=next((x["t_rota_s"] for x in losses(s) if x["t_rota_s"] <= part), None),
+            numbers=s["genel"] if same else part_numbers(tr, part),
+        ))  # fmt: skip
+    order = sorted(range(len(summaries)), key=lambda i: rank(standings[i]), reverse=True)
+    top = rank(standings[order[0]])
+    routes = list(dict.fromkeys(s["rota"]["ad"] for s in summaries))
+    no_verdict = None
+    if len(routes) > 1:
+        no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
+    elif not top[0]:
+        no_verdict = "hiçbir deneme takip moduna girmedi"
+    elif rank(standings[order[1]]) == top:
+        no_verdict = "en iyi denemeler bu kısımda aynı"
+    bold = [i for i in order if rank(standings[i])[:3] == top[:3]] if same and not no_verdict else []
+    return Decision(part, same, standings, order, None if no_verdict else order[0], no_verdict, bold)
+
+
+def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
+    """The compared part in words: its length and its sections."""
+    if d.same_part:
+        return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı)"
+    keys = [k for k in ozet.SECTIONS if any(s["bolumler"].get(k, {}).get("basi_t_rota_s", 1e9) < d.part_s
+                                            for s in summaries)]  # fmt: skip
+    ends = [v["basi_t_rota_s"] + v["sure_s"] for s in summaries for k, v in s["bolumler"].items() if k == keys[-1]]
+    half = any(e > d.part_s and ozet.fmt(e) != ozet.fmt(d.part_s) for e in ends)
+    sections = " → ".join(dict.fromkeys(ozet.SECTION_NAMES[k] for k in (keys[0], keys[-1])))
+    sections += f", {ozet.SECTION_NAMES[keys[-1]]} yarım" if half else ""
+    return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi ({sections}), hepsinin kaydettiği kısım"
+
+
+def reason(names: list[str], d: Decision) -> str:
+    """Why the winner is before the second: the first thing of key() in which they differ."""
+    w, r = d.order[0], d.order[1]
+    a, b = d.standings[w], d.standings[r]
+    if a.entered != b.entered:
+        return ", ".join(names[i] for i in d.order if not d.standings[i].entered) + " takip moduna hiç girmedi"
+    if (a.loss_s is None) != (b.loss_s is None):
+        return f"{names[r]} {ozet.fmt(b.loss_s)} s'de koptu, {names[w]} kopmadı"
+    if a.loss_s != b.loss_s:
+        return f"{names[r]} {ozet.fmt(b.loss_s)} s'de, {names[w]} daha geç, {ozet.fmt(a.loss_s)} s'de koptu"
+    both = "kopmadı" if a.loss_s is None else f"aynı anda ({ozet.fmt(a.loss_s)} s) koptu"
+    share = "en_az_yarisi_goruntude_yuzde"
+    return (
+        f"{names[w]} ve {names[r]} {both}; insanın en az yarısı görüntüde {names[w]}: %{ozet.fmt(a.numbers[share])}, "
+        f"{names[r]}: %{ozet.fmt(b.numbers[share])}"
+    )
+
+
+def status(st: Standing) -> str:
+    """A trial on the compared part, in a few words."""
+    if not st.entered:
+        return "takip moduna girmedi"
+    held = "takip modunda kaldı" if st.loss_s is None else f"{ozet.fmt(st.loss_s)} s'de koptu"
+    g = st.numbers
+    return (
+        f"{held}, insanın en az yarısı görüntüde %{ozet.fmt(g.get('en_az_yarisi_goruntude_yuzde'))}, takip modunda "
+        f"%{ozet.fmt(g.get('takip_modunda_yuzde'))}"
+    )
+
+
+def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Decision) -> list[str]:
+    """Plain sentences: which is better and on what part, how each did on it, where each breaks, what differs."""
+    names = [s["deneme"] for s in summaries]
+    part = part_text(summaries, d)
+    if d.winner is None:
+        label = "Fark yok" if d.no_verdict.startswith("en iyi") else "Karar yok"
+        out = [f"<b>{label}: {d.no_verdict}.</b> Dayanak: {part}."]
+    else:
+        order = f" Sıra: {', '.join(names[i] for i in d.order)}." if len(names) > 2 else ""
+        out = [f"<b>Daha iyi: {names[d.winner]}.</b> Dayanak: {part}. Bu kısımda {reason(names, d)}.{order}"]
+    out.append("Bu kısımda (ground truth) " + "; ".join(
+        f"{n}: {status(st)}" for n, st in zip(names, d.standings, strict=True)) + ".")  # fmt: skip
+    if not d.same_part:
+        items = [
+            f"{n} {ozet.fmt(s['rota']['sure_s'], ' s')}"
+            + (f", {ozet.fmt(st.by_hand_s, ' s')}'de elle takipten çıkarıldı" if st.by_hand_s is not None else "")
+            for n, s, st in zip(names, summaries, d.standings, strict=True)
+        ]
+        out.append(
+            f"Denemeler rotanın farklı uzunluklarını kapsıyor ({'; '.join(items)}): tablolardaki rota boyu "
+            "sayılar bu yüzden doğrudan karşılaştırılamaz, kalın işaret yok."
+        )
+        longer = [n for n, st in zip(names, d.standings, strict=True) if ozet.fmt(st.end_s) != ozet.fmt(d.part_s)]
+        if len(longer) > 1:  # three trials: the shortest shortens the part the other two are compared on
+            out.append(
+                f"{' ve '.join(longer)} kendi aralarında daha uzun bir kısımda karşılaştırılabilir: "
+                f"karsilastir {' '.join(longer)}"
+            )
+    for s, tab, st in zip(summaries, tables, d.standings, strict=True):
+        m = s["modlar"]
+        if st.by_hand_s is not None:
+            hand = next(h for h in m["takipten_dusus"] if h["t_rota_s"] == st.by_hand_s)
+            out.append(
+                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(st.by_hand_s, ' s')} sonra elle takip modundan "
+                f"çıkarıldı</b> ({ozet.SECTION_NAMES.get(hand['bolum'], hand['bolum'])} bölümü); sonrası "
+                "karşılaştırılmadı."
+            )
+        elif m["ilk_takip_kaybi_t_rota_s"] is not None:
             t = m["ilk_takip_kaybi_t_rota_s"]
             sec = ozet.SECTION_NAMES.get(m["ilk_takip_kaybi_bolum"], m["ilk_takip_kaybi_bolum"])
+            after = "; karşılaştırılan kısımdan sonra" if t > d.part_s else ""
             w = tab[(tab.t_rota > t - 6) & (tab.t_rota <= t)]
             out.append(
-                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec} bölümü): insan "
+                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec} bölümü{after}): insan "
                 f"{ozet.fmt(w.insan_hizi_m_s.max(), ' m/s', 1)} koşarken dron en çok "
                 f"{ozet.fmt(w.dron_hizi_m_s.max(), ' m/s', 1)} gidebildi, uzaklık "
                 f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı."
@@ -204,17 +390,32 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame]) -> list
                 else ""
             )
             out.append(
-                f"<b>{s['deneme']} hiç kopmadı.</b> En zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
+                f"<b>{s['deneme']} hiç kopmadı</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca). En "
+                f"zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
                 f"%{ozet.fmt(secs[k]['en_az_yarisi_goruntude_yuzde'])}, yön hatası %95 "
                 f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
             )
         else:
             out.append(f"<b>{s['deneme']} takip moduna hiç girmedi.</b>")
-    diff = differing_settings(summaries)
-    params = [f"{k} {' → '.join(v)}" for k, v in diff if k.split(".")[-1].isupper()]
-    if params:
-        out.append("Ayar farkı: " + ", ".join(params) + ".")
+    out.extend(settings_sentence(summaries))
     return out
+
+
+def settings_sentence(summaries: list[dict[str, Any]]) -> list[str]:
+    """The blocks and the PX4 parameters that differ, in one sentence (the rest: the table of the settings)."""
+    parts = []
+    for block, label in (("takipci", "takipçi"), ("yon_kaynagi", "yön kaynağı"), ("konum_kaynagi", "konum kaynağı")):
+        names = [block_name(s["kart"], block) for s in summaries]
+        if len(set(names)) > 1:
+            parts.append(f"{label} {' → '.join(names)}")
+    params = [(k, v) for k, v in differing_settings(summaries) if "." not in k and k.isupper()]
+    # a parameter some cards do not have is named if those that have it differ (AF_K_FF 0 → 1 of two AUTO FOLLOW
+    # trials next to a Follow Target one)
+    parts += [f"{k} {' → '.join(v)}" for k, v in params if len(set(v) - {"–"}) > 1 or "–" not in v]
+    some = sum("–" in v and len(set(v) - {"–"}) == 1 for _, v in params)
+    if some:
+        parts.append(f"{some} PX4 parametresi yalnız bazı denemelerin kartında (ayarlar tablosunda)")
+    return ["Ayar farkı: " + ", ".join(parts) + "."] if parts else []
 
 
 # --- plots ----------------------------------------------------------------------------------------------------------
@@ -587,15 +788,22 @@ def side_by_side(trials: list[ozet.Trial], tables: list[pd.DataFrame], out: Path
 # --- the report -----------------------------------------------------------------------------------------------------
 
 
-def text_table(summaries: list[dict[str, Any]]) -> str:
-    """karsilastirma.txt: the table for the terminal."""
+def plain(line: str) -> str:
+    """A sentence of the verdict without its HTML."""
+    return line.replace("<b>", "").replace("</b>", "")
+
+
+def text_table(summaries: list[dict[str, Any]], verdict_lines: list[str]) -> str:
+    """karsilastirma.txt (and what the terminal shows): the table and the verdict."""
     names = [s["deneme"] for s in summaries]
-    w = 46
-    lines = ["Ölçüm".ljust(w) + "".join(n.rjust(18) for n in names) + "Δ (2. − 1.)".rjust(14)]
-    for where, key, label, unit, nd, _ in shown_rows(summaries):
+    shown = shown_rows(summaries)
+    w = max(46, *(len(row[2]) + 2 for row in shown))  # the labels' column
+    c = max(18, *(len(n) + 2 for n in names))  # a trial's column: two long names never run into each other
+    lines = ["Ölçüm".ljust(w) + "".join(n.rjust(c) for n in names) + f"Δ ({len(names)}. − 1.)".rjust(14)]
+    for where, key, label, unit, nd, _ in shown:
         a = value(summaries[0], where, key)
         d = delta(a, value(summaries[-1], where, key), unit, nd) if key != "uzaklik_p5_m" else ""
-        lines.append(label.ljust(w) + "".join(cell(s, where, key, unit, nd).rjust(18) for s in summaries) + d.rjust(14))
+        lines.append(label.ljust(w) + "".join(cell(s, where, key, unit, nd).rjust(c) for s in summaries) + d.rjust(14))
     lines.append("")
     lines.append("Bölüm bölüm: insanın en az yarısı görüntüde [%]")
     for k in ozet.SECTIONS:
@@ -603,14 +811,18 @@ def text_table(summaries: list[dict[str, Any]]) -> str:
             "  "
             + ozet.SECTION_NAMES[k].ljust(w - 2)
             + "".join(
-                ozet.fmt(s["bolumler"].get(k, {}).get("en_az_yarisi_goruntude_yuzde"), " %").rjust(18)
-                for s in summaries
+                ozet.fmt(s["bolumler"].get(k, {}).get("en_az_yarisi_goruntude_yuzde"), " %").rjust(c) for s in summaries
             )
         )
-    lines.append("")
-    lines.append("Farklı ayarlar:")
-    for k, vals in differing_settings(summaries):
-        lines.append("  " + k.ljust(w - 2) + "".join(v.rjust(18) for v in vals))
+    rows, paths = settings_rows(summaries)
+    for title, part in (("Farklı ayarlar:", rows), ("Yol ve komut satırı farkları:", paths)):
+        lines += ["", title] if part else []
+        for k, vals in part:
+            if part is rows and len(k) < w - 2 and all(len(v) < c for v in vals):
+                lines.append("  " + k.ljust(w - 2) + "".join(v.rjust(c) for v in vals))
+            else:  # too long for the columns: a line for every trial
+                lines += ["  " + k] + [f"      {n}: {v}" for n, v in zip(names, vals, strict=True)]
+    lines += ["", "Sonuç:"] + ["  - " + plain(v) for v in verdict_lines]
     return "\n".join(lines) + "\n"
 
 
@@ -636,15 +848,18 @@ def block_name(card: dict[str, Any], block: str) -> str:
     return str(entry.get("ad", "–")) if isinstance(entry, dict) else (str(entry) if entry else "–")
 
 
-def html_report(summaries: list[dict[str, Any]], verdict_lines: list[str], out: Path, still: Path | None) -> str:
+def html_report(
+    summaries: list[dict[str, Any]], decision: Decision, verdict_lines: list[str], out: Path, still: Path | None
+) -> str:
     """rapor.html: one A4 page; still: the frame of the side-by-side video made by this run, or None."""
     names = [s["deneme"] for s in summaries]
-    head = "".join(
-        f'<th><span class=dot style="background:{COLORS[i]}"></span>{html.escape(n)}</th>' for i, n in enumerate(names)
+    head = "".join(  # a long name breaks after "_" (it ran into the next column's)
+        f'<th><span class=dot style="background:{COLORS[i]}"></span>{html.escape(n).replace("_", "_<wbr>")}</th>'
+        for i, n in enumerate(names)
     )
     rows: dict[str, list[str]] = {"genel": [], "px4": []}
     for where, key, label, unit, nd, better in shown_rows(summaries):
-        bi = best_index(summaries, where, key, better)
+        bi = best_index(summaries, where, key, better, decision.bold)
         cells = "".join(
             f'<td class="{"b" if i == bi else ""}">{cell(s, where, key, unit, nd)}</td>'
             for i, s in enumerate(summaries)
@@ -657,17 +872,29 @@ def html_report(summaries: list[dict[str, Any]], verdict_lines: list[str], out: 
         + "".join(f"<td class=s>{mode_text(s)}</td>" for s in summaries)
         + "<td></td></tr>"
     )
-    same = summaries[0]["kart"] or {}
-    rota = summaries[0]["rota"]
     warn = " ".join(f"{html.escape(s['deneme'])}: {html.escape(u)}." for s in summaries for u in s["uyarilar"])
-    diff = differing_settings(summaries)
+    set_rows, paths = settings_rows(summaries)
     settings = "".join(
-        # one setting a line: two long names side by side (FLW_TGT_MAX_VEL ...) ran into each other
-        f"<td class=s>{'<br>'.join(html.escape(f'{k} {v[i]}') for k, v in diff)}</td>"
-        for i in range(len(summaries))
+        f"<tr><th>{html.escape(k)}</th>" + "".join(f"<td class=s>{html.escape(v)}</td>" for v in vals) + "</tr>"
+        for k, vals in set_rows
     )
-    rows["px4"].append(f"<tr class=set><th>Farklı ayarlar</th>{settings}<td></td></tr>")
-    height = (same.get("sim") or {}).get("insan_boyu_m")
+    settings = (
+        f"<table class=set><thead><tr><th>Farklı ayarlar</th>{head}</tr></thead><tbody>{settings}</tbody></table>"
+        if set_rows else ""
+    )  # fmt: skip
+    if paths:
+        settings += "<p class=yollar>Yol ve komut satırı farkları: " + " · ".join(
+            f"<b>{html.escape(k)}</b> " + "; ".join(html.escape(f"{n}: {v}") for n, v in zip(names, vals, strict=True))
+            for k, vals in paths
+        ) + "</p>"  # fmt: skip
+
+    def each(block: str) -> str:
+        return html.escape(same_or_each([block_name(s["kart"], block) for s in summaries]))
+
+    route = html.escape(same_or_each([s["rota"]["ad"] for s in summaries]))
+    height = same_or_each(
+        [ozet.fmt(((s["kart"] or {}).get("sim") or {}).get("insan_boyu_m"), " m", 2) for s in summaries]
+    )
     shown = still is not None and still.is_file()
     picture = f'<img src="{img(still)}" alt="Yan yana video karesi" style="margin-top:1mm">' if shown else ""
     return f"""<!doctype html><html lang="tr"><head><meta charset="utf-8">
@@ -683,11 +910,12 @@ h1 {{ font-size: 14pt; margin: 0 0 1mm; }}
 .verdict {{ background: var(--hi); border-left: 3px solid {COLORS[0]}; padding: 2mm 3mm; margin-bottom: 2.5mm; }}
 .verdict ol {{ margin: 0; padding-left: 5mm; }} .verdict li {{ margin: 0.6mm 0; }}
 table {{ border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 7.8pt; }}
-th:first-child {{ width: 41%; }} th:last-child {{ width: 15%; }}
+.two th:first-child {{ width: 41%; }} .two th:last-child {{ width: 15%; }}
+table.set {{ margin-top: 2mm; }} table.set th:first-child {{ width: 30%; }} table.set thead th {{ text-align: left; }}
 th, td {{ padding: 0.3mm 1.2mm; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }}
 th {{ text-align: left; font-weight: normal; color: var(--ink2); }}
 thead th {{ font-weight: bold; color: var(--ink); text-align: right; border-bottom: 1.5px solid var(--muted); }}
-thead th:first-child {{ text-align: left; }}
+thead th:first-child {{ text-align: left; }} thead th {{ overflow-wrap: anywhere; }}
 td.b {{ font-weight: bold; }} td.d {{ color: var(--ink2); }}
 td.s {{ font-size: 7pt; text-align: left; overflow-wrap: anywhere; }}
 .m {{ color: var(--muted); }}
@@ -695,12 +923,12 @@ td.s {{ font-size: 7pt; text-align: left; overflow-wrap: anywhere; }}
 img {{ width: 100%; display: block; }}
 .two {{ display: grid; grid-template-columns: 1.08fr 1fr; gap: 4mm; align-items: start; }}
 .foot {{ color: var(--muted); font-size: 7pt; margin-top: 1.5mm; }}
+.yollar {{ color: var(--muted); font-size: 6.5pt; margin: 1mm 0 0; overflow-wrap: anywhere; }}
 </style></head><body>
 <h1>Deneme karşılaştırması: {" ve ".join(html.escape(n) for n in names)}</h1>
-<div class=sub>Rota <b>{html.escape(rota["ad"])}</b> ({ozet.fmt(rota["sure_s"], " s")}) · yön kaynağı
-{html.escape(block_name(same, "yon_kaynagi"))} · konum kaynağı {html.escape(block_name(same, "konum_kaynagi"))}
-· takipçi {html.escape(block_name(same, "takipci"))} · insan boyu {ozet.fmt(height, " m", 2)}
-· zaman ekseni: rotanın başından beri saniye</div>
+<div class=sub>Rota <b>{route}</b> · yön kaynağı {each("yon_kaynagi")} · konum kaynağı {each("konum_kaynagi")}
+· takipçi {each("takipci")} · insan boyu {height} · zaman ekseni: rotanın başından beri saniye (farklı olanlar
+sütun sırasıyla, / ile)</div>
 <div class=verdict><ol>{"".join(f"<li>{v}</li>" for v in verdict_lines)}</ol></div>
 <div class=two>
 <table><thead><tr><th>Rota boyunca (ground truth)</th>{head}<th>Δ</th></tr></thead>
@@ -708,7 +936,10 @@ img {{ width: 100%; display: block; }}
 <table><thead><tr><th>PX4 kaydından ve Vision'dan (– = yok)</th>{head}<th></th></tr></thead>
 <tbody>{"".join(rows["px4"])}</tbody></table>
 </div>
-<p class=foot>Kalın: o satırda daha iyi olan. Δ = 2. − 1. deneme. "En az yarısı" = sim_yon_paylas'ın "hedef var" eşiği.
+{settings}
+<p class=foot>Kalın: o satırda daha iyi olan, yalnız sonucun ayıramadığı denemeler arasında (aynı uzunlukta kayıt;
+hepsi takip modunda kalmış ya da aynı anda kopmuş). Δ = {len(summaries)}. − 1. deneme. "En az yarısı" =
+sim_yon_paylas'ın "hedef var" eşiği.
 Kayıp = görünen &lt; %50 en az 0,3 s. Yön hatası: insanın dron burnuna göre açısı. İstenen uzaklık: AUTO FOLLOW'da
 (yükseklik − AF_TGT_HGT) / tan(AF_TRK_ANG), Follow Target'ta FLW_TGT_DST. Ölçümdür; geçti/kaldı eşiği m01'in
 işi.{(" " + warn) if warn else ""}</p>
@@ -792,7 +1023,9 @@ def main() -> int:
     style()
     plot_time(summaries, tables, out / "zaman.png")
     plot_sections(summaries, trials, out / "bolumler.png")
-    text = text_table(summaries)
+    decision = decide(summaries, trials)
+    lines = verdict(summaries, tables, decision)
+    text = text_table(summaries, lines)
     (out / "karsilastirma.txt").write_text(text, encoding="utf-8")
     metrics_csv(summaries, out / "karsilastirma.csv")
     plotjuggler_layout(
@@ -800,14 +1033,10 @@ def main() -> int:
         max(s["rota"]["sure_s"] for s in summaries) + 3,
     )  # fmt: skip
     video = None if arguments.video_yok else side_by_side(trials, tables, out)
-    lines = verdict(summaries, tables)
     still = out / "yan_yana_kare.png" if video else None
-    (out / "rapor.html").write_text(html_report(summaries, lines, out, still), encoding="utf-8")
+    (out / "rapor.html").write_text(html_report(summaries, decision, lines, out, still), encoding="utf-8")
     pdf = False if arguments.pdf_yok else to_pdf(out / "rapor.html", out / "rapor.pdf")
     print(text)
-    print("Sonuç:")
-    for v in lines:
-        print("  - " + v.replace("<b>", "").replace("</b>", ""))
     made = ["karsilastirma.txt", "zaman.png", "bolumler.png", "rapor.html"] + (["rapor.pdf"] if pdf else [])
     made += ["karsilastirma.csv", "plotjuggler_karsilastir.xml"] + ([video] if video else [])
     print(f"\nYazıldı: {out}/\n  " + ", ".join(made))

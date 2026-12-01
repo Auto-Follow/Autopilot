@@ -2912,3 +2912,43 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   KILIT SAGLAM.
 - `kur.sh` ve derleme gerekmez (yalnız Python, testler ve belge): kısa komutlar asıl klasördeki betikleri çalıştırır,
   değişiklik hemen geçerli. Sim ve uçuş davranışı değişmez; yalnız üç betiğin kapanışı ~0,3 sn uzar.
+
+## Adım 60 — `karsilastir`'ın kararı ve raporun ilk sayfası (01.12.2026; kr)
+
+- **Sorun:** `verdict()` yalnız "insanın en az yarısı görüntüde"nin en büyüğüne bakıyordu. 01.12'nin uçtan uca kayıtlarında
+  A (Follow Target, rota 163,9 sn, hiç kopmadı, %75,9) ile C (AUTO FOLLOW + AF_K_FF 1, 100,1 sn kaydedildi, 80,7. sn'de koptu,
+  %77,9) karşılaştırılınca "Daha iyi: C" dedi. İlk sayfada uzun deneme adlarının başlıkları binişiyor, "Farklı ayarlar" sütunu
+  uzun yollarla sayfayı dolduruyordu.
+- **60a (`6cdb007ffb`):** karar, hepsinin kaydettiği ortak kısımda (rotanın ilk *T* sn'si) sırayla: takip moduna girdi mi →
+  kopmadı mı → hepsi koptuysa daha geç kopan → insanın en az yarısı görüntüde. Cümle kısmı ve süresini yazar; kalın işaret
+  yalnız kararın ayıramadığı denemeler arasında. Hiçbiri takibe girmediyse ya da rotalar farklıysa "Karar yok"; her şeyde
+  eşitse "Fark yok"; üç denemede "Sıra: …" ve gerekirse ikili karşılaştırma önerisi. Eşik yok, `ozet`'in ölçümleri aynı.
+  6 yeni test eski kodda kaldı.
+- **60b (`13189d0df9`):** uzun adlar `_`'den sonra kırılır, txt sütunları ada göre geniş; ayarlar iki tablonun altında ayrı
+  bir tabloda (kısa adlar), programların tam yolları ve komut satırları ayrı küçük bir listede (eksiksiz). 2 yeni test.
+- **Gerçek kayıtlarla (kopyalar, birer koşu):** A–C artık A (ilk 100,1 sn'de C koptu, A kopmadı), A–B A, B–C C, A–B–C C (ortak
+  kısım ilk 50,3 sn; ayrıca "karsilastir A C" önerisi, o da A). Eski ↔ yeni ilk sayfalar:
+  `Follow/3_m06_Simulasyon/Deneme/karsilastirma_karari/{1..4}_ilk_sayfa_eski_yeni_*.jpg`.
+- **Not:** kr'nin denemesinde `TMPDIR` uzun bir yola verilince Chrome'un soket yolu 108 karakteri aştı ve Chrome SIGABRT ile
+  çöktü (Ubuntu'nun hata penceresi çıktı); `karsilastir`'ın kodundan değil, normal ortamda `TMPDIR` kısa.
+
+## Adım 61 — zincirin preset adı karta (01.12.2026; ana oturum, ua'nın ENGEL 2'si)
+
+- **Sorun:** Vision zinciri deneme klasörüne `tarif.yaml`'ı çalışan ayarlar `tarif` altında, blokların dosyası ve sha256'sı
+  `bloklar` altında olacak biçimde yazıyor (Vision `src/vision/zincir/ana.py`, `tarif_kaydi`). `merge_recipe` tahmin edilen düz
+  biçimi okuyordu: kartın `bloklar.vision_zinciri.tarif` alanına preset adı yerine bütün `tarif` sözlüğü yazıldı. Arayüzün
+  Kayıtlar'ında "Yön kaynağı · model" "—" oldu (arayüz ad bekliyor; ua `9576b3a` ile sözlükten adı okutuyor), Vision'ın
+  kayıttan yeniden çalıştırması preset'i adıyla bulamadı.
+- **61a (`0f2e4330a8`):** `merge_recipe` iç içe biçimi okur (düz biçim de okunur): ad `tarif.ad`, model dosyası ve sha256
+  zincirin açtığı dosyadan (`bloklar.algilayici`), güven eşiği preset'ten. `ozet.txt`'ye zincir kullanıldıysa "Vision zinciri:
+  <preset>   model: <dosya adı>   güven eşiği: <değer>" satırı (61'den önceki kartlarda sözlüğün içindeki ad okunur). "Yön
+  kaynağı" değişmedi (shadow mode'da zincir PX4'e yön göndermez). 3 yeni test eski kodda kaldı.
+
+
+## Adım 60 ve 61 asıl dalda (01.12.2026 ~21:37)
+
+- Ahmet'in onayıyla ("İkisini de al") `deney/m06-karsilastirma-karari`'nın iki commit'i (`a7b3471c51`, `3a071d9fe3`; `976aedf158`'den
+  çıkmıştı) ve `deney/m06-tarif-adi`'nın `f17633dc3f`'i asıl dalın ucuna (`b8583ae64b`) cherry-pick ile alındı: `6cdb007ffb`,
+  `13189d0df9`, `0f2e4330a8`. Çakışma yok. Asıl klasörde 609 test geçti, 2 atlandı (598 + 8 + 3); `ruff format --check` ve
+  `ruff check` temiz; `verify_pin.sh --worktree`: KILIT SAGLAM.
+- `kur.sh` ve derleme gerekmez (yalnız Python, testler ve belge).
