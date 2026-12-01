@@ -723,7 +723,9 @@ Ahmet'in 22.11.2026 gece verdiği kararlar ve uygulandıkları commit'ler (dal `
 Ayrıca ikinci görüşte bulunan kesin hatalar simde doğrulanıp her biri ayrı commit olarak düzeltildi (Adım 26, 28
 commit). Arayüzü etkileyenler: `AF_LOS` gecikmesi ve `--gecikme` sim saatinden hesaplanır (`241d17a8fd`); NaN /
 sonsuz içeren `cmd_vel` / `cmd_yon` komutları atılır (`1de1e47d1f`); `yon_paylas.py` seçenekleri aralık dışındaysa
-hata verir (`fb9ac2ae21`); paylaşan betikler `kill -INT` / `-TERM` ile düzgün durur (`5eae4f0730`).
+hata verir (`fb9ac2ae21`); paylaşan betikler `kill -INT` / `-TERM` ile düzgün durur (`5eae4f0730`). Gazebo'yu
+dinleyen sekiz betiğin hepsi kapanırken Python'u kapatmadan `os._exit` ile çıkar; yoksa gz-transport'un iş parçacığı
+"terminate called without an active exception" ile çökebiliyordu (`sim_ortak.run_script`, Adım 59).
 
 ## Varsayımlar
 
