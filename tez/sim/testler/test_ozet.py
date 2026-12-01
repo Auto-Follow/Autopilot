@@ -213,6 +213,27 @@ def test_a_hole_of_the_stop_of_the_bridge_is_named_too(tmp_path):
     )
 
 
+def test_ozet_txt_tells_which_preset_of_the_vision_chain_ran(tmp_path):
+    """A trial with the Vision chain says its preset and model in ozet.txt; one recorded before Adım 61 has the whole
+    "tarif" mapping in the card, and its name is read from it. A trial without the chain has no such line."""
+    folder = ornek_deneme.make(tmp_path / "zincir", "zincir")
+    card = dk.read_card(folder)
+    card["bloklar"]["vision_zinciri"] = {
+        "tarif": "v02_onnx",
+        "model": {"dosya": "/home/u/auto-follow-modeller/v0.2_384x640.onnx", "sha256": "cd" * 32},
+        "guven_esigi": 0.25,
+    }
+    dk.write_card(folder, card)
+    assert "Vision zinciri: v02_onnx   model: v0.2_384x640.onnx   güven eşiği: 0,25" in ozet.text_report(
+        ozet.write_summary(folder)
+    )
+    card["bloklar"]["vision_zinciri"] = {"tarif": {"ad": "kusursuz", "kip": "golge"}, "model": {"dosya": None}}
+    dk.write_card(folder, card)
+    assert "Vision zinciri: kusursuz   model: –   güven eşiği: –" in ozet.text_report(ozet.write_summary(folder))
+    plain = ornek_deneme.make(tmp_path / "duz", "duz")
+    assert "Vision zinciri:" not in ozet.text_report(ozet.write_summary(plain))
+
+
 def test_a_stream_video_has_no_copies_counted_not_none_of_them(tmp_path):
     """Design §6 "Kamera yayını": the yayin video has no copies (GstCameraSystem repeats no frame) and they are not
     counted per trial, so ozet does not say "%0": it says none and why; its frames a sim second are measured."""

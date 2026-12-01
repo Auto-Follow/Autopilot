@@ -419,15 +419,22 @@ def route_span(truth: Path) -> tuple[str | None, float | None, float | None]:
 
 
 def merge_recipe(card: dict[str, Any], recipe: dict[str, Any]) -> None:
-    """Puts what the Vision chain's tarif.yaml tells into the card: the recipe, the model and its sha256, the
-    confidence threshold, the Vision commit. The names of m12's recipe are read where they are; unknown ones stay."""
+    """Puts what the Vision chain's tarif.yaml tells into the card: the name of the preset, the model and its sha256,
+    the confidence threshold, the Vision commit. The chain writes the settings that ran under "tarif" and each block's
+    file with its full sha256 under "bloklar" (Vision src/vision/zincir/ana.py, tarif_kaydi); a flat recipe (the
+    settings at the top) is read too. Unknown names stay."""
     chain = card["bloklar"]["vision_zinciri"]
-    chain["tarif"] = recipe.get("ad") or recipe.get("tarif")
+    settings = recipe["tarif"] if isinstance(recipe.get("tarif"), dict) else recipe
+    chain["tarif"] = settings.get("ad") or (recipe["tarif"] if isinstance(recipe.get("tarif"), str) else None)
     blocks = recipe.get("bloklar") or {}
-    detector = recipe.get("algilayici") or blocks.get("algilayici") or {}
-    if isinstance(detector, dict):
-        chain["model"] = {"dosya": detector.get("model") or detector.get("dosya"), "sha256": detector.get("sha256")}
-        chain["guven_esigi"] = detector.get("guven") or detector.get("guven_esigi")
+    used = settings.get("algilayici") if isinstance(settings.get("algilayici"), dict) else {}  # as the preset says
+    ran = blocks.get("algilayici") if isinstance(blocks.get("algilayici"), dict) else {}  # the file the chain opened
+    if used or ran:
+        chain["model"] = {
+            "dosya": ran.get("dosya") or used.get("model") or used.get("dosya"),
+            "sha256": ran.get("sha256") or used.get("sha256"),
+        }
+        chain["guven_esigi"] = next((used[k] for k in ("guven", "guven_esigi") if used.get(k) is not None), None)
     chain["tarif_dosyasi"] = dk.RECIPE
     vision = recipe.get("vision_commit") or recipe.get("commit")
     if vision:

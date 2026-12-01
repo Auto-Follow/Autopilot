@@ -259,6 +259,59 @@ def test_the_recipe_of_the_vision_chain_fills_the_model_and_its_sha256():
     assert card["yazilim"]["vision"] == {"commit": "91cf65a"}
 
 
+def m12_recipe(settings: dict, detector_block: dict) -> dict:
+    """tarif.yaml of a record folder as the Vision chain writes it (Vision src/vision/zincir/ana.py, tarif_kaydi and
+    blok_bilgisi): the settings that ran under "tarif", each block's name with its file and full sha256 under
+    "bloklar"."""
+    return {
+        "tarif": settings,
+        "dosyalar": {"tarif": f"/v/config/tarifler/{settings['ad']}.yaml", "profil": "/v/config/profiller/sim.yaml"},
+        "bloklar": {"algilayici": detector_block, "hedef_secici": {"ad": "en_guvenli"}, "pikselden_yon": {"ad": "m10"}},
+        "vision_commit": "b9d26f8",
+        "baslangic_duvar": "2026-12-01T21:00:00",
+        "baslangic_kaynak_saati": 12.5,
+    }
+
+
+def test_the_recipe_the_vision_chain_writes_gives_the_card_the_name_of_its_preset():
+    """ua, 01.12: with the chain's own tarif.yaml the card got the whole "tarif" mapping where the name of the preset
+    belongs, so the interface's Kayıtlar showed "—" and replaying from the record did not find the preset."""
+    card = {"bloklar": {"vision_zinciri": {}}, "yazilim": {"vision": None}}
+    settings = {
+        "ad": "v02_onnx",
+        "profil": "sim",
+        "kip": "golge",
+        "algilayici": {
+            "tur": "opencv_onnx",
+            "model": "~/auto-follow-modeller/v0.2_384x640.onnx",
+            "giris": [384, 640],
+            "guven": 0.25,
+        },
+    }
+    model = {"ad": "opencv_onnx", "dosya": "/home/u/auto-follow-modeller/v0.2_384x640.onnx", "sha256": "cd" * 32}
+    kayit.merge_recipe(card, m12_recipe(settings, model))
+    chain = card["bloklar"]["vision_zinciri"]
+    assert chain["tarif"] == "v02_onnx"
+    assert chain["model"] == {"dosya": "/home/u/auto-follow-modeller/v0.2_384x640.onnx", "sha256": "cd" * 32}
+    assert chain["guven_esigi"] == 0.25
+    assert card["yazilim"]["vision"] == {"commit": "b9d26f8"}
+
+
+def test_the_ground_truth_preset_has_no_model_file():
+    card = {"bloklar": {"vision_zinciri": {}}, "yazilim": {"vision": None}}
+    settings = {
+        "ad": "kusursuz",
+        "profil": "sim",
+        "kip": "golge",
+        "algilayici": {"tur": "kusursuz_kutu", "gorunen_esigi": 0.5},
+    }
+    kayit.merge_recipe(card, m12_recipe(settings, {"ad": "kusursuz_kutu"}))
+    chain = card["bloklar"]["vision_zinciri"]
+    assert chain["tarif"] == "kusursuz"
+    assert chain["model"] == {"dosya": None, "sha256": None}
+    assert chain["guven_esigi"] is None
+
+
 # --- The world and the airframe -------------------------------------------------------------------------------------
 
 
