@@ -401,3 +401,78 @@ def test_a_parameter_two_of_three_trials_have_is_named_if_they_differ(tmp_path):
     assert karsilastir.settings_sentence(summaries) == [
         "Ayar farkı: AF_K_FF – → 0 → 1, 1 PX4 parametresi yalnız bazı denemelerin kartında (ayarlar tablosunda)."
     ]
+
+
+# --- Adım 60c (r10): only the compared part, [0, its end], tells whether a trial followed and lost the person --------
+
+
+def test_a_loss_before_the_route_after_which_the_trial_followed_the_whole_route_is_not_a_loss_of_the_part(
+    tmp_path, monkeypatch, capsys
+):
+    """r10 O1: the follow mode gave up 0,6 s before the route began, was entered again before it and held the whole
+    route; the other trial lost the person at 7 s. The first is better, and nothing says it lost the person."""
+    root = tmp_path / "denemeler"
+    again = (dk.Event(4.4, "ulog", "mod: Hold"), dk.Event(4.7, "ulog", "mod: Follow Target"))
+    ornek_deneme.make(root, "geri_girdi", minute=1, drop=None, events=again)
+    ornek_deneme.make(root, "kopan", minute=2, drop=12.0, lost=(8.0, 8.2))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "geri_girdi", "kopan")
+    for text in (printed, table, page):
+        assert "Daha iyi: geri_girdi." in text and "kopan 7,0 s'de koptu, geri_girdi kopmadı" in text
+        assert "geri_girdi: takip modunda kaldı" in text and "geri_girdi hiç kopmadı" in text
+        assert "−0,6 s'de koptu" not in text and "−0,6 s sonra koptu" not in text
+
+
+def test_a_trial_taken_out_of_the_follow_mode_by_hand_before_the_route_did_not_follow_in_it(
+    tmp_path, monkeypatch, capsys
+):
+    """r10 O2: a ground station took one trial out of the follow mode 0,4 s before the route and it was not entered
+    again: it was not in a follow mode on the route at all, and the trial that followed (and lost the person at 7 s)
+    is better."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "takip", minute=1, drop=12.0)
+    ornek_deneme.make(root, "elle_once", minute=2, drop=4.6, command_before_drop=True)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "takip", "elle_once")
+    for text in (printed, table, page):
+        assert "Daha iyi: takip." in text and "Bu kısımda elle_once takip moduna hiç girmedi" in text
+        assert "elle_once: takip moduna girmedi" in text and "elle_once hiç kopmadı" not in text
+        assert "elle_once rota boyunca takip modunda değildi" in text
+
+
+def test_two_trials_of_a_route_without_known_sections_and_of_different_lengths_are_compared(
+    tmp_path, monkeypatch, capsys
+):
+    """r10 O3: ozet.SECTIONS has no section of model_testi, so its trials have no bolumler; one stopped early. The
+    comparison (before Adım 60 it ran) is written, the part named by its length alone."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None, route="model_testi")
+    ornek_deneme.make(root, "kisa", minute=2, drop=12.0, end=13.0, route="model_testi")
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "tam", "kisa")
+    for text in (printed, table, page):
+        assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
+        assert "tam hiç kopmadı" in text and "(kaydedilen 10,0 s boyunca)." in text  # no weakest section
+
+
+def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypatch, capsys):
+    """r10 D1: 9,96 s and 9,94 s, one line (0,02 s) apart, are 10,0 and 9,9 in the tables: the same part, with bold."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "yavas", minute=1, lost=(8.0, 9.0), end=14.95)  # rows up to 14,94: 9,96 s
+    ornek_deneme.make(root, "hizli", minute=2, lost=(8.0, 8.4), end=14.93)  # 9,94 s
+    printed, _, page = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed and "farklı uzunluklarını" not in printed and "yarım" not in printed
+    assert "kaydedilen 9,9 saniyesi (hepsinde aynı; kayıtlar en çok bir satır, 0,02 s farklı)" in printed
+    row = page[page.index("<th>İnsanın en az yarısı görüntüde</th>") :].split("</tr>")[0]
+    assert row.count('class="b"') == 1
+
+
+def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypatch, capsys):
+    """sr (01.12, kosu2): the route was started again during the first trial's record, and the person only went to
+    where it begins; the trial is on the route but in none of its sections. zaman.png took its section starts and
+    stopped (zip). The comparison is written."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "basa_sardi", minute=1, sections=False)
+    ornek_deneme.make(root, "bolumlu", minute=2, lost=(8.0, 8.4))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
+    for text in (printed, table, page):
+        assert "Daha iyi: bolumlu." in text and "kaydedilen 10,0 saniyesi (hepsinde aynı)" in text
+        assert "None" not in text
+    assert "basa_sardi rota başladıktan 7,0 s sonra koptu (bölüm dışında)" in printed

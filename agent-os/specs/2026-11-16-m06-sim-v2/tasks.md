@@ -2966,3 +2966,19 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 
 - **Asıl dalda (01.12 ~22:05):** Ahmet'in onayıyla ("Al") cherry-pick; asıl klasörde 619 test geçti, 2 atlandı (609 + 10); ruff temiz;
   `verify_pin.sh --worktree`: KILIT SAGLAM. `kur.sh` ve derleme gerekmez (yalnız Python, test ve belge).
+
+## Adım 60c — `karsilastir`'ın r10 bulguları (01.12.2026; kc)
+
+- **Sorun (bağımsız inceleme r10 O1–O3, D1; sr'nin gerçek simli kosu2'si):** rota öncesindeki bir kopuş kararı değiştiriyordu (O1);
+  rotadan önce elle takipten çıkarılan deneme kazanabiliyordu (O2); bölümsüz rotada karşılaştırma çöküyordu (O3; `zaman.png`'deki
+  `zip(strict=True)` yüzünden Adım 45d'den beri, Adım 60'tan önce de: r10'un "gerileme" sözü doğru değil); 0,02 s farklı iki tam
+  kayıt "farklı uzunluklar" sayılıyordu (D1); rota kayıt sırasında başa sarılınca karşılaştırma çöküyordu (sr kosu2).
+- **Commit'ler (asıl dalda):** `82823c92f0` test üreticisi (`ornek_deneme`: `events`, `route`, `sections`); `4467177616` O1 + O2: karar
+  yalnız [0, T]'ye bakar (`followed()`); `155da64497` O3: `plot_time`, `part_text`, "en zayıf bölüm"; `d64f1b620e` D1: bir satır
+  (`ROW_S`, var olan sabit); `b0ddbd4a32` sr kosu2: test ve "(bölüm dışında)". 5 yeni test, beşi de eski kodda kaldı.
+- Karar kuralı ve `ozet` ölçümleri aynı; yeni eşik yok. Gerçek kayıtlar: A–C, A–B, B–C ve A–B–C'nin `karsilastirma.txt`'si Adım
+  60'takiyle bayt bayt aynı (A, A, C, C). Rapor: `Follow/3_m06_Simulasyon/Deneme/karsilastir_duzeltme/`.
+- Bilgi: rota yürütülmeden kaydedilen denemenin özeti yazılmaz (tasarım gereği: `ozet` "rota yok … sim_rota ile rota yürütün" der).
+
+- **Asıl dalda (01.12 ~22:46):** Ahmet'in onayıyla ("Al") beş commit cherry-pick edildi (`cb458d087a`'nın üstüne); asıl klasörde 624 test
+  geçti, 2 atlandı (619 + 5); ruff temiz; `verify_pin.sh --worktree`: KILIT SAGLAM. `kur.sh` ve derleme gerekmez.

@@ -741,6 +741,10 @@ daha geç kopan → insanın en az yarısı görüntüde (%, `ozet`'in ölçüm 
 Karar cümlesi dayandığı kısmı ve süresini yazar; kayıt uzunlukları farklıysa rota boyu sayılarında kalın işaret yoktur,
 kalın işaret yalnız kararın ayıramadığı denemeler arasında konur. `karsilastirma.txt`, terminal ve rapor aynı kararı
 yazar. Raporda ayarlar ayrı bir tablodadır; programların tam yolları ve komut satırları ayrı, küçük bir listededir.
+Karar yalnız karşılaştırılan kısma (rotanın `[0, T]` aralığına) bakar (Adım 60c): rota başlamadan olan bir kopuş sayılmaz;
+rotadan önce takip modundan çıkıp bir daha girmeyen deneme "takip moduna girmedi" sayılır; kayıt uzunlukları en çok bir
+satır (0,02 s, kaydın kendi adımı) farklıysa kısım aynı sayılır; bölümsüz bir rotada (`model_testi`, ya da rota başa
+sarıldığı için hiçbir bölüme girilmemişse) karşılaştırma yine yazılır, kısım yalnız uzunluğuyla anlatılır.
 Vision zincirinin deneme klasörüne yazdığı `tarif.yaml`'da (çalışan ayarlar `tarif` altında, blokların dosyası ve
 sha256'sı `bloklar` altında) kart preset'in adını, modeli ve güven eşiğini buradan alır; `ozet.txt` "Vision zinciri"
 satırında yazar (Adım 61).
