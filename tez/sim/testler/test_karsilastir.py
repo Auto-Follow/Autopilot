@@ -450,3 +450,15 @@ def test_two_trials_of_a_route_without_known_sections_and_of_different_lengths_a
     for text in (printed, table, page):
         assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
         assert "tam hiç kopmadı" in text and "(kaydedilen 10,0 s boyunca)." in text  # no weakest section
+
+
+def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypatch, capsys):
+    """r10 D1: 9,96 s and 9,94 s, one line (0,02 s) apart, are 10,0 and 9,9 in the tables: the same part, with bold."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "yavas", minute=1, lost=(8.0, 9.0), end=14.95)  # rows up to 14,94: 9,96 s
+    ornek_deneme.make(root, "hizli", minute=2, lost=(8.0, 8.4), end=14.93)  # 9,94 s
+    printed, _, page = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed and "farklı uzunluklarını" not in printed and "yarım" not in printed
+    assert "kaydedilen 9,9 saniyesi (hepsinde aynı; kayıtlar en çok bir satır, 0,02 s farklı)" in printed
+    row = page[page.index("<th>İnsanın en az yarısı görüntüde</th>") :].split("</tr>")[0]
+    assert row.count('class="b"') == 1

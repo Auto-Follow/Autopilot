@@ -232,7 +232,7 @@ class Decision:
     """Which trial is better and on what."""
 
     part_s: float  # [s] the compared part: the first part_s seconds of the route
-    same_part: bool  # every trial's comparable record is part_s long (to the tenth of a second the tables show)
+    same_part: bool  # every trial's comparable record is part_s long (at most one line of the ground truth apart)
     standings: list[Standing]
     order: list[int]  # the trials, the best first
     winner: int | None
@@ -275,7 +275,7 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     hands = [by_hand(s) for s in summaries]
     ends = [h if h is not None else s["rota"]["sure_s"] for s, h in zip(summaries, hands, strict=True)]
     part = min(ends)
-    same = len({ozet.fmt(e) for e in ends}) == 1
+    same = round(max(ends) - part, 2) <= ROW_S  # one line is the record's own step (9,94 s and 9,96 s: one record)
     standings = []
     for s, tr, h, e in zip(summaries, trials, hands, ends, strict=True):
         standings.append(Standing(
@@ -300,8 +300,10 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
 
 def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
     """The compared part in words: its length and its sections."""
-    if d.same_part:
-        return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı)"
+    if d.same_part:  # the tables may show the lengths a tenth apart (9,9 and 10,0): say why they are the same
+        apart = len({ozet.fmt(st.end_s) for st in d.standings}) > 1
+        line = f"; kayıtlar en çok bir satır, {ozet.fmt(ROW_S, ' s', 2)} farklı" if apart else ""
+        return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı{line})"
     keys = [k for k in ozet.SECTIONS if any(s["bolumler"].get(k, {}).get("basi_t_rota_s", 1e9) < d.part_s
                                             for s in summaries)]  # fmt: skip
     if not keys:  # a route of sections ozet.SECTIONS does not know (model_testi): no bolumler
