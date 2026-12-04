@@ -2982,3 +2982,47 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 
 - **Asıl dalda (01.12 ~22:46):** Ahmet'in onayıyla ("Al") beş commit cherry-pick edildi (`cb458d087a`'nın üstüne); asıl klasörde 624 test
   geçti, 2 atlandı (619 + 5); ruff temiz; `verify_pin.sh --worktree`: KILIT SAGLAM. `kur.sh` ve derleme gerekmez.
+
+## Adım 61a (04.12) — `ozet` kayıttan sonraki zincir satırlarını saymıyor (04.12.2026; zny'nin bulgusu, zfx)
+
+- Not: 01.12'deki "Adım 61a" (preset adı) başka iştir; bu bölüm ve 61b 04.12'nin commit'leridir.
+- **Sorun:** kayıt bitince zincir eski deneme klasörüne yazmayı sürdürüyor; `karsilastir` özeti yeniden yazınca sayılar büyüyordu
+  (b'de gönderilen AF_LOS ilk özette 569, yeniden yazılınca 1264; shadow koşan ft'de 0 yerine 278).
+- **Commit'ler:** `46b6b5c2d5` testler; `90895f6117` düzeltme (`ozet.py`, `in_record`). 5 yeni test durumu, 4'ü eski kodda kaldı;
+  beşincisi fazla kesmeye karşı koruma.
+- **Kaydın sonu:** ground truth'un son satırı (kartın bitiş saati 0,35–0,50 s erken; ona göre kesmek eşleşen kareleri atardı).
+- **Gerçek denemeler (b, c, res ft, res af, Ahmet'in c'si; kopyalar):** kopma, görüntü yüzdesi, yakalama, yön farkı aynı; b'de gönderilen AF_LOS
+  1264 → 562, ft'de 278 → 0.
+- 628 test geçti, 2 atlandı, 1 kaldı (o klasörde eksik dosya; birleşik hâlde 650 / 0 / 0).
+- **Gerçek simde denendi:** zgd'nin üç kaydında fazla 49, 51, 53 satır sayılmadı, yeniden özetlenince 0 fark. pr2'nin tam rota kaydında 5353
+  satırın 5303'ü (kayıttan sonra 51 satır var; biri 0,02 s'lik payın içinde), AUTO FOLLOW kaydında (C) 1622 satırın 1569'u sayıldı. Sim kayıt
+  sürerken kapanırsa ilk özet 7–8 (z7) ve 22–23 (y1) satır
+  eksik: zincir dosyaya saniyede bir yazar; yeniden özetlenince düzelir (zgd K3).
+- Dört eski kayıtta (apb) yalnız algılama ve AF_LOS satırları değişti (gönderilen: ft_deneme 670 → 444, ft_once_kayit 1311 → 1011); görüntü
+  yüzdeleri aynı.
+- **Açık (KÜÇÜK, zgd K4, K7):** özet, gönderim denetiminin reddettiği karar sayısını söylemiyor (active'de "555 karar, 0 gönderildi"
+  görünür); sim kayıt
+  sürerken kapanırsa `olaylar.txt`'ye giren "kayıt klasörü değişti" satırının saati `nan`.
+- **Denenmedi:** 1000 ms gecikmeli kayıt.
+  Rapor: `Follow/3_m06_Simulasyon/Deneme/ozet_kayit_sonu_0412/`; inceleme r13: girebilir.
+
+## Adım 61b (04.12) — `karsilastir` tek satırlık bölümde durmuyor (04.12.2026; prv'nin ORTA 2'si, kar)
+
+- **Sorun:** bir bölümde tek satır kayıt varsa `KeyError: 'en_az_yarisi_goruntude_yuzde'` ile duruyor, rapor çıkmıyordu. Aynı hata
+  beş yerde vardı (bölüm grafiği, "en zayıf bölüm", kısmın adı, "Uzaklık %5–%95", kararın nedeni).
+- **Commit'ler:** `52bc3b8668` testler; `b7e2f7ede8` düzeltme (`karsilastir.py`). 18 yeni test durumu; 17'si eski kodda `KeyError` ile
+  kaldı. Sağlam 6 karşılaştırmanın 36 dosyası eskisiyle birebir aynı.
+- **Ayrı iş (`c66a7d30ee`):** özette saat sınırı 1 → 2 saniye (r13 Z-a): zincir gecikme ayarı en çok 1000 ms ve yüklü bilgisayarda satır 1
+  saniyeyi geçebilir;
+  eski sınır kalan bütün satırları atardı. 1 yeni test. Zincir dosyası olan 36 eski kayıtta 1 ve 2 saniye aynı.
+- `b8b7101d5a`: yalnız yorum satırı, ruff'ın 120 karakter sınırı için.
+- Kendi klasöründe 647 geçti, 2 atlandı, 1 kaldı (eksik dosya). Birleşik dalda (`9414c8f739`, eksik `server.config` kopyalanarak) **650
+  geçti, 0 atlandı, 0 kaldı**.
+- Eski kayıtlar (apb): b / c çiftinin kararı aynı; eski kodun `KeyError` ile durduğu ft çifti artık rapor veriyor.
+- `verify_pin`: bilinen 15 PX4 dosyası ve indirilmemiş submodule'ler; yeni hata yok (apb).
+- Arayüzün Karşılaştır düğmesiyle iki, terminalden dört karşılaştırma: altısı da bitti, `KeyError` yok; html, pdf ve yan yana video üretildi (zgd).
+- **Açık:** kayıt eski rotanın sonunda başladıysa "Daha iyi" kararı yanıltabilir (kar ORTA 1); r13'ün "gecikme + her N" maddesi (yapılmadı).
+  Küçük (r16): üç denemede sonuç, biri ölçülemezse denemelerin sırasına bağlı olabilir.
+  **Denenmedi:** tek satırlık bölümü olan yeni kayıt gerçek simde, o kayıtla yan yana video, 1000 ms gecikmeli gerçek kayıt. Rapor:
+  `Follow/3_m06_Simulasyon/Deneme/karsilastir_tek_ornek_0412/`; inceleme r16: beş commit de girebilir (ENGEL yok; r16 `b8b7101d5a`'yı
+  görmedi, o yalnız yorum).

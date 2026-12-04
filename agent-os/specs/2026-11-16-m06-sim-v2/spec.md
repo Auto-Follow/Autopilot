@@ -745,6 +745,16 @@ Karar yalnız karşılaştırılan kısma (rotanın `[0, T]` aralığına) bakar
 rotadan önce takip modundan çıkıp bir daha girmeyen deneme "takip moduna girmedi" sayılır; kayıt uzunlukları en çok bir
 satır (0,02 s, kaydın kendi adımı) farklıysa kısım aynı sayılır; bölümsüz bir rotada (`model_testi`, ya da rota başa
 sarıldığı için hiçbir bölüme girilmemişse) karşılaştırma yine yazılır, kısım yalnız uzunluğuyla anlatılır.
+Özet, Vision zincirinin kayıttan sonra yazdığı satırları saymaz (04.12'nin Adım 61a'sı): `algilama.csv` ve `af_los.csv`'de,
+zamanı ground truth'un son satırından 0,02 s'den (bir satır) fazla sonra olan ilk satır ve ardındakiler okunmaz; sim saatinin 2 saniyeden
+çok geri gittiği satır (sim yeniden açılmış) ve ardındakiler de. Dosyalar değişmez; kayıttan önceki satırlar kalır. Hiç satır
+kalmazsa zincir dosyası yokmuş gibi özetlenir. Sınırlar (r13): ground truth erken kesilirse sonrası sessizce sayılmaz; gecikme ile "her N
+karede bir"
+birlikteyse son mesajlar sayılmayabilir; zincir kayıtta hiç satır yazmadıysa yeni simin satırları sayılır.
+`karsilastir` iki satırdan az kaydı olan bölümü ölçmez (Adım 61b): tabloda ve bölüm grafiğinde "–" gösterir, "en zayıf bölüm"ü yalnız ölçülen
+bölümlerden seçer, rapor yazılır. Karar karşılaştırılan kısımdan verilir; kopma durumu ayırmıyorsa ve görüntü payı ölçülemiyorsa "Karar yok: insanın
+görüntüdeki payı bu kısımda ölçülemedi" der, kimse kazanmaz. Sınır: kayıt eski rotanın sonunda başladıysa denemelerin farklı anları
+karşılaştırılır ve uyarı yoktur; kayıttan önce eski rota durdurulur.
 Vision zincirinin deneme klasörüne yazdığı `tarif.yaml`'da (çalışan ayarlar `tarif` altında, blokların dosyası ve
 sha256'sı `bloklar` altında) kart preset'in adını, modeli ve güven eşiğini buradan alır; `ozet.txt` "Vision zinciri"
 satırında yazar (Adım 61).
