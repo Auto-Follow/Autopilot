@@ -42,6 +42,8 @@ LOSS_MIN_S = 0.3  # [s] a stretch below HALF shorter than this is not counted as
 IOU_MIN = 0.3  # a box of the Vision chain that overlaps the true box at least this much has found the person
 FRAME_MATCH_S = 0.02  # [s] a frame is paired with the newest line of the ground truth not later than it, if that is
 # at most this much before it: one pose period (50 lines a second); a frame further from its line is not paired
+CLOCK_BACK_S = 2.0  # [s] a sim clock that goes back by more than this was started again; the chain itself writes a row
+# up to 1 s late (the delay of the block Bozucu) and a little more on a busy computer (kayit.py reads the clock: 1 s)
 COMMAND_BEFORE_S = 2.0  # [s] a mode command of a ground station this long before a drop out of a follow mode: by hand
 VIDEO_FPS = 30.0  # kamera_kaydi.FPS (not imported: that module needs Gazebo's Python modules)
 KURT_SCRIPT = Path(__file__).resolve().parents[1] / "analiz" / "af_log_analiz.py"  # m15's, once it is merged
@@ -125,6 +127,19 @@ def read_csv(path: Path) -> pd.DataFrame | None:
     return frame if len(frame) else None
 
 
+def in_record(rows: pd.DataFrame | None, end: float) -> pd.DataFrame | None:
+    """The rows of the Vision chain (in the order it wrote them) up to the end of the record (the last line of the
+    ground truth); None if there are none. Nothing tells the chain that the record ended: it goes on writing into the
+    folder. A row that can still be paired with the last line (truth_rows) is kept, so are the rows before the record;
+    from the first later one on, or from where the clock jumps back (the simulation was opened again), none is."""
+    if rows is None:
+        return None
+    t = rows.t_kare
+    after = (t > end + FRAME_MATCH_S + FRAME_TOLERANCE) | (t < t.cummax() - CLOCK_BACK_S)
+    rows = rows[~after.cummax()]
+    return rows if len(rows) else None
+
+
 def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     """Reads a trial folder. Raises ValueError if its ground truth has no route."""
     folder = folder.resolve()
@@ -142,8 +157,9 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     if ulogs:
         trial.ulog = join_ulogs([read_ulog(path) for path in ulogs])
     trial.frames = read_csv(folder / dk.FRAMES)
-    trial.detections = read_csv(folder / dk.DETECTIONS)
-    trial.los = read_csv(folder / dk.LOS)
+    record_end = float(truth.t.max())
+    trial.detections = in_record(read_csv(folder / dk.DETECTIONS), record_end)
+    trial.los = in_record(read_csv(folder / dk.LOS), record_end)
     return trial
 
 
