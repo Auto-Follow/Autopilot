@@ -484,7 +484,7 @@ TEXT_FILES = ("karsilastirma.txt", "rapor.html", "karsilastirma.csv", "plotjuggl
 
 def put_section(folder, section, *times):
     """Puts the lines of the ground truth at these sim times into another section of the route (None: into none)."""
-    rows = pd.read_csv(folder / dk.TRUTH)
+    rows = pd.read_csv(folder / dk.TRUTH, dtype={"section": object})  # (a column with no section is read as numbers)
     rows.loc[rows.t.isin(times), "section"] = section
     rows.to_csv(folder / dk.TRUTH, index=False)
 

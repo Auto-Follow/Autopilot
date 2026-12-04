@@ -110,7 +110,7 @@ def cell(s: dict[str, Any], where: str, key: str, unit: str, nd: int) -> str:
     """One cell of the tables."""
     if key == "uzaklik_p5_m":
         g = s["genel"]
-        return f"{ozet.fmt(g['uzaklik_p5_m'])} – {ozet.fmt(g['uzaklik_p95_m'], unit)}"
+        return f"{ozet.fmt(g.get('uzaklik_p5_m'))} – {ozet.fmt(g.get('uzaklik_p95_m'), unit)}"
     return ozet.fmt(value(s, where, key), unit, nd)
 
 
@@ -211,8 +211,10 @@ def same_or_each(values: list[str]) -> str:
 # out of the follow mode by hand, ends its part early), by these, one after the other: in a follow mode in that part
 # at all; did not drop out of it by itself there (a loss; one before the route is not); if all of them dropped, the
 # later; the share of the time the person was at least half in the picture. The table rows are of each trial's whole
-# record: no bold if those are of different parts.
+# record: no bold if those are of different parts. A section (or a part) of one line is not measured: ozet gives none of
+# its numbers, the tables show "–" and it decides nothing.
 
+SHARE = "en_az_yarisi_goruntude_yuzde"
 ROW_S = 0.02  # [s] one line of the ground truth (50 a second): ozet's sure_s counts the last line's
 
 
@@ -266,8 +268,7 @@ def part_numbers(trial: ozet.Trial, part_s: float) -> dict[str, Any]:
 
 def rank(st: Standing) -> tuple[bool, bool, float, float]:
     """What the trials are put in order by (the larger the better)."""
-    share = float(st.numbers.get("en_az_yarisi_goruntude_yuzde") or 0.0)
-    return st.entered, st.loss_s is None, st.loss_s or 0.0, share
+    return st.entered, st.loss_s is None, st.loss_s or 0.0, float(st.numbers.get(SHARE) or 0.0)
 
 
 def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decision:
@@ -292,6 +293,8 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
     elif not top[0]:
         no_verdict = "hiçbir deneme takip moduna girmedi"
+    elif rank(standings[order[1]])[:3] == top[:3] and any(standings[i].numbers.get(SHARE) is None for i in order[:2]):
+        no_verdict = "insanın görüntüdeki payı bu kısımda ölçülemedi"
     elif rank(standings[order[1]]) == top:
         no_verdict = "en iyi denemeler bu kısımda aynı"
     bold = [i for i in order if rank(standings[i])[:3] == top[:3]] if same and not no_verdict else []
@@ -308,7 +311,8 @@ def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
                                             for s in summaries)]  # fmt: skip
     if not keys:  # a route of sections ozet.SECTIONS does not know (model_testi): no bolumler
         return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi, hepsinin kaydettiği kısım"
-    ends = [v["basi_t_rota_s"] + v["sure_s"] for s in summaries for k, v in s["bolumler"].items() if k == keys[-1]]
+    last = [s["bolumler"][keys[-1]] for s in summaries if keys[-1] in s["bolumler"]]
+    ends = [v["basi_t_rota_s"] + v.get("sure_s", ROW_S) for v in last]
     half = any(e > d.part_s and ozet.fmt(e) != ozet.fmt(d.part_s) for e in ends)
     sections = " → ".join(dict.fromkeys(ozet.SECTION_NAMES[k] for k in (keys[0], keys[-1])))
     sections += f", {ozet.SECTION_NAMES[keys[-1]]} yarım" if half else ""
@@ -326,10 +330,9 @@ def reason(names: list[str], d: Decision) -> str:
     if a.loss_s != b.loss_s:
         return f"{names[r]} {ozet.fmt(b.loss_s)} s'de, {names[w]} daha geç, {ozet.fmt(a.loss_s)} s'de koptu"
     both = "kopmadı" if a.loss_s is None else f"aynı anda ({ozet.fmt(a.loss_s)} s) koptu"
-    share = "en_az_yarisi_goruntude_yuzde"
     return (
-        f"{names[w]} ve {names[r]} {both}; insanın en az yarısı görüntüde {names[w]}: %{ozet.fmt(a.numbers[share])}, "
-        f"{names[r]}: %{ozet.fmt(b.numbers[share])}"
+        f"{names[w]} ve {names[r]} {both}; insanın en az yarısı görüntüde {names[w]}: %{ozet.fmt(a.numbers[SHARE])}, "
+        f"{names[r]}: %{ozet.fmt(b.numbers[SHARE])}"
     )
 
 
@@ -396,9 +399,9 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             )
         elif followed(s, 0.0, s["rota"]["sure_s"]):
             line = f"<b>{s['deneme']} hiç kopmadı</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
-            secs = s["bolumler"]
+            secs = {k: v for k, v in s["bolumler"].items() if v.get(SHARE) is not None}
             if secs:  # none on a route of sections ozet.SECTIONS does not know (model_testi)
-                k = min(secs, key=lambda x: secs[x]["en_az_yarisi_goruntude_yuzde"])
+                k = min(secs, key=lambda x: secs[x][SHARE])
                 px = ((s.get("px4") or {}).get("bolumler") or {}).get(k, {})
                 extra = (
                     f", {px['kayip_bekle_girisi']} kısa KAYIP_BEKLE (en uzunu "
@@ -408,7 +411,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 )
                 line += (
                     f" En zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
-                    f"%{ozet.fmt(secs[k]['en_az_yarisi_goruntude_yuzde'])}, yön hatası %95 "
+                    f"%{ozet.fmt(secs[k][SHARE])}, yön hatası %95 "
                     f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
                 )
             out.append(line)
@@ -526,16 +529,18 @@ def plot_sections(summaries: list[dict[str, Any]], trials: list[ozet.Trial], pat
     x = np.arange(len(keys))
     w = 0.8 / n
     for ax, key, title in (
-        (axes[0], "en_az_yarisi_goruntude_yuzde", "En az yarısı görüntüde [%]"),
+        (axes[0], SHARE, "En az yarısı görüntüde [%]"),
         (axes[1], "yon_hatasi_mutlak_p95_derece", "Yön hatası %95 [°]"),
     ):
         for i, s in enumerate(summaries):
-            v = [s["bolumler"][k][key] for k in keys]
-            bars = ax.bar(x + (i - (n - 1) / 2) * w, v, w * 0.92, color=COLORS[i], label=s["deneme"], zorder=3)
+            v = [s["bolumler"][k].get(key) for k in keys]  # None: not measured, a "–" in the place of its bar
+            heights = [val or 0.0 for val in v]
+            bars = ax.bar(x + (i - (n - 1) / 2) * w, heights, w * 0.92, color=COLORS[i], label=s["deneme"], zorder=3)
             for b, val in zip(bars, v, strict=True):
                 ax.annotate(
-                    f"{val:.0f}", (b.get_x() + b.get_width() / 2, b.get_height()), ha="center", va="bottom",
-                    fontsize=5.6, color=INK2, xytext=(0, 1.5), textcoords="offset points", rotation=90,
+                    "–" if val is None else f"{val:.0f}", (b.get_x() + b.get_width() / 2, b.get_height()), ha="center",
+                    va="bottom", fontsize=5.6, color=INK2, xytext=(0, 1.5), textcoords="offset points",
+                    rotation=0 if val is None else 90,
                 )  # fmt: skip
         ax.set_xticks(
             x, [ozet.SECTION_NAMES[k] for k in keys], fontsize=6.5, rotation=35, ha="right", rotation_mode="anchor"
