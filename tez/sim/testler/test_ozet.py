@@ -89,6 +89,56 @@ def test_a_record_made_before_af_los_had_the_frame_number_gives_the_same_numbers
     assert ozet.write_summary(folder)["af_los"] == new
 
 
+def add_vision_rows(folder, times):
+    """The Vision chain goes on writing into the folder: its last line again at these times, as a slow model and
+    a message sent in each."""
+    for name in (dk.DETECTIONS, dk.LOS):
+        rows = pd.read_csv(folder / name)
+        more = pd.concat([rows.iloc[[-1]]] * len(times), ignore_index=True).assign(t_kare=times)
+        if name == dk.DETECTIONS:
+            more["model_ms"] = 900.0
+        pd.concat([rows, more], ignore_index=True).to_csv(folder / name, index=False)
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        pytest.param(np.round(20.1 + np.arange(400) / 30, 4), id="the chain goes on after the record"),
+        pytest.param(np.round(5.0 + np.arange(400) / 30, 4), id="the simulation is opened again"),
+        pytest.param([20.1, 20.2, np.nan, 5.0, 5.1], id="both"),
+    ],
+)
+def test_what_the_vision_chain_writes_after_the_record_does_not_change_the_summary(tmp_path, times):
+    """zny's finding (04.12.2026): nothing tells the chain that the record ended, so it goes on writing into the
+    folder; karsilastir writes the summary again, and the messages sent grew from 569 to 1264."""
+    folder = ornek_deneme.make(tmp_path, "vision", vision=True)
+    first = ozet.write_summary(folder)
+    add_vision_rows(folder, times)
+    second = ozet.write_summary(folder)
+    assert second["af_los"] == first["af_los"] and second["algilama"] == first["algilama"]
+
+
+def test_the_vision_rows_of_the_record_and_before_it_are_kept(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "vision", vision=True)  # the ground truth ends at 19.98
+    add_vision_rows(folder, [19.5, 19.2, 19.97, 19.9995])  # two frames out of order; the last is paired with 19.98
+    rows = pd.read_csv(folder / dk.LOS)
+    rows.loc[0, "t_kare"] = -0.5  # the chain was told the folder before the first line of the ground truth
+    rows.to_csv(folder / dk.LOS, index=False)
+    trial = ozet.read_trial(folder)
+    assert (len(trial.detections), len(trial.los)) == (304, 304)
+    assert trial.los.t_kare.iloc[0] == -0.5
+
+
+def test_a_chain_that_wrote_only_after_the_record_has_no_numbers(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "vision", vision=True)
+    for name in (dk.DETECTIONS, dk.LOS):
+        rows = pd.read_csv(folder / name)
+        rows["t_kare"] += 30.0
+        rows.to_csv(folder / name, index=False)
+    s = ozet.write_summary(folder)
+    assert s["algilama"] is None and s["af_los"] is None
+
+
 def test_a_frame_is_paired_with_the_ground_truth_as_the_ground_truth_preset_pairs_it(tmp_path):
     """rv's O2: sim_yon_paylas and sim_kutu_paylas pair a frame with the newest pose not later than it
     (places_of_frame); ozet paired it with the nearest line of gercek_degerler.csv, the next one for a third of the
