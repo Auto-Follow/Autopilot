@@ -476,3 +476,117 @@ def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypa
         assert "Daha iyi: bolumlu." in text and "kaydedilen 10,0 saniyesi (hepsinde aynı)" in text
         assert "None" not in text
     assert "basa_sardi rota başladıktan 7,0 s sonra koptu (bölüm dışında)" in printed
+
+
+# --- A section, or a part, of too few lines to measure (prv, 04.12.2026): "–", and the rest is compared ---------------
+TEXT_FILES = ("karsilastirma.txt", "rapor.html", "karsilastirma.csv", "plotjuggler_karsilastir.xml")
+
+
+def put_section(folder, section, *times):
+    """Puts the lines of the ground truth at these sim times into another section of the route (None: into none)."""
+    rows = pd.read_csv(folder / dk.TRUTH)
+    rows.loc[rows.t.isin(times), "section"] = section
+    rows.to_csv(folder / dk.TRUTH, index=False)
+
+
+def section_row(table, name):
+    """The cells of a section in karsilastirma.txt."""
+    part = table[table.index("Bölüm bölüm") :]
+    return next(line for line in part.splitlines() if line.strip().startswith(name)).replace(name, "").split()
+
+
+@pytest.mark.parametrize("which", [(0,), (1,), (0, 1)], ids=["the first trial", "the second", "both"])
+@pytest.mark.parametrize("time", [5.0, 9.0, 14.98], ids=["its first line", "inside", "its last line"])
+def test_a_section_of_one_line_is_not_measured_and_the_rest_is_compared(tmp_path, monkeypatch, capsys, time, which):
+    """prv: the record began at the last moment of the route that ran before, so one line was of its section Dönüş;
+    the comparison stopped (KeyError) and no report was written. A line cannot be measured: "–" in the tables."""
+    root = tmp_path / "denemeler"
+    folders = [
+        ornek_deneme.make(root, "yavas", minute=1, drop=None, lost=(8.0, 9.0)),
+        ornek_deneme.make(root, "hizli", minute=2, drop=None, lost=(8.0, 8.4)),
+    ]
+    for i in which:
+        put_section(folders[i], "slalom", time)
+    if len(which) == 1:  # the other trial has a whole section of it: its number is shown
+        put_section(folders[1 - which[0]], "slalom", *np.round(13.0 + np.arange(50) / 50, 2))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    for name in TEXT_FILES + ("zaman.png", "bolumler.png"):
+        assert (tmp_path / "karsilastirma" / name).stat().st_size > 0, name
+    for text in (printed, table, page):
+        assert "Daha iyi: hizli." in text and "yavas hiç kopmadı" in text and "hizli hiç kopmadı" in text
+        assert text.count("En zayıf bölüm Düz") == 2  # of the sections that were measured
+    assert section_row(table, "Slalom") == sum((["–"] if i in which else ["100,0", "%"] for i in (0, 1)), [])
+    assert section_row(table, "Düz")[0] != "–"
+
+
+def test_a_section_only_one_of_the_trials_has_is_compared_as_before(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    folder = ornek_deneme.make(root, "yavas", minute=1, drop=None)
+    put_section(folder, "slalom", *np.round(13.0 + np.arange(50) / 50, 2))
+    ornek_deneme.make(root, "hizli", minute=2, drop=None, lost=(8.0, 8.4))
+    printed, table, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+    assert section_row(table, "Slalom") == ["100,0", "%", "–"] and section_row(table, "Daire") == ["–", "–"]
+
+
+def test_three_trials_one_of_them_with_a_section_of_one_line(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "bir", minute=1, drop=None, lost=(8.0, 9.0))
+    put_section(ornek_deneme.make(root, "iki", minute=2, drop=None, lost=(8.0, 8.4)), "geri", 5.0)
+    put_section(ornek_deneme.make(root, "uc", minute=3, drop=None, lost=(8.0, 8.6)), "yerinde", 5.0)
+    printed, table, _ = compare(tmp_path, monkeypatch, capsys, "bir", "iki", "uc")
+    assert "Daha iyi: iki." in printed and "Sıra: iki, uc, bir." in printed
+    assert section_row(table, "Yerinde") == ["–", "–", "–"] and section_row(table, "Geri") == ["–", "–", "–"]
+
+
+def test_a_trial_with_no_section_that_can_be_measured_is_compared(tmp_path, monkeypatch, capsys):
+    """Only its first line is in a section: nothing to name as the weakest section."""
+    root = tmp_path / "denemeler"
+    put_section(ornek_deneme.make(root, "basa_sardi", minute=1, drop=None, sections=False), "donus", 5.0)
+    ornek_deneme.make(root, "bolumlu", minute=2, drop=None, lost=(8.0, 8.4))
+    printed, table, _ = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
+    assert "Daha iyi: bolumlu." in printed and printed.count("En zayıf bölüm") == 1
+    assert section_row(table, "Dönüş") == ["–", "100,0", "%"]
+
+
+def test_the_last_section_of_the_compared_part_is_of_one_line(tmp_path, monkeypatch, capsys):
+    """Two lengths (the part's sections are named), the last of them a single line of the shorter trial."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None, lost=(8.0, 8.4))
+    put_section(ornek_deneme.make(root, "kisa", minute=2, drop=None, end=12.99), "geri", 12.98)
+    printed, table, _ = compare(tmp_path, monkeypatch, capsys, "tam", "kisa")
+    assert "Daha iyi: tam." in printed and "ilk 8,0 saniyesi (Düz → Geri)" in printed
+    assert section_row(table, "Geri") == ["–", "–"]
+
+
+def test_the_bar_of_a_section_that_was_not_measured_is_a_dash(tmp_path, monkeypatch):
+    root = tmp_path / "denemeler"
+    folders = [ornek_deneme.make(root, "yavas", minute=1), ornek_deneme.make(root, "hizli", minute=2)]
+    put_section(folders[0], "slalom", 5.0)
+    put_section(folders[1], "slalom", *np.round(13.0 + np.arange(50) / 50, 2))
+    summaries = [ozet.write_summary(folder) for folder in folders]
+    figures = []
+    monkeypatch.setattr(karsilastir.plt, "close", figures.append)
+    karsilastir.plt.switch_backend("Agg")
+    karsilastir.plot_sections(summaries, [ozet.read_trial(f) for f in folders], tmp_path / "bolumler.png")
+    figure = next(f for f in figures if f != "all")
+    for axes in figure.axes[:2]:  # Düz, Dönüş, Slalom of the first trial, then of the second
+        texts = [t.get_text() for t in axes.texts]
+        assert texts[2] == "–" and "–" not in texts[:2] + texts[3:] and len(texts) == 6
+    monkeypatch.undo()
+    karsilastir.plt.close(figure)
+
+
+@pytest.mark.parametrize("ends", [(5.01, 20.0), (20.0, 5.01), (5.01, 5.01), (5.01, 5.03)])
+def test_a_record_with_one_line_of_the_route_is_compared_without_a_verdict(tmp_path, monkeypatch, capsys, ends):
+    """The record stopped as the route began (or the route was stopped at once): nothing of the part is measured, so
+    neither trial is better and they are not the same either."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "bir", minute=1, drop=None, end=ends[0])
+    ornek_deneme.make(root, "iki", minute=2, drop=None, end=ends[1])
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "bir", "iki")
+    for text in (printed, table, page):
+        assert "Karar yok: insanın görüntüdeki payı bu kısımda ölçülemedi." in text and "Daha iyi" not in text
+    if 20.0 in ends:
+        row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
+        assert "–" in row and "90,0 %" in row
