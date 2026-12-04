@@ -42,7 +42,8 @@ LOSS_MIN_S = 0.3  # [s] a stretch below HALF shorter than this is not counted as
 IOU_MIN = 0.3  # a box of the Vision chain that overlaps the true box at least this much has found the person
 FRAME_MATCH_S = 0.02  # [s] a frame is paired with the newest line of the ground truth not later than it, if that is
 # at most this much before it: one pose period (50 lines a second); a frame further from its line is not paired
-CLOCK_BACK_S = 1.0  # [s] a sim clock that goes back by more than this was started again (as in kayit.py)
+CLOCK_BACK_S = 2.0  # [s] a sim clock that goes back by more than this was started again; the chain itself writes a row up
+# to 1 s late (the delay of the block Bozucu) and a little more on a busy computer (kayit.py reads the clock: 1 s)
 COMMAND_BEFORE_S = 2.0  # [s] a mode command of a ground station this long before a drop out of a follow mode: by hand
 VIDEO_FPS = 30.0  # kamera_kaydi.FPS (not imported: that module needs Gazebo's Python modules)
 KURT_SCRIPT = Path(__file__).resolve().parents[1] / "analiz" / "af_log_analiz.py"  # m15's, once it is merged

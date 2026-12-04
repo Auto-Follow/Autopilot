@@ -129,6 +129,15 @@ def test_the_vision_rows_of_the_record_and_before_it_are_kept(tmp_path):
     assert trial.los.t_kare.iloc[0] == -0.5
 
 
+def test_rows_the_chain_delays_by_a_second_are_not_taken_for_a_simulation_opened_again(tmp_path):
+    """r13's Z-a: the chain can send a direction up to 1000 ms late on purpose (the block Bozucu); on a busy computer
+    its row comes a little later still, after rows of frames more than 1 s newer. Every row after it was left out."""
+    folder = ornek_deneme.make(tmp_path, "vision", vision=True)
+    rows = len(ozet.read_trial(folder).los)
+    add_vision_rows(folder, [19.0, 17.8, 19.1, 19.2])
+    assert len(ozet.read_trial(folder).los) == rows + 4
+
+
 def test_a_chain_that_wrote_only_after_the_record_has_no_numbers(tmp_path):
     folder = ornek_deneme.make(tmp_path, "vision", vision=True)
     for name in (dk.DETECTIONS, dk.LOS):
