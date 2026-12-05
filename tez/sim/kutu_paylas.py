@@ -24,7 +24,8 @@ published until the height is known (it comes within a second; told nothing for 
 and it is said).
 
 When the camera takes a frame is known from the small message camera_info, which Gazebo sends with every frame and
-stamps as the picture itself; the picture (2304 x 1296) is not listened to: taking it slows the simulation down.
+stamps as the picture itself; the picture (1920 x 1080, or 2304 x 1296 with KAMERA_BOYUTU) is not listened to:
+taking it slows the simulation down.
 The places are those of the newest pose message (50 a second) not later than the frame (places_of_frame in
 sim_ortak.py, as sim_yon_paylas pairs them).
 

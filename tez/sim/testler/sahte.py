@@ -26,9 +26,9 @@ from pymavlink import mavutil
 
 import sim_ortak
 
-# The camera of tez/sim/models/x500_kamera_35: 2304 x 1296 pixels, horizontal field of view 1.151917 rad, so
-# fx = fy = 1152 / tan(1.151917 / 2) = 1773.925 (what Gazebo puts into camera_info).
-WIDTH, HEIGHT, F, CX, CY = 2304, 1296, 1773.925, 1152.0, 648.0
+# The camera of tez/sim/models/x500_kamera_35: 1920 x 1080 pixels, horizontal field of view 1.151917 rad, so
+# fx = fy = 960 / tan(1.151917 / 2) = 1478.271 (what Gazebo puts into camera_info; test_kamera_boyutu.py checks it).
+WIDTH, HEIGHT, F, CX, CY = 1920, 1080, 1478.271, 960.0, 540.0
 CAMERA = (WIDTH, HEIGHT, F, F, CX, CY)  # as sim_ortak.camera_of() gives it
 TILT = 0.610865  # [rad] the camera looks 35 degrees down
 # Where Gazebo reports the links of the drone model (relative to the model): the body 0.24 m above the foot of the

@@ -15,7 +15,9 @@
     <!-- Raspberry Pi Camera Module 3 (Standard lens), fixed to the body: 0.09 m in front of and 0.035 m below
          the centre of the body plate, looking 35 deg down (0.610865 rad). 0.09 m: just in front of the yellow
          holder, because the mounting rail of the real drone is short on its front side; to be measured on the
-         real drone. -->
+         real drone. The picture is that of the real camera (05.12.2026): 1920 x 1080, 30 FPS, the whole field of
+         view (66 deg horizontally, nothing cut off). KAMERA_BOYUTU=2304x1296 in front of make gives it the size it
+         had until then (the plugin KameraBoyutu below; tez/sim/plugins/kamera_boyutu). -->
     <link name="camera_link">
       <pose relative_to="base_link">0.09 0 -0.035 0 0.610865 0</pose>
       <inertial>
@@ -46,8 +48,8 @@
         <camera>
           <horizontal_fov>1.151917</horizontal_fov>
           <image>
-            <width>2304</width>
-            <height>1296</height>
+            <width>1920</width>
+            <height>1080</height>
           </image>
           <clip>
             <near>0.1</near>
@@ -60,5 +62,8 @@
       <parent>base_link</parent>
       <child>camera_link</child>
     </joint>
+    <!-- The size of the camera when the simulation starts: KAMERA_BOYUTU (1920x1080 or 2304x1296); without it the
+         size above. -->
+    <plugin filename="KameraBoyutu" name="tez::KameraBoyutu"/>
   </model>
 </sdf>
