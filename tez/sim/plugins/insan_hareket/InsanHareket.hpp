@@ -53,6 +53,14 @@ namespace tez
 // person who is there already (closer than kApproachSkip) starts at once. They are never moved there in one jump: a
 // drone that follows them would lose them in a way no real person can cause.
 //
+// The speed of the routes can be chosen live (05.12): a speed sent to /model/<name of the actor>/hiz (gz.msgs.Double,
+// m/s; 0.3 to 6) replaces the speed of every "git" line, at once, also of the route being walked (the person speeds
+// up or slows down as they would on a line of that speed); 0 gives the routes their own speeds back. "don", "bekle"
+// and the approach stay. It holds until another speed comes, for every route started meanwhile; a value outside
+// those is refused (told in the terminal of Gazebo) and the speed in force stays. The box Rota tells the speed in
+// force (ayarlar.secilen_hiz_m_s, null: the route's own), and the percent of the route counts the expected time of
+// a "git" at it (RotaDosyasi.hpp, ChooseSpeed and JobSpeed). The interface (Rota: Hız) and sim_rota --hiz send it.
+//
 // While a route is followed, /model/<name of the actor>/bolum tells where in it the person is: the name of the route
 // file, the name of the section ("-" before the first section) and how much of the route is done, in percent of its
 // expected time ("model_testi capraz %35"). During the approach it tells the section the person is going to instead
@@ -109,6 +117,9 @@ private:
 	// it now and then. Called with the mutex held.
 	void RejectCommand(const char *_kind);
 
+	// Called by Gazebo's messaging (in another thread) when a speed for the routes arrives (see above).
+	void OnSpeed(const gz::msgs::Double &_msg);
+
 	// Called by Gazebo's messaging (in another thread) when the name of a route file arrives: reads the file and
 	// starts the route from its first line, or from the section named in the message.
 	void OnRoute(const gz::msgs::StringMsg &_msg);
@@ -135,7 +146,8 @@ private:
 		      bool _approach);
 
 	// How much of the route is done [%]: the expected time of the jobs done and of the part of the current job that
-	// is done, over the expected time of all jobs of the file. Called with the mutex held.
+	// is done, over the expected time of all jobs of the file (a "git" at the speed in force: it changes with a
+	// chosen speed). Called with the mutex held.
 	double RoutePercent() const;
 
 	// How far the person still goes before they can stand still [m] (0 while standing): to the end of the step
@@ -204,6 +216,7 @@ private:
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
 	bool _route_arrived{false};  // Go: close enough to the point, now stopping
 	bool _route_new{false};      // just started: BeginRoute is called in PreUpdate, where the person is known
+	double _chosen_speed{0.0};   // [m/s] the speed of the "git" lines chosen on /model/<actor>/hiz (0: their own)
 
 	// Gazebo's messaging: it calls OnCommand, OnDirection and OnRoute. Declared after everything they use, so that
 	// it is destroyed (and stops calling them) before any of that is.

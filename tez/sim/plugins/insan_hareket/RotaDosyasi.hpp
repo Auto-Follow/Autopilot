@@ -1,8 +1,8 @@
 #pragma once
 
 // Route files: reading one line by line (each job keeps its line number and text, so that the line being walked can
-// be told), finding the file that a route request names, and the message of the box Rota on /auto_follow/sim_durum
-// (m06 spec requirement 15). Plain C++ without Gazebo, so that tez/sim/testler/test_rota_dosyasi.py can build and try
+// be told), finding the file that a route request names, the speed chosen for the "git" lines (/model/<actor>/hiz)
+// and the message of the box Rota on /auto_follow/sim_durum (m06 spec requirement 15). Plain C++ without Gazebo, so that tez/sim/testler/test_rota_dosyasi.py can build and try
 // it on its own; tez/sim/rota.py (sim_rota --denetle) reads the files by the same rules (the tests give both the same
 // lines).
 
@@ -499,6 +499,40 @@ inline std::string JsonStringOrNull(const std::string &_text)
 	return _text.empty() ? "null" : JsonString(_text);
 }
 
+// The speed of the person chosen for routes (05.12, Ahmet: walking and running from the interface): sent to
+// /model/<name of the actor>/hiz (gz.msgs.Double, m/s), it replaces the speed of every "git" line of every route
+// at once, also of the route being walked; "don" and "bekle" stay, and so does the approach (it is not part of the
+// route). 0 gives the routes their own speeds back. It stays until another one comes (a new simulation starts with 0).
+// tez/sim/sim_ortak.py has the same numbers (CHOSEN_SPEED_MIN, CHOSEN_SPEED_MAX).
+constexpr double kChosenSpeedMin = 0.3; // [m/s] a slow walk
+constexpr double kChosenSpeedMax = 6.0; // [m/s] the fastest run of the plugin (kMaxSpeed)
+
+struct SpeedChoice {
+	bool ok{false};
+	double speed{0.0};  // [m/s] 0: the routes' own speeds
+	std::string error;  // why it was refused, in Turkish
+};
+
+// A speed asked for on /model/<name of the actor>/hiz: 0, or one from kChosenSpeedMin to kChosenSpeedMax. Anything
+// else (and a number that is not finite) is refused: the speed in force stays.
+inline SpeedChoice ChooseSpeed(double _asked)
+{
+	if (std::isfinite(_asked) && (_asked == 0.0 || (_asked >= kChosenSpeedMin && _asked <= kChosenSpeedMax))) {
+		return {true, _asked, ""};
+	}
+
+	char asked[32];
+	std::snprintf(asked, sizeof(asked), "%g", _asked);
+	return {false, 0.0, std::string("hız ") + asked + " m/s kullanılmadı: 0 (rotadaki gibi) ya da 0,3–6 m/s olmalı"};
+}
+
+// The speed a "git" job is walked at [m/s]: the chosen one (_chosen > 0), else the one of its line. The approach (the
+// run to where a route begins, not a line of it) keeps its own.
+inline double JobSpeed(double _line_speed, double _chosen, bool _approach)
+{
+	return _approach || _chosen <= 0.0 ? _line_speed : _chosen;
+}
+
 // What the message of the box Rota says (m06 spec, Varsayımlar: "Rota slotunun durum mesajı").
 struct RouteStatus {
 	double t_sim{0.0};          // [s] the time of the simulation
@@ -517,6 +551,7 @@ struct RouteStatus {
 	std::string request;        // the last route request as it came
 	std::string request_result; // started | error (empty: no request yet)
 	std::string request_reason; // why it was refused
+	double chosen_speed{0.0};   // [m/s] the speed chosen for the "git" lines (0: the route's own; ChooseSpeed)
 };
 
 // How long a refused route request is a warning of the box Rota while a route or the keyboard still moves the
@@ -538,11 +573,18 @@ inline void ShowRefusal(RouteStatus &_s, bool _open, double _age_s)
 }
 
 // The message itself: one line of JSON, the keys of the status message of the boxes of the SİM row (m06 spec
-// requirement 13), always all of them, in that order.
+// requirement 13), always all of them, in that order. ayarlar.secilen_hiz_m_s: the chosen speed in force, null for
+// the route's own (the record notes when it changed, the interface shows it).
 inline std::string StatusJson(const RouteStatus &_s)
 {
 	char time[32];
 	std::snprintf(time, sizeof(time), "%.3f", _s.t_sim);
+	char speed[32] = "null";
+
+	if (_s.chosen_speed > 0.0) {
+		std::snprintf(speed, sizeof(speed), "%.6g", _s.chosen_speed);
+	}
+
 	std::string request = "null";
 
 	if (!_s.request_result.empty()) {
@@ -560,6 +602,6 @@ inline std::string StatusJson(const RouteStatus &_s)
 	       + ", \"line\": " + (_s.line > 0 ? std::to_string(_s.line) : std::string("null"))
 	       + ", \"text\": " + (_s.line > 0 ? JsonString(CleanUtf8(_s.text, kLineTextMax)) : std::string("null"))
 	       + ", \"job\": " + JsonStringOrNull(_s.job) + ", \"request\": " + request
-	       + "}, \"ayarlar\": {}, \"metrikler\": {\"window_s\": 30}, \"gercek\": false}";
+	       + "}, \"ayarlar\": {\"secilen_hiz_m_s\": " + speed + "}, \"metrikler\": {\"window_s\": 30}, \"gercek\": false}";
 }
 } // namespace tez

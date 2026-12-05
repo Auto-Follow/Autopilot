@@ -298,7 +298,7 @@ def test_the_message_has_the_keys_of_the_sim_row_in_their_order(driver):
             "job": None,
             "request": None,
         },
-        "ayarlar": {},
+        "ayarlar": {"secilen_hiz_m_s": None},  # the route's own speeds (test_insan_hizi.py)
         "metrikler": {"window_s": round(sim_ortak.STATUS_WINDOW)},
         "gercek": False,
     }

@@ -152,6 +152,7 @@ def flatten(d: Any, prefix: str = "") -> dict[str, str]:
 SKIP_SETTINGS = (
     "deneme.", "yazilim.px4_ikili", "bloklar.takipci.varsayilandan_farkli", "sim.px4_klasoru", "sim.sim_hizi",
     "sim.kamera", "yazilim.autopilot.kirli", "bloklar.vision_durumu",
+    "sim.insan_hizi",  # of the whole recording: the row "insanın hızı (rotada)" tells the route's (person_speed)
 )  # fmt: skip
 SKIP_ENDS = (".kaynak", ".not", ".calisti_sim_s")  # where a slot's option was learnt (bloklar.yuvalar.<slot>.kaynak),
 # whether it stopped or started during the trial, when a block program ran: not settings
@@ -183,6 +184,9 @@ def settings_rows(summaries: list[dict[str, Any]]) -> tuple[list[tuple[str, list
     paths, whole (a row has the program's file name if that differs); the PX4 parameters only some trials' cards
     have (the other follower's) are one row; the rest a row each, with a short name."""
     rows, paths, some = [], [], []
+    speeds = speed_labels(summaries)
+    if len(set(speeds)) > 1:
+        rows.append(("insanın hızı (rotada)", speeds))
     for k, vals in differing_settings(summaries):
         if "." not in k and k.isupper():  # a PX4 parameter of the follower
             (some if "–" in vals else rows).append((k, vals))
@@ -199,6 +203,11 @@ def settings_rows(summaries: list[dict[str, Any]]) -> tuple[list[tuple[str, list
             [", ".join(f"{k} {v[i]}" for k, v in some if v[i] != "–") or "–" for i in range(len(summaries))],
         ))  # fmt: skip
     return rows, paths
+
+
+def speed_labels(summaries: list[dict[str, Any]]) -> list[str]:
+    """The person's chosen speed on the route of every trial, in words (ozet.person_speed)."""
+    return [(s["rota"].get("insan_hizi") or {}).get("etiket", ozet.ROUTE_OWN) for s in summaries]
 
 
 def same_or_each(values: list[str]) -> str:
@@ -288,9 +297,16 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     order = sorted(range(len(summaries)), key=lambda i: rank(standings[i]), reverse=True)
     top = rank(standings[order[0]])
     routes = list(dict.fromkeys(s["rota"]["ad"] for s in summaries))
+    speeds = speed_labels(summaries)
+    changed = [s["deneme"] for s in summaries if (s["rota"].get("insan_hizi") or {}).get("degisti")]
     no_verdict = None
     if len(routes) > 1:
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
+    elif changed:  # the same place of the route was walked at another speed: not one trial of the route
+        no_verdict = f"insanın hızı rota sırasında değişti ({', '.join(changed)})"
+    elif len(set(speeds)) > 1:  # one route at two speeds is two tests: the faster person is harder to follow
+        each = ", ".join(f"{s['deneme']}: {v}" for s, v in zip(summaries, speeds, strict=True))
+        no_verdict = f"insan denemelerde farklı hızda yürüdü ({each})"
     elif not top[0]:
         no_verdict = "hiçbir deneme takip moduna girmedi"
     elif rank(standings[order[1]])[:3] == top[:3] and any(standings[i].numbers.get(SHARE) is None for i in order[:2]):

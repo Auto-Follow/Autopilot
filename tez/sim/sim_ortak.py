@@ -54,6 +54,22 @@ HALF_WIDTH = 0.25  # [m] half the width of the shoulders of the person of the fi
 HEIGHT_WAIT = 3.0  # [s] of real time: the plugin tells the height once a second; told nothing for this long, the
 # scripts take PERSON_HEIGHT (the plugin is an older one, built before it told the height: HeightListener)
 
+# The speed of the routes, chosen live (05.12): a speed sent to /model/insan/hiz (gz.msgs.Double, m/s) replaces the
+# speed of every "git" line of the routes, at once; 0 gives them their own back (InsanHareket.hpp). The plugin takes 0
+# or one from CHOSEN_SPEED_MIN to CHOSEN_SPEED_MAX (RotaDosyasi.hpp, kChosenSpeedMin and kChosenSpeedMax) and tells the
+# one in force in the message of the box Rota (ayarlar.secilen_hiz_m_s, null: the route's own). sim_rota --hiz and the
+# interface (Rota: Hız) send it; the record notes when it changed (deneme.yaml sim.insan_hizi).
+CHOSEN_SPEED_MIN = 0.3  # [m/s] a slow walk
+CHOSEN_SPEED_MAX = 6.0  # [m/s] the fastest run of the plugin
+SPEED_PRESETS = {"yuruyus": 1.4, "kosu": 3.5}  # [m/s] the walk and the run of the interface's Hız
+ROUTE_OWN = "rotadaki gibi"  # the words for the route's own speeds
+
+
+def speed_text(speed: float | None) -> str:
+    """A chosen speed as the record and the summaries write it: "3,5 m/s", or ROUTE_OWN for None or 0."""
+    return ROUTE_OWN if not speed else f"{speed:g}".replace(".", ",") + " m/s"
+
+
 # A place or a direction (x, y, z), and a rotation matrix given by its rows.
 Vector = tuple[float, float, float]
 Matrix = tuple[Vector, Vector, Vector]
@@ -176,7 +192,7 @@ def camera_topic(world: str, drone: str, what: str) -> str:
 
 
 def person_topic(what: str, actor: str = ACTOR) -> str:
-    """A topic of the person: cmd_vel, cmd_yon, rota, bolum or boy of their plugin (InsanHareket.cpp, Configure and
+    """A topic of the person: cmd_vel, cmd_yon, rota, hiz, bolum or boy of their plugin (InsanHareket.cpp, Configure and
     SetHeight make the same names from the name of the actor), or kutu, their box in the picture and the direction to
     them (kutu_paylas.py)."""
     return f"/model/{actor}/{what}"
