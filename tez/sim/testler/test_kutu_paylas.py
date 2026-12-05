@@ -285,7 +285,7 @@ def test_the_box_is_that_of_a_person_of_the_height_the_plugin_tells(
         t = places_time(sim_ortak.seconds(message.header.stamp))
         assert list(message.data) == pytest.approx(kutu_paylas.box_of(seen_at(t, tall_hip, tall)), abs=1e-3)
         wrong = kutu_paylas.box_of(seen_at(t, tall_hip, sim_ortak.DEFAULT_PERSON))
-        assert abs(message.data[1] - wrong[1]) > 5  # [pixels] the top of the head
+        assert abs(message.data[1] - wrong[1]) > 4  # [pixels] the top of the head (4.7 px at 1920 x 1080)
     assert "İnsanın boyu 1.85 m (Gazebo'daki insan eklentisinin söylediği)." in capsys.readouterr().out
 
 

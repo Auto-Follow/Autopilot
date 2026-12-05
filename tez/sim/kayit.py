@@ -940,7 +940,7 @@ def link_or_copy(source: Path, target: Path) -> str:
 
 
 def video_codec(path: Path) -> str | None:
-    """How the video is encoded, as ffprobe tells it ("h264 High 4:4:4 Predictive, yuv444p, 2304×1296": the stream
+    """How the video is encoded, as ffprobe tells it ("h264 High 4:4:4 Predictive, yuv444p, 1920×1080": the stream
     of GstCameraSystem, which is decoded in software, ~1 core at RTF 1); None if it cannot be read."""
     try:
         done = subprocess.run(

@@ -6,7 +6,7 @@ routes (karsilastir.py), and a frame can be matched to the ground truth. Two way
 
     python3 kamera_kaydi.py --klasor <deneme klasörü>             # yayin: the video QGroundControl gets, as it is
     python3 kamera_kaydi.py --klasor <klasör> --boyut 720p         # every Gazebo frame encoded again, 1280x720
-    python3 kamera_kaydi.py --klasor <klasör> --boyut tam          # the same, the full 2304x1296 of the camera
+    python3 kamera_kaydi.py --klasor <klasör> --boyut tam          # the same, the full size of the camera (1920x1080)
 
 yayin (the default): PX4's GstCameraSystem already encodes the camera into H.264 for QGroundControl (RTP over UDP
 5600, every frame of the camera at its full size, x264 quantizer 20). The recorder keeps that stream as it is: no

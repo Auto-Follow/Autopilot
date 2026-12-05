@@ -17,7 +17,7 @@ options:
     item: m06
     code: >-
       Autopilot tez/sim/kayit.py (sim_kayit --video yayin), tez/sim/kamera_kaydi.py; QGC'nin aldığı yayın, yeniden
-      kodlanmadan: GstCameraSystem'in H.264 High 4:4:4'ü (yuv444p, 2304×1296), yazılımla çözülür (~1 çekirdek;
+      kodlanmadan: GstCameraSystem'in H.264 High 4:4:4'ü (yuv444p, kameranın boyunda: 1920×1080), yazılımla çözülür (~1 çekirdek;
       kartta kayitlar.video.kodlama). Karenin sim saati görüntüden 60 ms geç (k2'nin 27.11 ölçümü, her denemede
       ölçülmez; kartta saat.yayin_gecikmesi_ms, durumda output.stream.delay_ms). Kopya kare yok: GstCameraSystem
       kare tekrarlamaz (videorate drop-only), yayın Gazebo'nun karesiyle gelir (30,3 kare/sim-sn); videonun bir
@@ -40,7 +40,7 @@ options:
     name: Video tam boy (simi en çok yavaşlatır)
     owner: Ahmet + Claude
     item: m06
-    code: Autopilot tez/sim/kayit.py (sim_kayit --video tam), tez/sim/kamera_kaydi.py; her kare 2304×1296 yeniden kodlanır
+    code: Autopilot tez/sim/kayit.py (sim_kayit --video tam), tez/sim/kamera_kaydi.py; her kare kameranın boyunda (1920×1080) yeniden kodlanır
     only: sim
   - option: yok
     name: Videosuz

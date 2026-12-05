@@ -50,7 +50,7 @@ KURT_SCRIPT = Path(__file__).resolve().parents[1] / "analiz" / "af_log_analiz.py
 ULOG_TOPICS = [
     "auto_follow_status", "vehicle_local_position", "vehicle_status", "follow_target_estimator", "follow_target",
 ]  # fmt: skip
-CAMERA_SIZE = (2304, 1296)  # [px] the camera of x500_kamera_35, if the card does not tell it
+CAMERA_SIZE = (2304, 1296)  # [px] a card that does not tell its camera is older than 05.12: then it was 2304 x 1296
 HOLE_MIN_S = 0.3  # [s] a gap at least this long in vehicle_local_position (logged at 10-125 Hz) is a hole of the ULog
 HOLE_EVENT_S = 0.5  # [s] an event this long before a hole begins (or inside it) is taken as its cause
 

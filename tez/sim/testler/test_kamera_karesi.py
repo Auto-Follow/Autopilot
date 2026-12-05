@@ -32,7 +32,7 @@ def take(monkeypatch: pytest.MonkeyPatch, folder: Path, pixel_format: int = 3) -
 
 
 def full_frame(t: float) -> tuple[object, numpy.ndarray]:
-    """A frame of the size of the camera of the drone (2304 x 1296), and its picture as red-green-blue rows."""
+    """A frame of the size of the camera of the drone (1920 x 1080), and its picture as red-green-blue rows."""
     u, v = numpy.meshgrid(numpy.arange(sahte.WIDTH), numpy.arange(sahte.HEIGHT))
     picture = numpy.stack([(7 * u + 13 * v + 50 * c) % 256 for c in range(3)], axis=-1).astype(numpy.uint8)
     message = sahte.image(t)

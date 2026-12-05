@@ -73,10 +73,10 @@ def test_a_person_on_the_axis_of_the_camera_is_in_the_middle_of_the_picture() ->
 def test_the_pixel_of_a_known_pose_is_the_one_worked_out_by_hand() -> None:
     # The person's middle at (13, 2, 0.86), the camera at (0.09, 0, 9.205) looking 35 deg down (c = cos, s = sin):
     #   d = (12.91, 2, -8.345); in the camera: forward = c dx - s dz = 15.36175, left = 2, up = s dx + c dz = 0.56904
-    #   u = cx - fx * left / forward = 1152 - 1773.925 * 2 / 15.36175 = 921.046
-    #   v = cy - fy * up / forward = 648 - 1773.925 * 0.56904 / 15.36175 = 582.289
+    #   u = cx - fx * left / forward = 960 - 1478.271 * 2 / 15.36175 = 767.539
+    #   v = cy - fy * up / forward = 540 - 1478.271 * 0.56904 / 15.36175 = 485.240
     result = seen((13.0, 2.0, 1.0))
-    assert result["picture"][:2] == pytest.approx((921.046, 582.289), abs=1e-3)
+    assert result["picture"][:2] == pytest.approx((767.539, 485.240), abs=1e-3)
     #   los = (12.91, -2, 8.345) / 15.50184 in the body axes of PX4 (forward, right, down): left of the nose, below
     assert result["los"] == pytest.approx((0.832804, -0.129017, 0.538323), abs=1e-6)
     assert result["range"] == pytest.approx(15.501843, abs=1e-6)
@@ -84,7 +84,7 @@ def test_the_pixel_of_a_known_pose_is_the_one_worked_out_by_hand() -> None:
 
 
 def test_a_person_on_the_edge_of_the_picture_is_partly_visible() -> None:
-    # Far enough to the right that their middle is just on the right edge of the picture (u = 2304).
+    # Far enough to the right that their middle is just on the right edge of the picture (u = 1920).
     forward = 15.361748  # as in the hand calculation above, for a person 12.91 m ahead
     right = (WIDTH - CX) * forward / F
     result = seen((13.0, -right, 1.0))
