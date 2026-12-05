@@ -5,7 +5,7 @@
 | **İş** | Issue #6 [M15] "Body frame hedef vektöründen PWM'e: PX4 takip kodu" |
 | **Repo / dal** | `Auto-Follow/Autopilot` · `ozellik/m15-takip-kodu` |
 | **Hazırlayan** | Yusuf Kurt (kararlar) · Claude Code (yazım, kaynak araştırması) |
-| **Sürüm / tarih** | 18 · 20 Kasım 2026 |
+| **Sürüm / tarih** | 19 · 23 Kasım 2026 |
 | **Durum** | **Kod, testler ve son doğrulama bitti.** Dal 2026-11-20'de GitHub'a gönderildi (`6caec029b0`'a kadar), ekip arkadaşları bu daldan kullanabilir; **PR açılmadı, main'e dokunulmadı.** PR'da kilitli PX4 dosyaları için repo sorumlusunun onayı gerekiyor |
 
 **Bu rapor ne için?** M15'te ne yapıldığını, neden böyle yapıldığını ve ortaya çıkan sistemin nasıl çalıştığını tek yerde anlatır. Kod okumadan anlaşılacak şekilde yazıldı. Bir sorun çıktığında "bu neden böyle?" sorusunun cevabı burada bulunur. Teknik terimler sondaki **Terimler sözlüğü**nde (Bölüm 13) açıklanıyor; sürümlerin hikâyesi en sondaki **Belge geçmişi**nde.
@@ -20,10 +20,10 @@
 | `planning/karar-gunlugu.md` | Her soru, seçenek, cevap ve gerekçe, tarih sırasıyla |
 | `planning/requirements.md` | Gereksinimler ve kararların resmî listesi |
 | `planning/visuals/` | İki akış şeması |
-| `implementation/` | Görev grubu notları (Grup 0–6) ve PR açıklaması taslağı |
+| `implementation/` | Görev grubu notları (Grup 0–7) ve PR açıklaması taslağı |
 | `verifications/final-verification.md` | Son doğrulama raporu |
 
-**Repo dışında:** uçuş logları `~/Desktop/AUTO-FOLLOW LOG/` (29 adet) · test yardımcı script'leri `~/m15-sitl-araclari/`
+**Repo dışında:** uçuş logları `~/Desktop/Tez Dökümanları/AUTO-FOLLOW LOG/` (45 adet) · test yardımcı script'leri `~/m15-sitl-araclari/`
 
 ---
 
@@ -390,6 +390,8 @@ Hepsi QGC'den değiştirilebilir, kod yeniden derlenmez. Ön ek `AF_` (PX4 v1.17
 | `AF_NORM_TOL` | Vektör uzunluk toleransı | 0.1 | Bozuk veri yakalayıcı, ince ayar değil |
 | `AF_MIN_DEP` | En küçük aşağı bakış açısı | 10° | Aşağıdaki tablo |
 | `AF_MAX_RNG` | En büyük menzil | 40 m | Aşağıdaki tablo |
+| `AF_LOW_BAT` | Mod aktifken kritik batarya: 0 uyar, 1 RTL, 2 Land (Grup 7) | 0 | Kullanıcı: varsayılan Kapalı, karar pilotta (G7.1–G7.2) |
+| `AF_GPS_LOSS` | Mod aktifken GPS fix kaybı: 0 uyar, 1 Land (Grup 7) | 0 | Kullanıcı: varsayılan Kapalı (G7.3) |
 
 `AF_MIN_DEP` ve `AF_MAX_RNG` neden gerekli? Hedef ufka yakın göründükçe açıdaki küçük bir hata mesafede büyük hataya dönüşür (5 m irtifada):
 
@@ -421,6 +423,9 @@ Hepsi QGC'den değiştirilebilir, kod yeniden derlenmez. Ön ek `AF_` (PX4 v1.17
 | Pilot çubuğu oynatırsa | Drone Position moduna geçer (güvenlik amaçlı; Grup 4'te SITL'de görüldü) |
 | Hold isteği reddedilirse | Yerinde beklemeye devam eder; 1 s arayla en fazla 3 kez yeniden ister (cevap gelmezse de). Üçü de kabul edilmezse QGC'ye bir kez kritik uyarı düşer (geçici metin `AUTO FOLLOW: Hold rejected, holding position`), drone yerinde beklemeyi sürdürür, modül RTL/iniş istemez; pilot devralır. Ret yolu yalnızca birim testinde sınandı (SITL'de üretilemedi) |
 | Burun dönüşü | En fazla `AF_YAWRATE_MAX` (60°/s); PX4'ün 200°/s sınırı da geçerli (**SITL'de** 59,9°/s) |
+| Kritik batarya (mod aktif; Grup 7) | `AF_LOW_BAT`: 0 uyarı, takip sürer (acilde de) · 1 hemen RTL · 2 hemen Land. PX4'ün `COM_LOW_BAT_ACT`'ı mod aktifken ertelenir, pasifken geçerli (**SITL'de** RTL 20 ms, Land 10 ms; 0'da 38 s takip sürdü) |
+| GPS fix kaybı (mod aktif; Grup 7) | `AF_GPS_LOSS`: 0 uyarı, takip sürer, ~5 s sonra EKF konumu bırakınca PX4 Descend (ertelenemez) · 1 hemen Land (**SITL'de** 0,51 s) |
+| Mod aktifken batarya dışı failsafe (RC, bağlantı, motor arızası …) | Modül failsafe ertelemesini kapatır, PX4 kendi ayarıyla müdahale eder (**SITL'de** RC kaybında 0,64 s, sonra 5 s Hold → RTL) |
 | PX4'ün yön tahmini bir anda düzeltilirse (EKF yön sıfırlaması) | Modülün tuttuğu yaw da aynı açı kadar kaydırılır; drone gereksiz dönmez (konum/irtifa sıfırlamasındaki kaydırmanın devamı) |
 
 - **Gerçekleşen hâli (Görev grubu 5, 2026-11-11):** tablodaki bütün kayıp ve Hold davranışları kodda; SITL ölçümleri §4.9 ve `implementation/grup-5-hold-gecisi.md`. Hold isteğini PX4 "kullanıcı isteği" sayıyor (gönderen bileşen numarası 1 < 1000, `Commander.cpp:1559-1562`; spec'teki "(doğrulanacak)" doğrulandı).
@@ -548,6 +553,12 @@ Düzeltme turundan sonra (2026-11-10): **9 testin 9'u geçti.** Grup 5'ten sonra
 | T1b batarya | Aynı; acil seviye RTL inişi sürerken | Kritikte 5 s Hold → RTL; **acilde havada (~8 m) Land** | Acil seviyede Land | Görüldü | `21_22_13.ulg` |
 | T2 GPS | `SYS_FAILURE_EN` = 1, takipte `failure gps off` | **Hiçbir şey olmadı:** komut cevapsız ("Timeout waiting for ack"), GPS kesilmedi; Gazebo Harmonic köprüsü arıza enjeksiyonunu desteklemiyor | Ölçülecekti (önceden bilinmiyordu) | Sınanamadı | `21_24_40.ulg` |
 | T2b GPS (ek) | Takipte `EKF2_GPS_CTRL` = 0 (EKF GPS'i bırakır) | 4,0 s sonra yerel ve küresel konum birlikte geçersiz; PX4 **Descend** (4,1 s), AUTO FOLLOW PASIF, Hold isteği yok; indi, disarm | — | Görüldü (soru 4) | `21_26_42.ulg` |
+| G7B0 batarya | Görev grubu 7: varsayılanlar (`AF_LOW_BAT` 0), `COM_LOW_BAT_ACT` 3; takipte kritik, sonra acil, sonra Position | **AUTO FOLLOW'da kaldı** (kritik ve acilde uyarı, 38 s takip); Position'a geçince PX4 5 s Hold → Land | Mod aktifken bizim parametre, pasifken PX4 | Geçti | `19_05_43.ulg` |
+| G7B1 batarya | `AF_LOW_BAT` 1 (RTL), `COM_LOW_BAT_ACT` 3 | Kritikten **20 ms** sonra RTL, eve döndü | Hemen RTL | Geçti | `19_08_22.ulg` |
+| G7B2 batarya | `AF_LOW_BAT` 2 (Land), `COM_LOW_BAT_ACT` 3 | Kritikten **10 ms** sonra Land; PX4'ün RTL'si araya girmedi | Hemen Land | Geçti | `19_10_20.ulg` |
+| G7G0 GPS | `AF_GPS_LOSS` 0; takipte `SIM_GPS_USED` 0 | 0,49 s'de uyarı, takip sürdü; 5,0 s'de konum geçersiz, PX4 **Descend** | Uyarı, takip; sonra PX4 (ertelenemez) | Geçti | `19_12_38.ulg` |
+| G7G1 GPS | `AF_GPS_LOSS` 1 | **0,51 s**'de Land; 5 s'de konum gidince PX4 inişi Descend olarak sürdürdü | Hemen Land | Geçti | `19_14_16.ulg` |
+| G7R RC kaybı | Varsayılanlar; takipte kumanda sinyali kesildi | 0,64 s'de erteleme kapandı ("failsafe, PX4 takes over"); PX4 5 s Hold → RTL | Batarya dışı failsafe PX4'te | Geçti | `19_16_36.ulg` |
 
 - **`latency`:** S6'da ortalama 58 ms (54–70), S7'de 66 ms (58–70). SITL'de bunun 50 ms'si göndericinin sabit yaşı (`--yas`), kalanı Pixhawk'ın işlem payı (4–20 ms). Gerçek gecikme Pi'de ölçülecek; gecikme telafisi için veri olarak m13/m16'ya not edildi.
 - **S1–S5 yeniden koşulmadı:** Grup 5 SITL koşularından sonra PX4 kodundaki tek değişiklik EKF yön sıfırlamasında filtre sıfırlamasıydı (SITL'de yön sıfırlaması olmuyor); Grup 6'da PX4 kodu değişmedi.
@@ -798,6 +809,13 @@ Kod yazılırken spec'in söylemediği ya da açık bıraktığı her nokta bura
 | G6.18 | `AF_K_FF` / `AF_BETA` varsayılanları | a) değişmesin · b) `AF_BETA` 0,10, `AF_K_FF` 0 · c) 0,10 ve 1,0 · d) `AF_BETA` 0,05 · e) 0,17 ve `AF_K_FF` 0,5 · f) ek koşu | **b**: `AF_BETA` 0,10 (`module.yaml`), `AF_K_FF` 0 kalır; gerçek uçuşta gözlem altında QGC'den 1,0'a açılır | S7'de 1,0 / 0,10 geride kalmadan en sakin; `AF_K_FF` = 0 iken β uçuşu neredeyse etkilemez; gerçek kamera gecikmesi titreşim sınırını düşürebilir. İki derleme uyarısız, 6C flash 1 937 316 B (%98,54, +56 B); S6 yeni değerle yeniden koşuldu (§4.9). Kullanıcı: "b, o parametrelerin default değerlerini bu şekilde ayarlayabilirsin" (2026-11-12) | Öneri kabul |
 | G6.19 | `AF_ENABLE` varsayılanı | 0 (A13'teki karar) · 1 | **1** | Kullanıcı: "AF_ENABLE=1 varsayılan olsun; 0 yapılmadığı sürece her derlemede AUTO FOLLOW açık açılsın, kapatmak istersek 0 yaparız" (2026-11-12). Yalnızca `module.yaml` varsayılanı değişti, C++ ve `rc.mc_apps` aynı (`param compare -s AF_ENABLE 1`). İki derleme uyarısız, 6C flash 1 937 348 B (%98,54, +32 B). Etki: ilk yüklemede mod listede görünür; mod yine yalnızca elle seçilince çalışır, bu modda arm yasak (C1) | Kullanıcı |
 | G6.20 | Disarm iken hedef kaybı (G5.12 ve U4.20'nin değişmesi) | i) yalnızca Hold isteği gitmesin, HOLD_ISTENDI kalsın · ii) disarm iken HOLD_ISTENDI'ye hiç geçilmesin | **ii**: disarm iken KAYIP_BEKLE'de beklenir, hedef gelince TAKIP; **arm'lıyken hiçbir şey değişmez** | Kullanıcı: "Disarm durumundaysa Hold'a geçmesin, AUTO FOLLOW'da kalsın"; "2 olsun, hedef gelince algılasın, ama sadece disarm durumunda; arm'lıyken konuştuğumuz hiçbir şey değişmiyor" (2026-11-12). Bu modda arm yasak (C1), disarm drone kalkamaz → güvenlik etkisi yok. Bedeli: masada Hold isteği artık görülmez (A3 notu). Kod: `update_state(..., hold_allowed)` (`AutoFollowGuidance.cpp`), `_armed` = `vehicle_status.arming_state` (`AutoFollow.cpp`); birim testi `DisarmedStaysInLostWait` (13/13); iki derleme uyarısız, 6C flash 1 937 412 B (%98,54, +64 B). SITL: kullanıcının kendi denemesinde (`build/.../log/2026-11-12/20_08_26.ulg`) disarm iken AUTO FOLLOW'da 10,5 s KAYIP_BEKLE, Hold yok; arm'lıyken havada girişte 1,50 s'de HOLD_ISTENDI → Hold (değişmedi) | Kullanıcı |
+| G7.1 | Kritik batarya parametresi `COM_LOW_BAT_ACT` ile nasıl ilişkilensin? | a) bizim param + kural (öneri) · b) eklenmesin · c) bizimki öncelikli | **c**, failsafe ertelemeyle: mod aktifken `AF_LOW_BAT` hükmeder, pasifken `COM_LOW_BAT_ACT` | Kullanıcı: "Bizim modül açıksa bizim parametre hükmeder, diğeri ne derse desin uygulamaz; bizim mod pasifse diğer parametre hüküm sürer" (2026-11-23). PX4'te kilitli dosyaya dokunmadan tek yol `config_overrides_request` (`ModeManagement.cpp:544-577`) | Kullanıcı |
+| G7.2 | Kapalı iken acil seviye (%5) | acilde Land (öneri) · devam · yalnız uyar | **Kapalı her seviyede kapalı**: yalnız uyarı, takip sürer | Kullanıcı: "Bizim mod aktifse kapalıysa kapalıdır" | Kullanıcı |
+| G7.3 | GPS kaybı nasıl anlaşılsın? | alıcı fix kaybı (öneri) · EKF GPS'i bıraktı · konum geçersiz | **Alıcı 3D fix kaybı**, 0,5 s | Land, konum henüz geçerliyken başlar (EKF ~5 s) | Kullanıcı |
+| G7.4 | Adlar | `AF_BAT_ACT`/`AF_GPS_ACT` · `AF_BAT_FS`/`AF_GPS_FS` · `AF_LOW_BAT`/`AF_GPS_LOSS` | **`AF_LOW_BAT` / `AF_GPS_LOSS`** | — | Kullanıcı |
+| G7.5 | Erteleme kapsamı (PX4 erteleme bütün ertelenebilen failsafe'leri kapsar) | yalnız batarya (öneri) · hepsi · ertelemeden vazgeç | **Yalnız batarya**: batarya dışı failsafe yükselirse erteleme kapanır; kalan süre uyarısı batarya sayılır | RC, bağlantı kaybı, motor arızasında PX4 müdahale etmeli. SITL G7R'de görüldü | Kullanıcı |
+| G7.6 | RTL/Land ne zaman? | hemen (öneri) · önce 5 s Hold | **Hemen** | Kullanıcı ilk soruyu anlamadı, zaman çizelgesiyle yeniden soruldu. Batarya zaten azken zaman kaybedilmez; GPS'te zorunlu | Kullanıcı |
+| G7.7 | Kod içi (K7.1–K7.6) | — | Yükselen kenar; erteleme süresiz; GPS 0,5 s; Land > RTL > Hold, ortak istek yolu; QGC uyarıları birer kez | `implementation/grup-7-batarya-gps.md` Bölüm 3 | Kod içi |
 
 ---
 
@@ -997,3 +1015,4 @@ Bekleyen dış bağımlılıklar:
 | 16 | 2026-11-12 | Disarm iken hedef kaybında Hold istenmez, KAYIP_BEKLE'de beklenir (G6.20; arm'lıyken davranış aynı); birim testi 13/13 |
 | 17 | 2026-11-15 | Kapak kısmı sadeleştirildi (uzun "Durum" paragrafı yerine tablo; hikâye §3.2 ve belge geçmişinde) ve §1 Özet son hâline getirildi (geçmiş zaman, sonuç tablosu, güncel kararlar); kullanıcı raporu baştan sona okuyup not alacak |
 | 18 | 2026-11-20 | Dal GitHub'a gönderildi (`origin/ozellik/m15-takip-kodu` = `6caec029b0`, 51 commit; zorlamasız, yalnızca bu dal). Kullanıcı: ekip arkadaşları bu daldan kullansın, main'e dokunulmasın; PR açılmadı. `origin/main` (`e1990d0d04`) değişmedi. Push öncesi kilit kontrolü beklenen şekilde kırmızı (15 dosya, onay bekleyen 7 yolun içinde). Kapak sürümü belge geçmişiyle eşitlendi (13 → 18). Bu kayıt commit'i henüz push edilmedi |
+| 19 | 2026-11-23 | **Görev grubu 7** (kullanıcının Notion işi): `AF_LOW_BAT` (0 uyar, 1 RTL, 2 Land) ve `AF_GPS_LOSS` (0 uyar, 1 Land), varsayılan 0; mod aktifken PX4 failsafe'leri ertelenir, batarya dışı failsafe yükselirse erteleme kapanır; 5 log alanı; §4.6, §4.7, §4.9 (6 SITL oturumu), §5.1 G7.1–G7.7; birim testi 16/16; 6C flash 1 939 108 B (%98,63, +1 792 B). Log klasörü `~/Desktop/Tez Dökümanları/AUTO-FOLLOW LOG/`'a taşınmış |

@@ -262,6 +262,68 @@ bool update_state(StateMachine &sm, bool mode_active, uint64_t now, uint64_t las
 	return entered;
 }
 
+bool battery_failsafe(uint8_t battery_warning, bool low_remaining_time)
+{
+	return battery_warning >= battery_status_s::WARNING_CRITICAL || low_remaining_time;
+}
+
+bool gps_lost(uint64_t last_fix, uint64_t now, uint64_t timeout)
+{
+	return last_fix == 0 || now > last_fix + timeout;
+}
+
+uint32_t non_battery_failsafes(const failsafe_flags_s &flags)
+{
+	// Deferrable checks of failsafe.cpp; geofence, flight time, wind, critical failure and mode fallback cannot be deferred
+	const bool conditions[] = {
+		flags.manual_control_signal_lost,
+		flags.gcs_connection_lost,
+		flags.offboard_control_signal_lost,
+		flags.mission_failure,
+		flags.vtol_fixed_wing_system_failure,
+		flags.position_accuracy_low,
+		flags.navigator_failure,
+		flags.fd_esc_arming_failure,
+		flags.fd_imbalanced_prop,
+		flags.fd_motor_failure,
+	};
+
+	uint32_t bits = 0;
+
+	for (unsigned i = 0; i < sizeof(conditions) / sizeof(conditions[0]); i++) {
+		if (conditions[i]) {
+			bits |= 1u << i;
+		}
+	}
+
+	return bits;
+}
+
+uint8_t select_mode_request(uint8_t state, bool armed, bool battery_failsafe_active, int32_t low_bat_action, bool gps_lost_active,
+			    int32_t gps_loss_action)
+{
+	if (state == auto_follow_status_s::STATE_PASIF) {
+		return auto_follow_status_s::REQUEST_NONE;
+	}
+
+	uint8_t request = (state == auto_follow_status_s::STATE_HOLD_ISTENDI) ? auto_follow_status_s::REQUEST_HOLD :
+			  auto_follow_status_s::REQUEST_NONE;
+
+	if (!armed) {
+		return request;
+	}
+
+	if (battery_failsafe_active && low_bat_action == LOW_BAT_RTL) {
+		request = auto_follow_status_s::REQUEST_RTL;
+	}
+
+	if ((battery_failsafe_active && low_bat_action == LOW_BAT_LAND) || (gps_lost_active && gps_loss_action == GPS_LOSS_LAND)) {
+		request = auto_follow_status_s::REQUEST_LAND;
+	}
+
+	return request;
+}
+
 float time_since_valid(const StateMachine &sm, uint64_t now, uint64_t last_valid)
 {
 	uint64_t reference = last_valid;

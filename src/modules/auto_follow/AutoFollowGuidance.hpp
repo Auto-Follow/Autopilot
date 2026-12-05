@@ -47,6 +47,8 @@
 
 #include <matrix/math.hpp>
 #include <uORB/topics/auto_follow_status.h>
+#include <uORB/topics/battery_status.h>
+#include <uORB/topics/failsafe_flags.h>
 
 namespace AutoFollowGuidance
 {
@@ -217,6 +219,39 @@ struct StateMachine {
  */
 bool update_state(StateMachine &sm, bool mode_active, uint64_t now, uint64_t last_valid, uint64_t last_no_target,
 		  float data_timeout, float lost_timeout, bool hold_allowed = true);
+
+// AF_LOW_BAT values
+enum LowBatteryAction : int32_t {
+	LOW_BAT_OFF = 0,  // warn only, tracking continues
+	LOW_BAT_RTL = 1,
+	LOW_BAT_LAND = 2
+};
+
+// AF_GPS_LOSS values
+enum GpsLossAction : int32_t {
+	GPS_LOSS_OFF = 0, // warn only, tracking continues
+	GPS_LOSS_LAND = 1
+};
+
+/** Critical or emergency battery level, or low remaining flight time (counted as battery, AF_LOW_BAT applies). */
+bool battery_failsafe(uint8_t battery_warning, bool low_remaining_time);
+
+/** True if the GPS had no 3D fix for longer than timeout (also true before the first fix). */
+bool gps_lost(uint64_t last_fix, uint64_t now, uint64_t timeout);
+
+/**
+ * Deferrable PX4 failsafe conditions other than the battery, one bit each. The module stops deferring the PX4
+ * failsafes for the rest of the mode session when one of them rises while the mode is active, so that PX4 handles them.
+ */
+uint32_t non_battery_failsafes(const failsafe_flags_s &flags);
+
+/**
+ * Mode requested from commander while the mode is active (auto_follow_status REQUEST_*), priority Land > RTL > Hold.
+ * RTL and Land are not requested while disarmed (as Hold, bench tests stay in the mode).
+ * @param state STATE_* of this cycle
+ */
+uint8_t select_mode_request(uint8_t state, bool armed, bool battery_failsafe_active, int32_t low_bat_action, bool gps_lost_active,
+			    int32_t gps_loss_action);
 
 /** Seconds since the last valid sample, counted from the entry time if that is later; NaN in PASIF without any valid sample. */
 float time_since_valid(const StateMachine &sm, uint64_t now, uint64_t last_valid);

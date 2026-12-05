@@ -79,6 +79,7 @@ Raspberry Pi'nin gönderdiği "hedef drone'a göre şu yönde" bilgisinden (body
   - Hedef görünmezken moda girilirse (Karar 5-a): 1.5 s içinde geçerli hedef gelmezse Hold. **Karar (A3, 2026-11-10):** zaman referansı `max(son geçerli mesaj, giriş anı)`; girişte geçerli veri yoksa durum KAYIP_BEKLE, Hold zamanı `giriş + AF_DATA_TOUT + AF_LOST_T` = giriş + 1.5 s.
 - Hold isteği: `vehicle_command` ile `VEHICLE_CMD_SET_NAV_STATE` (`msg/versioned/VehicleCommand.msg:114`), `param1 = NAVIGATION_STATE_AUTO_LOITER` (`VehicleStatus.msg:40`), hedef sistem/bileşen `vehicle_status.system_id/component_id` (`VehicleStatus.msg:118-119`; süzgeç `Commander.cpp:746-747`); işleme `Commander.cpp:936-944`. Gönderen de `vehicle_status.system_id/component_id` (navigator kalıbı, `src/modules/navigator/navigator_main.cpp:1404-1409`). **Doğrulandı (Grup 5):** `source_component` (1) < `COMPONENT_MODE_EXECUTOR_START` (1000, `VehicleCommand.msg:198`) olduğu için commander isteği "User" sayar (`Commander.cpp:1559-1562`); "User" kaynağı yalnızca mode executor'ları ilgilendirir (`ModeManagement.cpp:424-429`), bizde executor yok. SITL'de `vehicle_command` 1/1, `from_external` = 0, cevap `ACCEPTED`, istekten `nav_state = 4`'e 20–24 ms. İstek HOLD_ISTENDI'ye girilen çevrimde gönderilir.
 - Hold'dan sonra takibe **kendiliğinden dönülmez** (C reddedildi). Pilot QGC'den tek tıkla ya da RC anahtarını başka konuma alıp geri getirerek döner; anahtarı yerinde bırakmak yetmez (`src/modules/manual_control/ManualControl.cpp:176-177`). **Grup 5'te SITL'de görüldü:** anahtar yerinde ve veri geçerliyken 5,9 s Hold sürdü; anahtar aç-kapa ve QGC komutuyla yeniden girildi.
+- **Kritik batarya ve GPS kaybı (Görev grubu 7, 2026-11-23; kararlar `planning/karar-gunlugu.md` "Görev grubu 7"):** `AF_LOW_BAT` (0 uyar, 1 RTL, 2 Land) ve `AF_GPS_LOSS` (0 uyar, 1 Land), varsayılan 0. Mod aktifken modül PX4 failsafe'lerini erteler (`config_overrides_request`, `ModeManagement.cpp:544-577`): batarya için `AF_LOW_BAT` hükmeder, `COM_LOW_BAT_ACT` ne derse desin; mod pasifken hükmü yoktur. Mod aktifken batarya dışı ertelenebilen bir failsafe (RC, bağlantı, motor arızası vb.) yükselirse erteleme o oturum için kapanır, PX4 kendi ayarıyla müdahale eder. RTL/Land hemen, Hold ile aynı yoldan istenir (öncelik Land > RTL > Hold; ret: 1 s arayla 3 kez); disarm iken istenmez. Bu karar C2'deki "modül RTL/iniş istemez" cümlesini bu iki durum için değiştirir. Konum kaybı failsafe'i ertelenemez (`failsafe.cpp:641`). Ayrıntı ve SITL sonuçları: `implementation/grup-7-batarya-gps.md`.
 - Karar (öneri kabul, C2): Hold reddedilirse (`TEMPORARILY_REJECTED`) hover sürer, `vehicle_command_ack` izlenir, istek 1 s arayla en fazla 3 kez tekrarlanır. **Karar (2026-11-10, "tamam"):** 3 istekte de kabul edilmezse hover sürer, durum HOLD_ISTENDI'de kalır, QGC'ye bir kez kritik uyarı (`mavlink_log_critical`; metin geçici: `AUTO FOLLOW: Hold rejected, holding position`, kullanıcıya soruldu) ve logda `hold_request_count` = 3; modül RTL/iniş/başka mod istemez, pilot RC ile devralır. **Uygulama (Grup 5):** cevap commander'ın komutu gönderene adreslediği `vehicle_command_ack`'ten okunur (`Commander.cpp:2673-2680`); 1 s içinde cevap gelmezse de istek tekrarlanır (kod içi, rapor §5.1 G5.3); `hold_request_count` her HOLD_ISTENDI döneminin başında sıfırdan sayar; tekrar kuralı saf fonksiyon (`hold_action`), birim testli. Ret yolu SITL'de üretilemedi (Hold küresel konum ister, `src/modules/commander/ModeUtil/mode_requirements.cpp:110-124`), yalnızca birim testinde sınandı (doğrulanacak).
 - İlk uçuşlarda `AF_LOST_T` kısa tutulur (davranış pratikte B olur); her uçuşta kullanılan değer test planına yazılır.
 
@@ -135,7 +136,12 @@ Raspberry Pi'nin gönderdiği "hedef drone'a göre şu yönde" bilgisinden (body
 | `alt_hold_z` | float32 | m | Tutulan irtifa (NED z) |
 | `time_since_valid` | float32 | s | Son geçerli örnekten beri geçen süre |
 | `lost_time` | float32 | s | KAYIP_BEKLE'de geçen süre |
-| `hold_request_count` | uint8 | — | Gönderilen Hold isteği sayısı |
+| `hold_request_count` | uint8 | — | `mode_request` için gönderilen istek sayısı (Hold, RTL ya da Land; Görev grubu 7'den önce yalnızca Hold) |
+| `mode_request` | uint8 | — | Commander'dan istenen mod: `REQUEST_NONE` 0, `REQUEST_HOLD` 1, `REQUEST_RTL` 2, `REQUEST_LAND` 3 (Görev grubu 7) |
+| `battery_warning` | uint8 | — | `failsafe_flags.battery_warning` (0 yok, 1 düşük, 2 kritik, 3 acil, 4 arızalı) |
+| `battery_low_remaining_time` | bool | — | `failsafe_flags.battery_low_remaining_time` |
+| `gps_lost` | bool | — | `vehicle_gps_position`'da 0,5 s 3D fix yok |
+| `failsafe_defer` | bool | — | PX4 failsafe ertelemesi istendi (`config_overrides_request`; commander yalnızca mod aktifken uygular); batarya dışı failsafe yükselince o oturum için 0 |
 
 - Not: `data[4]` float olarak gelir; float32 tam sayıları 2²⁴'e kadar kesin taşır (30 Hz'de ~155 saat). Vision ile konuşulacak (A5).
 
@@ -162,6 +168,8 @@ Raspberry Pi'nin gönderdiği "hedef drone'a göre şu yönde" bilgisinden (body
 | `AF_NORM_TOL` | LOS uzunluk toleransı | 0.1 | — | 0.01–0.5 |
 | `AF_MIN_DEP` | En küçük aşağı bakış açısı | 10 | deg | 1–60 |
 | `AF_MAX_RNG` | En büyük menzil | 40 | m | 1–200 |
+| `AF_LOW_BAT` | AUTO FOLLOW aktifken kritik/acil batarya ya da kalan süre azken: 0 uyar (takip sürer, acilde de), 1 hemen RTL, 2 hemen Land. Mod aktifken PX4'ün `COM_LOW_BAT_ACT`'ı ertelenir; mod pasifken hükmü yok (Görev grubu 7) | 0 | — | 0–2 |
+| `AF_GPS_LOSS` | AUTO FOLLOW aktifken GPS 0,5 s 3D fix'siz kalırsa: 0 uyar (takip sürer; EKF konumu bırakınca ~5 s'de PX4 Descend'i ertelenemez), 1 hemen Land (Görev grubu 7) | 0 | — | 0–1 |
 
 - Flash'a sığmazsa geri dönüş (Karar 13): `AF_GND_OFS` çıkarılır, yalnız `AF_TGT_HGT` kalır.
 
