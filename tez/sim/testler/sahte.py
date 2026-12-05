@@ -347,7 +347,8 @@ AUTO_FOLLOW_FIELDS = [
     ("float[2]", "target_vel_ned"), ("bool", "filter_updated"), ("float", "range_est"), ("float", "range_desired"),
     ("float[2]", "vel_cmd_law"), ("float[2]", "vel_cmd"), ("float", "yaw_cmd"), ("bool", "yaw_frozen"),
     ("float", "alt_hold_z"), ("float", "time_since_valid"), ("float", "lost_time"), ("uint8_t", "hold_request_count"),
-    ("uint8_t[5]", "_padding0"),
+    ("uint8_t", "mode_request"), ("uint8_t", "battery_warning"), ("bool", "battery_low_remaining_time"),
+    ("bool", "gps_lost"), ("bool", "failsafe_defer"),
 ]  # fmt: skip
 # A few of PX4's own topics, only the fields the bridge reads and some around them
 PX4_FIELDS = {

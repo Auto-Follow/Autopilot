@@ -148,7 +148,8 @@ STEPS: dict[str, tuple[str, ...]] = {
     "filter": ("target_est_ned", "target_vel_ned", "filter_updated"),
     "guidance": ("range_est", "range_desired", "vel_cmd_law", "vel_cmd", "yaw_cmd", "yaw_frozen", "alt_hold_z"),
     "state_machine": ("mode_nav_state", "mode_active", "state", "time_since_valid", "lost_time",
-                      "hold_request_count"),
+                      "hold_request_count", "mode_request", "battery_warning", "battery_low_remaining_time",
+                      "gps_lost", "failsafe_defer"),
 }  # fmt: skip
 STATE_NAMES = ("STATE_PASIF", "STATE_TAKIP", "STATE_KAYIP_BEKLE", "STATE_HOLD_ISTENDI")  # the constants of his msg
 CHECK_NAMES = ("CHECK_OK", "CHECK_NAME", "CHECK_NONFINITE", "CHECK_NORM", "CHECK_SEQ", "CHECK_AGE", "CHECK_NO_TARGET",
