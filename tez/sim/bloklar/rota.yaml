@@ -9,11 +9,12 @@ what: >-
   komut. Rota yürürken başka bir rota ya da bölüm anında verilir; insan önce o bölümün başına koşar. Kartta o an
   yürünen satır (numarası ve dosyada yazıldığı gibi). Kendi rota dosyan depo dışında, ~/auto_follow_rotalar/ içinde;
   sim_rota --denetle onu sim açmadan satır satır denetler.
-input: {kind: command, text: "rota ve bölüm adı (sim_rota takip_testi donus) ya da hız komutu (cmd_vel)"}
+input: {kind: command, text: "rota ve bölüm adı (sim_rota takip_testi donus), rotaların hızı (sim_rota --hiz kosu) ya da hız komutu (cmd_vel)"}
 output: {kind: motion, text: "insanın yürüyüşü; /auto_follow/sim_durum'da (slot rota) rota, bölüm, yüzde ve yürünen satır"}
 # Canlı kısmı eklentinin (InsanHareket) /auto_follow/sim_durum'daki mesajı, slot rota (m06 spec gereksinim 15,
 # "Varsayımlar"): option (rotanın adı, dosya, klavye ya da yok), name (dosyanın tam yolu), output.route, section,
-# percent, approach, line, text, job, request (son istek ve reddedildiyse nedeni); saniyede 2 ve satır değişince.
+# percent, approach, line, text, job, request (son istek ve reddedildiyse nedeni); ayarlar.secilen_hiz_m_s (05.12:
+# /model/insan/hiz'den seçilen, git satırlarının yerine geçen hız; null = rotadaki gibi); saniyede 2 ve değişince.
 # /model/insan/bolum ("<rota> <bölüm> %<yüzde>", saniyede bir) eskisi gibi sürer (kayıt onu yazar). Rota dosyasının
 # bütün satırları: sim_rota --denetle <rota> --json (jobs).
 swap: live

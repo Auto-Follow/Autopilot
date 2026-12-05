@@ -199,6 +199,12 @@ void InsanHareket::Configure(const Entity &_entity,
 		_node.Subscribe(topic, &InsanHareket::OnRoute, this);
 		gzmsg << "InsanHareket: rotalar [" << topic << "] topic'inden dinleniyor" << std::endl;
 
+		// The speed of the "git" lines, chosen live: /model/<name of the actor>/hiz.
+		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/hiz";
+		_node.Subscribe(topic, &InsanHareket::OnSpeed, this);
+		gzmsg << "InsanHareket: rotaların hızı [" << topic << "] topic'inden seçilir (m/s; 0 = rotadaki gibi)"
+		      << std::endl;
+
 		// Where in the route the person is: told on /model/<name of the actor>/bolum.
 		topic = "/model/" + _ecm.ComponentData<components::Name>(_actor).value_or("insan") + "/bolum";
 		_section_publisher = _node.Advertise<gz::msgs::StringMsg>(topic);
@@ -529,6 +535,31 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	      << first_job + 1 << ".'sinden" << std::endl;
 }
 
+void InsanHareket::OnSpeed(const gz::msgs::Double &_msg)
+{
+	const SpeedChoice choice = ChooseSpeed(_msg.data());
+
+	if (!choice.ok) {
+		gzerr << "InsanHareket: " << choice.error << std::endl;
+		return;
+	}
+
+	std::lock_guard<std::mutex> lock(_command_mutex);
+
+	if (choice.speed == _chosen_speed) {
+		return;
+	}
+
+	_chosen_speed = choice.speed;
+
+	if (_chosen_speed > 0.0) {
+		gzmsg << "InsanHareket: rotaların git hızı " << _chosen_speed << " m/s (rotadaki hızların yerine)" << std::endl;
+
+	} else {
+		gzmsg << "InsanHareket: rotaların git hızı rotadaki gibi" << std::endl;
+	}
+}
+
 void InsanHareket::RefuseRoute(const std::string &_request_text, const std::string &_why)
 {
 	gzerr << "InsanHareket: " << _why << std::endl;
@@ -580,6 +611,7 @@ void InsanHareket::TellStatus(double _now)
 
 		status.request = _request;
 		status.request_result = _request_result;
+		status.chosen_speed = _chosen_speed;
 		status.request_reason = _request_reason;
 		ShowRefusal(status, _refusal_open, std::chrono::duration<double>(std::chrono::steady_clock::now()
 				- _refused_at).count());
@@ -587,7 +619,8 @@ void InsanHareket::TellStatus(double _now)
 
 	// The line, the section or the state changed: told at once; else twice a second.
 	const std::string told = status.option + "|" + status.status + "|" + status.section + "|" + std::to_string(status.line)
-				 + "|" + (status.approach ? "1" : "0") + "|" + status.request + "|" + status.request_result;
+				 + "|" + (status.approach ? "1" : "0") + "|" + status.request + "|" + status.request_result
+				 + "|" + std::to_string(status.chosen_speed);
 	const auto now = std::chrono::steady_clock::now();
 
 	if (told == _status_told && now - _status_at < Duration(kStatusPeriod)) {
@@ -742,6 +775,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 			}
 
 		} else {
+			const double speed = JobSpeed(job.speed, _chosen_speed, job.approach); // [m/s] chosen live, or the line's
 			const double dx = job.x - _pose.Pos().X();
 			const double dy = job.y - _pose.Pos().Y();
 			const double distance = std::hypot(dx, dy);
@@ -755,7 +789,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 			// into a walk where a running step ends. A running step is long: they are told to stop while running
 			// only if that ends close to the point, or when they are at the point already. Otherwise they are told
 			// once they walk.
-			const bool still_running = _animation == "run" && job.speed < kRunSpeed - kRunBand;
+			const bool still_running = _animation == "run" && speed < kRunSpeed - kRunBand;
 			const double beyond = StopDistance() - distance; // [m] how far past the point they would stop if told now
 			const bool close_enough = !still_running || beyond <= walk_step / 2 || distance <= walk_step / 2;
 
@@ -774,8 +808,8 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 				const double corner = std::abs(std::remainder(
 					std::atan2(next.y - job.y, next.x - job.x) - std::atan2(dy, dx), 2 * M_PI));
 				// the tightest turn at that speed: see step 3 of PreUpdate and kRouteSteerRate
-				const double lateral = job.speed > kRunSpeed ? kRunLateral : kWalkLateral;
-				const double radius = job.speed / std::min(kRouteSteerRate, lateral / job.speed);
+				const double lateral = speed > kRunSpeed ? kRunLateral : kWalkLateral;
+				const double radius = speed / std::min(kRouteSteerRate, lateral / speed);
 				room = std::max(kRouteReach, radius * std::tan(std::min(corner, kRouteSharpest) / 2));
 			}
 
@@ -794,7 +828,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 
 			} else {
 				// in a corner the person keeps their speed (or slows down) and speeds up only when they face the point
-				_speed_out = std::abs(error) > kRouteAimError ? std::min(job.speed, _speed) : job.speed;
+				_speed_out = std::abs(error) > kRouteAimError ? std::min(speed, _speed) : speed;
 				_turn_rate_out = std::clamp(kRouteSteerGain * error, -kRouteSteerRate, kRouteSteerRate);
 			}
 		}
@@ -822,10 +856,14 @@ double InsanHareket::RoutePercent() const
 
 	for (std::size_t i = 0; i < _route.size(); ++i) {
 		const RouteJob &job = _route[i];
-		total += job.expected;
+		// a "git" of the route takes its way at the speed in force (chosen live, or its line's); the approach none
+		const double expected = job.kind == RouteJob::Kind::Go && !job.approach
+			? std::hypot(job.x - job.from_x, job.y - job.from_y) / JobSpeed(job.speed, _chosen_speed, false)
+			: job.expected;
+		total += expected;
 
 		if (i < _route_job) {
-			done += job.expected;
+			done += expected;
 
 		} else if (i == _route_job) {
 			// the share of the current job that is done
@@ -843,7 +881,7 @@ double InsanHareket::RoutePercent() const
 				share = job.duration > 0.0 ? _route_progress / job.duration : 1.0;
 			}
 
-			done += job.expected * std::clamp(share, 0.0, 1.0);
+			done += expected * std::clamp(share, 0.0, 1.0);
 		}
 	}
 
