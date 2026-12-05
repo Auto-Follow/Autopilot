@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 import deneme_klasoru as dk
-from sim_ortak import FRAME_TOLERANCE, place_index
+from sim_ortak import FRAME_TOLERANCE, ROUTE_OWN, place_index, speed_text
 
 SECTIONS = ["yerinde", "duz", "dur_kalk", "donus", "slalom", "daire", "geri"]
 SECTION_NAMES = {
@@ -438,6 +438,32 @@ def section_at(trial: Trial, t: float) -> str | None:
     return None if pd.isna(s) else str(s)
 
 
+def person_speed(card: dict[str, Any], start: float, end: float) -> dict[str, Any]:
+    """The chosen speed of the person on the route [start, end] (sim s), from sim.insan_hizi of the card (kayit.py,
+    speed_card): etiket (words), hiz_m_s (at the start of the route, None: the route's own), degisti (it changed while
+    the route was walked: then the trial is not one of a single speed). A card of before the speed could be chosen
+    (05.12) has none: the route's own speeds, as the plugin could walk no other."""
+    told = (card.get("sim") or {}).get("insan_hizi")
+    changes = [c for c in (told or {}).get("degisimler") or [] if isinstance(c, dict)] if isinstance(told, dict) else []
+    if not changes:
+        return {"etiket": ROUTE_OWN, "hiz_m_s": None, "degisti": False}
+    first = 0  # the first heard is the state the recording began in, not a change
+    for i, c in enumerate(changes):
+        if c.get("t_sim") is None or c["t_sim"] <= start:
+            first = i
+    during = [c for c in changes[first + 1 :] if c.get("t_sim") is not None and start < c["t_sim"] <= end]
+    speed = changes[first].get("hiz_m_s") or None
+    if not during:
+        return {"etiket": speed_text(speed), "hiz_m_s": speed, "degisti": False}
+    steps = " → ".join(speed_text(c.get("hiz_m_s")) for c in during)
+    times = ", ".join(fmt(c["t_sim"] - start) for c in during)
+    return {
+        "etiket": f"değişti: {speed_text(speed)} → {steps} (rota başından {times} s sonra)",
+        "hiz_m_s": speed,
+        "degisti": True,
+    }
+
+
 def mode_summary(trial: Trial) -> dict[str, Any]:
     """The follow mode's entries and drops, with the route time and section of each."""
 
@@ -600,6 +626,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
             "basi_sim_s": trial.route_start,
             "sonu_sim_s": trial.route_end,
             "sure_s": round(trial.route_end - trial.route_start + 0.02, 2),
+            "insan_hizi": person_speed(trial.card, trial.route_start, trial.route_end),
         },
         "genel": truth_metrics(trial, route),
         "bolumler": {},
@@ -761,6 +788,7 @@ def text_report(s: dict[str, Any]) -> str:
         f"Yön kaynağı: {source.get('ad', '–') if isinstance(source, dict) else source}   rota: {route['ad']}   "
         f"rota süresi: {fmt(route['sure_s'], ' s')}  (sim {fmt(route['basi_sim_s'])} → {fmt(route['sonu_sim_s'])} s)"
     )
+    lines.append(f"İnsanın hızı (rotada): {(route.get('insan_hizi') or {}).get('etiket', ROUTE_OWN)}")
     chain = blocks.get("vision_zinciri") or {}
     preset = chain.get("tarif")
     if isinstance(preset, dict):  # a card of before m06 Adım 61: the whole mapping of the preset, its name inside

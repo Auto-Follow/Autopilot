@@ -3,6 +3,8 @@
 15).
 
     sim_rota <rota> [bölüm]          the person walks the route, from its start or from the section
+    sim_rota [<rota> [bölüm]] --hiz <hız>   the speed of every "git" line, chosen live: m/s (0,3-6), yuruyus,
+                                     kosu or rota (the route's own speeds); alone it changes only the speed
     sim_rota --denetle <rota>        checks the file line by line; no simulation needed (--json for the interface)
     sim_rota --help                  the routes and their sections
 
@@ -35,6 +37,12 @@ REPO = SIM.parents[1]
 ROUTES = SIM / "models" / "insan" / "rotalar"  # the routes of the repository (<route_folder> of the world)
 OWN_FOLDER = "auto_follow_rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
 TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>" or "<route> <section>"
+SPEED_TOPIC = sim_ortak.person_topic("hiz")  # read by the plugin: the speed of the "git" lines [m/s], 0 = their own
+# --hiz in words (Turkish letters or not): the presets of the interface, and the route's own speeds
+SPEED_WORDS = {
+    **sim_ortak.SPEED_PRESETS, "yürüyüş": sim_ortak.SPEED_PRESETS["yuruyus"],
+    "koşu": sim_ortak.SPEED_PRESETS["kosu"], "rota": 0.0, "rotadaki": 0.0,
+}  # fmt: skip
 # The plugin's numbers (InsanHareket.cpp; test_rota.py checks that they are the same)
 MAX_SPEED = 6.0  # [m/s] kMaxSpeed: a faster "git" is cut to this
 DEFAULT_TURN = 90.0  # [deg/s] kRouteDefaultTurn: "don" without a rate
@@ -107,6 +115,7 @@ class Checked:
     jobs: list[Job] = field(default_factory=list)
     length_m: float = 0.0
     duration_s: float = 0.0
+    speed: float | None = None  # [m/s] the chosen speed the expected time is of (None: the lines' own)
 
     @property
     def ok(self) -> bool:
@@ -205,10 +214,11 @@ def inside(x: float, y: float, area: tuple[float, float, float, float]) -> bool:
     return area[0] <= x <= area[2] and area[1] <= y <= area[3]
 
 
-def check(file: Path, route: str, own: bool) -> Checked:
+def check(file: Path, route: str, own: bool, speed: float | None = None) -> Checked:
     """The check of a route file: the lines the plugin refuses (errors) and what it takes but is most likely a
-    mistake (warnings), and what the route is (jobs, sections, length, expected time)."""
-    out = Checked(route, str(file), own)
+    mistake (warnings), and what the route is (jobs, sections, length, expected time; at the chosen speed if one is
+    given: it replaces the speed of every "git" line, as the plugin does)."""
+    out = Checked(route, str(file), own, speed=speed or None)
     text, utf8 = decode(file.read_bytes())
     if not utf8:
         out.warnings.append(Problem(None, "dosya UTF-8 değil (Türkçe harfler bozuk görünür): UTF-8 olarak kaydedin"))
@@ -223,7 +233,7 @@ def check(file: Path, route: str, own: bool) -> Checked:
         if job.job == "git":
             if x is not None:
                 out.length_m += math.hypot(job.x - x, job.y - y)
-                out.duration_s += math.hypot(job.x - x, job.y - y) / min(job.speed, MAX_SPEED)
+                out.duration_s += math.hypot(job.x - x, job.y - y) / (speed or min(job.speed, MAX_SPEED))
             x, y = job.x, job.y
             if job.speed > MAX_SPEED:
                 out.warnings.append(Problem(job.line, f"hız {job.speed:g} m/s: eklenti {MAX_SPEED:g} m/s'ye kısar"))
@@ -326,7 +336,32 @@ def listing(home: Path | None = None) -> list[str]:
 
 # --- The command ----------------------------------------------------------------------------------------------------
 
-USAGE = "Kullanım: sim_rota <rota> [bölüm]"
+USAGE = "Kullanım: sim_rota <rota> [bölüm] [--hiz <hız>]"
+
+
+def speed_of(word: str) -> float:
+    """The speed --hiz asks for [m/s]: a number (0,3 to 6; a Turkish comma too), yuruyus, kosu, or rota / 0 for the
+    route's own speeds (0.0). RouteError for anything else, as the plugin would refuse it (ChooseSpeed)."""
+    text = word.strip().lower()
+    if text in SPEED_WORDS:
+        return SPEED_WORDS[text]
+    value = number(text.replace(",", "."))
+    if value is not None and (value == 0.0 or sim_ortak.CHOSEN_SPEED_MIN <= value <= sim_ortak.CHOSEN_SPEED_MAX):
+        return value
+    raise RouteError(f'hız "{word}" anlaşılmadı: 0,3 ile 6 m/s arası bir sayı, yuruyus (1,4), kosu (3,5) ya da rota')
+
+
+def take_speed(arguments: list[str]) -> tuple[list[str], str | None]:
+    """--hiz <hız> taken out of the arguments: (the rest, the word; None without --hiz). RouteError if no word
+    follows it or it is given twice."""
+    if arguments.count("--hiz") > 1:
+        raise RouteError("--hiz bir kez verilir")
+    if "--hiz" not in arguments:
+        return arguments, None
+    at = arguments.index("--hiz")
+    if at + 1 >= len(arguments) or arguments[at + 1].startswith("--"):
+        raise RouteError("--hiz'den sonra hız gelmeli (ör. --hiz 3,5 ya da --hiz kosu)")
+    return arguments[:at] + arguments[at + 2 :], arguments[at + 1]
 
 
 def show(checked: Checked, say: Callable[[str], None]) -> None:
@@ -339,9 +374,11 @@ def show(checked: Checked, say: Callable[[str], None]) -> None:
 def summary(checked: Checked) -> str:
     minutes, seconds = divmod(round(checked.duration_s), 60)
     names = " ".join(str(entry["name"]) for entry in checked.sections) or "yok"
+    at = f", insanın hızı {sim_ortak.speed_text(checked.speed)}" if checked.speed else ""
     return (
         f"{len(checked.jobs)} iş, {len(checked.sections)} bölüm ({names}); noktalar arası {checked.length_m:.0f} m; "
-        f"beklenen süre {minutes} dk {seconds} sn (eklentinin yüzde hesabı: hızlanıp yavaşlamadan, köşeler dönülmeden)"
+        f"beklenen süre {minutes} dk {seconds} sn{at} (eklentinin yüzde hesabı: hızlanıp yavaşlamadan, köşeler "
+        "dönülmeden)"
     )
 
 
@@ -373,13 +410,23 @@ def main(argv: list[str] | None = None) -> int:
         say("yolu. Önce depodakine bakılır; kendi dosyanın adı depodaki bir rotanınki olamaz (denemeler rotayı adıyla")
         say("kaydeder). Göndermeden önce denetler: HATA'da göndermez, uyarıları yazar. Satır biçimi rota dosyalarının")
         say("başında yazar (git <x> <y> <hız>, don <derece> [<derece/sn>], bekle <saniye>, bolum <ad>).")
+        say("--hiz <hız>: rotaların bütün git satırlarının hızı yerine bu hız (m/s, 0,3–6; yuruyus = 1,4, kosu = 3,5;")
+        say("rota = rotadaki gibi). Hemen geçerli, yürünen rotada da; don ve bekle değişmez. Başka hız gelene dek")
+        say("sürer, sim yeniden açılınca rotadaki gibi. Yalnız: sim_rota --hiz kosu; rotayla: sim_rota takip_testi")
+        say("--hiz 1,4. Kayıt hızın ne zaman değiştiğini yazar; karsilastir farklı hızlı denemelere karar vermez.")
         say("\n".join(listing()))
         return 0
     if arguments[:1] == ["--denetle"]:
         parser = argparse.ArgumentParser(prog="sim_rota --denetle", description="Rota dosyasını denetler.")
         parser.add_argument("rota")
         parser.add_argument("--json", action="store_true", help="arayüz için tek JSON nesnesi")
+        parser.add_argument("--hiz", help="beklenen süre bu hızla (m/s, yuruyus, kosu ya da rota)")
         options = parser.parse_args(arguments[1:])
+        try:
+            speed = speed_of(options.hiz) if options.hiz is not None else None
+        except RouteError as error:
+            say(f"HATA: {error}")
+            return 1
         try:
             file, name, own = locate(options.rota)
         except RouteError as error:
@@ -389,7 +436,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 say(f"HATA: {error}")
             return 1
-        checked = check(file, name, own)
+        checked = check(file, name, own, speed)
         if options.json:
             say(json.dumps(as_json(checked), ensure_ascii=False))
             return 0 if checked.ok else 1
@@ -410,8 +457,46 @@ def fail(text: str, say: Callable[[str], None]) -> int:
     return 1
 
 
+def topics_of_gazebo() -> list[str]:
+    """The topics of the running simulation (gz topic -l)."""
+    return subprocess.run(["gz", "topic", "-l"], capture_output=True, text=True).stdout.split()
+
+
+def not_open(topic: str, say: Callable[[str], None]) -> int:
+    say(f"HATA: sim açık değil ({topic} topic'i yok). Önce başka bir terminalde simi açın:")
+    say(f"  cd {REPO}")
+    say("  make px4_sitl gz_x500_kamera_35_duz_alan")
+    say("Gazebo penceresinde insan görününce yeniden sim_rota.")
+    return 1
+
+
+def send_speed(speed: float, topics: list[str], say: Callable[[str], None]) -> bool:
+    """Sends the chosen speed to the plugin; False (and why) if the plugin cannot take one."""
+    if SPEED_TOPIC not in topics:
+        say(f"HATA: eklenti hız seçimini bilmiyor ({SPEED_TOPIC} topic'i yok): sim, hız seçimi eklenmeden önce")
+        say("derlenmiş bir eklentiyle açık. PX4'ü derleyip (make px4_sitl) kur.sh'ı çalıştırın, simi yeniden açın.")
+        say("Hiçbir şey gönderilmedi.")
+        return False
+    subprocess.run(["gz", "topic", "-t", SPEED_TOPIC, "-m", "gz.msgs.Double", "-p", f"data: {speed:g}"], check=True)
+    return True
+
+
 def send(arguments: list[str], say: Callable[[str], None]) -> int:
-    """Checks the route and sends it to the plugin."""
+    """Checks the route and sends it to the plugin (and the chosen speed first, with --hiz)."""
+    try:
+        arguments, speed_word = take_speed(arguments)
+        speed = speed_of(speed_word) if speed_word is not None else None
+    except RouteError as error:
+        return fail(str(error), say)
+    if speed is not None and not arguments:  # only the speed
+        topics = topics_of_gazebo()
+        if TOPIC not in topics:
+            return not_open(TOPIC, say)
+        if not send_speed(speed, topics, say):
+            return 1
+        say(f"Gönderildi: insanın hızı {sim_ortak.speed_text(speed)} (rotanın git satırları yerine; hemen geçerli). "
+            f"Eklentinin söylediği: gz topic -e -t {sim_ortak.STATUS_TOPIC} (ayarlar.secilen_hiz_m_s).")  # fmt: skip
+        return 0
     if not arguments or not arguments[0]:
         return fail("rota adı verilmedi.", say)
     if len(arguments) > 2:
@@ -421,7 +506,7 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
         file, name, own = locate(arguments[0])
     except RouteError as error:
         return fail(str(error), say)
-    checked = check(file, name, own)
+    checked = check(file, name, own, speed)
     if not checked.ok:
         say(f"HATA: {name} rotası yürütülemez ({tilde(file)}):")
         show(checked, say)
@@ -433,19 +518,18 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
         say(f"Bölümleri: {' '.join(names)}")
         return 1
     # gz topic -p sends into the void, and ends with 0, when no simulation runs: look for the plugin's topic first
-    topics = subprocess.run(["gz", "topic", "-l"], capture_output=True, text=True).stdout.split()
+    topics = topics_of_gazebo()
     if TOPIC not in topics:
-        say(f"HATA: sim açık değil ({TOPIC} topic'i yok). Önce başka bir terminalde simi açın:")
-        say(f"  cd {REPO}")
-        say("  make px4_sitl gz_x500_kamera_35_duz_alan")
-        say("Gazebo penceresinde insan görününce yeniden sim_rota.")
-        return 1
+        return not_open(TOPIC, say)
+    if speed is not None and not send_speed(speed, topics, say):
+        return 1  # the route is not sent either: it would be walked at another speed than asked
     # The plugin finds a route of the repository by its name; an own file goes by its full path (the plugin looks in
     # its own ~/auto_follow_rotalar too, but Gazebo may run with another HOME)
     data = (str(file) if own else name) + (f" {section}" if section else "")
     subprocess.run(["gz", "topic", "-t", TOPIC, "-m", "gz.msgs.StringMsg", "-p", f'data: "{data}"'], check=True)
-    say(f"Gönderildi: {name}{f' ({section} bölümünden)' if section else ''}. Rota başlamazsa nedeni sim terminalinde "
-        f"yazar (ve Rota kutusunda: gz topic -e -t {sim_ortak.STATUS_TOPIC}).")  # fmt: skip
+    at = f", insanın hızı {sim_ortak.speed_text(speed)}" if speed is not None else ""
+    say(f"Gönderildi: {name}{f' ({section} bölümünden)' if section else ''}{at}. Rota başlamazsa nedeni sim "
+        f"terminalinde yazar (ve Rota kutusunda: gz topic -e -t {sim_ortak.STATUS_TOPIC}).")  # fmt: skip
     if checked.warnings:
         say(f"{len(checked.warnings)} uyarı (rota yine de gönderildi):")
         show(checked, say)

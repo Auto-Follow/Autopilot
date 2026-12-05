@@ -63,6 +63,7 @@ from sim_ortak import (
     person_topic,
     rounded,
     seconds,
+    speed_text,
     status_entry,
     status_text,
 )
@@ -384,6 +385,7 @@ def first_card(folder: Path, arguments: argparse.Namespace, px4: Px4, started: d
             "rota": None,
             "insan_boyu_m": None,
             "insan_boyu_kaynagi": None,
+            "insan_hizi": None,
             "kamera": None,
             "gazebo_bolumu": os.environ.get("GZ_PARTITION"),
             "sim_hizi_ortalama": None,
@@ -471,7 +473,8 @@ class Recording:
         # the frames of kamera_kareler.csv when last counted: how many, first and last t_sim, how many copies
         self.frames_state: tuple[int, float | None, float | None, int] = (0, None, None, 0)
         self.frames_read = 0  # [bytes] of kamera_kareler.csv counted
-        self.sim_states = SimStates(lambda: self.t_sim)  # the live state of the other boxes of the SİM row
+        # the live state of the other boxes of the SİM row; a change of the person's chosen speed goes to olaylar.txt
+        self.sim_states = SimStates(lambda: self.t_sim, self.on_person_speed)
 
     # Gazebo calls these from its own thread
     def on_clock(self, message: Clock) -> None:
@@ -514,6 +517,11 @@ class Recording:
         elif wall - self.person_command > 1.0:
             self.note("gazebo", "komut: insan elle yönetiliyor (cmd_vel)", "Teleop")
         self.person_command = wall
+
+    def on_person_speed(self, speed: float | None) -> None:
+        """The speed of the "git" lines in force changed (or was first heard): the plugin's message of the box Rota."""
+        why = " (rotanın git hızları yerine)" if speed else ""
+        self.note("gazebo", f"insan hızı: {speed_text(speed)}{why}", "Rota kutusu (ayarlar.secilen_hiz_m_s)")
 
     def on_height(self, message: Double) -> None:
         if math.isfinite(message.data) and message.data > 0:
@@ -612,9 +620,16 @@ class SimStates:
     on_message): which scripts ran, with which settings; and when (the sim time of the recording, now()) each was
     first heard and when it said "off"."""
 
-    def __init__(self, now: Callable[[], float | None] = lambda: None) -> None:
+    def __init__(
+        self, now: Callable[[], float | None] = lambda: None, on_speed: Callable[[float | None], None] | None = None
+    ) -> None:
         self.lock = threading.Lock()
         self.now = now
+        self.on_speed = on_speed  # called (outside the lock) when the person's chosen speed changes
+        # (sim time, m/s or None for the route's own): the chosen speed in force as the plugin tells it in the
+        # message of the box Rota (ayarlar.secilen_hiz_m_s), the first heard and every change; none from a plugin
+        # built before the speed could be chosen
+        self.speeds: list[tuple[float | None, float | None]] = []
         self.last: dict[str, dict[str, Any]] = {}
         self.first: dict[str, float | None] = {}
         self.off: dict[str, float | None] = {}
@@ -634,6 +649,16 @@ class SimStates:
                     self.off.setdefault(slot, t)
                 else:
                     self.off.pop(slot, None)
+                settings = entry.get("ayarlar") if slot == "rota" else None
+                changed = isinstance(settings, dict) and "secilen_hiz_m_s" in settings
+                speed = settings["secilen_hiz_m_s"] if changed else None
+                if changed and not isinstance(speed, int | float):
+                    speed = None
+                changed = changed and (not self.speeds or self.speeds[-1][1] != speed)
+                if changed:
+                    self.speeds.append((t, speed))
+            if changed and self.on_speed is not None:
+                self.on_speed(speed)
 
     def of(self, slot: str) -> dict[str, Any] | None:
         with self.lock:
@@ -836,6 +861,24 @@ class RecordState:
         )  # fmt: skip
 
 
+def speed_card(speeds: list[tuple[float | None, float | None]]) -> dict[str, Any]:
+    """sim.insan_hizi of the card: the chosen speed of the person over the recording (SimStates.speeds). secim: one
+    speed ("3,5 m/s", or "rotadaki gibi") or "değişti"; degisimler: the first heard and every change, with its sim
+    time (ozet tells the speed of the route from them, karsilastir gives no verdict on trials at different speeds)."""
+    if not speeds:
+        return {
+            "secim": speed_text(None),
+            "degisimler": [],
+            "kaynak": "Rota kutusundan hız gelmedi (hız seçimini bilmeyen eklenti ya da rotasız dünya): rotadaki gibi",
+        }
+    values = {speed for _, speed in speeds}
+    return {
+        "secim": speed_text(speeds[0][1]) if len(values) == 1 else "değişti",
+        "degisimler": [{"t_sim": rounded(t, 3), "hiz_m_s": speed} for t, speed in speeds],
+        "kaynak": "/auto_follow/sim_durum, Rota kutusu (InsanHareket, ayarlar.secilen_hiz_m_s)",
+    }
+
+
 def slot_option(entry: dict[str, Any] | None, option: str, kaynak: str) -> dict[str, Any]:
     """A slot of the card: its option, the name of its block, where it was learnt, its settings if they are told."""
     out: dict[str, Any] = {"option": option, "name": (entry or {}).get("name"), "kaynak": kaynak}
@@ -995,6 +1038,7 @@ def finish_card(
     card["deneme"]["durum"] = "bitti"
     route, first, last = route_span(folder / dk.TRUTH)
     card["sim"]["rota"] = route
+    card["sim"]["insan_hizi"] = speed_card(recording.sim_states.speeds)
     card["saat"]["rota_basi_sim_s"], card["saat"]["rota_sonu_sim_s"] = first, last
     card["sim"]["sim_hizi_ortalama"] = round(recording.speed() or 0.0, 3) or None
     if blocks is None:
