@@ -211,6 +211,8 @@ def test_every_file_fits_the_schema() -> None:
         (lambda c: c.update(order="7"), "order türü yanlış"),
         (lambda c: c["options"][0].update(only="laptop"), "only şunlardan biri"),
         (lambda c: c["options"][0].update(params={"af_vel_max": "küçük harf"}), "bir PX4 parametresi"),
+        (lambda c: c["options"][0].update(param_prefix="af_"), "param_prefix bir PX4 parametre adının başı"),
+        (lambda c: c["options"][0].update(param_prefix="AF"), "param_prefix bir PX4 parametre adının başı"),
         (lambda c: c["options"][0].update(ayarlar=["yok_boyle"]), "'yok_boyle' ayarlar'da yok"),
         (lambda c: c["ayarlar"]["insan_boyu"].update(default=2.5), "default min ile max arasında"),
         (lambda c: c["ayarlar"]["insan_boyu"].update(swap="hemen"), "insan_boyu.swap şunlardan biri"),
@@ -275,6 +277,16 @@ def test_the_parameters_of_kurts_mode_are_his() -> None:
     (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
     for file in re.findall(r"\b(\w+\.(?:cpp|hpp))\b", auto_follow["code"]):
         assert (folder / file).is_file(), file
+
+
+def test_every_parameter_of_kurts_module_is_on_the_card() -> None:
+    """Every AF_* of Kurt's module.yaml is on the card without a line for it (AF_ENABLE, and one he adds tomorrow):
+    the card names a prefix; the names it gives a Turkish line are his (none left behind by a rename)."""
+    (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
+    his = set(kurt_params())
+    prefix = auto_follow.get("param_prefix", "")
+    assert prefix and all(name.startswith(prefix) for name in his)
+    assert set(auto_follow.get("params", {})) <= his, set(auto_follow.get("params", {})) - his
 
 
 def test_the_settings_are_those_of_the_code() -> None:

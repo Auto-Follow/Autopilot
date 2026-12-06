@@ -760,6 +760,21 @@ def test_the_cards_give_the_parameters_of_each_option():
     assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"]
 
 
+def test_the_card_gives_every_parameter_of_kurts_prefix_after_the_named_ones():
+    """Kurt adds a parameter (AF_YENI) and AF_ENABLE is in PX4: the box's values give them without a line in the
+    catalogue, after the catalogue's names (in its order), by name; another prefix's or a missing name is not given."""
+    cards = px4_kopru.card_parameters()
+    named = list(yaml.safe_load((px4_kopru.CATALOGUE / "takip_modu.yaml").read_text())["options"][0]["params"])
+    live = Live(cards)
+    live.parameters = {name: 1.0 for name in named if name != "AF_GND_OFS"}  # one name of the card PX4 does not have
+    live.parameters |= {"AF_YENI": 0.5, "AF_ENABLE": 1, "AFX_OTHER": 2.0, "MPC_XY_VEL_MAX": 12.0, "FLW_TGT_NEW": 3.0}
+    given = list(live.settings("takip_modu", "auto_follow"))
+    assert given == [name for name in named if name != "AF_GND_OFS"] + ["AF_ENABLE", "AF_YENI"]
+    assert live.settings("takip_modu", "auto_follow")["AF_YENI"] == 0.5
+    assert "FLW_TGT_NEW" not in live.settings("takip_modu", "follow_target")  # Follow Target names its parameters
+    assert list(live.settings("dron", "px4")) == ["MPC_XY_VEL_MAX"]
+
+
 def test_the_message_of_a_full_box_stays_under_its_limit():
     """The worst case: every field of Kurt's topic, Follow Target's three topics, a full series."""
     live = Live(px4_kopru.card_parameters())
