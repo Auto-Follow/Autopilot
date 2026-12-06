@@ -3,10 +3,10 @@ requirement 12): every file fits the schema, and what a card names is really the
 commands, the PX4 parameters (Yusuf Kurt's AF_* from his module.yaml), the limits of the settings, the routes and
 the video choices of the record. The card must not fall behind the code.
 
-The schema is the one of the m12 spec ("Varsayımlar", "Blok kataloğu"; H23) with three additions of m06 (row, params,
-the swap values). Three of its keys are Turkish (Ahmet, 28.11, Adım 50; the fourth, yuvalar, is one of the status
-message of the chain): ayarlar (settings, of a card and of an option), metrikler (metrics) and gercek (ground truth,
-of a metric); the others are English. Vision's own reader (vision/zincir/katalog.py) is not imported: the
+The schema is the one of the m12 spec ("Varsayımlar", "Blok kataloğu"; H23) with four additions of m06 (row, params,
+param_prefix, the swap values). Three of its keys are Turkish (Ahmet, 28.11, Adım 50; the fourth, yuvalar, is one of
+the status message of the chain): ayarlar (settings, of a card and of an option), metrikler (metrics) and gercek
+(ground truth, of a metric); the others are English. Vision's own reader (vision/zincir/katalog.py) is not imported: the
 repositories do not depend on each other (rule 7); the small checker below holds the same rules.
 
 Kurt's module is not on the m06 branch: its parameters are read from src/modules/auto_follow/module.yaml when it is
@@ -35,7 +35,6 @@ REPO = SIM.parent.parent
 FOLDER = SIM / "bloklar"
 KURT = Path("src/modules/auto_follow")
 KURT_ENV = "TEZ_AUTO_FOLLOW_YAML"
-KURT_BOOT_ONLY = {"AF_ENABLE"}  # starts the module on boot: not a setting of the following itself
 
 SLOTS = {  # slot: (order, row)
     "takip_modu": (7, "pipeline"),
@@ -77,6 +76,7 @@ OPTION = {
     "ayarlar": ((list,), False),
     "function": ((str,), False),
     "params": ((dict,), False),
+    "param_prefix": ((str,), False),
 }
 SETTING = {
     "name": ((str,), True),
@@ -137,6 +137,8 @@ def read_card(path: Path) -> dict[str, Any]:
         for name, text in option.get("params", {}).items():
             if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,15}", name) or not isinstance(text, str) or not text:
                 raise CardError(f"{file}: options[{i}].params: '{name}' bir PX4 parametresi ve açıklaması olmalı")
+        if "param_prefix" in option and not re.fullmatch(r"[A-Z][A-Z0-9]*_", option["param_prefix"]):
+            raise CardError(f"{file}: options[{i}].param_prefix bir PX4 parametre adının başı olmalı (ör. AF_)")
     for name, setting in data["ayarlar"].items():
         check(file, f"ayarlar.{name}.", setting, SETTING)
         if setting["swap"] not in SETTING_SWAPS:
@@ -237,7 +239,7 @@ def test_the_paths_of_the_code_are_there() -> None:
         for path in re.findall(r"(?<![\w/])((?:tez|src)/[\w./-]+)", option["code"]):
             path = path.rstrip(".")
             if Path(path).is_relative_to(KURT) and not (REPO / KURT).is_dir():
-                continue  # m15's own branch (test_the_parameters_of_kurts_mode_are_his)
+                continue  # m15's own branch (test_every_parameter_of_kurts_module_is_on_the_card)
             assert (REPO / path).exists(), f"{option['option']}: {path}"
             checked += 1
     assert checked >= 20
@@ -267,12 +269,8 @@ def test_the_px4_parameters_are_there() -> None:
         assert names <= known, names - known
 
 
-def test_the_parameters_of_kurts_mode_are_his() -> None:
-    """The AF_* of the card are those of Kurt's module.yaml, every one of them but AF_ENABLE (boot only)."""
-    card = {name for option in options("takip_modu") for name in option.get("params", {}) if name.startswith("AF_")}
-    his = set(kurt_params())
-    assert card == his - KURT_BOOT_ONLY
-    # his folder holds the files the card names
+def test_the_files_of_kurts_mode_are_his() -> None:
+    """His folder holds the files the card names."""
     folder = kurt_module().parent
     (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
     for file in re.findall(r"\b(\w+\.(?:cpp|hpp))\b", auto_follow["code"]):

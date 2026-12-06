@@ -754,10 +754,12 @@ TOPIC: auto_follow_status
 
 def test_the_cards_give_the_parameters_of_each_option():
     cards = px4_kopru.card_parameters()
-    assert "AF_VEL_MAX" in cards["takip_modu"]["auto_follow"]
-    assert "FLW_TGT_DST" in cards["takip_modu"]["follow_target"]
-    assert cards["takip_modu"]["hold"] == []
-    assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"]
+    assert "AF_VEL_MAX" in cards["takip_modu"]["auto_follow"].names
+    assert cards["takip_modu"]["auto_follow"].prefix == "AF_"
+    assert "FLW_TGT_DST" in cards["takip_modu"]["follow_target"].names
+    assert cards["takip_modu"]["follow_target"].prefix == ""
+    assert cards["takip_modu"]["hold"] == px4_kopru.CardParameters()
+    assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"].names
 
 
 def test_the_card_gives_every_parameter_of_kurts_prefix_after_the_named_ones():
@@ -784,7 +786,8 @@ def test_the_message_of_a_full_box_stays_under_its_limit():
         live.sample("auto_follow_status", values | {"timestamp": 1_000_000 + 20_000 * i}, "ulog_akisi", 0)
     for topic in px4_kopru.FOLLOW_TARGET_TOPICS:
         live.sample(topic, {"timestamp": 1_000_000, **{f"field_{k}": [123.456789] * 3 for k in range(8)}}, "u", 0)
-    live.parameters = {f"AF_{k}": 1.2345 for k in range(20)} | {"AF_VEL_MAX": 5.0}
+    # every AF_ of PX4 is on the card (its param_prefix): twice as many as Kurt's 19 of 06.12
+    live.parameters = {f"AF_PARAM_{k}": 12345.678901 for k in range(40)} | {"AF_VEL_MAX": 5.0}
     live.count_metrics(0.0)
     text = px4_kopru.status_text(live.follow_entry(1.0, 0.0, "running", None), px4_kopru.MESSAGE_LIMIT)
     assert len(text.encode()) <= px4_kopru.MESSAGE_LIMIT
