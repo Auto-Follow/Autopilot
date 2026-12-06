@@ -3026,3 +3026,6 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   **Denenmedi:** tek satırlık bölümü olan yeni kayıt gerçek simde, o kayıtla yan yana video, 1000 ms gecikmeli gerçek kayıt. Rapor:
   `Follow/3_m06_Simulasyon/Deneme/karsilastir_tek_ornek_0412/`; inceleme r16: beş commit de girebilir (ENGEL yok; r16 `b8b7101d5a`'yı
   görmedi, o yalnız yorum).
+
+### 06.12.2026 — Takip modu kartı bütün AF_ parametrelerini kendiliğinden gösterir
+- [x] Takip modu kartı Kurt'un BÜTÜN AF_ parametrelerini kendiliğinden gösterir: `tez/sim/bloklar/takip_modu.yaml`'da auto_follow seçeneğine `param_prefix: AF_`; köprü (`px4_kopru.CardParameters`, `Live.settings`) önce yaml'daki adları kendi sırasıyla, sonra PX4'ün ULog'unda bu önekle başlayan öbürlerini adına göre verir (AF_ENABLE ve Kurt'un ekleyeceği yeni parametre satırsız gelir); `params` satırları isteğe bağlı Türkçe ek; şema testi param_prefix'i denetler, AF_ENABLE istisnası kalktı. (kartaf, 06.12; commit'ler d6664aca00, 56aa61486d; tez/sim pytest 687 geçti, 1 ilgisiz kaldı: submodule yok)
