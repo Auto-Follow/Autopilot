@@ -24,8 +24,28 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from typing import Any, NamedTuple, NoReturn, Protocol, TypedDict
+
+# --- gz-transport's queues ------------------------------------------------------------------------------------------
+# gz-transport (ZeroMQ) keeps up to 1000 messages a connection by default, at the sender (GZ_TRANSPORT_SNDHWM) and at
+# the receiver (GZ_TRANSPORT_RCVHWM). A 1920x1080 frame of the camera is 6.2 MB, so one subscriber that fell behind took
+# 13 GiB in about a minute (Follow/3_m06_Simulasyon/Deneme/ram_0612). 50 messages are 1.7 s of the 30 Hz camera, at
+# most ~310 MB a connection; a subscriber further behind loses its oldest messages, the others go on. gz-transport
+# reads the variables when the first Node() of the process is made, so they are set when this module is imported: every
+# script of tez/sim imports it at its top (test_gz_kuyruklari.py). The airframe gives the same to the gz server.
+GZ_QUEUE_LIMIT = 50  # [messages]
+GZ_QUEUE_VARIABLES = ("GZ_TRANSPORT_SNDHWM", "GZ_TRANSPORT_RCVHWM")
+
+
+def limit_gz_queues(environ: MutableMapping[str, str] = os.environ) -> None:
+    """GZ_QUEUE_LIMIT for each of GZ_QUEUE_VARIABLES the user has not set (or set empty); a value set stays."""
+    for name in GZ_QUEUE_VARIABLES:
+        if not environ.get(name):
+            environ[name] = str(GZ_QUEUE_LIMIT)
+
+
+limit_gz_queues()
 
 # --- Names in the simulation ----------------------------------------------------------------------------------------
 # The defaults of --dunya, --dron and --insan, and the names of the links of the drone. Each one is also written in
