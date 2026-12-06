@@ -754,10 +754,27 @@ TOPIC: auto_follow_status
 
 def test_the_cards_give_the_parameters_of_each_option():
     cards = px4_kopru.card_parameters()
-    assert "AF_VEL_MAX" in cards["takip_modu"]["auto_follow"]
-    assert "FLW_TGT_DST" in cards["takip_modu"]["follow_target"]
-    assert cards["takip_modu"]["hold"] == []
-    assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"]
+    assert "AF_VEL_MAX" in cards["takip_modu"]["auto_follow"].names
+    assert cards["takip_modu"]["auto_follow"].prefix == "AF_"
+    assert "FLW_TGT_DST" in cards["takip_modu"]["follow_target"].names
+    assert cards["takip_modu"]["follow_target"].prefix == ""
+    assert cards["takip_modu"]["hold"] == px4_kopru.CardParameters()
+    assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"].names
+
+
+def test_the_card_gives_every_parameter_of_kurts_prefix_after_the_named_ones():
+    """Kurt adds a parameter (AF_YENI) and AF_ENABLE is in PX4: the box's values give them without a line in the
+    catalogue, after the catalogue's names (in its order), by name; another prefix's or a missing name is not given."""
+    cards = px4_kopru.card_parameters()
+    named = list(yaml.safe_load((px4_kopru.CATALOGUE / "takip_modu.yaml").read_text())["options"][0]["params"])
+    live = Live(cards)
+    live.parameters = {name: 1.0 for name in named if name != "AF_GND_OFS"}  # one name of the card PX4 does not have
+    live.parameters |= {"AF_YENI": 0.5, "AF_ENABLE": 1, "AFX_OTHER": 2.0, "MPC_XY_VEL_MAX": 12.0, "FLW_TGT_NEW": 3.0}
+    given = list(live.settings("takip_modu", "auto_follow"))
+    assert given == [name for name in named if name != "AF_GND_OFS"] + ["AF_ENABLE", "AF_YENI"]
+    assert live.settings("takip_modu", "auto_follow")["AF_YENI"] == 0.5
+    assert "FLW_TGT_NEW" not in live.settings("takip_modu", "follow_target")  # Follow Target names its parameters
+    assert list(live.settings("dron", "px4")) == ["MPC_XY_VEL_MAX"]
 
 
 def test_the_message_of_a_full_box_stays_under_its_limit():
@@ -769,7 +786,8 @@ def test_the_message_of_a_full_box_stays_under_its_limit():
         live.sample("auto_follow_status", values | {"timestamp": 1_000_000 + 20_000 * i}, "ulog_akisi", 0)
     for topic in px4_kopru.FOLLOW_TARGET_TOPICS:
         live.sample(topic, {"timestamp": 1_000_000, **{f"field_{k}": [123.456789] * 3 for k in range(8)}}, "u", 0)
-    live.parameters = {f"AF_{k}": 1.2345 for k in range(20)} | {"AF_VEL_MAX": 5.0}
+    # every AF_ of PX4 is on the card (its param_prefix): twice as many as Kurt's 19 of 06.12
+    live.parameters = {f"AF_PARAM_{k}": 12345.678901 for k in range(40)} | {"AF_VEL_MAX": 5.0}
     live.count_metrics(0.0)
     text = px4_kopru.status_text(live.follow_entry(1.0, 0.0, "running", None), px4_kopru.MESSAGE_LIMIT)
     assert len(text.encode()) <= px4_kopru.MESSAGE_LIMIT

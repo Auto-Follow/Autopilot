@@ -40,9 +40,9 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -222,15 +222,35 @@ def nearest(items: list[tuple[float, Any]], t: float) -> Any:
     return items[best][1] if abs(items[best][0] - t) <= MATCH_S else None
 
 
-def card_parameters(folder: Path = CATALOGUE) -> dict[str, dict[str, list[str]]]:
-    """slot -> option -> the PX4 parameters its card shows (params of tez/sim/bloklar/<slot>.yaml)."""
-    out: dict[str, dict[str, list[str]]] = {}
+class CardParameters(NamedTuple):
+    """The PX4 parameters an option of a card shows (tez/sim/bloklar/<slot>.yaml): those its params names, in the
+    file's order, then every other one whose name begins with its param_prefix, by name (Kurt's AF_*: one he adds is
+    shown without a line in the catalogue)."""
+
+    names: tuple[str, ...] = ()
+    prefix: str = ""
+
+    def of(self, known: Iterable[str]) -> list[str]:
+        """The names of these that PX4 has (known: the names of its parameters), in the card's order."""
+        there = set(known)
+        named = [name for name in self.names if name in there]
+        rest = sorted(name for name in there if self.prefix and name.startswith(self.prefix) and name not in self.names)
+        return named + rest
+
+
+def card_parameters(folder: Path = CATALOGUE) -> dict[str, dict[str, CardParameters]]:
+    """slot -> option -> the PX4 parameters its card shows (params and param_prefix of tez/sim/bloklar/<slot>.yaml)."""
+    out: dict[str, dict[str, CardParameters]] = {}
     for slot in ("takip_modu", "dron"):
         try:
             card = yaml.safe_load((folder / f"{slot}.yaml").read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError):
             card = {}
-        out[slot] = {o["option"]: list(o.get("params") or {}) for o in card.get("options") or [] if "option" in o}
+        out[slot] = {
+            o["option"]: CardParameters(tuple(o.get("params") or {}), str(o.get("param_prefix") or ""))
+            for o in card.get("options") or []
+            if "option" in o
+        }
     return out
 
 
@@ -362,7 +382,7 @@ class Live:
     messages of the link) and from the ground truth of the simulation; the messages of the boxes. Thread safe: the
     stream and the requests come in the main thread, Gazebo's messages and path C in threads of their own."""
 
-    def __init__(self, parameters_of_cards: dict[str, dict[str, list[str]]]) -> None:
+    def __init__(self, parameters_of_cards: dict[str, dict[str, CardParameters]]) -> None:
         self.lock = threading.Lock()
         self.cards = parameters_of_cards
         self.forget()
@@ -548,8 +568,9 @@ class Live:
         }  # fmt: skip
 
     def settings(self, slot: str, option: str) -> dict[str, object]:
-        return {name: compact(self.parameters[name]) for name in self.cards.get(slot, {}).get(option, [])
-                if name in self.parameters}  # fmt: skip
+        """The values of the PX4 parameters the option's card shows, in its order (CardParameters)."""
+        names = self.cards.get(slot, {}).get(option, CardParameters()).of(self.parameters)
+        return {name: compact(self.parameters[name]) for name in names}
 
     def fresh_sample(self, topic: str, t_sim: float | None) -> dict[str, object] | None:
         """The values of the last sample of a topic if it is fresh at PX4's clock t_sim (FRESH_S), else None: a
@@ -763,7 +784,7 @@ class Bridge:
         say: Callable[[str], None],
         record: Record | None = None,
         wall: Callable[[], float] = time.monotonic,
-        cards: dict[str, dict[str, list[str]]] | None = None,
+        cards: dict[str, dict[str, CardParameters]] | None = None,
     ) -> None:
         self.send_px4, self.send_interface, self.say, self.record, self.wall = (
             send_px4,
