@@ -59,3 +59,12 @@ param set-default -s AF_TGT_HGT 0.86   # [m] the point sim_yon_paylas aims at: t
 # "NodeShared::Publish() Error: Interrupted system call" and "ERROR [vehicle_imu] ... timestamp error".
 # With this setting GStreamer does the same work without the helper program, so the timer never starts.
 export GST_REGISTRY_FORK=no
+
+# gz-transport (ZeroMQ) keeps up to 1000 messages a connection by default, at the sender (the gz server: SNDHWM) and
+# at the receiver (RCVHWM). A 1920x1080 frame of the camera is 6.2 MB, so one subscriber that fell behind took 13 GiB in
+# about a minute (Follow/3_m06_Simulasyon/Deneme/ram_0612). 50 messages are 1.7 s of the 30 Hz camera, at most
+# ~310 MB a connection; a subscriber further behind loses its oldest messages, the others go on. Read here, before
+# px4-rc.gzsim starts gz sim and gz sim -g, so a sim opened with plain make gets them too; a value the user has set
+# stays. The same limit as sim_ortak.GZ_QUEUE_LIMIT (test_gz_kuyruklari.py).
+export GZ_TRANSPORT_SNDHWM="${GZ_TRANSPORT_SNDHWM:-50}"
+export GZ_TRANSPORT_RCVHWM="${GZ_TRANSPORT_RCVHWM:-50}"
