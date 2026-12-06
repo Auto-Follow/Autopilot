@@ -147,8 +147,8 @@ private:
 
 	// How much of the route is done [%]: the expected time of the jobs done and of the part of the current job that
 	// is done, over the expected time of all jobs of the file (a "git" at the speed in force: it changes with a
-	// chosen speed). Called with the mutex held.
-	double RoutePercent() const;
+	// chosen speed), shown through _percent_shown (never back, no jump at a new speed). Called with the mutex held.
+	double RoutePercent();
 
 	// How far the person still goes before they can stand still [m] (0 while standing): to the end of the step
 	// they are taking, and as many whole steps more as they need to brake.
@@ -217,6 +217,7 @@ private:
 	bool _route_arrived{false};  // Go: close enough to the point, now stopping
 	bool _route_new{false};      // just started: BeginRoute is called in PreUpdate, where the person is known
 	double _chosen_speed{0.0};   // [m/s] the speed of the "git" lines chosen on /model/<actor>/hiz (0: their own)
+	RoutePercentShown _percent_shown; // the percent of the route shown (RoutePercent)
 
 	// Gazebo's messaging: it calls OnCommand, OnDirection and OnRoute. Declared after everything they use, so that
 	// it is destroyed (and stops calling them) before any of that is.
