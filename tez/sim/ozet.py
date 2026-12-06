@@ -19,6 +19,7 @@ Values are measurements, not pass/fail: the thresholds are m01's job.
 import argparse
 import json
 import math
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -464,6 +465,62 @@ def person_speed(card: dict[str, Any], start: float, end: float) -> dict[str, An
     }
 
 
+# The PX4 parameters ozet computes with (Trial.param): the values at the start of the route, as the card has them. A
+# change of one of them on the route is said in ozet.txt.
+PARAMS_COMPUTED = ("AF_TGT_HGT", "AF_TRK_ANG", "AF_VEL_MAX", "FLW_TGT_DST")
+SETTING_UNCHANGED = "değişmedi"
+PARAMETER_EVENT = re.compile(r"^parametre: (\S+) = (\S+)$")  # deneme_klasoru.ulog_events
+
+
+def setting_text(value: Any) -> str:
+    """A parameter's value in words: "0,5", "1", "?" (not known)."""
+    return "?" if value is None else f"{value:g}".replace(".", ",").replace("-", "−")
+
+
+def parameter_changes(trial: Trial) -> dict[str, Any]:
+    """The PX4 parameters changed while the route was walked (route_start, route_end]: etiket (words), degisti,
+    degisimler [{t_rota_s, ad, eski, yeni}]. From the card's bloklar.takipci.parametre_degisimleri (kayit.py, 06.12);
+    a card of before has none: then from the events "parametre: AD = değer" olaylar.txt got from the ULog, the old
+    value the one at the start of the route (px4_parametreleri) or of the change before; with neither (no ULog was
+    read) it is not known. A change before the route is in the values at its start, one after it is not of it."""
+    follower = (trial.card.get("bloklar") or {}).get("takipci") or {}
+    told = follower.get("parametre_degisimleri")
+    changes: list[tuple[float, str, Any, Any]] = []
+    if isinstance(told, list):
+        changes = [
+            (float(c["t_sim"]), str(c["ad"]), c.get("eski"), c.get("yeni"))
+            for c in told
+            if isinstance(c, dict) and c.get("t_sim") is not None and c.get("ad")
+        ]
+    elif any(e.kaynak == "ulog" for e in trial.events):
+        last = dict(follower.get("px4_parametreleri") or {})
+        for e in sorted(trial.events, key=lambda e: e.t_sim):
+            found = PARAMETER_EVENT.match(e.olay) if e.kaynak == "ulog" else None
+            try:
+                value = float(found[2]) if found else None
+            except ValueError:
+                value = None
+            if found and value is not None:
+                changes.append((e.t_sim, found[1], last.get(found[1]), value))
+                last[found[1]] = value
+    else:
+        return {"etiket": "bilinmiyor (PX4 kaydı okunamadı)", "degisti": False, "degisimler": []}
+    start, end = trial.route_start, trial.route_end
+    during = [
+        {"t_rota_s": round(t - start, 2), "ad": name, "eski": old, "yeni": new}
+        for t, name, old, new in changes
+        if start < t <= end
+    ]
+    if not during:
+        return {"etiket": SETTING_UNCHANGED, "degisti": False, "degisimler": []}
+    words = [
+        f"{c['ad']} {setting_text(c['eski'])} → {setting_text(c['yeni'])} "
+        + (f"(rota başından {fmt(c['t_rota_s'])} s sonra)" if i == 0 else f"({fmt(c['t_rota_s'])} s)")
+        for i, c in enumerate(during)
+    ]
+    return {"etiket": "değişti: " + "; ".join(words), "degisti": True, "degisimler": during}
+
+
 def mode_summary(trial: Trial) -> dict[str, Any]:
     """The follow mode's entries and drops, with the route time and section of each."""
 
@@ -627,6 +684,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
             "sonu_sim_s": trial.route_end,
             "sure_s": round(trial.route_end - trial.route_start + 0.02, 2),
             "insan_hizi": person_speed(trial.card, trial.route_start, trial.route_end),
+            "px4_ayari": parameter_changes(trial),
         },
         "genel": truth_metrics(trial, route),
         "bolumler": {},
@@ -789,6 +847,15 @@ def text_report(s: dict[str, Any]) -> str:
         f"rota süresi: {fmt(route['sure_s'], ' s')}  (sim {fmt(route['basi_sim_s'])} → {fmt(route['sonu_sim_s'])} s)"
     )
     lines.append(f"İnsanın hızı (rotada): {(route.get('insan_hizi') or {}).get('etiket', ROUTE_OWN)}")
+    setting = route.get("px4_ayari") or {}
+    if setting:
+        lines.append(f"PX4 ayarı (rotada): {setting.get('etiket')}")
+    computed = sorted({c["ad"] for c in setting.get("degisimler") or []} & set(PARAMS_COMPUTED))
+    if computed:
+        lines.append(
+            "  Not: özetin bu ayarla yaptığı hesaplar (istenen mesafe, hız kırpma) rota başındaki değeri kullanır: "
+            f"{', '.join(computed)}."
+        )
     chain = blocks.get("vision_zinciri") or {}
     preset = chain.get("tarif")
     if isinstance(preset, dict):  # a card of before m06 Adım 61: the whole mapping of the preset, its name inside
