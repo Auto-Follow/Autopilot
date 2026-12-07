@@ -313,19 +313,21 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     routes = list(dict.fromkeys(s["rota"]["ad"] for s in summaries))
     speeds = speed_labels(summaries)
     changed = [s["deneme"] for s in summaries if (s["rota"].get("insan_hizi") or {}).get("degisti")]
+    settings = "; ".join(
+        f"{s['deneme']}: " + ", ".join(
+            f"{c['ad']} {ozet.setting_text(c['eski'])} → {ozet.setting_text(c['yeni'])}"
+            for c in s["rota"]["px4_ayari"]["degisimler"])
+        for s in summaries if setting_changed(s)
+    )  # fmt: skip
     no_verdict = None
     if len(routes) > 1:
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
+    elif changed and settings:  # both (in one trial or each in its own): both are told
+        no_verdict = f"rota sırasında insanın hızı değişti ({', '.join(changed)}) ve PX4 ayarı değişti ({settings})"
     elif changed:  # the same place of the route was walked at another speed: not one trial of the route
         no_verdict = f"insanın hızı rota sırasında değişti ({', '.join(changed)})"
-    elif any(setting_changed(s) for s in summaries):  # the same: the follower ran with two settings on one route
-        each = "; ".join(
-            f"{s['deneme']}: " + ", ".join(
-                f"{c['ad']} {ozet.setting_text(c['eski'])} → {ozet.setting_text(c['yeni'])}"
-                for c in s["rota"]["px4_ayari"]["degisimler"])
-            for s in summaries if setting_changed(s)
-        )  # fmt: skip
-        no_verdict = f"PX4 ayarı rota sırasında değişti ({each})"
+    elif settings:  # the same: the follower ran with two settings on one route
+        no_verdict = f"PX4 ayarı rota sırasında değişti ({settings})"
     elif len(set(speeds)) > 1:  # one route at two speeds is two tests: the faster person is harder to follow
         each = ", ".join(f"{s['deneme']}: {v}" for s, v in zip(summaries, speeds, strict=True))
         no_verdict = f"insan denemelerde farklı hızda yürüdü ({each})"
