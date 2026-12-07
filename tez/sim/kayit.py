@@ -374,7 +374,9 @@ def first_card(folder: Path, arguments: argparse.Namespace, px4: Px4, started: d
             # The Vision chain (m12) writes tarif.yaml into the folder when it records into it; its model and sha256
             # come from there (finish_card). Without it these stay empty.
             "vision_zinciri": {"tarif": None, "model": {"dosya": None, "sha256": None}, "guven_esigi": None},
-            "takipci": {"ad": None, "px4_parametreleri": {}, "varsayilandan_farkli": {}},
+            # px4_parametreleri and varsayilandan_farkli: at the start of the route; parametre_degisimleri: every
+            # change of the recording, [{t_sim, ad, eski, yeni}] (None: no ULog could be read)
+            "takipci": {"ad": None, "px4_parametreleri": {}, "varsayilandan_farkli": {}, "parametre_degisimleri": None},
         },
         "yazilim": software(),
         "sim": {
@@ -1051,6 +1053,7 @@ def finish_card(
             chosen, changed = dk.ulog_parameters(dk.ulog_at(ulogs, first), first)
             card["bloklar"]["takipci"]["px4_parametreleri"] = chosen
             card["bloklar"]["takipci"]["varsayilandan_farkli"] = changed or None
+            card["bloklar"]["takipci"]["parametre_degisimleri"] = dk.ulog_parameter_changes(ulogs)
             card["yazilim"]["px4_ikili_ulogda"] = dk.ulog_version(ulogs[0])
         except Exception as error:  # noqa: BLE001 - a broken ULog must not lose the rest of the card
             recording.say(f"UYARI: ULog okunamadı ({error}); parametreler karta yazılmadı.")

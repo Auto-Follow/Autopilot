@@ -533,6 +533,49 @@ inline double JobSpeed(double _line_speed, double _chosen, bool _approach)
 	return _approach || _chosen <= 0.0 ? _line_speed : _chosen;
 }
 
+// The percent of a route shown (the box Rota, /model/<name of the actor>/bolum): it never goes back, and a new speed
+// does not make it jump. The share of the route done weighs the jobs by their expected times at the speed in force
+// (InsanHareket::RoutePercent), so a new speed weighs them anew and the share jumps: forward for a faster person (the
+// rest weighs less), back for a slower one. Instead the percent shown when the speed changed is kept and only the
+// rest of the route is weighed anew:
+//     shown = from + (100 - from) * (done - done_from) / (1 - done_from)
+// (from: the percent shown then; done_from: the share done then, at the new speed). Without a new speed it is
+// 100 * the share done. It never falls below what it showed (the share of a "git" can fall a little when the person
+// leaves the straight line in a corner). A new route starts it again (Reset).
+class RoutePercentShown
+{
+public:
+	// _done: the share of the route done (0-1) at _speed, the speed in force; the percent to show
+	double Show(double _done, double _speed)
+	{
+		const double done = std::clamp(_done, 0.0, 1.0);
+
+		if (!_started) {
+			_started = true;
+			_speed_at = _speed;
+
+		} else if (_speed != _speed_at) {
+			_speed_at = _speed;
+			_from = _shown;
+			_done_from = done;
+		}
+
+		const double rest = 1.0 - _done_from;
+		const double percent = rest > 0.0 ? _from + (100.0 - _from) * (done - _done_from) / rest : 100.0;
+		_shown = std::max(_shown, std::clamp(percent, 0.0, 100.0));
+		return _shown;
+	}
+
+	void Reset() { *this = RoutePercentShown(); }
+
+private:
+	bool _started{false};
+	double _speed_at{0.0};  // [m/s] the speed in force the weights are of
+	double _from{0.0};      // [%] shown when the speed changed last
+	double _done_from{0.0}; // the share done then, at the speed in force
+	double _shown{0.0};     // [%] shown last
+};
+
 // What the message of the box Rota says (m06 spec, Varsayımlar: "Rota slotunun durum mesajı").
 struct RouteStatus {
 	double t_sim{0.0};          // [s] the time of the simulation

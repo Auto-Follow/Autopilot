@@ -531,6 +531,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	_route_job = first_job;
 	_route_progress = 0.0;
 	_route_arrived = false;
+	_percent_shown.Reset();
 	gzmsg << "InsanHareket: rota [" << where.path << "] başladı: " << route.size() << " rota komutunun "
 	      << first_job + 1 << ".'sinden" << std::endl;
 }
@@ -849,7 +850,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 	gzmsg << "InsanHareket: rota bitti" << std::endl;
 }
 
-double InsanHareket::RoutePercent() const
+double InsanHareket::RoutePercent()
 {
 	double total = 0.0;
 	double done = 0.0;
@@ -885,7 +886,7 @@ double InsanHareket::RoutePercent() const
 		}
 	}
 
-	return total > 0.0 ? 100.0 * done / total : 100.0;
+	return _percent_shown.Show(total > 0.0 ? done / total : 1.0, _chosen_speed);
 }
 
 void InsanHareket::Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent,

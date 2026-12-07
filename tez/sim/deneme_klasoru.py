@@ -476,6 +476,11 @@ def ulog_events(path: Path, continued: bool = False) -> list[Event]:
     return sorted(events, key=lambda e: e.t_sim)
 
 
+def tidy(value: float) -> float:
+    """A parameter's value as the card writes it: int for an INT32 parameter, else rounded to 6 decimals."""
+    return int(value) if isinstance(value, int) else round(float(value), 6)
+
+
 def ulog_parameters(path: Path, at: float | None = None) -> tuple[dict[str, float], dict[str, float]]:
     """The parameters PX4 had at sim time `at` (the end of the log without it) for CARD_PARAMETERS, and every
     parameter whose value then differed from its default of this setup (the airframe's, written into the ULog by
@@ -491,10 +496,6 @@ def ulog_parameters(path: Path, at: float | None = None) -> tuple[dict[str, floa
         if at is None or timestamp * 1e-6 <= at:
             values[name] = value
     defaults = ulog.get_default_parameters(1) if ulog.has_default_parameters else {}
-
-    def tidy(value: float) -> float:
-        return int(value) if isinstance(value, int) else round(float(value), 6)
-
     chosen = {k: tidy(v) for k, v in sorted(values.items()) if CARD_PARAMETERS.search(k)}
     # PX4 writes a default only where it differs from the value at the start of the log: without one, the value
     # at the start is the default
@@ -507,6 +508,42 @@ def ulog_parameters(path: Path, at: float | None = None) -> tuple[dict[str, floa
         and not math.isclose(float(v), float(baseline[k]), rel_tol=1e-6, abs_tol=1e-9)
     }
     return chosen, changed
+
+
+def ulog_parameter_changes(paths: list[Path]) -> list[dict[str, Any]]:
+    """Every parameter changed while a trial's ULogs (in their order) were written, as the card lists them
+    (bloklar.takipci.parametre_degisimleri): [{t_sim, ad, eski, yeni}], in time order. A change between two ULogs (the
+    logger started again) is told at the start of the later one. Not those PX4's SITL sets by itself (SET_BY_SITL),
+    nor the values a ULog begins with. Needs pyulog."""
+    from pyulog import ULog
+
+    values: dict[str, float] = {}
+    changes: list[dict[str, Any]] = []
+
+    def change(timestamp: int, name: str, value: float) -> None:
+        old = values.get(name)
+        values[name] = value
+        if (
+            old is not None
+            and not SET_BY_SITL.search(name)
+            and not math.isclose(float(old), float(value), rel_tol=1e-6, abs_tol=1e-9)
+        ):
+            changes.append({"t_sim": round(timestamp * 1e-6, 3), "ad": name, "eski": tidy(old), "yeni": tidy(value)})
+
+    for i, path in enumerate(paths):
+        # as ulog_parameters: the whole file, with a topic PX4 writes often, gives the changes their times
+        ulog = ULog(str(path), ["vehicle_status"])
+        for name, value in ulog.initial_parameters.items():
+            if i == 0 or name not in values:
+                values[name] = value
+            else:
+                change(ulog.start_timestamp, name, value)
+        for timestamp, name, value in ulog.changed_parameters:
+            if timestamp > ulog.start_timestamp:
+                change(timestamp, name, value)
+            else:  # the values PX4 had when the logger began
+                values[name] = value
+    return changes
 
 
 def ulog_version(path: Path) -> str | None:

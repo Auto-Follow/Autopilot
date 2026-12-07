@@ -153,6 +153,7 @@ SKIP_SETTINGS = (
     "deneme.", "yazilim.px4_ikili", "bloklar.takipci.varsayilandan_farkli", "sim.px4_klasoru", "sim.sim_hizi",
     "sim.kamera", "yazilim.autopilot.kirli", "bloklar.vision_durumu",
     "sim.insan_hizi",  # of the whole recording: the row "insanın hızı (rotada)" tells the route's (person_speed)
+    "bloklar.takipci.parametre_degisimleri",  # of the whole recording: the row "PX4 ayarı (rotada)" tells the route's
 )  # fmt: skip
 SKIP_ENDS = (".kaynak", ".not", ".calisti_sim_s")  # where a slot's option was learnt (bloklar.yuvalar.<slot>.kaynak),
 # whether it stopped or started during the trial, when a block program ran: not settings
@@ -187,6 +188,9 @@ def settings_rows(summaries: list[dict[str, Any]]) -> tuple[list[tuple[str, list
     speeds = speed_labels(summaries)
     if len(set(speeds)) > 1:
         rows.append(("insanın hızı (rotada)", speeds))
+    settings = setting_labels(summaries)
+    if any(setting_changed(s) for s in summaries):
+        rows.append(("PX4 ayarı (rotada)", settings))
     for k, vals in differing_settings(summaries):
         if "." not in k and k.isupper():  # a PX4 parameter of the follower
             (some if "–" in vals else rows).append((k, vals))
@@ -208,6 +212,16 @@ def settings_rows(summaries: list[dict[str, Any]]) -> tuple[list[tuple[str, list
 def speed_labels(summaries: list[dict[str, Any]]) -> list[str]:
     """The person's chosen speed on the route of every trial, in words (ozet.person_speed)."""
     return [(s["rota"].get("insan_hizi") or {}).get("etiket", ozet.ROUTE_OWN) for s in summaries]
+
+
+def setting_changed(s: dict[str, Any]) -> bool:
+    """A PX4 parameter of the trial changed while the route was walked (ozet.parameter_changes)."""
+    return bool((s["rota"].get("px4_ayari") or {}).get("degisti"))
+
+
+def setting_labels(summaries: list[dict[str, Any]]) -> list[str]:
+    """Whether the PX4 parameters changed on the route of every trial, in words (ozet.parameter_changes)."""
+    return [(s["rota"].get("px4_ayari") or {}).get("etiket", "–") for s in summaries]
 
 
 def same_or_each(values: list[str]) -> str:
@@ -304,6 +318,14 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
     elif changed:  # the same place of the route was walked at another speed: not one trial of the route
         no_verdict = f"insanın hızı rota sırasında değişti ({', '.join(changed)})"
+    elif any(setting_changed(s) for s in summaries):  # the same: the follower ran with two settings on one route
+        each = "; ".join(
+            f"{s['deneme']}: " + ", ".join(
+                f"{c['ad']} {ozet.setting_text(c['eski'])} → {ozet.setting_text(c['yeni'])}"
+                for c in s["rota"]["px4_ayari"]["degisimler"])
+            for s in summaries if setting_changed(s)
+        )  # fmt: skip
+        no_verdict = f"PX4 ayarı rota sırasında değişti ({each})"
     elif len(set(speeds)) > 1:  # one route at two speeds is two tests: the faster person is harder to follow
         each = ", ".join(f"{s['deneme']}: {v}" for s, v in zip(summaries, speeds, strict=True))
         no_verdict = f"insan denemelerde farklı hızda yürüdü ({each})"
