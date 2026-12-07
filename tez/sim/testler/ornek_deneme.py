@@ -18,7 +18,11 @@ import deneme_klasoru as dk
 RATE = 50
 BOX = (1000.0, 500.0, 1100.0, 800.0)  # the true box while the person is in the picture
 LOS = (1.0, 0.0, 0.5)  # the true direction (not of length 1: the tests compare angles)
-SECTIONS_OF = {"takip_testi": ("duz", "donus"), "model_testi": ("capraz", "gecisler")}  # (until 10, after 10)
+SECTIONS_OF = {  # (until 10, after 10)
+    "takip_testi": ("duz", "donus"),
+    "model_testi": ("capraz", "gecisler"),
+    "kisa_rota": ("ileri", "geri"),  # a route file of one's own: a section ozet does not know, one of takip_testi's
+}
 
 
 def truth(
@@ -68,7 +72,8 @@ def make(
     mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
     old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did; drop: when it
     drops to Hold (None: it follows to the end); end: the record stops before this time (a route cut short if < 15);
-    follows: False if it never enters the follow mode; route: "model_testi" has sections ozet.SECTIONS does not know;
+    follows: False if it never enters the follow mode; route: "model_testi" has sections ozet.SECTIONS does not know,
+    "kisa_rota" one it does not know and one it does (geri, as kayit_ayar_0612's short route);
     events: more events (e.g. mode changes before the route); sections: False if the person only goes to where the
     route begins (the route started again during the record: the route is named, no section is)."""
     name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}

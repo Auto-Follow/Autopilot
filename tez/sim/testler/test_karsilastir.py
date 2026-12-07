@@ -559,6 +559,36 @@ def test_the_last_section_of_the_compared_part_is_of_one_line(tmp_path, monkeypa
     assert section_row(table, "Geri") == ["–", "–"]
 
 
+def test_a_route_with_a_section_ozet_does_not_know_is_named_by_its_length(tmp_path, monkeypatch, capsys):
+    """kck (07.12.2026): kayit_ayar_0612's short route of its own has the sections ileri and geri; ozet knew geri (a
+    section of takip_testi has that name) but not ileri, so the part, all of ileri and half of geri, was named "(Geri,
+    Geri yarım)". As on model_testi, the part is named by its length alone and no section is measured."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None, route="kisa_rota")
+    ornek_deneme.make(root, "kisa", minute=2, drop=12.0, end=13.0, route="kisa_rota")
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "tam", "kisa")
+    for text in (printed, table, page):
+        assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
+        assert "yarım" not in text and "En zayıf bölüm" not in text
+    assert section_row(table, "Geri") == ["–", "–"]
+    assert "kisa rota başladıktan 7,0 s sonra koptu (Geri bölümü)" in printed  # the section it dropped in
+
+
+@pytest.mark.parametrize(
+    ("end", "part"),
+    [(9.0, "ilk 4,0 saniyesi (Düz yarım)"), (13.0, "ilk 8,0 saniyesi (Düz → Dönüş, Dönüş yarım)")],
+    ids=["in one section", "in two"],
+)
+def test_a_part_that_ends_inside_a_section_names_it_half(tmp_path, monkeypatch, capsys, end, part):
+    """kck (07.12.2026): a part that began and ended in one section, not all of it, was "(Düz, Düz yarım)"."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None, lost=(8.0, 8.4))
+    ornek_deneme.make(root, "kisa", minute=2, drop=None, end=end)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "tam", "kisa")
+    for text in (printed, table, page):
+        assert f"Dayanak: rotanın {part}, hepsinin kaydettiği kısım." in text
+
+
 def test_the_bar_of_a_section_that_was_not_measured_is_a_dash(tmp_path, monkeypatch):
     root = tmp_path / "denemeler"
     folders = [ornek_deneme.make(root, "yavas", minute=1), ornek_deneme.make(root, "hizli", minute=2)]
