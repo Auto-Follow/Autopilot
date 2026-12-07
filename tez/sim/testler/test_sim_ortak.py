@@ -232,7 +232,7 @@ def test_px4_gone_is_told_once_it_was_seen_and_then_missing_the_seconds() -> Non
     there[0] = False
     assert not watch.gone(1.0)  # first missed here
     assert not watch.gone(2.0)
-    assert not watch.gone(3.5)
+    assert not watch.gone(3.0)
     assert watch.gone(4.0)
 
 

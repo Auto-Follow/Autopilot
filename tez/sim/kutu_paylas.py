@@ -69,6 +69,7 @@ from sim_ortak import (
     Seen,
     Vector,
     Window,
+    add_px4_gone_argument,
     add_sim_arguments,
     camera_of,
     camera_topic,
@@ -77,6 +78,7 @@ from sim_ortak import (
     places_of_frame,
     pose_topic,
     position_of,
+    px4_watch,
     rotation_of,
     rounded,
     run_script,
@@ -255,6 +257,7 @@ def main() -> None:
         "yayınlanan kutuyu değiştirmez, yalnız canlı durumda gösterilen kararı",
     )  # fmt: skip
     add_sim_arguments(parser)
+    add_px4_gone_argument(parser)
     arguments = parser.parse_args()
     if not 0 <= arguments.gorunen <= 1:
         parser.error("--gorunen 0 ile 1 arasında olmalı: 0.5 = insanın en az yarısı görüntüde")
@@ -263,6 +266,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
 
+    px4_gone = px4_watch(arguments.px4_gidince_dur)
     node = Node()
     publisher = node.advertise(BOX_TOPIC, Float_V)
     status_publisher = node.advertise(STATUS_TOPIC, StringMsg)
@@ -278,7 +282,7 @@ def main() -> None:
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), boxes.on_camera)
     print(
         f"Kamera kareleri bekleniyor (simülasyon açık olmalı). Kutu ve yön {BOX_TOPIC} konusunda yayınlanacak. "
-        "Durdurmak için Ctrl+C.",
+        "Durdurmak için Ctrl+C." + (" " + px4_gone.start_text() if px4_gone.seconds else ""),
         flush=True,
     )
 
@@ -288,6 +292,7 @@ def main() -> None:
     try:
         while True:
             time.sleep(0.05)
+            px4_gone.interrupt(time.monotonic())  # as Ctrl+C, with --px4-gidince-dur
             if time.monotonic() - told >= STATUS_PERIOD:
                 told = time.monotonic()
                 tell(boxes.live_state(told))

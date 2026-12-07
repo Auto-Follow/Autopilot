@@ -275,6 +275,123 @@ def add_sim_arguments(parser: argparse.ArgumentParser, drone: bool = True, perso
         parser.add_argument("--insan", default=PERSON, help="insanla birlikte taşınan modelin adı")
 
 
+# --- A helper that stops once its sim's PX4 is gone (--px4-gidince-dur) ----------------------------------------------
+# The interface stops the helpers it started (sim_px4_kopru, sim_kutu_paylas, sim_konum_paylas) with Ctrl+C 5 s after
+# its sim's PX4 is gone, but only while it is open: closed before the sim, or within those 5 s, it left them running
+# for ever, and a bridge left behind joined later PX4s and cut 1.68 s holes in their ULogs (yardimci_0712). With the
+# option a helper stops by itself, as after Ctrl+C, once a PX4 of its own GZ_PARTITION (and instance) was seen and has
+# been missing that long; without it, it waits for the next PX4 as before (the bridge's "PX4 yeniden başladı"). The
+# interface gives it as the variable, not as the option: a helper of an older Autopilot ignores a variable it does
+# not know, where an option it does not know would stop it at its start (argparse), and no helper would run.
+PX4_GONE_OPTION = "--px4-gidince-dur"
+PX4_GONE_VARIABLE = "SIM_PX4_GIDINCE_DUR"  # [s] the default of the option, set by the interface for its helpers
+PX4_LOOK_PERIOD = 1.0  # [s] of real time between two looks for PX4 (/proc), as the interface's process finder
+
+
+def instance_of(arguments: Sequence[str]) -> int:
+    """The instance number a PX4 was started with (px4 -i N ...), 0 without -i."""
+    for i, argument in enumerate(arguments[:-1]):
+        if argument == "-i" and arguments[i + 1].isdigit():
+            return int(arguments[i + 1])
+    return 0
+
+
+def px4_running(instance: int | None = None, partition: str = "", proc: str = "/proc") -> bool:
+    """Whether a PX4 SITL (the px4 program itself, not its clients px4-*) of this GZ_PARTITION ("" = none) runs, of
+    this instance (None: of any). A process whose environment cannot be read counts: better on than stopped."""
+    try:
+        entries = [e for e in os.listdir(proc) if e.isdigit()]
+    except OSError:
+        return True
+    for entry in entries:
+        try:
+            with open(os.path.join(proc, entry, "cmdline"), "rb") as file:
+                arguments = file.read().decode(errors="replace").split("\0")[:-1]
+        except OSError:
+            continue
+        if not arguments or os.path.basename(arguments[0]) != "px4":
+            continue
+        if instance is not None and instance_of(arguments) != instance:
+            continue
+        try:
+            with open(os.path.join(proc, entry, "environ"), "rb") as file:
+                environment = file.read().decode(errors="replace").split("\0")
+        except OSError:
+            return True
+        own = next((e[len("GZ_PARTITION=") :] for e in environment if e.startswith("GZ_PARTITION=")), "")
+        if own == partition:
+            return True
+    return False
+
+
+class Px4Gone:
+    """gone(now): True once PX4 was seen and has been missing `seconds` (None: never; PX4 is then not looked for).
+    find(): does PX4 run now; looked at once every PX4_LOOK_PERIOD. A PX4 that comes back starts the wait again; one
+    never seen stops nothing (a helper started before its sim waits for it)."""
+
+    def __init__(self, seconds: float | None, find: Callable[[], bool]) -> None:
+        self.seconds, self.find = seconds, find
+        self.seen = False
+        self.missing: float | None = None  # [s] when PX4 was first missed
+        self.next_look = -math.inf
+
+    def gone(self, now: float) -> bool:
+        if self.seconds is None or now < self.next_look:
+            return False
+        self.next_look = now + PX4_LOOK_PERIOD
+        if self.find():
+            self.seen, self.missing = True, None
+            return False
+        if not self.seen:
+            return False
+        if self.missing is None:
+            self.missing = now
+        return now - self.missing >= self.seconds
+
+    def interrupt(self, now: float) -> None:
+        """For a script that stops on KeyboardInterrupt (Ctrl+C): says why and raises it once PX4 is gone."""
+        if self.gone(now):
+            print(self.text(), flush=True)
+            raise KeyboardInterrupt
+
+    def text(self) -> str:
+        """The line a helper says when it stops for it."""
+        return f"PX4 {self.seconds:g} s'dir çalışmıyor ({PX4_GONE_OPTION} {self.seconds:g}): Ctrl+C almış gibi duruyor"
+
+    def start_text(self) -> str:
+        """The line a helper says at its start ("" without the option)."""
+        if self.seconds is None:
+            return ""
+        return f"PX4 kapanınca {self.seconds:g} s sonra kendiliğinden durur ({PX4_GONE_OPTION} {self.seconds:g})."
+
+
+def px4_watch(seconds: float | None, instance: int | None = None) -> Px4Gone:
+    """The watch of a helper: a PX4 of its own GZ_PARTITION (of this instance; None: of any)."""
+    partition = os.environ.get("GZ_PARTITION", "")
+    return Px4Gone(seconds, lambda: px4_running(instance, partition))
+
+
+def px4_gone_seconds(text: str) -> float:
+    """--px4-gidince-dur's value: seconds, more than zero."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"{text}: sıfırdan büyük bir saniye olmalı")
+    return value
+
+
+def add_px4_gone_argument(parser: argparse.ArgumentParser) -> None:
+    """--px4-gidince-dur SN; its default is SIM_PX4_GIDINCE_DUR (the interface's), else none."""
+    parser.add_argument(
+        PX4_GONE_OPTION, type=px4_gone_seconds, default=os.environ.get(PX4_GONE_VARIABLE), metavar="SN",
+        help="PX4 bir kez görüldükten sonra SN saniye çalışmazsa Ctrl+C almış gibi durur (aynı GZ_PARTITION'daki "
+        f"PX4); verilmezse {PX4_GONE_VARIABLE} ortam değişkeni (arayüz kendi başlattığına verir), o da yoksa durmaz: "
+        "yeni PX4'ü bekler",
+    )  # fmt: skip
+
+
 # --- Messages of Gazebo ---------------------------------------------------------------------------------------------
 
 

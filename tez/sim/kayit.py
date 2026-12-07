@@ -60,6 +60,7 @@ from sim_ortak import (
     camera_of,
     camera_topic,
     clock_topic,
+    instance_of,
     person_topic,
     rounded,
     seconds,
@@ -112,14 +113,6 @@ def command_line(raw: bytes) -> list[str]:
     Ruby script, sets $0 to "gz sim ...") leaves one line of words separated by spaces, padded with NULs."""
     parts = [p for p in raw.decode(errors="replace").split("\0") if p]
     return parts[0].split() if len(parts) == 1 else parts
-
-
-def instance_of(arguments: list[str]) -> int:
-    """The instance number a PX4 was started with (px4 -i N ...), 0 without -i."""
-    for i, argument in enumerate(arguments[:-1]):
-        if argument == "-i" and arguments[i + 1].isdigit():
-            return int(arguments[i + 1])
-    return 0
 
 
 class Px4:

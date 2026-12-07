@@ -244,8 +244,8 @@ def test_with_px4_gidince_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
 ) -> None:
     sim, messages, out = run_px4_gone(monkeypatch, capsys, "--px4-gidince-dur", "3")
     assert not sim.interrupted  # it stopped by itself, before the Ctrl+C at the end of the scenario
-    assert 4.5 <= sim.now <= 6.5  # missed first at 2 s (a look a second), gone 3 s later
-    assert max(times_of(messages)) <= 6.5
+    assert 4.4 <= sim.now <= 6.0  # first missed within a second after 1.5 s (a look a second), gone 3 s later
+    assert max(times_of(messages)) <= 6.0
     assert "PX4 3 s'dir çalışmıyor (--px4-gidince-dur 3)" in out
     assert out.rstrip().endswith("Konum paylaşımı durdu.")  # the same last line as after Ctrl+C
 
@@ -256,7 +256,7 @@ def test_the_interfaces_variable_does_the_same(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
     monkeypatch.setattr(sys, "argv", ["konum_paylas.py"])
     konum_paylas.main()
-    assert not sim.interrupted and sim.now <= 6.5
+    assert not sim.interrupted and sim.now <= 6.0
 
 
 def test_without_the_option_it_waits_for_the_next_px4(

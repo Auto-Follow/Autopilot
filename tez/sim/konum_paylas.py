@@ -45,9 +45,11 @@ from sim_ortak import (
     HeightListener,
     RateCounter,
     Window,
+    add_px4_gone_argument,
     add_sim_arguments,
     person_topic,
     pose_topic,
+    px4_watch,
     quantile,
     rounded,
     run_script,
@@ -210,6 +212,7 @@ def main() -> None:
     )  # fmt: skip
     parser.add_argument("--tohum", type=int, help="aynı sayı her seferinde aynı hata dizisini verir")
     add_sim_arguments(parser, drone=False)
+    add_px4_gone_argument(parser)
     parser.add_argument(
         "--baglanti",
         default="udpin:127.0.0.1:14030",
@@ -232,6 +235,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     random.seed(arguments.tohum)
+    px4_gone = px4_watch(arguments.px4_gidince_dur)
 
     origin = origin_of(arguments.dunya)
     person = Person(arguments.insan)
@@ -248,13 +252,14 @@ def main() -> None:
     live = LiveState(settings_of(arguments), publish)
 
     # PX4 sends its own messages to this port; the first one tells where to send ours.
-    print("PX4 bekleniyor (simülasyon açık olmalı)...", flush=True)
+    print(" ".join(filter(None, ["PX4 bekleniyor (simülasyon açık olmalı)...", px4_gone.start_text()])), flush=True)
     link = mavutil.mavlink_connection(
         arguments.baglanti, source_system=254, source_component=mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER
     )
     try:
         while link.wait_heartbeat(timeout=STATUS_PERIOD) is None:
             live.tell(time.monotonic(), "no_data", "PX4 bekleniyor")
+            px4_gone.interrupt(time.monotonic())
     except KeyboardInterrupt:
         live.tell(time.monotonic(), "off", "durduruldu", force=True)
         print("\nKonum paylaşımı durdu.")
@@ -277,6 +282,8 @@ def main() -> None:
 
     try:
         while True:
+            px4_gone.interrupt(time.monotonic())  # as Ctrl+C, with --px4-gidince-dur
+
             while link.recv_match(blocking=False) is not None:
                 pass  # nothing is needed from PX4; reading keeps the connection alive
 

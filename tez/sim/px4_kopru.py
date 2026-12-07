@@ -53,13 +53,16 @@ import deneme_klasoru as dk  # noqa: E402
 import ulog_akisi  # noqa: E402
 from sim_ortak import (  # noqa: E402
     DRONE,
+    Px4Gone,
     RateCounter,
     Window,
+    add_px4_gone_argument,
     add_sim_arguments,
     apply,
     link_of,
     pose_topic,
     position_of,
+    px4_watch,
     quantile,
     rotation_of,
     seconds,
@@ -813,6 +816,8 @@ class Bridge:
         self.late_done = False  # the logger was started again for Follow Target's late topics (LateTopics), this boot
         self.mode_list = ModeList()  # PX4's mode list (Adım 62)
         self.modes_said: str | None = None  # the last line said of it
+        self.px4_gone: Px4Gone | None = None  # --px4-gidince-dur: finish once PX4 is gone that long (None: never)
+        self.finished = False  # ... it was: main() closes the bridge as after Ctrl+C
 
     def ready(self) -> bool:
         """PX4 talks and its system id is known: the stream can be asked for."""
@@ -1080,6 +1085,9 @@ class Bridge:
 
     def tick(self) -> None:
         now = self.wall()
+        if self.px4_gone is not None and not self.finished and self.px4_gone.gone(now):
+            self.finished = True
+            self.say(self.px4_gone.text())
         self.run(self.control.tick(self.t, self.ready()))
         self.ask_modes()
         if self.request_waiting is not None and now - self.request_waiting[2] > REQUEST_WAIT_S:
@@ -1250,6 +1258,7 @@ def main() -> int:
                         help=f"isteklerin UDP portu (varsayılan {REQUEST_PORT}; 0: istek alma)")  # fmt: skip
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
     add_sim_arguments(parser)
+    add_px4_gone_argument(parser)
     arguments = parser.parse_args()
     if arguments.dron == DRONE and arguments.px4:
         arguments.dron = f"{DRONE.rsplit('_', 1)[0]}_{arguments.px4}"  # PX4 names the model by its instance
@@ -1290,6 +1299,8 @@ def main() -> int:
             pass  # nobody listens: the message is lost, as it should be
 
     bridge = Bridge(send_px4, send_interface, say, Record(arguments.kok))
+    if arguments.px4_gidince_dur is not None:
+        bridge.px4_gone = px4_watch(arguments.px4_gidince_dur, arguments.px4)  # only the PX4 of its instance
     stop = threading.Event()
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: stop.set())
@@ -1312,9 +1323,11 @@ def main() -> int:
     say(f"PX4 köprüsü: PX4 örnek {arguments.px4} (UDP {BRIDGE_PORT + arguments.px4} ← PX4 "
         f"{PX4_PORT + arguments.px4}), arayüze {arguments.arayuz[0]}:{arguments.arayuz[1]}, istekler "
         f"{arguments.istek_kapisi if requests else 'yok'}. Durdurmak için Ctrl+C.")  # fmt: skip
+    if bridge.px4_gone is not None:
+        say(bridge.px4_gone.start_text())
     sockets = [s for s in (link, requests) if s is not None]
     next_tick = 0.0
-    while not stop.is_set():
+    while not stop.is_set() and not bridge.finished:
         readable, _, _ = select.select(sockets, [], [], 0.02)
         for s in readable:
             while True:
