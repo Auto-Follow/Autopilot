@@ -349,13 +349,16 @@ def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
         return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı{line})"
     keys = [k for k in ozet.SECTIONS if any(s["bolumler"].get(k, {}).get("basi_t_rota_s", 1e9) < d.part_s
                                             for s in summaries)]  # fmt: skip
-    if not keys:  # a route of sections ozet.SECTIONS does not know (model_testi): no bolumler
+    if not keys:  # a route with a section ozet does not know (model_testi; ozet.measured_sections): no bolumler
         return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi, hepsinin kaydettiği kısım"
     last = [s["bolumler"][keys[-1]] for s in summaries if keys[-1] in s["bolumler"]]
     ends = [v["basi_t_rota_s"] + v.get("sure_s", ROW_S) for v in last]
     half = any(e > d.part_s and ozet.fmt(e) != ozet.fmt(d.part_s) for e in ends)
-    sections = " → ".join(dict.fromkeys(ozet.SECTION_NAMES[k] for k in (keys[0], keys[-1])))
-    sections += f", {ozet.SECTION_NAMES[keys[-1]]} yarım" if half else ""
+    first, end = ozet.SECTION_NAMES[keys[0]], ozet.SECTION_NAMES[keys[-1]]
+    if keys[0] == keys[-1]:  # in one section: "Düz", or "Düz yarım" (it was "Düz, Düz yarım")
+        sections = f"{end} yarım" if half else end
+    else:
+        sections = f"{first} → {end}" + (f", {end} yarım" if half else "")
     return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi ({sections}), hepsinin kaydettiği kısım"
 
 
