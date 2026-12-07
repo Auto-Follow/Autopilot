@@ -1034,8 +1034,9 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 	_pose.Pos().Y() += distance * std::sin(yaw);
 
 	// 5. Play the animation. Moving, the legs go with the distance covered, so the foot on the ground does not
-	//    slide; standing, the animation plays with time. feet_passing: this step went through the point of the
-	//    animation where the feet pass each other.
+	//    slide, except where the person hardly moves forward (LegSpeed, InsanAdim.hpp); standing, the animation
+	//    plays with time. feet_passing: this step went through the point of the animation where the feet pass each
+	//    other.
 	bool feet_passing = false;
 	int steps_done = 0;
 
