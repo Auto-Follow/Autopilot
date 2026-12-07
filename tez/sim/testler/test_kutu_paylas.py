@@ -397,3 +397,29 @@ def test_the_message_rate_counts_the_time_of_the_messages_only() -> None:
     metrics = boxes.live_state(0.0)["metrikler"]
     assert metrics["frames"] == 300 and metrics["frames_without_box"] == 30
     assert metrics["msg_hz"] == pytest.approx(30.0)
+
+
+def test_with_px4_gidince_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
+    events = sahte.scenario(20.0, lambda t: AHEAD)
+    sim = SahteSim(monkeypatch, kutu_paylas, events)
+    monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--px4-gidince-dur", "3"])
+    kutu_paylas.main()
+    out = capsys.readouterr().out
+    assert not sim.interrupted  # it stopped by itself, before the Ctrl+C at the end of the scenario
+    assert 4.5 <= sim.now <= 6.5
+    assert "PX4 3 s'dir çalışmıyor (--px4-gidince-dur 3)" in out
+    assert re.search(r"Kutu yayını durdu: \d+ mesaj yayınlandı\.\s*$", out)  # the same last line as after Ctrl+C
+
+
+def test_without_the_option_it_waits_for_the_next_px4(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
+    events = sahte.scenario(20.0, lambda t: AHEAD)
+    sim = SahteSim(monkeypatch, kutu_paylas, events)
+    monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py"])
+    kutu_paylas.main()
+    assert sim.interrupted

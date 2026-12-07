@@ -225,3 +225,44 @@ def test_the_position_error_metric(monkeypatch: pytest.MonkeyPatch) -> None:
     error = last["output"]["model_error_m"]
     assert last["metrikler"]["model_err_median_m"] == pytest.approx(error, abs=1e-3)
     assert abs(last["metrikler"]["pos_err_median_m"] - error) <= SPEED  # at most a second of walking off
+
+
+def run_px4_gone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, *options: str
+) -> tuple[SahteSim, list, str]:
+    """PX4 runs for the first 1.5 s of a 20 s simulation, then it is gone (its process, as the interface sees it)."""
+    monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
+    sim = SahteSim(monkeypatch, konum_paylas, sahte.scenario(20.0, hip))
+    monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
+    monkeypatch.setattr(sys, "argv", ["konum_paylas.py", *options])
+    konum_paylas.main()
+    return sim, sim.links[0].messages(), capsys.readouterr().out
+
+
+def test_with_px4_gidince_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    sim, messages, out = run_px4_gone(monkeypatch, capsys, "--px4-gidince-dur", "3")
+    assert not sim.interrupted  # it stopped by itself, before the Ctrl+C at the end of the scenario
+    assert 4.5 <= sim.now <= 6.5  # missed first at 2 s (a look a second), gone 3 s later
+    assert max(times_of(messages)) <= 6.5
+    assert "PX4 3 s'dir çalışmıyor (--px4-gidince-dur 3)" in out
+    assert out.rstrip().endswith("Konum paylaşımı durdu.")  # the same last line as after Ctrl+C
+
+
+def test_the_interfaces_variable_does_the_same(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setenv(sim_ortak.PX4_GONE_VARIABLE, "3")
+    sim = SahteSim(monkeypatch, konum_paylas, sahte.scenario(20.0, hip))
+    monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
+    monkeypatch.setattr(sys, "argv", ["konum_paylas.py"])
+    konum_paylas.main()
+    assert not sim.interrupted and sim.now <= 6.5
+
+
+def test_without_the_option_it_waits_for_the_next_px4(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    sim, messages, out = run_px4_gone(monkeypatch, capsys)
+    assert sim.interrupted  # only the Ctrl+C at the end stopped it
+    assert max(times_of(messages)) >= 19.0
+    assert "çalışmıyor" not in out
