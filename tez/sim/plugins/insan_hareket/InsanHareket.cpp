@@ -21,6 +21,7 @@
 #include <sdf/Actor.hh>
 #include <sdf/Element.hh>
 
+#include "InsanAdim.hpp"
 #include "InsanBoyu.hpp"
 
 using namespace tez;
@@ -37,7 +38,6 @@ const double kRunAccel = 2.5;      // ... while running
 const double kWalkLateral = 1.5;   // sideways acceleration in a turn while walking: turn rate <= this / speed
 const double kRunLateral = 3.0;    // ... while running
 const double kStandTurnGain = 2.0; // a person turning on the spot turns this many times faster than commanded
-const double kMinLegSpeed = 0.6;   // the legs step at least as if walking this fast (turning on the spot, last step)
 const double kStopSpeed = 1e-3;    // slower than this is standing
 const double kStopSlack = 0.05;    // a stopping person who could brake within this far stands where the step ends
 
@@ -1044,7 +1044,7 @@ void InsanHareket::PreUpdate(const UpdateInfo &_info, EntityComponentManager &_e
 
 	} else {
 		const double before = _anim_time;
-		_anim_time += std::max(_speed, kMinLegSpeed) * dt / hip_speed;
+		_anim_time += LegSpeed(_speed, turn_rate, turning_on_spot, stopping) * dt / hip_speed;
 		steps_done = static_cast<int>(std::floor(_anim_time / half_cycle));
 		feet_passing = steps_done != static_cast<int>(std::floor(before / half_cycle));
 	}
