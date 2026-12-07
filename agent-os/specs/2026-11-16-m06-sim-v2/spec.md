@@ -743,8 +743,9 @@ kalın işaret yalnız kararın ayıramadığı denemeler arasında konur. `kars
 yazar. Raporda ayarlar ayrı bir tablodadır; programların tam yolları ve komut satırları ayrı, küçük bir listededir.
 Karar yalnız karşılaştırılan kısma (rotanın `[0, T]` aralığına) bakar (Adım 60c): rota başlamadan olan bir kopuş sayılmaz;
 rotadan önce takip modundan çıkıp bir daha girmeyen deneme "takip moduna girmedi" sayılır; kayıt uzunlukları en çok bir
-satır (0,02 s, kaydın kendi adımı) farklıysa kısım aynı sayılır; bölümsüz bir rotada (`model_testi`, ya da rota başa
-sarıldığı için hiçbir bölüme girilmemişse) karşılaştırma yine yazılır, kısım yalnız uzunluğuyla anlatılır.
+satır (0,02 s, kaydın kendi adımı) farklıysa kısım aynı sayılır; ozet'in bilmediği bir bölümü olan rotada (`model_testi`, kendi rota dosyası;
+`ozet.measured_sections`: bilinen bölümleri de ayrı ölçülmez; 07.12 kucuk_0712) ya da rota başa sarıldığı için hiçbir
+bölüme girilmemişse karşılaştırma yine yazılır, kısım yalnız uzunluğuyla anlatılır.
 Özet, Vision zincirinin kayıttan sonra yazdığı satırları saymaz (04.12'nin Adım 61a'sı): `algilama.csv` ve `af_los.csv`'de,
 zamanı ground truth'un son satırından 0,02 s'den (bir satır) fazla sonra olan ilk satır ve ardındakiler okunmaz; sim saatinin 2 saniyeden
 çok geri gittiği satır (sim yeniden açılmış) ve ardındakiler de. Dosyalar değişmez; kayıttan önceki satırlar kalır. Hiç satır

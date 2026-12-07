@@ -14,6 +14,7 @@ import types
 from pathlib import Path
 
 import pytest
+from test_insan_hizi import with_speed
 from test_kayit import arguments
 
 import deneme_klasoru as dk
@@ -217,6 +218,26 @@ def test_a_trial_whose_setting_changed_on_the_route_gets_no_verdict(tmp_path, mo
         table
     )
     assert "parametre_degisimleri" not in table  # the list itself is not a setting row
+
+
+@pytest.mark.parametrize("one", [True, False], ids=["in one trial", "in two"])
+def test_the_speed_and_a_setting_changed_on_the_route_are_both_told(tmp_path, monkeypatch, capsys, one):
+    """kck (07.12.2026): the person's speed and a PX4 setting changed on the route (in one trial, or each in its own):
+    the sentence told only the speed, the setting was only in the table "Farklı ayarlar"."""
+    root = tmp_path / "denemeler"
+    a = with_changes(ornek_deneme.make(root, "a", minute=1, lost=(8.0, 9.0)), [])
+    b = with_changes(ornek_deneme.make(root, "b", minute=2, lost=(8.0, 8.4)), [CHANGES[0] | {"t_sim": 8.0}])
+    with_speed(b if one else a, [(1.0, None), (9.0, 3.5)])
+    code, out = compare(tmp_path, monkeypatch, "a", "b")
+    printed = capsys.readouterr().out
+    assert code == 0 and "Daha iyi" not in printed
+    sentence = (
+        f"Karar yok: rota sırasında insanın hızı değişti ({'b' if one else 'a'}) ve PX4 ayarı değişti "
+        "(b: AF_K_DIST 0,5 → 1)."
+    )
+    assert sentence in printed
+    assert sentence in (out / "karsilastirma.txt").read_text(encoding="utf-8")
+    assert sentence in (out / "rapor.html").read_text(encoding="utf-8").replace("<b>", "").replace("</b>", "")
 
 
 def test_changes_outside_the_route_do_not_stop_the_verdict(tmp_path, monkeypatch, capsys):

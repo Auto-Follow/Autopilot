@@ -32,7 +32,7 @@ import pandas as pd
 import deneme_klasoru as dk
 from sim_ortak import FRAME_TOLERANCE, ROUTE_OWN, place_index, speed_text
 
-SECTIONS = ["yerinde", "duz", "dur_kalk", "donus", "slalom", "daire", "geri"]
+SECTIONS = ["yerinde", "duz", "dur_kalk", "donus", "slalom", "daire", "geri"]  # of takip_testi (measured_sections)
 SECTION_NAMES = {
     "yerinde": "Yerinde", "duz": "Düz", "dur_kalk": "Dur-kalk", "donus": "Dönüş", "slalom": "Slalom",
     "daire": "Daire", "geri": "Geri",
@@ -439,6 +439,16 @@ def section_at(trial: Trial, t: float) -> str | None:
     return None if pd.isna(s) else str(s)
 
 
+def measured_sections(trial: Trial) -> list[str]:
+    """The sections measured one by one: those of SECTIONS (takip_testi's) the route's lines are in, in that order.
+    Empty if a line of the route is in a section ozet does not know (model_testi, a route file of one's own): such a
+    route is measured as a whole only, as its known sections alone would tell another route (kayit_ayar_0612's own
+    route of the sections ileri and geri was measured in geri alone; karsilastir named its part "Geri, Geri yarım")."""
+    tr = trial.truth
+    names = set(tr.section[(tr.t >= trial.route_start) & (tr.t <= trial.route_end)].dropna())
+    return [s for s in SECTIONS if s in names] if names <= set(SECTIONS) else []
+
+
 def person_speed(card: dict[str, Any], start: float, end: float) -> dict[str, Any]:
     """The chosen speed of the person on the route [start, end] (sim s), from sim.insan_hizi of the card (kayit.py,
     speed_card): etiket (words), hiz_m_s (at the start of the route, None: the route's own), degisti (it changed while
@@ -696,7 +706,8 @@ def summarize(trial: Trial) -> dict[str, Any]:
         "esikler": {"en_az_yarisi": HALF, "tamami": FULL, "kayip_en_kisa_s": LOSS_MIN_S, "iou_en_az": IOU_MIN},
         "uyarilar": list(trial.warnings),
     }
-    for s in SECTIONS:
+    sections = measured_sections(trial)
+    for s in sections:
         p = route[route.section == s]
         if len(p):
             out["bolumler"][s] = truth_metrics(trial, p) | {"basi_t_rota_s": round(float(p.t_rota.iloc[0]), 2)}
@@ -715,7 +726,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
             "zaman_eslemesi": time_match(trial),
             "ulog_delikleri": ulog_holes(trial),
         }
-        for s in SECTIONS:
+        for s in sections:
             p = route[route.section == s]
             if len(p):
                 px4["bolumler"][s] = part(float(p.t.iloc[0]), float(p.t.iloc[-1]))
@@ -741,7 +752,7 @@ def table_name(trial_name: str) -> str:
 def merged_table(trial: Trial) -> pd.DataFrame:
     """One 50 Hz table on t_rota with the names a person reads (<deneme adı>.csv, see table_name)."""
     tr = trial.truth
-    sec_no = {s: i + 1 for i, s in enumerate(SECTIONS)}
+    sec_no = {s: SECTIONS.index(s) + 1 for s in measured_sections(trial)}  # 0: in no section that is measured
     df = pd.DataFrame(
         {
             "t_rota": tr.t_rota.round(3),

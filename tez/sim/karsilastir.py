@@ -313,19 +313,21 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     routes = list(dict.fromkeys(s["rota"]["ad"] for s in summaries))
     speeds = speed_labels(summaries)
     changed = [s["deneme"] for s in summaries if (s["rota"].get("insan_hizi") or {}).get("degisti")]
+    settings = "; ".join(
+        f"{s['deneme']}: " + ", ".join(
+            f"{c['ad']} {ozet.setting_text(c['eski'])} → {ozet.setting_text(c['yeni'])}"
+            for c in s["rota"]["px4_ayari"]["degisimler"])
+        for s in summaries if setting_changed(s)
+    )  # fmt: skip
     no_verdict = None
     if len(routes) > 1:
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
+    elif changed and settings:  # both (in one trial or each in its own): both are told
+        no_verdict = f"rota sırasında insanın hızı değişti ({', '.join(changed)}) ve PX4 ayarı değişti ({settings})"
     elif changed:  # the same place of the route was walked at another speed: not one trial of the route
         no_verdict = f"insanın hızı rota sırasında değişti ({', '.join(changed)})"
-    elif any(setting_changed(s) for s in summaries):  # the same: the follower ran with two settings on one route
-        each = "; ".join(
-            f"{s['deneme']}: " + ", ".join(
-                f"{c['ad']} {ozet.setting_text(c['eski'])} → {ozet.setting_text(c['yeni'])}"
-                for c in s["rota"]["px4_ayari"]["degisimler"])
-            for s in summaries if setting_changed(s)
-        )  # fmt: skip
-        no_verdict = f"PX4 ayarı rota sırasında değişti ({each})"
+    elif settings:  # the same: the follower ran with two settings on one route
+        no_verdict = f"PX4 ayarı rota sırasında değişti ({settings})"
     elif len(set(speeds)) > 1:  # one route at two speeds is two tests: the faster person is harder to follow
         each = ", ".join(f"{s['deneme']}: {v}" for s, v in zip(summaries, speeds, strict=True))
         no_verdict = f"insan denemelerde farklı hızda yürüdü ({each})"
@@ -347,13 +349,16 @@ def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
         return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı{line})"
     keys = [k for k in ozet.SECTIONS if any(s["bolumler"].get(k, {}).get("basi_t_rota_s", 1e9) < d.part_s
                                             for s in summaries)]  # fmt: skip
-    if not keys:  # a route of sections ozet.SECTIONS does not know (model_testi): no bolumler
+    if not keys:  # a route with a section ozet does not know (model_testi; ozet.measured_sections): no bolumler
         return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi, hepsinin kaydettiği kısım"
     last = [s["bolumler"][keys[-1]] for s in summaries if keys[-1] in s["bolumler"]]
     ends = [v["basi_t_rota_s"] + v.get("sure_s", ROW_S) for v in last]
     half = any(e > d.part_s and ozet.fmt(e) != ozet.fmt(d.part_s) for e in ends)
-    sections = " → ".join(dict.fromkeys(ozet.SECTION_NAMES[k] for k in (keys[0], keys[-1])))
-    sections += f", {ozet.SECTION_NAMES[keys[-1]]} yarım" if half else ""
+    first, end = ozet.SECTION_NAMES[keys[0]], ozet.SECTION_NAMES[keys[-1]]
+    if keys[0] == keys[-1]:  # in one section: "Düz", or "Düz yarım" (it was "Düz, Düz yarım")
+        sections = f"{end} yarım" if half else end
+    else:
+        sections = f"{first} → {end}" + (f", {end} yarım" if half else "")
     return f"rotanın ilk {ozet.fmt(d.part_s)} saniyesi ({sections}), hepsinin kaydettiği kısım"
 
 

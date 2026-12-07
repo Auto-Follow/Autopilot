@@ -45,6 +45,44 @@ def test_the_sections_are_measured_one_by_one(summary):
     assert sections["donus"]["basi_t_rota_s"] == pytest.approx(5.0)
 
 
+def header(folder):
+    """The words of the header of ozet.txt's table of the ground truth after its title: Rota and the sections."""
+    text = (folder / "ozet.txt").read_text(encoding="utf-8")
+    return next(line for line in text.splitlines() if line.startswith("Ölçümler (ground truth'tan)")).split()[3:]
+
+
+def test_the_seven_sections_of_takip_testi_keep_their_names_and_numbers(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "yedi")
+    rows = pd.read_csv(folder / dk.TRUTH, dtype={"section": object})
+    on = rows.section.notna()
+    rows.loc[on, "section"] = np.repeat(ozet.SECTIONS, np.diff(np.linspace(0, on.sum(), 8).astype(int)))
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    summary = ozet.write_summary(folder)
+    assert list(summary["bolumler"]) == ozet.SECTIONS
+    assert header(folder) == ["Rota", "Yerinde", "Düz", "Dur-kalk", "Dönüş", "Slalom", "Daire", "Geri"]
+    table = pd.read_csv(folder / ozet.table_name("yedi"))
+    assert list(dict.fromkeys(table.bolum_no[table.bolum_no > 0])) == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_a_route_with_a_section_ozet_does_not_know_is_measured_as_a_whole(tmp_path):
+    """kck (07.12.2026): kayit_ayar_0612's short route of its own has the sections ileri and geri; ozet measured geri
+    (a section of takip_testi has that name) and left ileri out without a word. A route with a section ozet does not
+    know is measured as a whole only, as model_testi is."""
+    folder = ornek_deneme.make(tmp_path, "kisa", route="kisa_rota")
+    summary = ozet.write_summary(folder)
+    assert summary["bolumler"] == {}
+    assert summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(90.0)  # the whole route as before
+    assert header(folder) == ["Rota"]
+    assert set(pd.read_csv(folder / ozet.table_name("kisa")).bolum_no) == {0}
+    assert summary["modlar"]["takipten_dusus"][0]["bolum"] == "geri"  # where it dropped: as its route file names it
+    # a record of it that is only in geri (the route started from geri) is in sections ozet knows: measured
+    only = ornek_deneme.make(tmp_path, "yalniz_geri", minute=1, route="kisa_rota")
+    rows = pd.read_csv(only / dk.TRUTH, dtype={"section": object})
+    rows.loc[rows.section.notna(), "section"] = "geri"
+    rows.to_csv(only / dk.TRUTH, index=False)
+    assert list(ozet.write_summary(only)["bolumler"]) == ["geri"]
+
+
 def test_a_drop_out_of_the_follow_mode_in_the_route_is_a_loss_with_its_route_time(summary):
     modes = summary["modlar"]
     assert modes["takip_modu"] == "Follow Target"
