@@ -35,6 +35,10 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   Sim ayrı terminallerde açılır: birinde sim, gerekirse ayrı ayrı `sim_yon_paylas` ve `sim_konum_paylas` (ikisi
   PX4'ü kendisi bekler), bir başkasında öbür kısa komutlar. Tek pencere (tmux, Terminator, GNOME Terminal sekmeleri)
   denendi, bırakıldı; bkz. `tasks.md` Adım 31–36.
+  `sim_px4_kopru`, `sim_kutu_paylas` ve `sim_konum_paylas` `--px4-gidince-dur SN` alır (verilmezse varsayılanı
+  `SIM_PX4_GIDINCE_DUR` ortam değişkeni; arayüz 10 verir): betik kendi `GZ_PARTITION`'ındaki PX4'ü (köprü yalnız kendi
+  `--px4` örneğini) bir kez gördükten sonra PX4 SN sn çalışmazsa Ctrl+C almış gibi durur (son satırı aynı, çıkış kodu 0).
+  Seçenek yoksa eskisi gibi yeni PX4'ü bekler (köprünün "PX4 yeniden başladı" karşılaması). Bkz. `tasks.md` 08–12.12.
 - Bütün sim dosyaları `tez/sim/` altındadır; alt klasör adları PX4'ünkiyle aynıdır (`worlds/`, `models/`,
   `airframes/`, `plugins/`). PX4'ün kilitli klasörlerine commit edilen dosya yoktur.
 - `tez/sim/kur.sh` dünyaları, modelleri ve airframe'leri PX4'e tanıtır (PX4'ün klasörlerine kısayol koyar ve onları
