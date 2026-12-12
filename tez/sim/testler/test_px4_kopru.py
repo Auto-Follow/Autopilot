@@ -20,6 +20,7 @@ from pymavlink import mavutil  # MAVLink 2: conftest.py sets MAVLINK20 before an
 
 import deneme_klasoru as dk
 import px4_kopru
+import sim_ortak
 from px4_kopru import Bridge, Live, StreamControl
 from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses, stamp
 
@@ -1109,3 +1110,34 @@ def test_the_dron_message_with_every_mode_px4_can_have_stays_under_the_limit():
     px4.send(*px4.modes(rows))
     modes = listed(px4)
     assert len(modes["modes"]) == 31 and modes["modes"][0]["name"] == "W" * 34
+
+
+# --- --px4-gidince-dur ----------------------------------------------------------------------------------------------
+
+
+def test_with_px4_gidince_dur_the_bridge_finishes_once_px4_is_gone():
+    px4 = FakePx4()
+    there = [True]
+    px4.bridge.px4_gone = sim_ortak.Px4Gone(3.0, lambda: there[0])
+    px4.start_stream(flight())
+    px4.wait(2.0)
+    assert not px4.bridge.finished
+    there[0] = False
+    for _ in range(25):  # PX4 is gone: nothing comes from it, the bridge only ticks
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert not px4.bridge.finished  # 2.5 s
+    for _ in range(20):
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert px4.bridge.finished  # main() then closes it as after Ctrl+C
+    assert sum("PX4 3 s'dir çalışmıyor (--px4-gidince-dur 3)" in line for line in px4.said) == 1
+
+
+def test_without_the_option_the_bridge_waits_for_the_next_px4():
+    px4 = FakePx4()
+    assert px4.bridge.px4_gone is None
+    px4.start_stream(flight())
+    px4.clock.now += 60.0
+    px4.bridge.tick()
+    assert not px4.bridge.finished
