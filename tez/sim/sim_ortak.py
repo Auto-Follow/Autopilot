@@ -349,8 +349,12 @@ class Px4Gone:
         return now - self.missing >= self.seconds
 
     def interrupt(self, now: float) -> None:
-        """For a script that stops on KeyboardInterrupt (Ctrl+C): says why and raises it once PX4 is gone."""
+        """For a script that stops on KeyboardInterrupt (Ctrl+C): says why and raises it once PX4 is gone. From then on
+        Ctrl+C and kill are ignored: the interface's may come while the script stops, and a second KeyboardInterrupt
+        inside its ending would leave main() (run_script: exit 130 and a traceback)."""
         if self.gone(now):
+            for number in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(number, signal.SIG_IGN)
             print(self.text(), flush=True)
             raise KeyboardInterrupt
 
