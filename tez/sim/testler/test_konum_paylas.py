@@ -3,6 +3,7 @@ sends them, and the error of the shared position, which --tohum makes the same i
 
 import json
 import math
+import signal
 import sys
 import xml.etree.ElementTree
 from pathlib import Path
@@ -266,3 +267,29 @@ def test_without_the_option_it_waits_for_the_next_px4(
     assert sim.interrupted  # only the Ctrl+C at the end stopped it
     assert max(times_of(messages)) >= 19.0
     assert "çalışmıyor" not in out
+
+
+def test_a_ctrl_c_while_it_stops_by_itself_does_not_cut_the_ending_short(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """The interface's Ctrl+C may come while the script stops by itself (--px4-gidince-dur): its stop is already on,
+    the second one must not raise out of main() (run_script would exit with 130 and a traceback)."""
+    monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
+    sim = SahteSim(monkeypatch, konum_paylas, sahte.scenario(20.0, hip))
+    monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
+    monkeypatch.setattr(sys, "argv", ["konum_paylas.py", "--px4-gidince-dur", "3"])
+
+    def print_with_a_ctrl_c(*values: object, **options: object) -> None:
+        if any("durdu" in str(v) for v in values):  # the last line: the stop is under way
+            handler = sim.handlers.get(signal.SIGINT)
+            if callable(handler):
+                handler(signal.SIGINT, None)
+        print(*values, **options)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(konum_paylas, "print", print_with_a_ctrl_c, raising=False)
+    try:
+        konum_paylas.main()
+    except KeyboardInterrupt:
+        pytest.fail("the second Ctrl+C left main(): run_script exits with 130 and a traceback")
+    assert not sim.interrupted
+    assert capsys.readouterr().out.rstrip().endswith("Konum paylaşımı durdu.")

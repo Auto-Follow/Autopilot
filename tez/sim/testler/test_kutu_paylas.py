@@ -8,6 +8,7 @@ import csv
 import json
 import math
 import re
+import signal
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -423,3 +424,28 @@ def test_without_the_option_it_waits_for_the_next_px4(monkeypatch: pytest.Monkey
     monkeypatch.setattr(sys, "argv", ["kutu_paylas.py"])
     kutu_paylas.main()
     assert sim.interrupted
+
+
+def test_a_ctrl_c_while_it_stops_by_itself_does_not_cut_the_ending_short(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """As in test_konum_paylas: the interface's Ctrl+C during the script's own stop must not raise out of main()."""
+    monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
+    sim = SahteSim(monkeypatch, kutu_paylas, sahte.scenario(20.0, lambda t: AHEAD))
+    monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--px4-gidince-dur", "3"])
+
+    def print_with_a_ctrl_c(*values: object, **options: object) -> None:
+        if any("durdu" in str(v) for v in values):  # the last line: the stop is under way
+            handler = sim.handlers.get(signal.SIGINT)
+            if callable(handler):
+                handler(signal.SIGINT, None)
+        print(*values, **options)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(kutu_paylas, "print", print_with_a_ctrl_c, raising=False)
+    try:
+        kutu_paylas.main()
+    except KeyboardInterrupt:
+        pytest.fail("the second Ctrl+C left main(): run_script exits with 130 and a traceback")
+    assert not sim.interrupted
+    assert re.search(r"Kutu yayını durdu: \d+ mesaj yayınlandı\.\s*$", capsys.readouterr().out)
