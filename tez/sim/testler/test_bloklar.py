@@ -65,7 +65,33 @@ CARD = {
     "ayarlar": ((dict,), True),
     "metrikler": ((dict,), True),
 }
-END = {"kind": ((str,), True), "text": ((str,), True)}
+# an input or output; every key but kind and text is optional for the reader (blok_io, 12.12: what goes in and out,
+# checked against the real messages in test_blok_bicimi.py; the same keys as Vision's reader)
+END = {
+    "kind": ((str,), True),
+    "text": ((str,), True),
+    "from": ((list,), False),  # input only: the blocks it comes from (a slot, or {slot, when, via})
+    "carrier": ((str,), False),  # how the value travels
+    "hz": ((int, float), False),  # [1/s] how often it is expected
+    "rule": ((str,), False),  # what the code checks
+    "live": ((str,), False),  # the path of the live value in the message the interface gets
+    "no_live": ((str,), False),  # why it cannot be seen live
+    "empty": ((str,), False),  # what an empty (null) live value means
+    "len": ((int,), False),  # the live value is a list of this many
+    "norm": ((int, float), False),  # ... of this length (a direction: 1)
+    "fields": ((list,), False),
+}
+SOURCE = {"slot": ((str,), True), "when": ((str,), False), "via": ((str,), False)}
+FIELD = {
+    "name": ((str,), True),
+    "unit": ((str,), True),
+    "what": ((str,), False),
+    "key": ((str, int), False),  # where it is in the live value (a dict's key path, a list's index)
+    "len": ((int,), False),
+    "norm": ((int, float), False),
+    "min": ((int, float), False),
+    "max": ((int, float), False),
+}
 OPTION = {
     "option": ((str,), True),
     "name": ((str,), True),
@@ -116,13 +142,36 @@ def check(file: str, where: str, data: Any, fields: dict[str, tuple]) -> None:
             raise CardError(f"{file}: {where}{key} türü yanlış: {value!r}")
 
 
+def check_end(file: str, end: str, data: Any) -> None:
+    """An input or output of a card (blok_io): its keys, its sources, its fields."""
+    check(file, f"{end}.", data, END)
+    if "from" in data:
+        if end != "input":
+            raise CardError(f"{file}: output.from olmaz: nereye gittiği girdilerin from'undan çıkar")
+        for i, source in enumerate(data["from"]):
+            if not isinstance(source, str):
+                check(file, f"input.from[{i}].", source, SOURCE)
+    if "live" in data and "no_live" in data:
+        raise CardError(f"{file}: {end}: live ile no_live birlikte olmaz")
+    if "live" in data and "*" in data["live"].split(".")[:-1]:
+        raise CardError(f"{file}: {end}.live: * yalnız sonda olur (kayıt listesi)")
+    if "hz" in data and not data["hz"] > 0:
+        raise CardError(f"{file}: {end}.hz 0'dan büyük olmalı [1/sn]")
+    names: set[str] = set()
+    for i, field in enumerate(data.get("fields", [])):
+        check(file, f"{end}.fields[{i}].", field, FIELD)
+        if field["name"] in names:
+            raise CardError(f"{file}: {end}.fields: '{field['name']}' iki kez")
+        names.add(field["name"])
+
+
 def read_card(path: Path) -> dict[str, Any]:
     """One card, checked against the schema. Raises CardError."""
     file = path.name
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     check(file, "", data, CARD)
     for end in ("input", "output"):
-        check(file, f"{end}.", data[end], END)
+        check_end(file, end, data[end])
     if data["row"] not in ROWS:
         raise CardError(f"{file}: row şunlardan biri olmalı: {', '.join(ROWS)}")
     if data["swap"] not in SWAPS:
