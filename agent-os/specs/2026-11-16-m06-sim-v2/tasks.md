@@ -3049,3 +3049,11 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 ### 08–12.12.2026 — Sim yardımcıları PX4 gidince kendileri durur (yardimci_0712 → yardimci_dur_0812)
 - [x] **Yardımcılar PX4 gidince kendileri durur (yardimci_dur_0812, ORTA):** sim_px4_kopru, sim_kutu_paylas ve sim_konum_paylas'a --px4-gidince-dur SN eklendi (varsayılanı SIM_PX4_GIDINCE_DUR). Betik, kendi GZ_PARTITION'ındaki PX4'ü (köprü: kendi örneğini) bir kez gördükten sonra PX4 SN sn çalışmazsa Ctrl+C almış gibi durur: son satırı aynı, çıkış kodu 0. Seçenek verilmezse eskisi gibi yeni PX4'ü bekler. Önce 12 test (eski kodda kalıyordu), sonra kod (a9b00c370b, fc11611346). Sahte PX4 süreciyle uçtan uca denendi; gerçek simde 12.12'de denendi (aşağıda).
 - [x] **PX4 gidince dur: gerçek simde doğrulandı (yardimci_dur_0812/gercek_sim, 12.12):** PX4 SITL + Gazebo (başsız, örnek 41/42, ayrı bölümler). Uçuşta (~5 dk, kalkış, Follow Target, iniş) hiçbir yardımcı kendiliğinden durmadı. PX4 Ctrl+C ya da SIGKILL ile gidince üçü 10,4–11,9 sn'de 0 koduyla, son satırlarıyla durdu. Seçeneksiz köprü "PX4 yeniden başladı" diyor. İki sim aynı anda: yalnız kapananınkiler durdu. Arayüzle: arayüz kapanıp sonra sim kapanınca kendileri durdu, arayüz açıkken önce onun Ctrl+C'si geldi. Küçük hata: kendi durması sürerken gelen Ctrl+C konum/kutu'yu 130 koduyla ve traceback'le bitiriyordu. Önce test (ef82b62c91), sonra düzeltme (dc48bc7d6e): durma kararıyla SIGINT ve SIGTERM yok sayılır. Kalan (KÜÇÜK, ayrı iş): köprü portu numaraya göre; aynı numaralı başka bir PX4 ~12 sn içinde açılırsa köprünün son LOGGING_STOP'u ona gider.
+
+### 12–13.12.2026 — Blok kartlarının girdisi ve çıktısı (giris → giris2 canlı sim)
+- [x] `test_bloklar.py` şeması: `input`/`output` anahtarları (giris, 12.12)
+- [x] `test_blok_bicimi.py` (önce test: 67ce982906; eski kartlarda 11 test düşer)
+- [x] 7 kartın girdi/çıktısı (fe337625cf)
+- [ ] Kurt `auto_follow_status`'a alan ekler ya da adını değiştirirse Takip modu kartı. `test_blok_bicimi` bunu yakalar; düzeltme Kurt'un kodunda değil kartta yapılır.
+- [x] Köprü: Takip modu girdisi yalnız AF_LOS gelirken; `los_timestamp` 0 ya da 1 sn'den eskiyse null (önce test 959a0cbf2f, düzeltme 593b5fd2f2).
+- [x] Canlı simde doğrulandı (giris2 k4): gölge kipte ok 5 "yok", AUTO FOLLOW'da "geliyor", zincir durunca ~2 sn'de "AF_LOS almıyor".

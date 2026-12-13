@@ -1066,3 +1066,12 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 - Yol yalnız `takip_testi`'nde; `model_testi` ve klavyeyle yönetme için yol yok.
 - İnsan hareket dosyalarını üreten araç yalnız yerel `arsiv/m06-hedef-hareketleri-yarim` dalında.
 - `yon_paylas.py` kaynak sistem numarası 1 sabit (PX4 `-i 1` ile açılınca PX4 2'dir; mesaj yine kabul ediliyor).
+
+## Blok kartlarının girdisi ve çıktısı (giris, 12–13.12)
+
+- `tez/sim/bloklar/` içindeki 7 kartın `input` ve `output`'u Vision kartlarıyla aynı anahtarları taşır (yukarıdaki 2. madde).
+- Dünya ve insan'ın kendi durum mesajı yoktur. Kartı `no_live` ile nedenini söyler.
+- Takip modu'nun girdisi, Kurt'un modunun aldığı son AF_LOS'tur (`input`: `los_seq`, `los_age`, `los_target`). Çıktısı `output.auto_follow.guidance`'tır.
+- `tez/sim/testler/test_blok_bicimi.py` her canlı yolu ve alanı gerçek mesajlarda arar: köprü (FakePx4'ün ULog akışı), `kutu_paylas`, `konum_paylas`, `kayit`'ın `RecordState`'i, rota eklentisi (`RotaDosyasi.hpp`). Vision içe aktarılmaz (kural 7); denetleyici `bicim_denetle`'nin kopyasıdır. Şema `test_bloklar.py`'dedir.
+- **Varsayımlar:** Canlı yolların dayandığı mesaj alanları (`sim_durum`, köprü) ortak spec'e (yol haritası 3–5) bağlıdır. Ortak spec yazılınca kartlar ve test ona göre güncellenir.
+- **Takip modu girdisi yalnız AF_LOS gelirken (13.12, canlı simde bulundu):** Kurt'un modu `auto_follow_status`'u her döngüde her modda yayınlar. Köprü (`px4_kopru.py`, `af_los_comes`) `los_timestamp` 0 ise ya da durum mesajından 1 sn'den (`FRESH_S`) eskiyse girdiyi null verir; kart "AF_LOS almıyor" der. Gölge kipte ve zincir durunca ok 5 "yok" der.
