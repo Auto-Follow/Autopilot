@@ -471,6 +471,33 @@ def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
     assert live.drone_entry(2.0, 0.0, "running", None)["input"]["vel_sp"] is None
 
 
+def kurts_status(t_us: int, los_timestamp: int, los_seq: int) -> dict[str, object]:
+    """auto_follow_status as Kurt's module publishes it every cycle, in any mode (AutoFollow.hpp)."""
+    return {"timestamp": t_us, "mode_nav_state": 23, "mode_active": False, "state": 0, "los_timestamp": los_timestamp,
+            "los_seq": los_seq, "los_age": 0.0, "los_target": False}  # fmt: skip
+
+
+def test_kurts_status_with_no_af_los_ever_gives_the_follow_mode_no_input():
+    """The live sim of 13.12 (giris2, k2): in shadow mode Vision sends no AF_LOS, but Kurt's module publishes its
+    status every cycle (50/s) with los_timestamp 0. The input of Takip modu was "los_seq 0 · los_age 0 ms · geliyor",
+    and the arrow "PX4'e gönder → Takip modu" green under the text "shadow: gitmez": it is null (no AF_LOS came)."""
+    live = Live({})
+    live.sample("auto_follow_status", kurts_status(30_000_000, 0, 0), "ulog_akisi", 0)
+    follow = live.follow_entry(30.0, 0.0, "running", None)
+    assert follow["output"]["auto_follow"] is not None  # the status itself is fresh: the mode's side is shown
+    assert follow["input"] is None
+
+
+def test_an_af_los_that_stopped_coming_is_not_the_follow_modes_input():
+    """AUTO FOLLOW, then the chain stops (or goes back to shadow mode): Kurt's status keeps coming with the last
+    AF_LOS's los_seq; a second later the input is null, as the other values of PX4 that no longer come."""
+    live = Live({})
+    live.sample("auto_follow_status", kurts_status(30_000_000, 29_984_000, 393), "ulog_akisi", 0)
+    assert live.follow_entry(30.0, 0.0, "running", None)["input"]["los_seq"] == 393  # 16 ms old: it comes
+    live.sample("auto_follow_status", kurts_status(31_500_000, 29_984_000, 393), "ulog_akisi", 0)
+    assert live.follow_entry(31.5, 0.0, "running", None)["input"] is None  # 1.5 s without an AF_LOS
+
+
 def test_a_mode_of_the_stream_older_than_the_heartbeats_keeps_the_window():
     """r2's D3 (c6b): 2 s without vehicle_status in the stream (a logger starting again), the HEARTBEAT's mode is
     added at the bridge's clock; the stream's next vehicle_status is a little older. The window of the modes (by which
