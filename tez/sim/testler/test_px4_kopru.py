@@ -142,7 +142,7 @@ def flight(n: int = 50, t0_us: int = 29_000_000, nav_state: int = 23, **values: 
         ulog.data("trajectory_setpoint", timestamp=t, velocity=[1.5, 0.0, math.nan])
         ulog.data("auto_follow_status", timestamp=t, mode_nav_state=23, mode_active=True, state=1,
                   vel_cmd=[1.5, 0.0], range_est=11.0, accept_count=i, los_seq=100 + i, los_age=16.0,
-                  los_target=True, **values)  # fmt: skip
+                  los_target=True, los_timestamp=t - 16_000, **values)  # fmt: skip
     return ulog
 
 

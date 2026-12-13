@@ -201,6 +201,16 @@ def fresh(age: float) -> bool:
     return abs(age) <= FRESH_S
 
 
+def af_los_comes(values: dict[str, object]) -> bool:
+    """Kurt's status (published every cycle, in any mode) tells of an AF_LOS that arrived at most FRESH_S before it:
+    los_timestamp 0 is none ever (shadow mode, Hold), an older one the last of a chain that stopped (the live sim of
+    13.12). Without the field, or without the times, its los_* values are kept."""
+    arrived, stamp = values.get("los_timestamp"), values.get("timestamp")
+    if not isinstance(arrived, int | float) or not isinstance(stamp, int | float):
+        return True
+    return arrived > 0 and fresh((stamp - arrived) * 1e-6)
+
+
 def speed(v: list[float] | None) -> float:
     """Horizontal speed [m/s] of a NED velocity; NaN without one."""
     return math.hypot(v[0], v[1]) if v is not None else math.nan
@@ -603,7 +613,7 @@ class Live:
             hz = self.follow_rate.per_second(wall) if af else None
             settings = self.settings("takip_modu", option)
         given = None
-        if values:
+        if values and af_los_comes(values):  # Kurt's los_* without an AF_LOS that comes are not an input
             given = {"los_seq": values.get("los_seq"), "los_age": compact(values.get("los_age"), 1),
                      "los_target": values.get("los_target")}  # fmt: skip
         return status_entry(PROGRAM, t_sim, "takip_modu", option, NAME, status, reason=reason, hz=hz, input=given,
