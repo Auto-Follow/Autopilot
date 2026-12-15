@@ -743,3 +743,22 @@ def test_a_trial_without_its_ground_truth_is_said_in_turkish(two, tmp_path, monk
     printed = capsys.readouterr().out
     assert code == 1 and printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed
     assert str(two[1]) in printed and not out.exists()
+
+
+@pytest.mark.parametrize("what", ["too slow", "cannot run", "fails"])
+def test_the_result_is_on_the_screen_whatever_becomes_of_the_pdf(two, tmp_path, monkeypatch, capsys, what):
+    """Chrome took more than 120 s: the program stopped before it printed the result."""
+    chrome = tmp_path / "google-chrome"
+    chrome.write_text("#!/bin/sh\n" + ("exec sleep 30\n" if what == "too slow" else "exit 1\n"))
+    chrome.chmod(0o644 if what == "cannot run" else 0o755)
+    monkeypatch.setattr(karsilastir.shutil, "which", lambda name: str(chrome))
+    real = subprocess.run  # Chrome gets 0.3 s here instead of the two minutes of PDF_WAIT
+    monkeypatch.setattr(karsilastir.subprocess, "run", lambda *args, **keys: real(*args, **keys | {"timeout": 0.3}))
+    monkeypatch.setattr(karsilastir, "CHROME_PROFILE", tmp_path / "profil")
+    out = tmp_path / "karsilastirma"
+    options = ["--kok", str(tmp_path / "denemeler"), "--cikti", str(out), "--video-yok"]
+    monkeypatch.setattr("sys.argv", ["karsilastir", "yavas", "hizli", *options])
+    assert karsilastir.main() == 0
+    printed = capsys.readouterr().out
+    assert "Daha iyi: hizli." in printed and "PDF üretilemedi" in printed
+    assert printed.index("Daha iyi: hizli.") < printed.index("Yazıldı: ") and (out / "rapor.html").is_file()

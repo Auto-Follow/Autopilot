@@ -41,6 +41,7 @@ import ozet
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a"]
 INK, INK2, MUTED, GRID = "#0b0b0b", "#52514e", "#8a8984", "#e4e3df"
 CHROME_PROFILE = Path(tempfile.gettempdir()) / "karsilastir-chrome"  # a throwaway profile, never the user's
+PDF_WAIT = 120.0  # [s] for Chrome to write the PDF
 FONT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")  # for the names written on the side-by-side video
 BEFORE_ROUTE_S = 5.0  # [s] the side-by-side video begins this long before the routes begin
 VIDEO_HEIGHT = 360  # [px] of each video in the side-by-side one (16:9 -> 640 x 360)
@@ -1052,16 +1053,20 @@ yan_yana.mp4 · bütün ölçümler yan yana: karsilastirma.csv</div>
 
 
 def to_pdf(html_path: Path, pdf_path: Path) -> bool:
-    """rapor.pdf from rapor.html with headless Chrome (no window, a throwaway profile); False without Chrome."""
+    """rapor.pdf from rapor.html with headless Chrome (no window, a throwaway profile); False without Chrome, or if it
+    fails or is not done after PDF_WAIT."""
     chrome = shutil.which("google-chrome") or shutil.which("chromium")
     if not chrome:
         return False
-    CHROME_PROFILE.mkdir(parents=True, exist_ok=True)
-    done = subprocess.run(
-        [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-pdf-header-footer",
-         f"--user-data-dir={CHROME_PROFILE}", f"--print-to-pdf={pdf_path}", html_path.as_uri()],
-        capture_output=True, text=True, timeout=120, check=False,
-    )  # fmt: skip
+    try:
+        CHROME_PROFILE.mkdir(parents=True, exist_ok=True)
+        done = subprocess.run(
+            [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-pdf-header-footer",
+             f"--user-data-dir={CHROME_PROFILE}", f"--print-to-pdf={pdf_path}", html_path.as_uri()],
+            capture_output=True, text=True, timeout=PDF_WAIT, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return False
     return done.returncode == 0 and pdf_path.is_file()
 
 
@@ -1126,6 +1131,7 @@ def main() -> int:
     lines = verdict(summaries, tables, decision)
     text = text_table(summaries, lines)
     (out / "karsilastirma.txt").write_text(text, encoding="utf-8")
+    print(text, flush=True)  # before the video and the PDF: whatever becomes of them, the result is on the screen
     metrics_csv(summaries, out / "karsilastirma.csv")
     plotjuggler_layout(
         summaries, prefixes_for(summaries), tables, out / "plotjuggler_karsilastir.xml",
@@ -1135,12 +1141,11 @@ def main() -> int:
     still = out / "yan_yana_kare.png" if video else None
     (out / "rapor.html").write_text(html_report(summaries, decision, lines, out, still), encoding="utf-8")
     pdf = False if arguments.pdf_yok else to_pdf(out / "rapor.html", out / "rapor.pdf")
-    print(text)
     made = ["karsilastirma.txt", "zaman.png", "bolumler.png", "rapor.html"] + (["rapor.pdf"] if pdf else [])
     made += ["karsilastirma.csv", "plotjuggler_karsilastir.xml"] + ([video] if video else [])
     print(f"\nYazıldı: {out}/\n  " + ", ".join(made))
     if not pdf and not arguments.pdf_yok:
-        print("PDF üretilemedi (Chrome yok ya da hata verdi); rapor.html tarayıcıda açılabilir.")
+        print("PDF üretilemedi (Chrome yok, hata verdi ya da çok uzun sürdü); rapor.html tarayıcıda açılabilir.")
     print(f"Eğriler PlotJuggler'da: o klasörde {PLOTJUGGLER} -n -l plotjuggler_karsilastir.xml")
     return 0
 
