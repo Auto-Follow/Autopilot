@@ -64,12 +64,14 @@ class Trial:
     card: dict[str, Any]
     truth: pd.DataFrame  # gercek_degerler.csv + t_rota
     events: list[dk.Event]
-    route_start: float  # [s] sim time
+    route_start: float  # [s] sim time, of the run of the route that is measured (runs[run])
     route_end: float
     ulog: dict[str, pd.DataFrame] | None = None  # topic -> DataFrame (time column "t" in sim seconds)
     frames: pd.DataFrame | None = None  # kamera_kareler.csv
     detections: pd.DataFrame | None = None  # algilama.csv (Vision)
     los: pd.DataFrame | None = None  # af_los.csv (Vision)
+    runs: list[dk.RouteRun] = field(default_factory=list)  # every run of a route in the record
+    run: int = 0  # which of them is measured (dk.measured_run)
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -142,16 +144,22 @@ def in_record(rows: pd.DataFrame | None, end: float) -> pd.DataFrame | None:
 
 
 def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
-    """Reads a trial folder. Raises ValueError if its ground truth has no route."""
+    """Reads a trial folder. Raises ValueError if its ground truth has no route. t_rota is 0 where the measured run of
+    the route begins (dk.route_runs: the walk to there is before it)."""
     folder = folder.resolve()
     card = dk.read_card(folder)
     truth = pd.read_csv(folder / dk.TRUTH)
-    on = truth.index[truth["route"].notna()]
-    if len(on) == 0:
+    percents = truth["progress"] if "progress" in truth else [None] * len(truth)
+    runs = dk.route_runs(
+        (float(t), None if pd.isna(route) else str(route), None if pd.isna(percent) else float(percent))
+        for t, route, percent in zip(truth["t"], truth["route"], percents, strict=True)
+    )
+    if not runs:
         raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim_rota ile rota yürütün")
-    start, end = float(truth.t[on[0]]), float(truth.t[on[-1]])
+    run = dk.measured_run(runs)
+    start, end = runs[run].start, runs[run].end
     truth["t_rota"] = truth.t - start
-    trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end)
+    trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end, runs=runs, run=run)
     if not card:
         trial.warnings.append("deneme.yaml yok: parametreler varsayılan sayıldı")
     ulogs = dk.ulog_files(folder) if with_ulog else []
@@ -475,6 +483,46 @@ def person_speed(card: dict[str, Any], start: float, end: float) -> dict[str, An
     }
 
 
+def walk_before(trial: Trial) -> float:
+    """[s] how long the person went to where the measured run begins, just before it (0: they stood there)."""
+    tr = trial.truth
+    if "progress" not in tr or trial.runs[trial.run].first is None:
+        return 0.0
+    before = tr[tr.t < trial.route_start]
+    walking = (before.route.notna() & before.progress.isna()).to_numpy()[::-1]
+    count = int(np.argmin(walking)) if not walking.all() else len(walking)  # of the lines up to the run
+    return round(trial.route_start - float(before.t.iloc[-count]), 2) if count else 0.0
+
+
+def run_note(trial: Trial) -> str | None:
+    """What a person has to know of the measured run before they use its numbers: the route walked more than once in
+    the record, not walked at all, or not from its beginning; None if there is nothing to say."""
+    tr, run = trial.truth, trial.runs[trial.run]
+    if "progress" not in tr:
+        return None
+    if run.first is None:
+        return (
+            "rota kayıtta hiç başlamamış: insan yalnız rotanın başına yürümüş, sayılar bu yürüyüşün. Kaydı rota "
+            "başladıktan sonra durdurun"
+        )
+    if len(trial.runs) > 1:
+        return (
+            f"kayıtta rota {len(trial.runs)} kez yürütülmüş: yalnız {trial.run + 1}. koşu ölçüldü ({run.route}, "
+            f"%{run.first:.0f}–%{run.last:.0f}, sim {fmt(run.start)} → {fmt(run.end)} s), öbürleri sayılarda yok. "
+            "Her koşuyu ayrı kaydedin"
+        )
+    if ((tr.t > run.end) & tr.route.notna()).any():
+        return (
+            "rota sonra yeniden başlatılmış, kayıt insan rotanın başına yürürken bitmiş: bu son yürüyüş sayılarda yok"
+        )
+    if run.first > 1:
+        return (
+            f"ölçülen kısım rotanın %{run.first:.0f} noktasından başlıyor: rota kayıttan önce başlamış ya da bir "
+            "bölümünden başlatılmış"
+        )
+    return None
+
+
 # The PX4 parameters ozet computes with (Trial.param): the values at the start of the route, as the card has them. A
 # change of one of them on the route is said in ozet.txt.
 PARAMS_COMPUTED = ("AF_TGT_HGT", "AF_TRK_ANG", "AF_VEL_MAX", "FLW_TGT_DST")
@@ -684,6 +732,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
     """Every number of the trial (what ozet.json holds)."""
     tr = trial.truth
     route = tr[(tr.t >= trial.route_start) & (tr.t <= trial.route_end)]
+    run, note = trial.runs[trial.run], run_note(trial)
     out: dict[str, Any] = {
         "deneme": trial.name,
         "klasor": str(trial.folder),
@@ -695,6 +744,12 @@ def summarize(trial: Trial) -> dict[str, Any]:
             "sure_s": round(trial.route_end - trial.route_start + 0.02, 2),
             "insan_hizi": person_speed(trial.card, trial.route_start, trial.route_end),
             "px4_ayari": parameter_changes(trial),
+            "ilk_yuzde": run.first,  # [%] of the route done where the measured run begins and ends
+            "son_yuzde": run.last,
+            "kosu": trial.run + 1,  # the measured run, of so many in the record
+            "kosu_sayisi": len(trial.runs),
+            "yuruyus_s": walk_before(trial),
+            "not": note,
         },
         "genel": truth_metrics(trial, route),
         "bolumler": {},
@@ -704,7 +759,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
         "algilama": detection_metrics(trial),
         "af_los": los_metrics(trial),
         "esikler": {"en_az_yarisi": HALF, "tamami": FULL, "kayip_en_kisa_s": LOSS_MIN_S, "iou_en_az": IOU_MIN},
-        "uyarilar": list(trial.warnings),
+        "uyarilar": ([note] if note else []) + trial.warnings,
     }
     sections = measured_sections(trial)
     for s in sections:
@@ -857,6 +912,11 @@ def text_report(s: dict[str, Any]) -> str:
         f"Yön kaynağı: {source.get('ad', '–') if isinstance(source, dict) else source}   rota: {route['ad']}   "
         f"rota süresi: {fmt(route['sure_s'], ' s')}  (sim {fmt(route['basi_sim_s'])} → {fmt(route['sonu_sim_s'])} s)"
     )
+    if route.get("yuruyus_s"):
+        lines.append(
+            f"İnsan önce {fmt(route['yuruyus_s'], ' s')} rotanın başına yürüdü: rotadan sayılmadı, t_rota 0 rotanın "
+            "başladığı andır."
+        )
     lines.append(f"İnsanın hızı (rotada): {(route.get('insan_hizi') or {}).get('etiket', ROUTE_OWN)}")
     setting = route.get("px4_ayari") or {}
     if setting:

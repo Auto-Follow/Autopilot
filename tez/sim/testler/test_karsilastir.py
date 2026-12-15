@@ -1,6 +1,8 @@
 """Two made-up trials side by side (karsilastir.py): the table, the verdict, the files it writes, the PlotJuggler layout
 and the videos side by side (made with a real ffmpeg from two small test videos)."""
 
+import copy
+import itertools
 import shutil
 import subprocess
 import xml.etree.ElementTree
@@ -467,13 +469,13 @@ def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypat
 def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypatch, capsys):
     """sr (01.12, kosu2): the route was started again during the first trial's record, and the person only went to
     where it begins; the trial is on the route but in none of its sections. zaman.png took its section starts and
-    stopped (zip). The comparison is written."""
+    stopped (zip). The comparison is written, without a verdict: nothing of the route is in that record."""
     root = tmp_path / "denemeler"
     ornek_deneme.make(root, "basa_sardi", minute=1, sections=False)
     ornek_deneme.make(root, "bolumlu", minute=2, lost=(8.0, 8.4))
     printed, table, page = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
     for text in (printed, table, page):
-        assert "Daha iyi: bolumlu." in text and "kaydedilen 10,0 saniyesi (hepsinde aynı)" in text
+        assert "Karar yok: rota kayıtta hiç başlamamış (basa_sardi)." in text and "Daha iyi" not in text
         assert "None" not in text
     assert "basa_sardi rota başladıktan 7,0 s sonra koptu (bölüm dışında)" in printed
 
@@ -542,7 +544,9 @@ def test_three_trials_one_of_them_with_a_section_of_one_line(tmp_path, monkeypat
 def test_a_trial_with_no_section_that_can_be_measured_is_compared(tmp_path, monkeypatch, capsys):
     """Only its first line is in a section: nothing to name as the weakest section."""
     root = tmp_path / "denemeler"
-    put_section(ornek_deneme.make(root, "basa_sardi", minute=1, drop=None, sections=False), "donus", 5.0)
+    folder = ornek_deneme.make(root, "basa_sardi", minute=1, drop=None)
+    put_section(folder, None, *ornek_deneme.read_rows(folder).t)
+    put_section(folder, "donus", 5.0)
     ornek_deneme.make(root, "bolumlu", minute=2, drop=None, lost=(8.0, 8.4))
     printed, table, _ = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
     assert "Daha iyi: bolumlu." in printed and printed.count("En zayıf bölüm") == 1
@@ -620,3 +624,101 @@ def test_a_record_with_one_line_of_the_route_is_compared_without_a_verdict(tmp_p
     if 20.0 in ends:
         row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
         assert "–" in row and "90,0 %" in row
+
+
+# --- The compared records have to be of the same moments of the route ------------------------------------------------
+
+
+def test_one_flight_recorded_with_a_walk_to_the_route_and_without_gets_no_winner(tmp_path, monkeypatch, capsys):
+    """A second record in the same simulation began with a walk of 14 s to where the route begins; it was part of
+    the route, the two trials were compared at other moments of it, and the second was "better" (70 % against 82 %)."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.flight(root, "ilk_kayit", minute=1)
+    ornek_deneme.flight(root, "ikinci_kayit", minute=2, walk=ornek_deneme.WALK_S)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "ilk_kayit", "ikinci_kayit")
+    for text in (printed, table, page):
+        assert "Fark yok: en iyi denemeler bu kısımda aynı." in text and "Daha iyi" not in text
+        assert "farklı uzunluklarını" not in text
+    row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
+    assert row.count("70,0 %") == 2
+
+
+def test_the_better_of_two_flights_is_better_whatever_walk_is_before_it(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    ornek_deneme.flight(root, "iyi", minute=1, lost=2.0)
+    ornek_deneme.flight(root, "kotu", minute=2, walk=ornek_deneme.WALK_S, lost=6.0)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "iyi", "kotu")
+    assert "Daha iyi: iyi." in printed and "iyi: %90,0, kotu: %70,0" in printed
+
+
+@pytest.mark.parametrize("order", [("tekrar", "duzgun"), ("duzgun", "tekrar"), ("duzgun", "tekrar", "ucuncu")])
+def test_a_record_with_two_runs_of_the_route_gets_no_verdict(tmp_path, monkeypatch, capsys, order):
+    root = tmp_path / "denemeler"
+    folder = ornek_deneme.make(root, "tekrar", minute=1, drop=None)
+    ornek_deneme.restart_route(folder, at=7.0, walk=1.0, percent=0)
+    ornek_deneme.make(root, "duzgun", minute=2, drop=None, lost=(8.0, 8.4))
+    ornek_deneme.make(root, "ucuncu", minute=3, drop=None, lost=(8.0, 8.6))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, *order)
+    for text in (printed, table, page):
+        assert "Karar yok: rota aynı kayıtta birden çok kez yürütülmüş (tekrar: 2 kez)." in text
+        assert "kayıtta rota 2 kez yürütülmüş: yalnız 2. koşu ölçüldü" in text and "Daha iyi" not in text
+        assert "Her koşuyu ayrı kaydedin." in text
+    assert 'class="b"' not in page  # no bold: no row tells a better trial
+
+
+def test_records_that_begin_at_other_places_of_the_route_get_no_verdict(tmp_path, monkeypatch, capsys):
+    """The route ran for 2 s before the second record: its first second is the third of the other."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "bastan", minute=1, drop=None)
+    ornek_deneme.make(root, "gec", minute=2, drop=None, lost=(8.0, 8.4), begin=7.0)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "bastan", "gec")
+    for text in (printed, table, page):
+        assert "Karar yok: kayıtlar rotanın aynı yerinden başlamıyor (bastan: %0, gec: %20)." in text
+        assert "Daha iyi" not in text
+
+
+def test_two_records_of_one_section_of_the_route_get_a_verdict(tmp_path, monkeypatch, capsys):
+    """Both routes were started from the same section: they begin at the same percent."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "yavas", minute=1, drop=None, lost=(11.0, 12.0), begin=10.0)
+    ornek_deneme.make(root, "hizli", minute=2, drop=None, lost=(11.0, 11.4), begin=10.0)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+
+
+@pytest.mark.parametrize("first_section", [None, 8.0])
+def test_two_trials_of_a_route_of_ones_own_get_a_verdict(two, tmp_path, monkeypatch, capsys, first_section):
+    """Its lines in no section are told with a percent: they are of the route."""
+    for folder in two:
+        ornek_deneme.own_route(folder, first_section)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+
+
+def test_two_records_of_before_the_percent_column_get_a_verdict(two, tmp_path, monkeypatch, capsys):
+    for folder in two:
+        ornek_deneme.read_rows(folder).drop(columns="progress").to_csv(folder / dk.TRUTH, index=False)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+
+
+def test_three_trials_get_the_same_verdict_in_every_order(tmp_path):
+    """One trial 100 %, one 0 %, one not measured, all of one part and none lost: the one not measured was put in
+    order as 0 %, and three of the six orders had a winner, the other three none."""
+    folder = ornek_deneme.make(tmp_path / "denemeler", "bir", drop=None)
+    summary, trial = ozet.write_summary(folder), ozet.read_trial(folder)
+    made = [
+        copy.deepcopy(summary) | {"deneme": name, "genel": numbers}
+        for name, numbers in (("tam", {karsilastir.SHARE: 100.0}), ("hic", {karsilastir.SHARE: 0.0}), ("olcusuz", {}))
+    ]
+    said = set()
+    for order in itertools.permutations(range(3)):
+        d = karsilastir.decide([made[i] for i in order], [trial] * 3)
+        said.add(d.no_verdict if d.winner is None else made[order[d.winner]]["deneme"])
+    assert said == {"insanın görüntüdeki payı bu kısımda ölçülemedi"}
+
+
+def test_the_sections_are_named_in_the_order_they_begin():
+    """zaman.png writes each name between its start and the next one's; they went in the order of ozet.SECTIONS."""
+    s = {"bolumler": {k: {"basi_t_rota_s": t} for k, t in (("yerinde", 16.7), ("donus", 0.0), ("slalom", 8.0))}}
+    assert karsilastir.section_starts(s) == [("Dönüş", 0.0), ("Slalom", 8.0), ("Yerinde", 16.7)]

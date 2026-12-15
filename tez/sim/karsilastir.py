@@ -239,6 +239,8 @@ def same_or_each(values: list[str]) -> str:
 
 SHARE = "en_az_yarisi_goruntude_yuzde"
 ROW_S = 0.02  # [s] one line of the ground truth (50 a second): ozet's sure_s counts the last line's
+START_APART = 1  # [%] the measured runs of the trials may begin this far apart on the route: the percent is told in
+# whole numbers, once a second
 
 
 @dataclass
@@ -319,9 +321,23 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
             for c in s["rota"]["px4_ayari"]["degisimler"])
         for s in summaries if setting_changed(s)
     )  # fmt: skip
+    again = [f"{s['deneme']}: {s['rota']['kosu_sayisi']} kez" for s in summaries if s["rota"]["kosu_sayisi"] > 1]
+    unwalked = [s["deneme"] for s in summaries if s["rota"]["ilk_yuzde"] is None and s["rota"]["not"]]
+    begins = [s["rota"]["ilk_yuzde"] for s in summaries]
+    known = [p for p in begins if p is not None]  # none of a record of before the percents
     no_verdict = None
     if len(routes) > 1:
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
+    elif unwalked:
+        no_verdict = f"rota kayıtta hiç başlamamış ({', '.join(unwalked)})"
+    elif again:  # which of its runs is the trial, the one that was lost or the one after it: only a person knows
+        no_verdict = f"rota aynı kayıtta birden çok kez yürütülmüş ({', '.join(again)})"
+    elif known and max(known) - min(known) > START_APART:  # the same second is another place of the route
+        each = ", ".join(
+            f"{s['deneme']}: " + ("bilinmiyor" if p is None else f"%{p:.0f}")
+            for s, p in zip(summaries, begins, strict=True)
+        )
+        no_verdict = f"kayıtlar rotanın aynı yerinden başlamıyor ({each})"
     elif changed and settings:  # both (in one trial or each in its own): both are told
         no_verdict = f"rota sırasında insanın hızı değişti ({', '.join(changed)}) ve PX4 ayarı değişti ({settings})"
     elif changed:  # the same place of the route was walked at another speed: not one trial of the route
@@ -333,7 +349,9 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
         no_verdict = f"insan denemelerde farklı hızda yürüdü ({each})"
     elif not top[0]:
         no_verdict = "hiçbir deneme takip moduna girmedi"
-    elif rank(standings[order[1]])[:3] == top[:3] and any(standings[i].numbers.get(SHARE) is None for i in order[:2]):
+    elif len(tied := [i for i in order if rank(standings[i])[:3] == top[:3]]) > 1 and any(
+        standings[i].numbers.get(SHARE) is None for i in tied
+    ):  # one of those only the share could tell apart has none: whatever the order the trials were given in
         no_verdict = "insanın görüntüdeki payı bu kısımda ölçülemedi"
     elif rank(standings[order[1]]) == top:
         no_verdict = "en iyi denemeler bu kısımda aynı"
@@ -401,6 +419,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
     else:
         order = f" Sıra: {', '.join(names[i] for i in d.order)}." if len(names) > 2 else ""
         out = [f"<b>Daha iyi: {names[d.winner]}.</b> Dayanak: {part}. Bu kısımda {reason(names, d)}.{order}"]
+    out += [f"<b>{n}:</b> {s['rota']['not']}." for n, s in zip(names, summaries, strict=True) if s["rota"]["not"]]
     out.append("Bu kısımda (ground truth) " + "; ".join(
         f"{n}: {status(st)}" for n, st in zip(names, d.standings, strict=True)) + ".")  # fmt: skip
     if not d.same_part:
@@ -510,8 +529,10 @@ def style() -> None:
 
 
 def section_starts(s: dict[str, Any]) -> list[tuple[str, float]]:
-    """(name, t_rota) where every section of the route begins."""
-    return [(ozet.SECTION_NAMES[k], v["basi_t_rota_s"]) for k, v in s["bolumler"].items()]
+    """(name, t_rota) where every section of the route begins, in the order they begin (a route of one's own may have
+    the sections of takip_testi in another order)."""
+    starts = [(ozet.SECTION_NAMES[k], v["basi_t_rota_s"]) for k, v in s["bolumler"].items()]
+    return sorted(starts, key=lambda start: start[1])
 
 
 def losses(s: dict[str, Any]) -> list[dict[str, Any]]:

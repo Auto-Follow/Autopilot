@@ -394,6 +394,55 @@ def sort_events(folder: Path) -> None:
         file.truncate()
 
 
+# --- The route of the ground truth ----------------------------------------------------------------------------------
+
+RESTART_BACK = 5  # [%] the percent of the route going back by more than this is the route begun again (it goes back by
+# 1 by itself: 96 -> 95 in 18 real records)
+SAME_SHARE = 2  # [%] two runs whose shares of the route are no further apart than this cover the same of it
+
+
+class RouteRun(NamedTuple):
+    """One walk of a route in a record: from where it, or a section of it, begins to where it ends or is left."""
+
+    route: str
+    start: float  # [s] sim time of its first line
+    end: float  # ... of its last one
+    first: float | None  # [%] of the route done at its first line; None: no line of the record has a percent
+    last: float | None  # ... at its last line
+
+
+def route_runs(lines: Iterable[tuple[float, str | None, float | None]]) -> list[RouteRun]:
+    """The runs of a route in the ground truth; lines: (t, route, progress) of each of its lines, None for an empty
+    cell. Where the route begins and ends is decided here for the card (kayit.py) and the summary (ozet.py) alike.
+
+    The lines of a route are those with a percent: while the person goes to where the route or a section begins, the
+    route is named without one (gercek_degerler.py), and that walk is not part of the route. A run ends where the
+    person leaves the route, goes to a beginning again or follows another route, and where the percent goes back by
+    more than RESTART_BACK. If no line has a percent (a record of before that column, or the person never got to the
+    beginning), all from the first line with a route to the last one are one run, as they were always read."""
+    runs: list[RouteRun] = []
+    named: RouteRun | None = None  # from the first line with a route to the last one
+    going_on = False  # the line before is of the last run
+    for t, route, percent in lines:
+        if route:
+            named = named._replace(end=t) if named else RouteRun(route, t, t, None, None)
+        if not route or percent is None:
+            going_on = False
+        elif going_on and route == runs[-1].route and percent >= runs[-1].last - RESTART_BACK:
+            runs[-1] = runs[-1]._replace(end=t, last=percent)
+        else:
+            runs.append(RouteRun(route, t, t, percent, percent))
+            going_on = True
+    return runs or ([named] if named else [])
+
+
+def measured_run(runs: list[RouteRun]) -> int:
+    """Which of the runs of a record (at least one) is measured: the one that covers the most of its route, the
+    first of those that cover the same. Never several as one: the waits and walks between them are not the route."""
+    shares = [(run.last or 0.0) - (run.first or 0.0) for run in runs]
+    return next(i for i, share in enumerate(shares) if share >= max(shares) - SAME_SHARE)
+
+
 # --- What the ULog tells ---------------------------------------------------------------------------------------------
 
 

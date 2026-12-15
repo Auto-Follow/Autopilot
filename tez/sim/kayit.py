@@ -401,18 +401,15 @@ def first_card(folder: Path, arguments: argparse.Namespace, px4: Px4, started: d
 
 
 def route_span(truth: Path) -> tuple[str | None, float | None, float | None]:
-    """The route of the ground truth and the sim times it began and ended (the first and last line with a route)."""
+    """The route of the ground truth and the sim times it began and ended: of the run ozet measures (dk.route_runs)."""
     if not truth.is_file():
         return None, None, None
-    name, first, last = None, None, None
     with truth.open(newline="", encoding="utf-8") as file:
-        for row in csv.DictReader(file):
-            if row.get("route"):
-                name = name or row["route"]
-                t = float(row["t"])
-                first = t if first is None else first
-                last = t
-    return name, first, last
+        runs = dk.route_runs(
+            (float(row["t"]), row.get("route"), float(row["progress"]) if row.get("progress") else None)
+            for row in csv.DictReader(file)
+        )
+    return runs[dk.measured_run(runs)][:3] if runs else (None, None, None)
 
 
 def merge_recipe(card: dict[str, Any], recipe: dict[str, Any]) -> None:

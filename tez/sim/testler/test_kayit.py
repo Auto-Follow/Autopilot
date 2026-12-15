@@ -19,6 +19,8 @@ import pytest
 
 import deneme_klasoru as dk
 import kayit
+import ornek_deneme
+import ozet
 import sahte
 import sim_ortak
 
@@ -235,6 +237,20 @@ def test_the_speed_of_the_simulation_comes_from_its_clock(tmp_path, monkeypatch)
     assert recording.speed() == pytest.approx(0.9)
     recording.on_clock(sahte.clock(1.0))  # the time went back: the simulation was started again
     assert recording.restarted
+
+
+def test_the_card_and_the_summary_tell_the_same_route(tmp_path):
+    """The walk to where the route begins was part of the route in the card, as it was in the summary."""
+    walked = ornek_deneme.flight(tmp_path, "uzak", walk=ornek_deneme.WALK_S)
+    again = ornek_deneme.make(tmp_path, "yeniden", minute=1)
+    ornek_deneme.restart_route(again, at=7.0, walk=1.0, percent=0)
+    before = ornek_deneme.make(tmp_path, "eski", minute=2)  # a record of before the percent column
+    ornek_deneme.read_rows(before).drop(columns="progress").to_csv(before / dk.TRUTH, index=False)
+    for folder, start in ((walked, 19.0), (again, 8.0), (before, 5.0)):
+        route = ozet.write_summary(folder)["rota"]
+        assert kayit.route_span(folder / dk.TRUTH) == (route["ad"], route["basi_sim_s"], route["sonu_sim_s"])
+        assert route["basi_sim_s"] == start, folder.name
+    assert kayit.route_span(tmp_path / "yok.csv") == (None, None, None)
 
 
 def test_the_height_of_the_person_comes_from_the_plugin_or_is_the_default():
