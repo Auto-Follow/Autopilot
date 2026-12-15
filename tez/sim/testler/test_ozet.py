@@ -481,9 +481,30 @@ def test_a_record_whose_person_only_walked_to_where_the_route_begins_says_so(tmp
     assert route["ilk_yuzde"] is None and route["not"].startswith("rota kayıtta hiç başlamamış")
 
 
-def test_a_record_that_began_after_its_route_says_where_in_it(tmp_path):
-    route = ozet.write_summary(ornek_deneme.make(tmp_path, "gec", begin=7.0))["rota"]
-    assert route["ilk_yuzde"] == 20 and route["not"].startswith("ölçülen kısım rotanın %20 noktasından başlıyor")
+@pytest.mark.parametrize(("begin", "percent"), [(7.0, 20), (5.12, 1), (5.02, 0)])
+def test_a_record_that_began_after_its_route_says_where_in_it(tmp_path, begin, percent):
+    """Also in the first 1 %: such a record is up to 3 s of takip_testi later than one of the whole route."""
+    begun = (dk.Event(begin, "kayit", "kayıt başladı"),)
+    route = ozet.write_summary(ornek_deneme.make(tmp_path, "gec", begin=begin, events=begun))["rota"]
+    assert route["ilk_yuzde"] == percent
+    assert route["not"].startswith(f"kayıt rota yürürken başlamış (%{percent}): ") and "önce başlat" in route["not"]
+
+
+def test_a_route_started_in_the_first_second_of_the_record_did_not_run_before_it(tmp_path):
+    command = (dk.Event(4.99, "gazebo", "komut: rota takip_testi"),)
+    folder = ornek_deneme.make(tmp_path, "hemen", begin=4.5, events=command)
+    assert ozet.write_summary(folder)["rota"]["not"] is None
+    unknown = ornek_deneme.make(tmp_path, "kayitsiz", minute=1, begin=5.0)  # not recorded by sim_kayit: no commands
+    assert ozet.write_summary(unknown)["rota"]["not"] is None
+
+
+def test_a_route_started_at_a_section_during_the_record_says_where_in_it(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "bolumden")
+    rows = ornek_deneme.read_rows(folder)
+    rows.loc[rows.t < 10.0, ["route", "section", "progress"]] = None
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    route = ozet.write_summary(folder)["rota"]
+    assert route["ilk_yuzde"] == 50 and route["not"].startswith("ölçülen kısım rotanın %50 noktasından başlıyor")
 
 
 # --- The summary never writes over a record -------------------------------------------------------------------------

@@ -714,7 +714,11 @@ def test_three_trials_get_the_same_verdict_in_every_order(tmp_path):
     summary, trial = ozet.write_summary(folder), ozet.read_trial(folder)
     made = [
         copy.deepcopy(summary) | {"deneme": name, "genel": numbers}
-        for name, numbers in (("tam", {karsilastir.SHARE: 100.0}), ("hic", {karsilastir.SHARE: 0.0}), ("olcusuz", {}))
+        for name, numbers in (
+            ("tam", {karsilastir.SHARE: 100.0}),
+            ("hic", {karsilastir.SHARE: 0.0}),
+            ("olcusuz", {}),
+        )
     ]
     said = set()
     for order in itertools.permutations(range(3)):
@@ -796,3 +800,40 @@ def test_a_trial_that_followed_only_in_a_run_that_is_not_measured_is_said_so(tmp
     for text in map(unmarked, compare(tmp_path, monkeypatch, capsys, "sonra", "duzgun")):
         assert "sonra ölçülen koşuda takip modunda değildi." in text and "rota başlamadan" not in text
         assert "Ölçülmeyen koşularda 1 kez koptu (2. koşu: Düz bölümü)." in text
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "verdict"),
+    [
+        ({karsilastir.SHARE: 72.84}, {karsilastir.SHARE: 72.76}, None),  # both are shown as 72,8
+        ({karsilastir.SHARE: 72.84}, {karsilastir.SHARE: 72.94}, 1),  # 72,8 and 72,9
+        (
+            {karsilastir.SHARE: 70.0, "loss": 6.02},
+            {karsilastir.SHARE: 80.0, "loss": 5.98},
+            1,
+        ),  # both at 6,0 s: the share decides
+        ({karsilastir.SHARE: 70.0, "loss": 6.06}, {karsilastir.SHARE: 80.0, "loss": 5.98}, 0),  # 6,1 s and 6,0 s
+    ],
+)
+def test_two_numbers_that_look_the_same_do_not_make_a_trial_better(two, first, second, verdict):
+    """A real pair was "better" with "%72,8 ve %72,8"."""
+    summaries, trials = [ozet.write_summary(f) for f in two], [ozet.read_trial(f) for f in two]
+    for s, change in zip(summaries, (first, second), strict=True):
+        s["genel"][karsilastir.SHARE] = change[karsilastir.SHARE]
+        drop = {"t_rota_s": change.get("loss"), "not": "kayip: ", "bolum": "duz", "kosu": 1, "mod": "Hold"}
+        s["modlar"]["takipten_dusus"] = [drop] if "loss" in change else []
+    decision = karsilastir.decide(summaries, trials)
+    assert decision.winner == verdict
+    assert (decision.no_verdict or "en iyi").startswith("en iyi")
+    if "loss" in first and verdict == 1:
+        assert "aynı anda (6,0 s) koptu" in karsilastir.reason(["a", "b"], decision)
+    row = ("genel", karsilastir.SHARE, "cok", [0, 1], 1)
+    assert (karsilastir.best_index(summaries, *row) is None) == (verdict is None)
+
+
+def test_a_record_that_began_as_its_route_ran_is_said(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None)
+    ornek_deneme.make(root, "gec", minute=2, drop=None, begin=5.12)
+    for text in compare(tmp_path, monkeypatch, capsys, "tam", "gec"):
+        assert "gec: kayıt rota yürürken başlamış (%1): " in text and "tam: kayıt rota yürürken" not in text

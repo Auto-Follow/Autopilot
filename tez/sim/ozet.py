@@ -544,6 +544,15 @@ def run_note(trial: Trial) -> str | None:
         return (
             "rota sonra yeniden başlatılmış, kayıt insan rotanın başına yürürken bitmiş: bu son yürüyüş sayılarda yok"
         )
+    began = trial.truth.t.iloc[0]
+    started = any(began <= e.t_sim <= run.start and e.olay.startswith(dk.ROUTE_COMMAND) for e in trial.events)
+    # a record not made by sim_kayit has no commands: at 0 % its route may have begun with it
+    known = run.first >= 1 or any(e.kaynak == "kayit" for e in trial.events)
+    if run.start - began <= dk.TELL_S and known and not started:  # the plugin tells within TELL_S that the route runs
+        return (
+            f"kayıt rota yürürken başlamış (%{run.first:.0f}): rotanın bundan önceki kısmı kayıtta yok. Kaydı rotadan "
+            "önce başlat"
+        )
     if run.first > 1:
         return (
             f"ölçülen kısım rotanın %{run.first:.0f} noktasından başlıyor: rota kayıttan önce başlamış ya da bir "

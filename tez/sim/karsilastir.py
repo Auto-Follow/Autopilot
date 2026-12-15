@@ -125,16 +125,19 @@ def delta(a: Any, b: Any, unit: str, nd: int) -> str:
 
 
 def best_index(
-    summaries: list[dict[str, Any]], where: str, key: str, better: str | None, among: list[int]
+    summaries: list[dict[str, Any]], where: str, key: str, better: str | None, among: list[int], nd: int
 ) -> int | None:
-    """Which trial of `among` is better in a row (to show it in bold), None if no one is."""
+    """Which trial of `among` is better in a row (to show it in bold), None if no one is. nd: the decimals the row
+    shows; two that look the same there are the same."""
     if better is None:
         return None
     vals = [value(s, where, key) for s in summaries]
-    ok = [(v, i) for i, v in enumerate(vals) if v is not None and i in among]
-    if len(ok) < 2 or len({v for v, _ in ok}) == 1:
+    ok = [(round(v, nd), i) for i, v in enumerate(vals) if v is not None and i in among]
+    if len(ok) < 2:
         return None
-    return (max if better == "cok" else min)(ok)[1]
+    best = (max if better == "cok" else min)(v for v, _ in ok)
+    of_best = [i for v, i in ok if v == best]
+    return of_best[0] if len(of_best) == 1 else None
 
 
 def flatten(d: Any, prefix: str = "") -> dict[str, str]:
@@ -293,8 +296,14 @@ def part_numbers(trial: ozet.Trial, part_s: float) -> dict[str, Any]:
 
 
 def rank(st: Standing) -> tuple[bool, bool, float, float]:
-    """What the trials are put in order by (the larger the better)."""
-    return st.entered, st.loss_s is None, st.loss_s or 0.0, float(st.numbers.get(SHARE) or 0.0)
+    """What the trials are put in order by (the larger the better). The numbers as they are shown (ozet.fmt, one
+    decimal): two that look the same do not make a trial better ("%72,8 ve %72,8"), the next thing decides."""
+    return (
+        st.entered,
+        st.loss_s is None,
+        round(st.loss_s or 0.0, 1),
+        round(float(st.numbers.get(SHARE) or 0.0), 1),
+    )
 
 
 def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decision:
@@ -389,7 +398,7 @@ def reason(names: list[str], d: Decision) -> str:
         return ", ".join(names[i] for i in d.order if not d.standings[i].entered) + " takip moduna hiç girmedi"
     if (a.loss_s is None) != (b.loss_s is None):
         return f"{names[r]} {ozet.fmt(b.loss_s)} s'de koptu, {names[w]} kopmadı"
-    if a.loss_s != b.loss_s:
+    if rank(a)[2] != rank(b)[2]:
         return f"{names[r]} {ozet.fmt(b.loss_s)} s'de, {names[w]} daha geç, {ozet.fmt(a.loss_s)} s'de koptu"
     both = "kopmadı" if a.loss_s is None else f"aynı anda ({ozet.fmt(a.loss_s)} s) koptu"
     return (
@@ -980,7 +989,7 @@ def html_report(
     )
     rows: dict[str, list[str]] = {"genel": [], "px4": []}
     for where, key, label, unit, nd, better in shown_rows(summaries):
-        bi = best_index(summaries, where, key, better, decision.bold)
+        bi = best_index(summaries, where, key, better, decision.bold, nd)
         cells = "".join(
             f'<td class="{"b" if i == bi else ""}">{cell(s, where, key, unit, nd)}</td>'
             for i, s in enumerate(summaries)
