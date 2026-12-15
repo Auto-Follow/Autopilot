@@ -3059,5 +3059,5 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - [x] Canlı simde doğrulandı (giris2 k4): gölge kipte ok 5 "yok", AUTO FOLLOW'da "geliyor", zincir durunca ~2 sn'de "AF_LOS almıyor".
 
 ### 15.12.2026 — İnsan modelinin kaynak notu
-- [ ] `models/insan/model.config`: `<author>` (Mingfei, Gazebo Fuel)
-- [ ] pytest (kurulum denetimi dahil)
+- [x] `models/insan/model.config`: `<author>` (Mingfei, Gazebo Fuel) (7a30b4a8cf)
+- [x] pytest (kurulum denetimi dahil): 761 geçti, 1 kaldı (ilgisiz: çalışma kopyasında alt modül boş, server.config yok; birleşince ana kopyada geçti)
