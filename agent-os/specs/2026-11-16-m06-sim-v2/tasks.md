@@ -3057,3 +3057,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - [ ] Kurt `auto_follow_status`'a alan ekler ya da adını değiştirirse Takip modu kartı. `test_blok_bicimi` bunu yakalar; düzeltme Kurt'un kodunda değil kartta yapılır.
 - [x] Köprü: Takip modu girdisi yalnız AF_LOS gelirken; `los_timestamp` 0 ya da 1 sn'den eskiyse null (önce test 959a0cbf2f, düzeltme 593b5fd2f2).
 - [x] Canlı simde doğrulandı (giris2 k4): gölge kipte ok 5 "yok", AUTO FOLLOW'da "geliyor", zincir durunca ~2 sn'de "AF_LOS almıyor".
+
+### 15.12.2026 — İnsan modelinin kaynak notu
+- [ ] `models/insan/model.config`: `<author>` (Mingfei, Gazebo Fuel)
+- [ ] pytest (kurulum denetimi dahil)
