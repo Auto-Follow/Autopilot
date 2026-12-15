@@ -23,6 +23,7 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import io
 import math
 import os
 import re
@@ -397,6 +398,13 @@ def sort_events(folder: Path) -> None:
         file.write(EVENTS_HEADER + "\t".join(EVENT_COLUMNS) + "\n")
         file.writelines(event_line(e) for e in events)
         file.truncate()
+
+
+def whole_lines(path: Path) -> io.StringIO:
+    """The text of a record without its last line if that has no line end: the computer stopped as it was written, and
+    its last number may be cut short ("9" of "99")."""
+    text = path.read_text(encoding="utf-8", errors="replace")  # the cut may be in the middle of a letter
+    return io.StringIO(text[: text.rfind("\n") + 1] or text)
 
 
 # --- The route of the ground truth ----------------------------------------------------------------------------------

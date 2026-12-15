@@ -557,6 +557,21 @@ def test_without_the_ground_truth_the_command_says_so_in_turkish(tmp_path, monke
     assert printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed and "Errno" not in printed
 
 
+@pytest.mark.parametrize("cut", ["progress", "section"])
+def test_a_last_line_cut_short_is_not_read(tmp_path, cut):
+    """The computer lost its power: "99" ended as "9", and the route was "2 kez yürütülmüş"; cut in the name of the
+    section it was "sonra yeniden başlatılmış"."""
+    folder = ornek_deneme.make(tmp_path, "elektrik", end=14.995)
+    path = folder / dk.TRUTH
+    whole = path.read_text("utf-8").splitlines(keepends=True)
+    last = next(i for i, line in enumerate(whole) if line.endswith(",99\n"))
+    line = whole[last].rstrip("\n")
+    path.write_text("".join(whole[:last]) + (line[:-1] if cut == "progress" else line[: line.rindex(",") - 2]), "utf-8")
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["son_yuzde"], route["not"]) == (1, 98, None)
+    assert route["sonu_sim_s"] == float(whole[last - 1].split(",")[0])
+
+
 # --- The losses in the runs of the route that are not measured ------------------------------------------------------
 
 

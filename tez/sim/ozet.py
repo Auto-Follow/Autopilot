@@ -143,7 +143,7 @@ def read_csv(path: Path) -> pd.DataFrame | None:
     """A CSV of the folder, None if it is not there or has no lines."""
     if not path.is_file():
         return None
-    frame = pd.read_csv(path)
+    frame = pd.read_csv(dk.whole_lines(path))
     return frame if len(frame) else None
 
 
@@ -170,7 +170,7 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
             "kalmış). Başka bir deneme verin ya da yeniden kaydedin"
         )
     card = dk.read_card(folder)
-    truth = pd.read_csv(folder / dk.TRUTH)
+    truth = pd.read_csv(dk.whole_lines(folder / dk.TRUTH))
     percents = truth["progress"] if "progress" in truth else [None] * len(truth)
     events = dk.read_events(folder / dk.EVENTS)
     lines = (

@@ -406,12 +406,11 @@ def route_span(truth: Path) -> tuple[str | None, float | None, float | None]:
     if not truth.is_file():
         return None, None, None
     commands = dk.route_commands(dk.read_events(truth.parent / dk.EVENTS))
-    with truth.open(newline="", encoding="utf-8") as file:
-        lines = (
-            (float(row["t"]), row.get("route"), float(row["progress"]) if row.get("progress") else None)
-            for row in csv.DictReader(file)
-        )
-        runs = dk.route_runs(lines, commands)
+    lines = (
+        (float(row["t"]), row.get("route"), float(row["progress"]) if row.get("progress") else None)
+        for row in csv.DictReader(dk.whole_lines(truth))
+    )
+    runs = dk.route_runs(lines, commands)
     return runs[dk.measured_run(runs)][:3] if runs else (None, None, None)
 
 
