@@ -1,6 +1,8 @@
 """Two made-up trials side by side (karsilastir.py): the table, the verdict, the files it writes, the PlotJuggler layout
 and the videos side by side (made with a real ffmpeg from two small test videos)."""
 
+import copy
+import itertools
 import shutil
 import subprocess
 import xml.etree.ElementTree
@@ -315,6 +317,11 @@ def compare(tmp_path, monkeypatch, capsys, *names):
     )
 
 
+def unmarked(text: str) -> str:
+    """The report without its bold marks."""
+    return text.replace("<b>", "").replace("</b>", "")
+
+
 def test_a_trial_that_lost_the_follow_mode_on_a_shorter_route_is_not_better(tmp_path, monkeypatch, capsys):
     """01.12 (uctan_A ↔ uctan_C): the route of one trial was cut short after its follow mode had dropped; on its
     shorter route the person was in the picture a little more, and it was called better. The part both recorded is
@@ -467,13 +474,13 @@ def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypat
 def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypatch, capsys):
     """sr (01.12, kosu2): the route was started again during the first trial's record, and the person only went to
     where it begins; the trial is on the route but in none of its sections. zaman.png took its section starts and
-    stopped (zip). The comparison is written."""
+    stopped (zip). The comparison is written, without a verdict: nothing of the route is in that record."""
     root = tmp_path / "denemeler"
     ornek_deneme.make(root, "basa_sardi", minute=1, sections=False)
     ornek_deneme.make(root, "bolumlu", minute=2, lost=(8.0, 8.4))
     printed, table, page = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
     for text in (printed, table, page):
-        assert "Daha iyi: bolumlu." in text and "kaydedilen 10,0 saniyesi (hepsinde aynı)" in text
+        assert "Karar yok: rota kayıtta hiç başlamamış (basa_sardi)." in text and "Daha iyi" not in text
         assert "None" not in text
     assert "basa_sardi rota başladıktan 7,0 s sonra koptu (bölüm dışında)" in printed
 
@@ -542,7 +549,9 @@ def test_three_trials_one_of_them_with_a_section_of_one_line(tmp_path, monkeypat
 def test_a_trial_with_no_section_that_can_be_measured_is_compared(tmp_path, monkeypatch, capsys):
     """Only its first line is in a section: nothing to name as the weakest section."""
     root = tmp_path / "denemeler"
-    put_section(ornek_deneme.make(root, "basa_sardi", minute=1, drop=None, sections=False), "donus", 5.0)
+    folder = ornek_deneme.make(root, "basa_sardi", minute=1, drop=None)
+    put_section(folder, None, *ornek_deneme.read_rows(folder).t)
+    put_section(folder, "donus", 5.0)
     ornek_deneme.make(root, "bolumlu", minute=2, drop=None, lost=(8.0, 8.4))
     printed, table, _ = compare(tmp_path, monkeypatch, capsys, "basa_sardi", "bolumlu")
     assert "Daha iyi: bolumlu." in printed and printed.count("En zayıf bölüm") == 1
@@ -620,3 +629,226 @@ def test_a_record_with_one_line_of_the_route_is_compared_without_a_verdict(tmp_p
     if 20.0 in ends:
         row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
         assert "–" in row and "90,0 %" in row
+
+
+# --- The compared records have to be of the same moments of the route ------------------------------------------------
+
+
+def test_one_flight_recorded_with_a_walk_to_the_route_and_without_gets_no_winner(tmp_path, monkeypatch, capsys):
+    """A second record in the same simulation began with a walk of 14 s to where the route begins; it was part of
+    the route, the two trials were compared at other moments of it, and the second was "better" (70 % against 82 %)."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.flight(root, "ilk_kayit", minute=1)
+    ornek_deneme.flight(root, "ikinci_kayit", minute=2, walk=ornek_deneme.WALK_S)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "ilk_kayit", "ikinci_kayit")
+    for text in (printed, table, page):
+        assert "Fark yok: en iyi denemeler bu kısımda aynı." in text and "Daha iyi" not in text
+        assert "farklı uzunluklarını" not in text
+        assert "ikinci_kayit: insan önce 14,0 sn rotanın başına yürüdü. Bu yürüyüş sayılarda yok" in unmarked(text)
+        assert "ilk_kayit: insan önce" not in unmarked(text)
+    row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
+    assert row.count("70,0 %") == 2
+
+
+def test_the_better_of_two_flights_is_better_whatever_walk_is_before_it(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    ornek_deneme.flight(root, "iyi", minute=1, lost=2.0)
+    ornek_deneme.flight(root, "kotu", minute=2, walk=ornek_deneme.WALK_S, lost=6.0)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "iyi", "kotu")
+    assert "Daha iyi: iyi." in printed and "iyi: %90,0, kotu: %70,0" in printed
+
+
+@pytest.mark.parametrize("order", [("tekrar", "duzgun"), ("duzgun", "tekrar"), ("duzgun", "tekrar", "ucuncu")])
+def test_a_record_with_two_runs_of_the_route_gets_no_verdict(tmp_path, monkeypatch, capsys, order):
+    root = tmp_path / "denemeler"
+    folder = ornek_deneme.make(root, "tekrar", minute=1, drop=None)
+    ornek_deneme.restart_route(folder, at=7.0, walk=1.0, percent=0)
+    ornek_deneme.make(root, "duzgun", minute=2, drop=None, lost=(8.0, 8.4))
+    ornek_deneme.make(root, "ucuncu", minute=3, drop=None, lost=(8.0, 8.6))
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, *order)
+    for text in (printed, table, page):
+        assert "Karar yok: rota aynı kayıtta birden çok kez başlatılmış (tekrar: 2 kez)." in text
+        assert "kayıtta rota 2 kez başlatılmış: yalnız 2. koşu ölçüldü" in text and "Daha iyi" not in text
+        assert "Her koşuyu ayrı kaydedin." in text
+    assert 'class="b"' not in page  # no bold: no row tells a better trial
+
+
+def test_records_that_begin_at_other_places_of_the_route_get_no_verdict(tmp_path, monkeypatch, capsys):
+    """The route ran for 2 s before the second record: its first second is the third of the other."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "bastan", minute=1, drop=None)
+    ornek_deneme.make(root, "gec", minute=2, drop=None, lost=(8.0, 8.4), begin=7.0)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "bastan", "gec")
+    for text in (printed, table, page):
+        assert "Karar yok: kayıtlar rotanın aynı yerinden başlamıyor (bastan: %0, gec: %20)." in text
+        assert "Dayanak: her kaydın rotadaki ilk 8,0 sn'si, rotanın aynı kısmı değil." in text
+        assert "hepsinin kaydettiği" not in text and "hepsinde aynı" not in text
+        assert "Daha iyi" not in text
+
+
+def test_two_records_of_one_section_of_the_route_get_a_verdict(tmp_path, monkeypatch, capsys):
+    """Both routes were started from the same section: they begin at the same percent."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "yavas", minute=1, drop=None, lost=(11.0, 12.0), begin=10.0)
+    ornek_deneme.make(root, "hizli", minute=2, drop=None, lost=(11.0, 11.4), begin=10.0)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+
+
+@pytest.mark.parametrize("first_section", [None, 8.0])
+def test_two_trials_of_a_route_of_ones_own_get_a_verdict(two, tmp_path, monkeypatch, capsys, first_section):
+    """Its lines in no section are told with a percent: they are of the route."""
+    for folder in two:
+        ornek_deneme.own_route(folder, first_section)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+
+
+def test_two_records_of_before_the_percent_column_get_a_verdict(two, tmp_path, monkeypatch, capsys):
+    for folder in two:
+        ornek_deneme.read_rows(folder).drop(columns="progress").to_csv(folder / dk.TRUTH, index=False)
+    printed, _, _ = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
+    assert "Daha iyi: hizli." in printed
+
+
+def test_three_trials_get_the_same_verdict_in_every_order(tmp_path):
+    """One trial 100 %, one 0 %, one not measured, all of one part and none lost: the one not measured was put in
+    order as 0 %, and three of the six orders had a winner, the other three none."""
+    folder = ornek_deneme.make(tmp_path / "denemeler", "bir", drop=None)
+    summary, trial = ozet.write_summary(folder), ozet.read_trial(folder)
+    made = [
+        copy.deepcopy(summary) | {"deneme": name, "genel": numbers}
+        for name, numbers in (
+            ("tam", {karsilastir.SHARE: 100.0}),
+            ("hic", {karsilastir.SHARE: 0.0}),
+            ("olcusuz", {}),
+        )
+    ]
+    said = set()
+    for order in itertools.permutations(range(3)):
+        d = karsilastir.decide([made[i] for i in order], [trial] * 3)
+        said.add(d.no_verdict if d.winner is None else made[order[d.winner]]["deneme"])
+    assert said == {"insanın görüntüdeki payı bu kısımda ölçülemedi"}
+
+
+def test_the_sections_are_named_in_the_order_they_begin():
+    """zaman.png writes each name between its start and the next one's; they went in the order of ozet.SECTIONS."""
+    s = {"bolumler": {k: {"basi_t_rota_s": t} for k, t in (("yerinde", 16.7), ("donus", 0.0), ("slalom", 8.0))}}
+    assert karsilastir.section_starts(s) == [("Dönüş", 0.0), ("Slalom", 8.0), ("Yerinde", 16.7)]
+
+
+def test_the_plotjuggler_layout_loads_the_table_of_a_trial_named_as_a_record(tmp_path, monkeypatch, capsys):
+    """Its table has another file name than the trial (ozet.table_name); the curves keep the name of the trial."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "algilama", minute=1, vision=True)
+    ornek_deneme.make(root, "hizli", minute=2, lost=(8.0, 8.4))
+    compare(tmp_path, monkeypatch, capsys, "algilama", "hizli")
+    layout = tmp_path / "karsilastirma" / "plotjuggler_karsilastir.xml"
+    files = xml.etree.ElementTree.parse(layout).findall(".//fileInfo")
+    assert [f.get("prefix") for f in files] == ["algilama", "hizli"]
+    for f in files:
+        assert "t_rota" in (layout.parent / f.get("filename")).read_text(encoding="utf-8").splitlines()[0]
+
+
+def test_a_trial_without_its_ground_truth_is_said_in_turkish(two, tmp_path, monkeypatch, capsys):
+    (two[1] / dk.TRUTH).unlink()
+    code, out = run(tmp_path, monkeypatch, "yavas", "hizli")
+    printed = capsys.readouterr().out
+    assert code == 1 and printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed
+    assert str(two[1]) in printed and not out.exists()
+
+
+@pytest.mark.parametrize("what", ["too slow", "cannot run", "fails"])
+def test_the_result_is_on_the_screen_whatever_becomes_of_the_pdf(two, tmp_path, monkeypatch, capsys, what):
+    """Chrome took more than 120 s: the program stopped before it printed the result."""
+    chrome = tmp_path / "google-chrome"
+    chrome.write_text("#!/bin/sh\n" + ("exec sleep 30\n" if what == "too slow" else "exit 1\n"))
+    chrome.chmod(0o644 if what == "cannot run" else 0o755)
+    monkeypatch.setattr(karsilastir.shutil, "which", lambda name: str(chrome))
+    real = subprocess.run  # Chrome gets 0.3 s here instead of the two minutes of PDF_WAIT
+    monkeypatch.setattr(karsilastir.subprocess, "run", lambda *args, **keys: real(*args, **keys | {"timeout": 0.3}))
+    monkeypatch.setattr(karsilastir, "CHROME_PROFILE", tmp_path / "profil")
+    out = tmp_path / "karsilastirma"
+    options = ["--kok", str(tmp_path / "denemeler"), "--cikti", str(out), "--video-yok"]
+    monkeypatch.setattr("sys.argv", ["karsilastir", "yavas", "hizli", *options])
+    assert karsilastir.main() == 0
+    printed = capsys.readouterr().out
+    assert "Daha iyi: hizli." in printed and "PDF üretilemedi" in printed
+    assert printed.index("Daha iyi: hizli.") < printed.index("Yazıldı: ") and (out / "rapor.html").is_file()
+
+
+@pytest.mark.parametrize(("drop", "measured", "run"), [(6.0, 2, 1), (17.0, 1, 2)])
+def test_a_trial_lost_in_a_run_that_is_not_measured_is_not_said_to_have_held(
+    tmp_path, monkeypatch, capsys, drop, measured, run
+):
+    """It was "hiç kopmadı"; a loss in a run after the measured one is not "rota başladıktan 12,0 s sonra" either."""
+    root = tmp_path / "denemeler"
+    back = (dk.Event(6.5, "ulog", "mod: Follow Target"),) if run == 1 else ()  # following again before the next run
+    ornek_deneme.two_runs(root, "tekrar", drop, measured, minute=1, events=back)
+    ornek_deneme.make(root, "duzgun", minute=2, drop=None)
+    printed, table, page = (unmarked(text) for text in compare(tmp_path, monkeypatch, capsys, "tekrar", "duzgun"))
+    for text in (printed, table, page):
+        assert "tekrar ölçülen koşuda kopmadı" in text and "duzgun hiç kopmadı" in text
+        assert f"Ölçülmeyen koşularda 1 kez koptu ({run}. koşu: Düz bölümü)." in text
+        assert "tekrar hiç kopmadı" not in text and "sonra koptu" not in text
+    assert f"(kayip, ölçülmeyen {run}. koşu)" in page
+
+
+@pytest.mark.parametrize("entry", [15.5, 16.5], ids=["between the runs", "in the other run"])
+def test_a_trial_that_followed_only_in_a_run_that_is_not_measured_is_said_so(tmp_path, monkeypatch, capsys, entry):
+    """Its last drop is not before the route: "rota başlamadan 12,0 s önce takip modundan çıktı"."""
+    root = tmp_path / "denemeler"
+    entered = (dk.Event(entry, "ulog", "mod: Follow Target"), dk.Event(17.0, "ulog", "mod: Hold"))
+    ornek_deneme.two_runs(root, "sonra", None, 1, minute=1, follows=False, events=entered)
+    ornek_deneme.make(root, "duzgun", minute=2, drop=None)
+    for text in map(unmarked, compare(tmp_path, monkeypatch, capsys, "sonra", "duzgun")):
+        assert "sonra ölçülen koşuda takip modunda değildi." in text and "rota başlamadan" not in text
+        assert "Ölçülmeyen koşularda 1 kez koptu (2. koşu: Düz bölümü)." in text
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "verdict"),
+    [
+        ({karsilastir.SHARE: 72.84}, {karsilastir.SHARE: 72.76}, None),  # both are shown as 72,8
+        ({karsilastir.SHARE: 72.84}, {karsilastir.SHARE: 72.94}, 1),  # 72,8 and 72,9
+        (
+            {karsilastir.SHARE: 70.0, "loss": 6.02},
+            {karsilastir.SHARE: 80.0, "loss": 5.98},
+            1,
+        ),  # both at 6,0 s: the share decides
+        ({karsilastir.SHARE: 70.0, "loss": 6.06}, {karsilastir.SHARE: 80.0, "loss": 5.98}, 0),  # 6,1 s and 6,0 s
+    ],
+)
+def test_two_numbers_that_look_the_same_do_not_make_a_trial_better(two, first, second, verdict):
+    """A real pair was "better" with "%72,8 ve %72,8"."""
+    summaries, trials = [ozet.write_summary(f) for f in two], [ozet.read_trial(f) for f in two]
+    for s, change in zip(summaries, (first, second), strict=True):
+        s["genel"][karsilastir.SHARE] = change[karsilastir.SHARE]
+        drop = {"t_rota_s": change.get("loss"), "not": "kayip: ", "bolum": "duz", "kosu": 1, "mod": "Hold"}
+        s["modlar"]["takipten_dusus"] = [drop] if "loss" in change else []
+    decision = karsilastir.decide(summaries, trials)
+    assert decision.winner == verdict
+    assert (decision.no_verdict or "en iyi").startswith("en iyi")
+    if "loss" in first and verdict == 1:
+        assert "aynı anda (6,0 s) koptu" in karsilastir.reason(["a", "b"], decision)
+    row = ("genel", karsilastir.SHARE, "cok", [0, 1], 1)
+    assert (karsilastir.best_index(summaries, *row) is None) == (verdict is None)
+
+
+def test_a_record_that_began_as_its_route_ran_is_said(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None)
+    ornek_deneme.make(root, "gec", minute=2, drop=None, begin=5.12)
+    for text in compare(tmp_path, monkeypatch, capsys, "tam", "gec"):
+        assert "gec: kayıt rota yürürken başlamış (%1): " in text and "tam: kayıt rota yürürken" not in text
+
+
+@pytest.mark.parametrize("other", ["another route", "never begun"])
+def test_the_part_is_not_called_one_every_trial_recorded_if_it_is_not(tmp_path, monkeypatch, capsys, other):
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None)
+    options = {"route": "model_testi"} if other == "another route" else {"sections": False}
+    ornek_deneme.make(root, "baska", minute=2, drop=None, **options)
+    for text in compare(tmp_path, monkeypatch, capsys, "tam", "baska"):
+        assert "Karar yok: " in text and "rotanın aynı kısmı değil." in text
+        assert "hepsinin kaydettiği" not in text and "hepsinde aynı" not in text

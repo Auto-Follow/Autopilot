@@ -2,10 +2,17 @@
 
 import argparse
 import math
+import os
+import socket
+import subprocess
+import sys
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pymavlink import mavutil
 
 import sim_ortak
 from sahte import BODY_AT, CAMERA, CAMERA_AT, CX, CY, TILT, WIDTH, F, quaternion
@@ -281,3 +288,53 @@ def test_the_option_and_its_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     for wrong in ("0", "-1", "nan", "inf", "on"):
         with pytest.raises(SystemExit):
             parsed("--px4-gidince-dur", wrong)
+
+
+# --- One sender at a port (real sockets) ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def held() -> Iterator[mavutil.mavudp]:
+    """A link of pymavlink that holds a free UDP port, as a sender that runs already."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    link = mavutil.mavlink_connection(f"udpin:127.0.0.1:{port}")
+    yield link
+    link.close()
+
+
+def device_of(link: mavutil.mavudp) -> str:
+    return "udpin:{}:{}".format(*link.port.getsockname())
+
+
+def test_a_port_is_in_use_while_a_link_of_pymavlink_holds_it_and_free_at_once_after(held: mavutil.mavudp) -> None:
+    device, port = device_of(held), held.port.getsockname()[1]
+    second = mavutil.mavlink_connection(device)  # pymavlink and Linux let a second program in without a word
+    second.close()
+    assert sim_ortak.port_in_use(device) == port
+    assert sim_ortak.port_in_use(f"udp:127.0.0.1:{port}") == port
+    held.close()
+    assert sim_ortak.port_in_use(device) is None
+    for other in (f"udpout:127.0.0.1:{port}", "/dev/ttyAMA0", f"tcp:127.0.0.1:{port}"):  # they wait at no UDP port
+        assert sim_ortak.port_in_use(other) is None
+
+
+@pytest.mark.parametrize("script", ["yon_paylas.py", "konum_paylas.py"])
+def test_a_second_sender_at_a_port_ends_with_the_reason(held: mavutil.mavudp, script: str) -> None:
+    """It went on without an error, took PX4's heartbeats from the first one, and both sent to PX4."""
+    port = held.port.getsockname()[1]
+    done = subprocess.run(
+        [sys.executable, str(Path(sim_ortak.__file__).parent / script), "--baglanti", f"udpin:127.0.0.1:{port}"],
+        capture_output=True, text=True, timeout=15, env={**os.environ, "GZ_PARTITION": f"test_{os.getpid()}"},
+    )  # fmt: skip
+    assert done.returncode == 1 and "PX4 bekleniyor" not in done.stdout
+    (line,) = done.stderr.splitlines()  # the interface shows the last line of a helper that ends at once
+    assert line.startswith(f"HATA: UDP portu {port} kullanımda") and "önce onu kapatın" in line
+
+
+def test_a_script_started_again_waits_for_the_one_that_is_ending(held: mavutil.mavudp) -> None:
+    ending = threading.Timer(0.3, held.close)
+    ending.start()
+    sim_ortak.need_free_port(device_of(held), "başka bir gönderici")  # no SystemExit
+    ending.join()

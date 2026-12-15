@@ -263,6 +263,34 @@ def test_the_start_of_the_stream_is_told_with_the_hole_it_leaves(tmp_path):
     assert "delik 28.500–29.000 s (0.50 s)" in events[0].not_
 
 
+@pytest.mark.parametrize(
+    ("card", "written"),
+    [({"sim": {"px4_ornegi": 0}}, False), ({"sim": {"px4_ornegi": 1}}, True), ({"sim": {}}, True), (None, True)],
+    ids=["of the other PX4", "of this one", "an older card", "no card"],
+)
+def test_the_bridge_writes_only_into_the_trial_of_its_own_px4(tmp_path, card, written):
+    """Two simulations open: the events of the second one's bridge (--px4 1) went into the trial of the first."""
+    folder = tmp_path / "2026-11-28_05-00-00_deneme"
+    folder.mkdir()
+    if card is not None:
+        dk.write_card(folder, card)
+    (tmp_path / dk.ACTIVE).symlink_to(folder.name)
+    record = px4_kopru.Record(tmp_path, 1)
+    FakePx4(record).start_stream(flight())
+    assert (folder / dk.EVENTS).exists() == written
+    assert (record.folder() == folder) == written  # LateTopics: the other PX4's trial does not keep it waiting
+
+
+def test_the_next_trial_is_asked_for_its_own_px4(tmp_path):
+    record = px4_kopru.Record(tmp_path, 1)
+    for name, instance in (("2026-11-28_05-00-00_a", 0), ("2026-11-28_06-00-00_b", 1), ("2026-11-28_07-00-00_c", 0)):
+        (tmp_path / name).mkdir()
+        dk.write_card(tmp_path / name, {"sim": {"px4_ornegi": instance}})
+        (tmp_path / dk.ACTIVE).unlink(missing_ok=True)
+        (tmp_path / dk.ACTIVE).symlink_to(name)
+        assert record.folder() == (tmp_path / name if instance == 1 else None)
+
+
 def test_no_event_goes_anywhere_without_a_recording(tmp_path):
     px4 = FakePx4(px4_kopru.Record(tmp_path))
     px4.start_stream(flight())
@@ -602,6 +630,17 @@ def test_only_follow_target_is_taken(data):
     answers = request(px4, data)
     assert [a["result"] for a in answers] == ["unsupported"]
     assert not any(m.get_type() == "COMMAND_LONG" and m.command == px4_kopru.DO_SET_MODE for m in px4.got)
+
+
+@pytest.mark.parametrize("asked", [{"mode": "x" * 9000}, {"request": "ş" * 9000}, {"mode": ["y" * 9000]}])
+def test_a_request_with_a_very_long_text_does_not_end_the_bridge(asked):
+    """The answer is in the state messages; with 9000 letters in it they were longer than MESSAGE_LIMIT: ValueError."""
+    px4 = FakePx4()
+    px4.start_stream(flight())
+    answers = request(px4, json.dumps({"request": "mode", "mode": "hold"} | asked, ensure_ascii=False).encode())
+    px4.wait(0.5)
+    assert [a["result"] for a in answers] == ["unsupported"]
+    assert px4.last("takip_modu")["status"] == "running"
 
 
 def test_without_px4_a_request_has_no_link():

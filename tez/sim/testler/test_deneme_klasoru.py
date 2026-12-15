@@ -41,6 +41,14 @@ def test_a_trial_is_found_by_its_name_its_folder_name_or_its_path_and_the_newest
         dk.find_trial("yok", tmp_path)
 
 
+@pytest.mark.parametrize("name", ["koşu", "hızlı koşu 1", "v0.2 denemesi"])
+def test_a_trial_is_found_by_the_name_sim_kayit_was_given(tmp_path, name):
+    """The folder has the name in plain Latin letters (clean_name): "koşu" was not found, "kosu" was."""
+    folder = dk.new_folder(tmp_path, name, NOW)
+    dk.new_folder(tmp_path, "baska", NOW + datetime.timedelta(minutes=5))
+    assert dk.find_trial(name, tmp_path) == dk.find_trial(dk.trial_name(folder), tmp_path) == folder
+
+
 def test_the_card_is_written_whole_and_read_back(tmp_path):
     card = {"deneme": {"ad": "ft", "amac": "hız 5 m/s"}, "sim": {"insan_boyu_m": 1.72}}
     dk.write_card(tmp_path, card)

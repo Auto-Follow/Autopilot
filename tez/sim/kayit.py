@@ -45,6 +45,7 @@ from typing import Any
 import yaml
 from gz.msgs10.camera_info_pb2 import CameraInfo
 from gz.msgs10.clock_pb2 import Clock
+from gz.msgs10.cmd_vel2d_pb2 import CmdVel2D
 from gz.msgs10.double_pb2 import Double
 from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.msgs10.twist_pb2 import Twist
@@ -401,18 +402,16 @@ def first_card(folder: Path, arguments: argparse.Namespace, px4: Px4, started: d
 
 
 def route_span(truth: Path) -> tuple[str | None, float | None, float | None]:
-    """The route of the ground truth and the sim times it began and ended (the first and last line with a route)."""
+    """The route of the ground truth and the sim times it began and ended: of the run ozet measures (dk.route_runs)."""
     if not truth.is_file():
         return None, None, None
-    name, first, last = None, None, None
-    with truth.open(newline="", encoding="utf-8") as file:
-        for row in csv.DictReader(file):
-            if row.get("route"):
-                name = name or row["route"]
-                t = float(row["t"])
-                first = t if first is None else first
-                last = t
-    return name, first, last
+    commands = dk.route_commands(dk.read_events(truth.parent / dk.EVENTS))
+    lines = (
+        (float(row["t"]), row.get("route"), float(row["progress"]) if row.get("progress") else None)
+        for row in csv.DictReader(dk.whole_lines(truth))
+    )
+    runs = dk.route_runs(lines, commands)
+    return runs[dk.measured_run(runs)][:3] if runs else (None, None, None)
 
 
 def merge_recipe(card: dict[str, Any], recipe: dict[str, Any]) -> None:
@@ -462,6 +461,7 @@ class Recording:
         self.where = ("", "")  # route and section told last
         self.told = "rota yok"
         self.person_command = 0.0  # [s] of real time: the last cmd_vel
+        self.person_direction: float | None = None  # ... the last cmd_yon with a speed; None: the person was stopped
         self.pending: list[dk.Event] = []  # events of Gazebo's thread, written by the main loop
         self.children: dict[str, subprocess.Popen[bytes]] = {}
         self.pictures: list[float] = []  # [s] the stamps of Gazebo's frames (camera_info: one a frame), in order
@@ -477,6 +477,8 @@ class Recording:
         with self.lock:
             if self.t_sim is not None and t < self.t_sim - 1.0:
                 self.restarted = True
+            if self.restarted:  # the record ends: its last time, its speed and its last events are of the time before
+                return
             self.t_sim = t
             wall = time.monotonic()
             if not self.clock or wall - self.clock[-1][1] >= 0.5:
@@ -489,7 +491,7 @@ class Recording:
                 self.pending.append(dk.Event(self.t_sim, kaynak, olay, not_))
 
     def on_route_command(self, message: StringMsg) -> None:
-        self.note("gazebo", f"komut: rota {message.data}", "sim_rota (/model/insan/rota)")
+        self.note("gazebo", f"{dk.ROUTE_COMMAND}{message.data}", "sim_rota (/model/insan/rota)")
 
     def on_route_state(self, message: StringMsg) -> None:
         where = route_event(message.data)
@@ -513,6 +515,18 @@ class Recording:
             self.note("gazebo", "komut: insan elle yönetiliyor (cmd_vel)", "Teleop")
         self.person_command = wall
 
+    def on_person_direction(self, message: CmdVel2D) -> None:
+        """A key of the interface, sent again and again while it is down: a speed and a direction, speed 0 once it is
+        let go (InsanHareket::OnDirection). Noted when the person begins to go by it and when it is let go."""
+        if not math.isfinite(message.velocity) or not math.isfinite(message.theta):
+            return  # the plugin refuses it
+        wall, before = time.monotonic(), self.person_direction
+        self.person_direction = wall if message.velocity > 0 else None
+        if message.velocity > 0 and (before is None or wall - before > 1.0):
+            self.note("gazebo", "komut: insan elle yönetiliyor (cmd_yon)", "arayüzün klavyesi")
+        elif message.velocity <= 0 and before is not None:
+            self.note("gazebo", "komut: insan dur (cmd_yon 0)", "arayüzün klavyesi")
+
     def on_person_speed(self, speed: float | None) -> None:
         """The speed of the "git" lines in force changed (or was first heard): the plugin's message of the box Rota."""
         why = " (rotanın git hızları yerine)" if speed else ""
@@ -524,7 +538,9 @@ class Recording:
 
     def on_camera(self, message: CameraInfo) -> None:
         with self.lock:
-            self.pictures.append(seconds(message.header.stamp))
+            stamp = seconds(message.header.stamp)
+            if not self.pictures or stamp >= self.pictures[-1]:  # not those of a simulation started again: in order
+                self.pictures.append(stamp)
         if self.camera is None:
             width, height, fx, fy, cx, cy = camera_of(message)
             self.camera = {"genislik": width, "yukseklik": height, "fx": fx, "fy": fy, "cx": cx, "cy": cy}
@@ -1329,6 +1345,7 @@ def main() -> int:
         (person_topic("rota"), StringMsg, recording.on_route_command),
         (person_topic("bolum"), StringMsg, recording.on_route_state),
         (person_topic("cmd_vel"), Twist, recording.on_person_command),
+        (person_topic("cmd_yon"), CmdVel2D, recording.on_person_direction),
         (person_topic("boy"), Double, recording.on_height),
         (camera_topic(arguments.dunya, arguments.dron, "camera_info"), CameraInfo, recording.on_camera),
     ):

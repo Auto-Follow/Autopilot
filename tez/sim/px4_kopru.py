@@ -98,6 +98,7 @@ BACKOFF_S = (10.0, 20.0, 40.0)  # before the next try after a failed one (then 4
 FAILS_TO_C = 2  # failed tries in a row before path C
 PX4_QUIET_S = 3.0  # [s of real time] nothing at all from PX4: the simulation is paused or PX4 is gone
 CLOSE_WAIT_S = 1.0  # [s of real time] for LOGGING_STOP's answer when the bridge ends
+REQUEST_TEXT = 100  # [characters] of each text of a request are told back
 REQUEST_WAIT_S = 3.0  # [s of real time] for PX4's answer to a request of the interface
 LISTENER_PERIOD = 0.2  # [s of real time] between two px4-listener calls of path C (kp C2: 4.7 a second)
 FRESH_S = 1.0  # [s of sim time] a value this near to PX4's clock is fresh: shown, and used before the one of MAVLink
@@ -763,10 +764,13 @@ def modes_line(rows: list[dict[str, object]]) -> str:
 
 
 class Record:
-    """The trial sim_kayit records now (~/auto_follow_kayitlar/denemeler/aktif), for the events of the bridge."""
+    """The trial sim_kayit records now (~/auto_follow_kayitlar/denemeler/aktif), for the events of the bridge.
+    instance: the bridge's PX4. With two simulations open the trial may be of the other one's PX4 (its card tells
+    which): it is none for this bridge, whose events would be among the other flight's."""
 
-    def __init__(self, root: Path) -> None:
-        self.root = root
+    def __init__(self, root: Path, instance: int | None = None) -> None:
+        self.root, self.instance = root, instance
+        self.recorded: tuple[Path, object] | None = None  # a trial and the PX4 of its card, read once a trial
 
     def folder(self) -> Path | None:
         link = self.root / dk.ACTIVE
@@ -774,7 +778,22 @@ class Record:
             folder = link.resolve(strict=True) if link.is_symlink() else None
         except OSError:
             return None
-        return folder if folder is not None and folder.is_dir() else None
+        if folder is None or not folder.is_dir():
+            return None
+        return folder if self.instance is None or self.px4_of_card(folder) in (None, self.instance) else None
+
+    def px4_of_card(self, folder: Path) -> object:
+        """The instance of the PX4 a trial is of (sim.px4_ornegi, in the card before the link is made); None if the
+        card does not tell it (an older one, or none): then the trial is taken as this bridge's, as before."""
+        if self.recorded is None or self.recorded[0] != folder:
+            try:
+                told = (dk.read_card(folder).get("sim") or {}).get("px4_ornegi")
+            except (OSError, ValueError, AttributeError, yaml.YAMLError):
+                told = None
+            if told is None:
+                return None  # asked again: the card may still come
+            self.recorded = (folder, told)
+        return self.recorded[1]
 
     def add(self, events: list[dk.Event]) -> None:
         folder = self.folder()
@@ -1049,8 +1068,10 @@ class Bridge:
         self.request_waiting = (reply, asked, self.wall())
 
     def answer(self, reply: Callable[[bytes], None], asked: dict[str, object], result: str, reason: str | None) -> None:
-        out = {"request": asked.get("request"), "mode": asked.get("mode"), "result": result, "reason": reason,
-               "t_sim": compact(self.t, 3)}  # fmt: skip
+        # as it was asked, cut short: the answer stays in the messages of the boxes (Live.last_request), and one longer
+        # than MESSAGE_LIMIT ends the bridge
+        told = {key: None if asked.get(key) is None else str(asked[key])[:REQUEST_TEXT] for key in ("request", "mode")}
+        out = told | {"result": result, "reason": reason, "t_sim": compact(self.t, 3)}
         with self.live.lock:
             self.live.last_request = out
         if asked.get("mode") == "follow_target":
@@ -1308,7 +1329,7 @@ def main() -> int:
         except OSError:
             pass  # nobody listens: the message is lost, as it should be
 
-    bridge = Bridge(send_px4, send_interface, say, Record(arguments.kok))
+    bridge = Bridge(send_px4, send_interface, say, Record(arguments.kok, arguments.px4))
     if arguments.px4_gidince_dur is not None:
         bridge.px4_gone = px4_watch(arguments.px4_gidince_dur, arguments.px4)  # only the PX4 of its instance
     stop = threading.Event()

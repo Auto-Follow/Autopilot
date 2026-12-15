@@ -47,6 +47,7 @@ from sim_ortak import (
     Window,
     add_px4_gone_argument,
     add_sim_arguments,
+    need_free_port,
     person_topic,
     pose_topic,
     px4_watch,
@@ -230,6 +231,7 @@ def main() -> None:
     ):
         if not (math.isfinite(value) and rule):
             parser.error(f"{name} {value:g}: {wanted} bir sayı olmalı")
+    need_free_port(arguments.baglanti, "başka bir sim_konum_paylas")
     # Ctrl+C stops the script also when a shell script started it in the background (which makes Python ignore
     # SIGINT), and kill (SIGTERM) stops it the same way.
     signal.signal(signal.SIGINT, signal.default_int_handler)
