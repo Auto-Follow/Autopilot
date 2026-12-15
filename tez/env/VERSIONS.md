@@ -14,7 +14,7 @@ Kendi makinende kontrol etmek için bu dosyanın sonundaki "Sürüm kontrolü" k
 | Gazebo Classic | **kullanılmıyor** (Ubuntu 24.04'te yok) | — |
 | Gazebo Python bağları | python3-gz-transport13 13.6.0, python3-gz-msgs10 10.4.0, python3-gz-sim8 8.15.0 (protobuf: python3-protobuf 3.21.12) | `apt-mark hold` |
 | Gazebo geliştirme paketleri (simin eklentisi `tez/sim/plugins/` derlenir) | libgz-sim8-dev 8.15.0, libgz-transport13-dev 13.6.0, libgz-msgs10-dev 10.4.0, libgz-plugin2-dev 2.0.4, libgz-common5-dev 5.9.0, libgz-math7-dev 7.7.0 | `apt-mark hold` (aşağıdaki komut bunları da kapsar) |
-| Qt (simin paneli) | **5.15.13** — qtbase5-dev 5.15.13+dfsg-1ubuntu1; qtdeclarative5-dev, qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtquick-layouts 5.15.13+dfsg-1ubuntu0.1; qtquickcontrols2-5-dev, qml-module-qtquick-controls2, qml-module-qtquick-templates2 5.15.13+dfsg-1 | Ubuntu 24.04 paketi (Gazebo ile gelir); `apt-mark hold` (aşağıda) |
+| Qt (simin paneli) | **5.15.13** — qtbase5-dev 5.15.13+dfsg-1ubuntu1; qtdeclarative5-dev, qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtquick-layouts 5.15.13+dfsg-1ubuntu0.1; qtquickcontrols2-5-dev, qml-module-qtquick-controls2, qml-module-qtquick-templates2 5.15.13+dfsg-1; libqt5svg5 5.15.13-1 (arayüzün ikonları) | Ubuntu 24.04 paketi (Gazebo ile gelir; `libqt5svg5` gelmez, aşağıdaki geliştirme araçlarıyla kurulur); `apt-mark hold` (aşağıda) |
 | ARM toolchain (Pixhawk firmware) | arm-none-eabi-gcc 13.2.1 (Ubuntu paketi) | `Tools/setup/ubuntu.sh` |
 | Python (laptop) | 3.12.3 + `requirements-lock.txt` (PX4 derleme paketleri: empy 3.3.4, pymavlink 2.4.50…) | `pip install --user --break-system-packages -r tez/env/requirements-lock.txt` |
 | Raspberry Pi 5 işletim sistemi | **Raspberry Pi OS (64-bit) masaüstlü**, Debian 13 Trixie — imaj `2026-12-05-raspios-trixie-arm64.img.xz` (sha256 `0b5d3ac0d6119826ea196635b6a79a155ebe54fed1196519cc03093e67bd2f5a`), Python 3.13.5, çekirdek 6.18.65 (`linux-image-rpi-2712 1:6.18.65-1+rpt1`) | İmaj dosyası Imager'da "Use custom" ile yazılır (listeden seçilmez); çekirdek `apt-mark hold` (Hailo sürücüsü ona bağlı) |
@@ -77,11 +77,18 @@ export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.js
 Kontrol: `glxinfo -B | grep "OpenGL renderer"` → NVIDIA görünmeli; simülasyon açıkken `nvidia-smi`'de `gz sim -g` listelenmeli.
 Oturum X11 olmalı (Ubuntu giriş ekranında "Ubuntu on Xorg").
 
+## İki ekran kartlı laptop (ikincisi AMD): Gazebo'yu güçlü kartta çalıştırmak
+`~/.bashrc` sonuna:
+```bash
+export DRI_PRIME=1
+```
+Kontrol: yeni bir terminalde `glxinfo -B | grep "OpenGL renderer"` → güçlü kartın adı görünmeli. Tek ekran kartı varsa bu satır gerekmez.
+
 ## Geliştirme araçları (apt)
 ```bash
 sudo apt install -y --no-install-recommends clangd valgrind python3-venv python3-dev \
   python3-gz-transport13 python3-gz-msgs10 python3-gz-sim8 picocom minicom tmux htop \
-  rpi-imager v4l-utils ffmpeg gstreamer1.0-tools bear mesa-utils
+  rpi-imager v4l-utils ffmpeg gstreamer1.0-tools bear mesa-utils libqt5svg5
 sudo apt-mark hold python3-gz-transport13 python3-gz-msgs10 python3-gz-sim8
 ```
 

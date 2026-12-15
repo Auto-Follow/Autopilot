@@ -3061,3 +3061,8 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 ### 15.12.2026 — İnsan modelinin kaynak notu
 - [x] `models/insan/model.config`: `<author>` (Mingfei, Gazebo Fuel) (7a30b4a8cf)
 - [x] pytest (kurulum denetimi dahil): 761 geçti, 1 kaldı (ilgisiz: çalışma kopyasında alt modül boş, server.config yok; birleşince ana kopyada geçti)
+
+### 15.12.2026 — Kurulum belgelerindeki eksikler
+- [x] 1 VERSIONS.md: `libqt5svg5`, AMD ekran kartı
+- [x] 2 TEZ_README.md: `requirements-lock.txt` adımı, sorun giderme satırları
+- Denetim: ana kopyada `verify_pin` 15 dosyayı sayıyor, hepsi m15'in; `test_kurulum_denetimi` 19 geçti. `libqt5svg5` 5.15.13-1 kurulu makinede ikonlar var, eklenti gizlenince yok (temiz klon denemesi).

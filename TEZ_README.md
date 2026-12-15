@@ -44,7 +44,7 @@ tez/pin/verify_pin.sh --worktree
 make px4_sitl && make px4_fmu-v6c_default
 ```
 4) **Oturumu kapatıp açın** (Pixhawk USB seri port izni — `dialout` grubu).
-5) `tez/env/VERSIONS.md`'deki adımlar: Gazebo paketlerini dondurma, QGroundControl 5.1.4, geliştirme araçları, VS Code eklentileri, (hibrit GPU'lu laptopta) NVIDIA ayarı, analiz Python ortamı.
+5) `tez/env/VERSIONS.md`'deki adımlar: Gazebo paketlerini dondurma, QGroundControl 5.1.4, geliştirme araçları, VS Code eklentileri, (iki ekran kartlı laptopta) NVIDIA ya da AMD ayarı, analiz Python ortamı. Python paketlerini sabit sürümlerine getirmek için bir kez: `pip install --user --break-system-packages -r tez/env/requirements-lock.txt` (atlanırsa daha yeni sürümler kalır; `sim_kur --denetle` uyarır).
 6) Agent OS: 1. adımdaki `kurulum.sh` ile kuruldu (çatı repo).
 7) Vision reposu: `../Vision/README.md`
 
@@ -56,6 +56,8 @@ make px4_sitl && make px4_fmu-v6c_default
 | `INSAN_BOYU=... geçerli aralığın dışında` ya da `bir sayı değil` (simin terminalinde) | Boyu metre olarak 1,50 ile 2,00 arasında yazın (ör. `INSAN_BOYU=1.85`); sim bu arada 1,72 m'lik insanla açılmıştır |
 | `sim_yon_paylas` / `sim_konum_paylas` / `sim_kutu_paylas`: `UYARI: Gazebo insanın boyunu söylemedi`; `sim_kayit`'te kartta `insan_boyu_kaynagi: varsayılan ...`, uyarı denemenin `terminal/gercek_degerler.txt`'sinde | İnsan eklentisi eski: `sim_kur` çalıştırın, simi kapatıp yeniden açın. O ana dek 1,72 m kullanılır |
 | `verify_pin` → "yerel submodule'lar kayitli commit'te degil" | `git submodule update --init --recursive` (**`--remote` DEĞİL**) |
+| Ortak sim dalında `verify_pin` → "KILIT BOZULMUS", "15 PX4 dosyasi izinsiz degismis" | Beklenen sonuç: 15 dosya AUTO FOLLOW modunun (m15) dosyalarıdır, izin listesinde henüz yoklar; listeyi yalnız repo sorumlusu günceller. PX4 bozuk değildir, sim çalışır. Listede başka bir dosya varsa repo sorumlusuna sorun |
+| `make px4_sitl` → `kconfiglib is not installed` | PX4 bağımlılıkları kurulmamış: `bash Tools/setup/ubuntu.sh` |
 | `git status`'ta `Tools/setup/xtensa-esp-elf-*.tar.xz` | Repo dışına taşıyın; commit'lemeyin (GitHub 100 MB sınırı) |
 | `git status` → `modified: platforms/nuttx/NuttX/nuttx (untracked content)` | Pixhawk derlemesinin ürettiği `tools/jlink-nuttx`; zararsız, commit'e girmez, kilidi etkilemez |
 | Sim, kısa komutlar ya da eklenti beklendiği gibi değil; neyin nereye kurulu olduğu belirsiz | `sim_kur --denetle` (ya da `bash ./tez/sim/kur.sh --denetle`): hiçbir şeyi değiştirmeden PX4 derlemesine, PX4'e bağlananlara, eklentilere, kısa komutların gösterdiği klasöre, `.venv-tez`'in sürümlerine ve Gazebo oturum kaydının boyuna bakar; yanlışsa ne yapılacağını komutuyla yazar |
