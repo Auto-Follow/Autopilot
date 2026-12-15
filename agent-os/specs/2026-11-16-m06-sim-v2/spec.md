@@ -1075,3 +1075,7 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 - `tez/sim/testler/test_blok_bicimi.py` her canlı yolu ve alanı gerçek mesajlarda arar: köprü (FakePx4'ün ULog akışı), `kutu_paylas`, `konum_paylas`, `kayit`'ın `RecordState`'i, rota eklentisi (`RotaDosyasi.hpp`). Vision içe aktarılmaz (kural 7); denetleyici `bicim_denetle`'nin kopyasıdır. Şema `test_bloklar.py`'dedir.
 - **Varsayımlar:** Canlı yolların dayandığı mesaj alanları (`sim_durum`, köprü) ortak spec'e (yol haritası 3–5) bağlıdır. Ortak spec yazılınca kartlar ve test ona göre güncellenir.
 - **Takip modu girdisi yalnız AF_LOS gelirken (13.12, canlı simde bulundu):** Kurt'un modu `auto_follow_status`'u her döngüde her modda yayınlar. Köprü (`px4_kopru.py`, `af_los_comes`) `los_timestamp` 0 ise ya da durum mesajından 1 sn'den (`FRESH_S`) eskiyse girdiyi null verir; kart "AF_LOS almıyor" der. Gölge kipte ve zincir durunca ok 5 "yok" der.
+
+## İnsan modelinin kaynak notu (15.12)
+- **Amaç:** İnsan modeli Gazebo Fuel'den uyarlandı (Mingfei, "actor" v1, CC BY 4.0). Atıf `KAYNAK.md`'de var, model dosyasında yazar bilgisi yok.
+- **Kabul ölçütü:** `models/insan/model.config` içinde `<author>` satırı vardır; sim eskisi gibi açılır.
