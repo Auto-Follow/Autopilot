@@ -443,10 +443,16 @@ def ulog_holes(trial: Trial) -> list[dict[str, Any]]:
     return out
 
 
+def run_at(trial: Trial, t: float) -> int | None:
+    """Which run of a route in the record sim time t is in (from 1), None outside them."""
+    return next((i for i, run in enumerate(trial.runs, start=1) if run.start <= t <= run.end), None)
+
+
 def drop_reason(trial: Trial, event: dk.Event) -> str:
     """Why the drone left a follow mode at this event: the note of the event if it has one (the k1 prototype wrote
-    them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route; else "kayip" (the
-    follow mode gave up by itself: m15's Hold request after losing the person)."""
+    them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route (and in no other run
+    of it); else "kayip" (the follow mode gave up by itself: m15's Hold request after losing the person). The first
+    word is read by karsilastir and by the records page of the interface."""
     if event.not_:
         return event.not_
     if any(
@@ -454,18 +460,17 @@ def drop_reason(trial: Trial, event: dk.Event) -> str:
         for e in trial.events
     ):
         return "elle: yer istasyonu modu değiştirdi"
-    if event.t_sim > trial.route_end:
+    if event.t_sim > trial.route_end and run_at(trial, event.t_sim) is None:
         return "rota_sonu: rota bittikten sonra"
     return "kayip: takip modu kendisi bıraktı"
 
 
 def section_at(trial: Trial, t: float) -> str | None:
-    """The section of the route at sim time t ("rota öncesi", "rota sonrası" outside it)."""
+    """The section of the route at sim time t, also of a run that is not measured ("rota öncesi", "rota sonrası"
+    outside them)."""
     tr = trial.truth
-    if t < trial.route_start:
-        return "rota öncesi"
-    if t > trial.route_end:
-        return "rota sonrası"
+    if run_at(trial, t) is None and not trial.route_start <= t <= trial.route_end:
+        return "rota öncesi" if t < trial.route_start else "rota sonrası"
     i = int(np.searchsorted(tr.t.to_numpy(), t))
     s = tr.section.iloc[min(i, len(tr) - 1)]
     return None if pd.isna(s) else str(s)
@@ -604,9 +609,13 @@ def parameter_changes(trial: Trial) -> dict[str, Any]:
 
 
 def mode_summary(trial: Trial) -> dict[str, Any]:
-    """The follow mode's entries and drops, with the route time and section of each."""
+    """The follow mode's entries and drops, with the route time (of the measured run), the section and the run of the
+    route (kosu; None outside them) of each."""
 
     def item(e: dk.Event, why: str | None = None) -> dict[str, Any]:
+        run = run_at(trial, e.t_sim)
+        if why is not None and run not in (None, trial.run + 1):
+            why += f" (ölçülmeyen {run}. koşuda)"
         return {
             "t_sim_s": round(e.t_sim, 2),
             "t_rota_s": round(e.t_sim - trial.route_start, 2),
@@ -614,6 +623,7 @@ def mode_summary(trial: Trial) -> dict[str, Any]:
             "mod": e.olay.removeprefix("mod: "),
             "not": e.not_ if why is None else why,
             "bolum": section_at(trial, e.t_sim),
+            "kosu": run,
         }
 
     entries, drops, following = [], [], False
@@ -625,7 +635,7 @@ def mode_summary(trial: Trial) -> dict[str, Any]:
         elif name not in dk.FOLLOW_MODES and following:
             drops.append(item(e, drop_reason(trial, e)))
             following = False
-    losses = [h for h in drops if h["not"].startswith("kayip")]
+    losses = [h for h in drops if h["not"].startswith("kayip") and h["kosu"] in (None, trial.run + 1)]
     return {
         "takip_modu": trial.follow_mode,
         "takip_girisi": entries,

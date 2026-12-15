@@ -9,6 +9,7 @@ Follow Target from t = 4 until it drops to Hold at t = 12 (70 % of the route). F
 import datetime
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -179,6 +180,20 @@ def restart_route(folder: Path, at: float, walk: float, percent: int) -> None:
         done = percent + np.floor((t[again] - float(t[again].min())) * 10 + 1e-6)
         rows.loc[again, "progress"] = np.minimum(done, 99).astype(int).astype(str)
     rows.to_csv(folder / dk.TRUTH, index=False)
+
+
+def two_runs(root: Path, name: str, drop: float | None, measured: int, **options: Any) -> Path:
+    """A made-up trial whose route (5 to 15 s) was started twice: the whole run is measured, the loss is at `drop`.
+    measured 2: 2 s of the first run, then the whole one; 1: the whole one, then 2 s more of it."""
+    folder = make(root, name, drop=drop, **options)
+    if measured == 2:
+        restart_route(folder, at=7.0, walk=0.0, percent=0)
+    else:
+        rows = read_rows(folder)
+        again = rows.t.between(16.0, 17.999)
+        rows.loc[again, ["route", "section", "progress"]] = ["takip_testi", "duz", "0"]
+        rows.to_csv(folder / dk.TRUTH, index=False)
+    return folder
 
 
 def own_route(folder: Path, first_section: float | None = None) -> None:

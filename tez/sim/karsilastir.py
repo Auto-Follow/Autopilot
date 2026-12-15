@@ -447,7 +447,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             out.append(
                 f"<b>{s['deneme']} rota başladıktan {ozet.fmt(st.by_hand_s, ' s')} sonra elle takip modundan "
                 f"çıkarıldı</b> ({section_words(hand['bolum'])}); sonrası "
-                "karşılaştırılmadı."
+                "karşılaştırılmadı." + losses_elsewhere(s)
             )
         elif loss is not None:
             t = loss["t_rota_s"]
@@ -458,10 +458,12 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec}{after}): insan "
                 f"{ozet.fmt(w.insan_hizi_m_s.max(), ' m/s', 1)} koşarken dron en çok "
                 f"{ozet.fmt(w.dron_hizi_m_s.max(), ' m/s', 1)} gidebildi, uzaklık "
-                f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı."
+                f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı." + losses_elsewhere(s)
             )
         elif followed(s, 0.0, s["rota"]["sure_s"]):
-            line = f"<b>{s['deneme']} hiç kopmadı</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
+            held = "ölçülen koşuda kopmadı" if losses_elsewhere(s) else "hiç kopmadı"
+            line = f"<b>{s['deneme']} {held}</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
+            line += losses_elsewhere(s)
             secs = {k: v for k, v in s["bolumler"].items() if v.get(SHARE) is not None}
             if secs:  # none on a route of sections ozet.SECTIONS does not know (model_testi)
                 k = min(secs, key=lambda x: secs[x][SHARE])
@@ -478,12 +480,15 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                     f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
                 )
             out.append(line)
+        elif any(e["t_rota_s"] > 0.0 for e in m["takip_girisi"]):  # after the route, or in another run of it
+            where = "ölçülen koşuda" if s["rota"]["kosu_sayisi"] > 1 else "rota boyunca"
+            out.append(f"<b>{s['deneme']} {where} takip modunda değildi.</b>" + losses_elsewhere(s))
         elif m["takip_girisi"]:  # only before the route
             last = m["takipten_dusus"][-1]
             how = "elle takip modundan çıkarıldı" if last["not"].startswith("elle") else "takip modundan çıktı"
             out.append(
                 f"<b>{s['deneme']} rota boyunca takip modunda değildi</b>: rota başlamadan "
-                f"{ozet.fmt(abs(last['t_rota_s']), ' s')} önce {how}."
+                f"{ozet.fmt(abs(last['t_rota_s']), ' s')} önce {how}." + losses_elsewhere(s)
             )
         else:
             out.append(f"<b>{s['deneme']} takip moduna hiç girmedi.</b>")
@@ -537,8 +542,23 @@ def section_starts(s: dict[str, Any]) -> list[tuple[str, float]]:
 
 
 def losses(s: dict[str, Any]) -> list[dict[str, Any]]:
-    """The drops out of the follow mode that were losses (not by hand, not after the route; also before the route)."""
-    return [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip")]
+    """The drops out of the follow mode that were losses (not by hand, not after the route; also before the route),
+    without those in a run of the route that is not measured (losses_elsewhere): t_rota is the measured run's."""
+    return [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip") and not elsewhere(s, h)]
+
+
+def elsewhere(s: dict[str, Any], change: dict[str, Any]) -> bool:
+    """A change of the mode was in a run of the route that is not measured."""
+    return change["kosu"] not in (None, s["rota"]["kosu"])
+
+
+def losses_elsewhere(s: dict[str, Any]) -> str:
+    """The sentence of the losses in the runs of the route that are not measured, "" if there are none."""
+    lost = [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip") and elsewhere(s, h)]
+    if not lost:
+        return ""
+    where = ", ".join(f"{h['kosu']}. koşu: {section_words(h['bolum'])}" for h in lost)
+    return f" <b>Ölçülmeyen koşularda {len(lost)} kez koptu</b> ({where})."
 
 
 def plot_time(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], path: Path) -> None:
@@ -937,6 +957,7 @@ def mode_text(s: dict[str, Any]) -> str:
     parts = [f"{e['mod']} {ozet.fmt(e['t_rota_s'])} s" for e in m["takip_girisi"]]
     for h in m["takipten_dusus"]:
         why = h["not"].split(":")[0].replace("_", " ")
+        why += f", ölçülmeyen {h['kosu']}. koşu" if elsewhere(s, h) else ""
         parts.append(f"{h['mod']} {ozet.fmt(h['t_rota_s'])} s ({why})")
     src = {e["kaynak"] for e in m["takip_girisi"] + m["takipten_dusus"]}
     return "; ".join(parts) + (" <span class=m>(±1 s)</span>" if "pilot" in src else "")

@@ -317,6 +317,11 @@ def compare(tmp_path, monkeypatch, capsys, *names):
     )
 
 
+def unmarked(text: str) -> str:
+    """The report without its bold marks."""
+    return text.replace("<b>", "").replace("</b>", "")
+
+
 def test_a_trial_that_lost_the_follow_mode_on_a_shorter_route_is_not_better(tmp_path, monkeypatch, capsys):
     """01.12 (uctan_A ↔ uctan_C): the route of one trial was cut short after its follow mode had dropped; on its
     shorter route the person was in the picture a little more, and it was called better. The part both recorded is
@@ -762,3 +767,32 @@ def test_the_result_is_on_the_screen_whatever_becomes_of_the_pdf(two, tmp_path, 
     printed = capsys.readouterr().out
     assert "Daha iyi: hizli." in printed and "PDF üretilemedi" in printed
     assert printed.index("Daha iyi: hizli.") < printed.index("Yazıldı: ") and (out / "rapor.html").is_file()
+
+
+@pytest.mark.parametrize(("drop", "measured", "run"), [(6.0, 2, 1), (17.0, 1, 2)])
+def test_a_trial_lost_in_a_run_that_is_not_measured_is_not_said_to_have_held(
+    tmp_path, monkeypatch, capsys, drop, measured, run
+):
+    """It was "hiç kopmadı"; a loss in a run after the measured one is not "rota başladıktan 12,0 s sonra" either."""
+    root = tmp_path / "denemeler"
+    back = (dk.Event(6.5, "ulog", "mod: Follow Target"),) if run == 1 else ()  # following again before the next run
+    ornek_deneme.two_runs(root, "tekrar", drop, measured, minute=1, events=back)
+    ornek_deneme.make(root, "duzgun", minute=2, drop=None)
+    printed, table, page = (unmarked(text) for text in compare(tmp_path, monkeypatch, capsys, "tekrar", "duzgun"))
+    for text in (printed, table, page):
+        assert "tekrar ölçülen koşuda kopmadı" in text and "duzgun hiç kopmadı" in text
+        assert f"Ölçülmeyen koşularda 1 kez koptu ({run}. koşu: Düz bölümü)." in text
+        assert "tekrar hiç kopmadı" not in text and "sonra koptu" not in text
+    assert f"(kayip, ölçülmeyen {run}. koşu)" in page
+
+
+@pytest.mark.parametrize("entry", [15.5, 16.5], ids=["between the runs", "in the other run"])
+def test_a_trial_that_followed_only_in_a_run_that_is_not_measured_is_said_so(tmp_path, monkeypatch, capsys, entry):
+    """Its last drop is not before the route: "rota başlamadan 12,0 s önce takip modundan çıktı"."""
+    root = tmp_path / "denemeler"
+    entered = (dk.Event(entry, "ulog", "mod: Follow Target"), dk.Event(17.0, "ulog", "mod: Hold"))
+    ornek_deneme.two_runs(root, "sonra", None, 1, minute=1, follows=False, events=entered)
+    ornek_deneme.make(root, "duzgun", minute=2, drop=None)
+    for text in map(unmarked, compare(tmp_path, monkeypatch, capsys, "sonra", "duzgun")):
+        assert "sonra ölçülen koşuda takip modunda değildi." in text and "rota başlamadan" not in text
+        assert "Ölçülmeyen koşularda 1 kez koptu (2. koşu: Düz bölümü)." in text

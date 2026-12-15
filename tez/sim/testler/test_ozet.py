@@ -534,3 +534,34 @@ def test_without_the_ground_truth_the_command_says_so_in_turkish(tmp_path, monke
     assert ozet.main() == 1
     printed = capsys.readouterr().out
     assert printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed and "Errno" not in printed
+
+
+# --- The losses in the runs of the route that are not measured ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("drop", "measured", "run", "section"), [(6.0, 2, 1, "duz"), (17.0, 1, 2, "duz"), (16.9, 1, 2, "duz")]
+)
+def test_a_loss_in_a_run_that_is_not_measured_has_its_own_reason_section_and_run(
+    tmp_path, drop, measured, run, section
+):
+    """The record of 05.12 13:19: a loss on model_testi was "rota_sonu: rota bittikten sonra" in "rota sonrası"."""
+    folder = ornek_deneme.two_runs(tmp_path, "iki_kosu", drop, measured)
+    summary = ozet.write_summary(folder)
+    assert (summary["rota"]["kosu"], summary["rota"]["kosu_sayisi"]) == (measured, 2)
+    (lost,) = summary["modlar"]["takipten_dusus"]
+    assert lost["not"] == f"kayip: takip modu kendisi bıraktı (ölçülmeyen {run}. koşuda)"
+    assert (lost["bolum"], lost["kosu"]) == (section, run)
+    assert summary["modlar"]["ilk_takip_kaybi_t_rota_s"] is None  # t_rota is the measured run's
+    assert f"bölüm {section})  kayip: " in (folder / "ozet.txt").read_text("utf-8")
+
+
+def test_a_mode_changed_by_hand_in_a_run_that_is_not_measured_stays_by_hand(tmp_path):
+    folder = ornek_deneme.two_runs(tmp_path, "elle", 6.0, 2, command_before_drop=True)
+    (left,) = ozet.write_summary(folder)["modlar"]["takipten_dusus"]
+    assert left["not"].startswith("elle: ") and left["kosu"] == 1  # the interface counts those that begin with "elle"
+
+
+def test_a_loss_between_two_runs_is_after_the_route(tmp_path):
+    (left,) = ozet.write_summary(ornek_deneme.two_runs(tmp_path, "arada", 15.5, 1))["modlar"]["takipten_dusus"]
+    assert (left["not"], left["bolum"], left["kosu"]) == ("rota_sonu: rota bittikten sonra", "rota sonrası", None)
