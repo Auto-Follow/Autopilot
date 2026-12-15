@@ -1095,3 +1095,11 @@ Sim kodunun bütün olarak incelenmesinde (15.12) bulunan, ekranda nedeni söyle
   9. Kayıt sürerken sim saati başa dönerse kartta eksi ya da anlamsız sayı olmaz.
 - **Kısıtlar:** Kayıtlı dosyaların biçimi ve arayüzün okuduğu alanlar değişmez (yalnız ekleme). Her düzeltme önce eski kodda düşen testle. `deney/m06-karsilastir-uyari` (967f8fcb03, 04.12) 1. maddenin ortak dala alınmamış önceki çözümüdür; yararlı olan testleri ve kodu buradan taşınır.
 - **Kapsam dışı:** Sim testlerinin CI'da koşulması (repo sorumlusunun kararı); iki simin aynı video portunu kullanması.
+
+**Bağımsız incelemeden sonra eklenen ölçütler (15.12):**
+  10. Rota ilk saniyelerinde yeniden başlatılınca da (insan henüz başlangıç noktasında dururken) bu fark edilir, karar verilmez.
+  11. Ölçülmeyen koşudaki takip kaybı kendi nedeni, bölümü ve kaçıncı koşuda olduğuyla yazılır. Karşılaştırma böyle bir denemeye "hiç kopmadı" demez.
+  12. Ekranda aynı görünen iki sayıyla kazanan seçilmez; o ölçüt eşit sayılır. Rota yürürken başlayan kayıt bunu söyler.
+  13. Son satırı yarım kalmış kayıt (elektrik kesintisi) yanlış "iki kez yürütülmüş" uyarısı vermez.
+  14. Karşılaştırma da insanın rotadan önce yürüdüğünü söyler; "hepsinin kaydettiği kısım" yalnız doğruysa yazılır.
+- **Bilinen sınır:** Tam aynı anda başlatılan iki gönderici seyrek olarak birlikte açık kalabilir (denetim ile bağlanma arasındaki an).

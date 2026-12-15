@@ -3073,3 +3073,6 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - [ ] 8 Köprü: başka örneğin kaydı, uzun istek
 - [ ] 9 Saat başa dönünce kart
 - [ ] Tam pytest, ruff; bağımsız inceleme; birleştirme
+- [ ] 10 Baştaki yeniden başlatma (bağımsız inceleme, ORTA 1)
+- [ ] 11 Ölçülmeyen koşudaki takip kaybı (ORTA 2)
+- [ ] 12–14 Küçükler: ekranda aynı sayı = eşit, geç başlayan kayıt, yarım son satır, yürüyüşün karşılaştırmada söylenmesi, not metinleri, `cmd_yon` aboneliğinin testi
