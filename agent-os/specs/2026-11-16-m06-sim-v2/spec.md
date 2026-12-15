@@ -1079,3 +1079,13 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 ## İnsan modelinin kaynak notu (15.12)
 - **Amaç:** İnsan modeli Gazebo Fuel'den uyarlandı (Mingfei, "actor" v1, CC BY 4.0). Atıf `KAYNAK.md`'de var, model dosyasında yazar bilgisi yok.
 - **Kabul ölçütü:** `models/insan/model.config` içinde `<author>` satırı vardır; sim eskisi gibi açılır.
+
+### Kurulum belgelerindeki eksikler (15.12)
+Temiz klon denemesinde (15.12) kurulum adımları çalıştı; belgelerde yazmayan birkaç şey bulundu.
+
+- **Amaç ve kabul ölçütleri:**
+  1. Arayüzün ikonları için gereken `libqt5svg5` paketi sabit sürümüyle `tez/env/VERSIONS.md`'de ve geliştirme araçlarının `apt` satırında yazar.
+  2. Kurulum sırası, Python paketlerini sabit sürümlerine getiren `requirements-lock.txt` adımını söyler.
+  3. Intel/AMD + AMD ekran kartlı laptopta Gazebo'nun güçlü kartta nasıl çalıştırılacağı yazar.
+  4. Sorun giderme tablosu iki belirtiyi açıklar: sim dalında `verify_pin`'in "KILIT BOZULMUS" demesi ve `kconfiglib is not installed`.
+- **Kapsam dışı:** `sim_kur --denetle`'ye Qt paketi denetimi eklenmez: paketi yalnız Vision'daki arayüz kullanır, gereği kendi README'sinde yazar. `allowed-paths.txt` değişmez (repo sorumlusunun işi).
