@@ -3063,16 +3063,17 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - [x] pytest (kurulum denetimi dahil): 761 geçti, 1 kaldı (ilgisiz: çalışma kopyasında alt modül boş, server.config yok; birleşince ana kopyada geçti)
 
 ### 15.12.2026 — Kayıt, karşılaştırma ve gönderici düzeltmeleri
-- [ ] 1 Rotanın başına yürüyüş ve yeniden başlatılan rota (ozet, kayit, karsilastir): önce testler, sonra düzeltme; gerçek eski kayıtlarda önce / sonra
-- [ ] 2 Özet tablosu ham dosyanın üstüne yazmaz
-- [ ] 3 Port denetimi: `sim_yon_paylas`, `sim_konum_paylas`
-- [ ] 4 `cmd_yon` olayı
-- [ ] 5 Okunamayan ULog, eksik ham dosya
-- [ ] 6 PDF zaman aşımı
-- [ ] 7 Deneme adını bulma
-- [ ] 8 Köprü: başka örneğin kaydı, uzun istek
-- [ ] 9 Saat başa dönünce kart
-- [ ] Tam pytest, ruff; bağımsız inceleme; birleştirme
-- [ ] 10 Baştaki yeniden başlatma (bağımsız inceleme, ORTA 1)
-- [ ] 11 Ölçülmeyen koşudaki takip kaybı (ORTA 2)
-- [ ] 12–14 Küçükler: ekranda aynı sayı = eşit, geç başlayan kayıt, yarım son satır, yürüyüşün karşılaştırmada söylenmesi, not metinleri, `cmd_yon` aboneliğinin testi
+- [x] 1 Rotanın başına yürüyüş ve yeniden başlatılan rota (ozet, kayit, karsilastir): önce testler, sonra düzeltme; gerçek eski kayıtlarda önce / sonra — `2438f054cf`; 162 gerçek kaydın 148'i aynı, 7'si değişti
+- [x] 2 Özet tablosu ham dosyanın üstüne yazmaz — `e18a745f65`
+- [x] 3 Port denetimi: `sim_yon_paylas`, `sim_konum_paylas` — `1f27c38ea0`
+- [x] 4 `cmd_yon` olayı — `b2b560be75`
+- [x] 5 Okunamayan ULog, eksik ham dosya — `22e8fe543b`
+- [x] 6 PDF zaman aşımı — `6f5332920f`
+- [x] 7 Deneme adını bulma — `6a65baca25`
+- [x] 8 Köprü: başka örneğin kaydı, uzun istek — `7ef80d466d`
+- [x] 9 Saat başa dönünce kart — `1be5944a50`
+- [x] 10 Baştaki yeniden başlatma (bağımsız inceleme, ORTA 1) — `c2a899b350`
+- [x] 11 Ölçülmeyen koşudaki takip kaybı (ORTA 2) — `ebbc5fa924`
+- [x] 12–14 Küçükler: ekranda aynı sayı = eşit, geç başlayan kayıt, yarım son satır, yürüyüşün karşılaştırmada söylenmesi, not metinleri, `cmd_yon` aboneliğinin testi — `09c3d876a6`, `1086d882ff`, `c90656eab8`; tam pytest: 850 geçti, 1 düştü (worktree'de boş submodule), ruff temiz
+- [x] Bağımsız inceleme (ENGEL 0, ORTA 2, KÜÇÜK 8; ikisi ve altı küçük düzeltildi), birleştirme
+- [ ] Gerçek simde kısa deneme: klavyeyle yürütme olayı, ikinci gönderici

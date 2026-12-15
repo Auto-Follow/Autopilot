@@ -1103,3 +1103,5 @@ Sim kodunun bütün olarak incelenmesinde (15.12) bulunan, ekranda nedeni söyle
   13. Son satırı yarım kalmış kayıt (elektrik kesintisi) yanlış "iki kez yürütülmüş" uyarısı vermez.
   14. Karşılaştırma da insanın rotadan önce yürüdüğünü söyler; "hepsinin kaydettiği kısım" yalnız doğruysa yazılır.
 - **Bilinen sınır:** Tam aynı anda başlatılan iki gönderici seyrek olarak birlikte açık kalabilir (denetim ile bağlanma arasındaki an).
+- **Uygulama kararları (15.12):** Rota, ground truth'ta yüzdesi yazılı satırlardır (`deneme_klasoru.route_runs`; kart, özet ve `karsilastir` aynı tanımı kullanır). Bir kayıtta birden çok koşu varsa rotanın en çoğunu kapsayan koşu ölçülür (eşitse ilki), özet bunu söyler ve `karsilastir` karar vermez. Rotanın farklı yerinden başlayan kayıtlara da karar verilmez. Yüzde sütunu olmayan eski kayıtlar önceki gibi okunur. `ozet.json`'ın `rota` bölümüne `ilk_yuzde`, `son_yuzde`, `kosu`, `kosu_sayisi`, `yuruyus_s`, `not` eklendi.
+- **Bilinen sınır:** Vision'daki `kayit_metrikleri.py` rota başını eski tanımla (yürüyüşle birlikte) alır; tek denemenin içindeki karşılaştırmada kullanıldığı için kazananı etkilemez.
