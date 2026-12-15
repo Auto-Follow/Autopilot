@@ -408,7 +408,7 @@ def test_of_a_route_walked_twice_in_one_record_the_first_whole_run_is_measured(t
     route = summary["rota"]
     assert (route["kosu"], route["kosu_sayisi"], route["basi_sim_s"], route["sure_s"]) == (1, 2, 5.0, 20.0)
     assert summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(100.0)
-    said = "Uyarı: kayıtta rota 2 kez yürütülmüş: yalnız 1. koşu ölçüldü (takip_testi, %0–%99, sim 5,0 → 25,0 s)"
+    said = "Uyarı: kayıtta rota 2 kez başlatılmış: yalnız 1. koşu ölçüldü (takip_testi, %0–%99, sim 5,0 → 25,0 s)"
     assert said in (folder / "ozet.txt").read_text("utf-8")
 
 
@@ -559,7 +559,7 @@ def test_without_the_ground_truth_the_command_says_so_in_turkish(tmp_path, monke
 
 @pytest.mark.parametrize("cut", ["progress", "section"])
 def test_a_last_line_cut_short_is_not_read(tmp_path, cut):
-    """The computer lost its power: "99" ended as "9", and the route was "2 kez yürütülmüş"; cut in the name of the
+    """The computer lost its power: "99" ended as "9", and the route was "2 kez başlatılmış"; cut in the name of the
     section it was "sonra yeniden başlatılmış"."""
     folder = ornek_deneme.make(tmp_path, "elektrik", end=14.995)
     path = folder / dk.TRUTH

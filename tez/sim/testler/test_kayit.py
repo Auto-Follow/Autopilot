@@ -265,6 +265,40 @@ def test_the_speed_of_the_simulation_comes_from_its_clock(tmp_path, monkeypatch)
     assert recording.restarted
 
 
+def test_sim_kayit_listens_to_every_command_the_person_takes(tmp_path, monkeypatch):
+    """The topic of the keys was not listened to; a test of the handler alone does not see that."""
+    heard = {}
+
+    def subscribed(kind, topic, callback):
+        heard[topic] = (kind, callback)
+        if topic == sim_ortak.clock_topic("duz_alan"):
+            callback(sahte.clock(10.0))
+
+    class CardTimeError(Exception):
+        pass
+
+    def stop(*arguments):
+        raise CardTimeError  # it listens by now; no PX4 is asked for anything
+
+    monkeypatch.setattr(kayit.Px4, "running", staticmethod(lambda proc=None: [kayit.Px4(1, 0, tmp_path, tmp_path)]))
+    monkeypatch.setattr(kayit, "Node", lambda: sahte.FakeNode(subscribed))
+    monkeypatch.setattr(kayit, "first_card", stop)
+    monkeypatch.setattr("sys.argv", ["sim_kayit", "--dunya", "duz_alan", "--kok", str(tmp_path / "denemeler")])
+    saved = {n: signal.getsignal(n) for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        with pytest.raises(CardTimeError):
+            kayit.main()
+    finally:
+        for number, handler in saved.items():
+            signal.signal(number, handler)
+    kinds = {"rota": kayit.StringMsg, "cmd_vel": kayit.Twist, "cmd_yon": CmdVel2D}
+    for what, kind in kinds.items():
+        assert heard[sim_ortak.person_topic(what)][0] is kind, what
+    recording = heard[sim_ortak.person_topic("cmd_yon")][1].__self__
+    heard[sim_ortak.person_topic("cmd_yon")][1](CmdVel2D(velocity=1.5, theta=0.0))
+    assert recording.pending[-1].olay == "komut: insan elle yönetiliyor (cmd_yon)"
+
+
 def test_when_the_sim_clock_goes_back_the_record_keeps_the_last_time_before_it(tmp_path, monkeypatch):
     """The world was reset while PX4 ran: the card had an end before its beginning and a mean speed of -5.87."""
     recording = kayit.Recording(tmp_path, None, None, print)

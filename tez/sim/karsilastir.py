@@ -263,6 +263,7 @@ class Decision:
     """Which trial is better and on what."""
 
     part_s: float  # [s] the compared part: the first part_s seconds of the route
+    same_place: bool  # ... which are the same part of one route in every trial
     same_part: bool  # every trial's comparable record is part_s long (at most one line of the ground truth apart)
     standings: list[Standing]
     order: list[int]  # the trials, the best first
@@ -335,14 +336,15 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     unwalked = [s["deneme"] for s in summaries if s["rota"]["ilk_yuzde"] is None and s["rota"]["not"]]
     begins = [s["rota"]["ilk_yuzde"] for s in summaries]
     known = [p for p in begins if p is not None]  # none of a record of before the percents
+    apart = bool(known) and max(known) - min(known) > START_APART
     no_verdict = None
     if len(routes) > 1:
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
     elif unwalked:
         no_verdict = f"rota kayıtta hiç başlamamış ({', '.join(unwalked)})"
     elif again:  # which of its runs is the trial, the one that was lost or the one after it: only a person knows
-        no_verdict = f"rota aynı kayıtta birden çok kez yürütülmüş ({', '.join(again)})"
-    elif known and max(known) - min(known) > START_APART:  # the same second is another place of the route
+        no_verdict = f"rota aynı kayıtta birden çok kez başlatılmış ({', '.join(again)})"
+    elif apart:  # the same second is another place of the route
         each = ", ".join(
             f"{s['deneme']}: " + ("bilinmiyor" if p is None else f"%{p:.0f}")
             for s, p in zip(summaries, begins, strict=True)
@@ -366,11 +368,14 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
     elif rank(standings[order[1]]) == top:
         no_verdict = "en iyi denemeler bu kısımda aynı"
     bold = [i for i in order if rank(standings[i])[:3] == top[:3]] if same and not no_verdict else []
-    return Decision(part, same, standings, order, None if no_verdict else order[0], no_verdict, bold)
+    same_place = len(routes) == 1 and not unwalked and not apart
+    return Decision(part, same_place, same, standings, order, None if no_verdict else order[0], no_verdict, bold)
 
 
 def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
     """The compared part in words: its length and its sections."""
+    if not d.same_place:
+        return f"her kaydın rotadaki ilk {ozet.fmt(d.part_s, ' sn')}'si, rotanın aynı kısmı değil"
     if d.same_part:  # the tables may show the lengths a tenth apart (9,9 and 10,0): say why they are the same
         apart = len({ozet.fmt(st.end_s) for st in d.standings}) > 1
         line = f"; kayıtlar en çok bir satır, {ozet.fmt(ROW_S, ' s', 2)} farklı" if apart else ""
@@ -430,6 +435,12 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
         order = f" Sıra: {', '.join(names[i] for i in d.order)}." if len(names) > 2 else ""
         out = [f"<b>Daha iyi: {names[d.winner]}.</b> Dayanak: {part}. Bu kısımda {reason(names, d)}.{order}"]
     out += [f"<b>{n}:</b> {s['rota']['not']}." for n, s in zip(names, summaries, strict=True) if s["rota"]["not"]]
+    for n, s in zip(names, summaries, strict=True):
+        if s["rota"]["yuruyus_s"]:
+            out.append(
+                f"<b>{n}:</b> insan önce {ozet.fmt(s['rota']['yuruyus_s'], ' sn')} rotanın başına yürüdü. Bu yürüyüş "
+                "sayılarda yok, ama dron rotaya hareket hâlinde girmiş olabilir."
+            )
     out.append("Bu kısımda (ground truth) " + "; ".join(
         f"{n}: {status(st)}" for n, st in zip(names, d.standings, strict=True)) + ".")  # fmt: skip
     if not d.same_part:

@@ -536,7 +536,7 @@ def run_note(trial: Trial) -> str | None:
         )
     if len(trial.runs) > 1:
         return (
-            f"kayıtta rota {len(trial.runs)} kez yürütülmüş: yalnız {trial.run + 1}. koşu ölçüldü ({run.route}, "
+            f"kayıtta rota {len(trial.runs)} kez başlatılmış: yalnız {trial.run + 1}. koşu ölçüldü ({run.route}, "
             f"%{run.first:.0f}–%{run.last:.0f}, sim {fmt(run.start)} → {fmt(run.end)} s), öbürleri sayılarda yok. "
             "Her koşuyu ayrı kaydedin"
         )

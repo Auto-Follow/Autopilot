@@ -644,6 +644,8 @@ def test_one_flight_recorded_with_a_walk_to_the_route_and_without_gets_no_winner
     for text in (printed, table, page):
         assert "Fark yok: en iyi denemeler bu kısımda aynı." in text and "Daha iyi" not in text
         assert "farklı uzunluklarını" not in text
+        assert "ikinci_kayit: insan önce 14,0 sn rotanın başına yürüdü. Bu yürüyüş sayılarda yok" in unmarked(text)
+        assert "ilk_kayit: insan önce" not in unmarked(text)
     row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
     assert row.count("70,0 %") == 2
 
@@ -665,8 +667,8 @@ def test_a_record_with_two_runs_of_the_route_gets_no_verdict(tmp_path, monkeypat
     ornek_deneme.make(root, "ucuncu", minute=3, drop=None, lost=(8.0, 8.6))
     printed, table, page = compare(tmp_path, monkeypatch, capsys, *order)
     for text in (printed, table, page):
-        assert "Karar yok: rota aynı kayıtta birden çok kez yürütülmüş (tekrar: 2 kez)." in text
-        assert "kayıtta rota 2 kez yürütülmüş: yalnız 2. koşu ölçüldü" in text and "Daha iyi" not in text
+        assert "Karar yok: rota aynı kayıtta birden çok kez başlatılmış (tekrar: 2 kez)." in text
+        assert "kayıtta rota 2 kez başlatılmış: yalnız 2. koşu ölçüldü" in text and "Daha iyi" not in text
         assert "Her koşuyu ayrı kaydedin." in text
     assert 'class="b"' not in page  # no bold: no row tells a better trial
 
@@ -679,6 +681,8 @@ def test_records_that_begin_at_other_places_of_the_route_get_no_verdict(tmp_path
     printed, table, page = compare(tmp_path, monkeypatch, capsys, "bastan", "gec")
     for text in (printed, table, page):
         assert "Karar yok: kayıtlar rotanın aynı yerinden başlamıyor (bastan: %0, gec: %20)." in text
+        assert "Dayanak: her kaydın rotadaki ilk 8,0 sn'si, rotanın aynı kısmı değil." in text
+        assert "hepsinin kaydettiği" not in text and "hepsinde aynı" not in text
         assert "Daha iyi" not in text
 
 
@@ -837,3 +841,14 @@ def test_a_record_that_began_as_its_route_ran_is_said(tmp_path, monkeypatch, cap
     ornek_deneme.make(root, "gec", minute=2, drop=None, begin=5.12)
     for text in compare(tmp_path, monkeypatch, capsys, "tam", "gec"):
         assert "gec: kayıt rota yürürken başlamış (%1): " in text and "tam: kayıt rota yürürken" not in text
+
+
+@pytest.mark.parametrize("other", ["another route", "never begun"])
+def test_the_part_is_not_called_one_every_trial_recorded_if_it_is_not(tmp_path, monkeypatch, capsys, other):
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "tam", minute=1, drop=None)
+    options = {"route": "model_testi"} if other == "another route" else {"sections": False}
+    ornek_deneme.make(root, "baska", minute=2, drop=None, **options)
+    for text in compare(tmp_path, monkeypatch, capsys, "tam", "baska"):
+        assert "Karar yok: " in text and "rotanın aynı kısmı değil." in text
+        assert "hepsinin kaydettiği" not in text and "hepsinde aynı" not in text
