@@ -16,6 +16,7 @@ import xml.etree.ElementTree
 from pathlib import Path
 
 import pytest
+from gz.msgs10.cmd_vel2d_pb2 import CmdVel2D
 
 import deneme_klasoru as dk
 import kayit
@@ -225,6 +226,31 @@ def test_the_events_of_gazebo_are_noted_at_the_latest_sim_time(tmp_path):
         (41.5, "gazebo", "komut: rota takip_testi"),
         (41.5, "gazebo", "rota: takip_testi, bölüm duz"),
         (80.25, "gazebo", "rota: bitti ya da yok"),
+    ]
+
+
+def test_a_person_driven_by_the_keys_of_the_interface_is_noted_once_and_when_they_stop(tmp_path, monkeypatch):
+    """The interface sends cmd_yon, the record knew only cmd_vel: in the events the route ended without a reason."""
+    recording = kayit.Recording(tmp_path, None, None, print)
+    wall = [100.0]
+    monkeypatch.setattr(kayit.time, "monotonic", lambda: wall[0])
+
+    def key(t: float, speed: float) -> None:
+        wall[0] = 100.0 + t
+        recording.on_clock(sahte.clock(40.0 + t))
+        recording.on_person_direction(CmdVel2D(velocity=speed, theta=0.5))
+
+    key(0.0, 0.0)  # a key let go that was not down: nothing
+    for t in (1.0, 1.2, 1.4):
+        key(t, 1.4)
+    key(1.6, 0.0)
+    key(1.8, float("nan"))
+    key(9.0, 3.5)
+    recording.flush()
+    assert [(e.t_sim, e.olay) for e in dk.read_events(tmp_path / dk.EVENTS)] == [
+        (41.0, "komut: insan elle yönetiliyor (cmd_yon)"),
+        (41.6, "komut: insan dur (cmd_yon 0)"),
+        (49.0, "komut: insan elle yönetiliyor (cmd_yon)"),
     ]
 
 
