@@ -159,23 +159,28 @@ def trial_name(folder: Path) -> str:
 
 
 def find_trial(text: str, root: Path = ROOT) -> Path:
-    """The trial folder meant by text: a path to a folder, or the name of a folder in root, or the end of one
-    (its name without date and time, "ft_1"); the newest if several end so. Raises FileNotFoundError."""
+    """The trial folder meant by text: a path to a folder, or the name of a folder in root, or the name of a trial as
+    sim_kayit was given it ("koşu 1", the folder ends in kosu_1) or as its folder has it ("ft_1"); the newest if
+    several have it. Raises FileNotFoundError."""
     path = Path(text).expanduser()
     if path.is_dir():
         return path.resolve()
     if (root / text).is_dir():
         return (root / text).resolve()
-    matches = sorted(f for f in root.glob(f"*_{text}") if f.is_dir() and trial_name(f) == text) if root.is_dir() else []
+    matches = [f for f in trial_folders(root) if trial_name(f) in (text, clean_name(text))]
     if not matches:
         raise FileNotFoundError(f"Deneme bulunamadı: {text} (ne bir klasör ne de {root} içinde böyle adlı bir deneme)")
     return matches[-1].resolve()
 
 
+def trial_folders(root: Path) -> list[Path]:
+    """The trial folders of root by their names, which begin with the date and time: the oldest first."""
+    return sorted(f for f in root.glob("????-??-??_??-??-??_*") if f.is_dir()) if root.is_dir() else []
+
+
 def latest_trials(root: Path = ROOT, count: int = 1) -> list[Path]:
-    """The newest `count` trial folders of root (by their names, which begin with the date and time), oldest first."""
-    folders = sorted(f for f in root.glob("????-??-??_??-??-??_*") if f.is_dir()) if root.is_dir() else []
-    return folders[-count:]
+    """The newest `count` trial folders of root, oldest first."""
+    return trial_folders(root)[-count:]
 
 
 def folder_size(path: Path) -> int:
