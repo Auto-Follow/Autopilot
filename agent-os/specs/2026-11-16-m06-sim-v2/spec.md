@@ -1079,3 +1079,19 @@ eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 ## İnsan modelinin kaynak notu (15.12)
 - **Amaç:** İnsan modeli Gazebo Fuel'den uyarlandı (Mingfei, "actor" v1, CC BY 4.0). Atıf `KAYNAK.md`'de var, model dosyasında yazar bilgisi yok.
 - **Kabul ölçütü:** `models/insan/model.config` içinde `<author>` satırı vardır; sim eskisi gibi açılır.
+
+## Kayıt, karşılaştırma ve gönderici düzeltmeleri (15.12)
+Sim kodunun bütün olarak incelenmesinde (15.12) bulunan, ekranda nedeni söylenmeden yanlış sonuç ya da veri kaybı veren kusurlar.
+
+- **Amaç ve kabul ölçütleri:**
+  1. **Rotanın başına yürüyüş rotadan sayılmaz** ("Geçiş rotaya sayılmaz" kararı). Aynı uçuşun, biri başta yürüyüşlü iki kaydı aynı sayıları verir ve `karsilastir` birini kazanan seçmez. Rota süresi, yüzdeler, `t_rota` ve karttaki rota başlangıcı aynı tanımı kullanır. Kayıt sırasında rota yeniden başlatılmışsa bu söylenir ve yanıltıcı bir karar verilmez. Kendi rotaları ve eski kayıtlar okunmaya devam eder.
+  2. **Özet, ham kaydın üstüne hiç yazmaz.** Denemenin adı ne olursa olsun klasördeki ham dosyalar bayt bayt aynı kalır; özet ikinci kez de çalışır.
+  3. **Aynı porta ikinci gönderici bağlanmaz.** `sim_yon_paylas` ve `sim_konum_paylas`, portu başka bir program tutuyorsa nedenini ve ne yapılacağını söyleyip çıkar (Vision zincirindeki denetimle aynı davranış).
+  4. Arayüzün klavyesiyle yürütme (`cmd_yon`) olaylara yazılır.
+  5. Okunamayan ULog özeti düşürmez (uyarı olur, ground truth ölçümleri yazılır); eksik ham dosyada `karsilastir` Türkçe mesajla biter.
+  6. PDF üretimi uzarsa ya da düşerse `karsilastir`'ın sonucu yine ekrana yazılır.
+  7. `ozet` ve `karsilastir`, `sim_kayit`'e verilen adla (Türkçe harf, boşluk) denemeyi bulur.
+  8. Köprü başka bir PX4 örneğinin kaydına yazmaz; çok uzun bir istekle kapanmaz.
+  9. Kayıt sürerken sim saati başa dönerse kartta eksi ya da anlamsız sayı olmaz.
+- **Kısıtlar:** Kayıtlı dosyaların biçimi ve arayüzün okuduğu alanlar değişmez (yalnız ekleme). Her düzeltme önce eski kodda düşen testle. `deney/m06-karsilastir-uyari` (967f8fcb03, 04.12) 1. maddenin ortak dala alınmamış önceki çözümüdür; yararlı olan testleri ve kodu buradan taşınır.
+- **Kapsam dışı:** Sim testlerinin CI'da koşulması (repo sorumlusunun kararı); iki simin aynı video portunu kullanması.

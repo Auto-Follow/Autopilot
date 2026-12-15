@@ -3061,3 +3061,15 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 ### 15.12.2026 — İnsan modelinin kaynak notu
 - [x] `models/insan/model.config`: `<author>` (Mingfei, Gazebo Fuel) (7a30b4a8cf)
 - [x] pytest (kurulum denetimi dahil): 761 geçti, 1 kaldı (ilgisiz: çalışma kopyasında alt modül boş, server.config yok; birleşince ana kopyada geçti)
+
+### 15.12.2026 — Kayıt, karşılaştırma ve gönderici düzeltmeleri
+- [ ] 1 Rotanın başına yürüyüş ve yeniden başlatılan rota (ozet, kayit, karsilastir): önce testler, sonra düzeltme; gerçek eski kayıtlarda önce / sonra
+- [ ] 2 Özet tablosu ham dosyanın üstüne yazmaz
+- [ ] 3 Port denetimi: `sim_yon_paylas`, `sim_konum_paylas`
+- [ ] 4 `cmd_yon` olayı
+- [ ] 5 Okunamayan ULog, eksik ham dosya
+- [ ] 6 PDF zaman aşımı
+- [ ] 7 Deneme adını bulma
+- [ ] 8 Köprü: başka örneğin kaydı, uzun istek
+- [ ] 9 Saat başa dönünce kart
+- [ ] Tam pytest, ruff; bağımsız inceleme; birleştirme
