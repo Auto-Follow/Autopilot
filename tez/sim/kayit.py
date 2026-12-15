@@ -405,11 +405,13 @@ def route_span(truth: Path) -> tuple[str | None, float | None, float | None]:
     """The route of the ground truth and the sim times it began and ended: of the run ozet measures (dk.route_runs)."""
     if not truth.is_file():
         return None, None, None
+    commands = dk.route_commands(dk.read_events(truth.parent / dk.EVENTS))
     with truth.open(newline="", encoding="utf-8") as file:
-        runs = dk.route_runs(
+        lines = (
             (float(row["t"]), row.get("route"), float(row["progress"]) if row.get("progress") else None)
             for row in csv.DictReader(file)
         )
+        runs = dk.route_runs(lines, commands)
     return runs[dk.measured_run(runs)][:3] if runs else (None, None, None)
 
 
@@ -490,7 +492,7 @@ class Recording:
                 self.pending.append(dk.Event(self.t_sim, kaynak, olay, not_))
 
     def on_route_command(self, message: StringMsg) -> None:
-        self.note("gazebo", f"komut: rota {message.data}", "sim_rota (/model/insan/rota)")
+        self.note("gazebo", f"{dk.ROUTE_COMMAND}{message.data}", "sim_rota (/model/insan/rota)")
 
     def on_route_state(self, message: StringMsg) -> None:
         where = route_event(message.data)

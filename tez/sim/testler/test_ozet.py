@@ -440,6 +440,34 @@ def test_a_percent_that_goes_back_by_one_is_not_a_route_started_again(tmp_path):
     assert (route["kosu_sayisi"], route["sure_s"], route["not"]) == (1, 10.0, None)
 
 
+def test_a_percent_that_goes_back_from_four_to_zero_is_the_route_started_again(tmp_path):
+    """takip_testi: the person stands where the route begins for its first 5 % (7.2 s); started again there, the
+    percent goes back by less than in any other place, and there is no walk."""
+    folder = ornek_deneme.make(tmp_path, "bas_yeniden")
+    ornek_deneme.restart_route(folder, at=5.5, walk=0.0, percent=0)  # 4 -> 0
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu"], route["kosu_sayisi"], route["basi_sim_s"]) == (2, 2, 5.5)
+
+
+@pytest.mark.parametrize(
+    ("told", "runs"),
+    [((6.99, "takip_testi"), 2), ((6.99, "/ev/takip_testi.txt duz"), 2), ((6.99, "takpi_testi"), 1),
+     ((5.02, "takip_testi"), 1), ((11.0, "takip_testi"), 1), (None, 1)],
+    ids=["again", "by its file", "a name refused", "the first start, noted late", "past the beginning", "no command"],
+)  # fmt: skip
+def test_the_command_tells_a_route_started_again_where_the_percent_cannot(tmp_path, told, runs):
+    """The percent was 0 and is 0 again: only the command in the events tells it."""
+    events = [dk.Event(4.99, "gazebo", "komut: rota takip_testi")]
+    events += [dk.Event(told[0], "gazebo", f"komut: rota {told[1]}")] if told else []
+    folder = ornek_deneme.make(tmp_path, "bas_yeniden", events=tuple(events))
+    ornek_deneme.restart_route(folder, at=7.0, walk=0.0, percent=0)
+    rows = ornek_deneme.read_rows(folder)
+    rows.loc[rows.t.between(5.0, 6.999), "progress"] = "0"
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["basi_sim_s"]) == (runs, 7.0 if runs == 2 else 5.0)
+
+
 def test_a_record_that_ends_on_the_walk_to_a_new_run_leaves_the_walk_out_and_says_so(tmp_path):
     folder = ornek_deneme.make(tmp_path, "yuruyuste_bitti")
     ornek_deneme.restart_route(folder, at=14.0, walk=2.0, percent=0)

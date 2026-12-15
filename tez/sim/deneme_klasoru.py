@@ -401,8 +401,10 @@ def sort_events(folder: Path) -> None:
 
 # --- The route of the ground truth ----------------------------------------------------------------------------------
 
-RESTART_BACK = 5  # [%] the percent of the route going back by more than this is the route begun again (it goes back by
-# 1 by itself: 96 -> 95 in 18 real records)
+RESTART_BACK = 1  # [%] the percent of the route going back by more than this is the route begun again (it goes back by
+# 1 by itself: 96 -> 95 in 18 real records; never by more in 168)
+TELL_S = 1.0  # [s] the person's plugin tells the route and the percent once a second (InsanHareket, /model/insan/bolum)
+ROUTE_COMMAND = "komut: rota "  # the event of a route started (kayit.py); after it the route and, if told, the section
 SAME_SHARE = 2  # [%] two runs whose shares of the route are no further apart than this cover the same of it
 
 
@@ -416,24 +418,48 @@ class RouteRun(NamedTuple):
     last: float | None  # ... at its last line
 
 
-def route_runs(lines: Iterable[tuple[float, str | None, float | None]]) -> list[RouteRun]:
+def route_commands(events: Iterable[Event]) -> list[tuple[float, str]]:
+    """When which route was started during the record (sim_rota, the interface): (t, route)."""
+    asked = ((e.t_sim, e.olay.removeprefix(ROUTE_COMMAND).split()) for e in events if e.olay.startswith(ROUTE_COMMAND))
+    return [(t, Path(words[0]).stem) for t, words in asked if words]
+
+
+def route_runs(
+    lines: Iterable[tuple[float, str | None, float | None]], commands: Iterable[tuple[float, str]] = ()
+) -> list[RouteRun]:
     """The runs of a route in the ground truth; lines: (t, route, progress) of each of its lines, None for an empty
     cell. Where the route begins and ends is decided here for the card (kayit.py) and the summary (ozet.py) alike.
 
     The lines of a route are those with a percent: while the person goes to where the route or a section begins, the
     route is named without one (gercek_degerler.py), and that walk is not part of the route. A run ends where the
     person leaves the route, goes to a beginning again or follows another route, and where the percent goes back by
-    more than RESTART_BACK. If no line has a percent (a record of before that column, or the person never got to the
-    beginning), all from the first line with a route to the last one are one run, as they were always read."""
+    more than RESTART_BACK. In the first RESTART_BACK percent the percent cannot tell that the route was started
+    again, and the person who stands there already does not walk to it: there a command does (commands:
+    route_commands), if it came later than TELL_S after the run began (the one that began it may be noted a moment
+    after its first line, and a route started twice within a second is one run). If no line has a percent (a record
+    of before that column, or the person never got to the beginning), all from the first line with a route to the
+    last one are one run, as they were always read."""
     runs: list[RouteRun] = []
     named: RouteRun | None = None  # from the first line with a route to the last one
     going_on = False  # the line before is of the last run
+    commands = list(commands)
+
+    def told_again(run: RouteRun, t: float, percent: float) -> bool:
+        return percent <= RESTART_BACK and any(
+            name == run.route and max(run.end, run.start + TELL_S) < at <= t for at, name in commands
+        )
+
     for t, route, percent in lines:
         if route:
             named = named._replace(end=t) if named else RouteRun(route, t, t, None, None)
         if not route or percent is None:
             going_on = False
-        elif going_on and route == runs[-1].route and percent >= runs[-1].last - RESTART_BACK:
+        elif (
+            going_on
+            and route == runs[-1].route
+            and percent >= runs[-1].last - RESTART_BACK
+            and not told_again(runs[-1], t, percent)
+        ):
             runs[-1] = runs[-1]._replace(end=t, last=percent)
         else:
             runs.append(RouteRun(route, t, t, percent, percent))

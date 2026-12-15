@@ -172,16 +172,18 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     card = dk.read_card(folder)
     truth = pd.read_csv(folder / dk.TRUTH)
     percents = truth["progress"] if "progress" in truth else [None] * len(truth)
-    runs = dk.route_runs(
+    events = dk.read_events(folder / dk.EVENTS)
+    lines = (
         (float(t), None if pd.isna(route) else str(route), None if pd.isna(percent) else float(percent))
         for t, route, percent in zip(truth["t"], truth["route"], percents, strict=True)
     )
+    runs = dk.route_runs(lines, dk.route_commands(events))
     if not runs:
         raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim_rota ile rota yürütün")
     run = dk.measured_run(runs)
     start, end = runs[run].start, runs[run].end
     truth["t_rota"] = truth.t - start
-    trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end, runs=runs, run=run)
+    trial = Trial(folder, card, truth, events, start, end, runs=runs, run=run)
     if not card:
         trial.warnings.append("deneme.yaml yok: parametreler varsayılan sayıldı")
     if with_ulog:

@@ -293,7 +293,13 @@ def test_the_card_and_the_summary_tell_the_same_route(tmp_path):
     ornek_deneme.restart_route(again, at=7.0, walk=1.0, percent=0)
     before = ornek_deneme.make(tmp_path, "eski", minute=2)  # a record of before the percent column
     ornek_deneme.read_rows(before).drop(columns="progress").to_csv(before / dk.TRUTH, index=False)
-    for folder, start in ((walked, 19.0), (again, 8.0), (before, 5.0)):
+    told = ornek_deneme.make(
+        tmp_path, "komutla", minute=3, events=(dk.Event(6.49, "gazebo", "komut: rota takip_testi"),)
+    )
+    rows = ornek_deneme.read_rows(told)  # the person stands where the route begins; started again there at 6.5
+    rows.loc[rows.t.between(5.0, 7.0), "progress"] = "0"
+    rows.to_csv(told / dk.TRUTH, index=False)
+    for folder, start in ((walked, 19.0), (again, 8.0), (before, 5.0), (told, 6.5)):
         route = ozet.write_summary(folder)["rota"]
         assert kayit.route_span(folder / dk.TRUTH) == (route["ad"], route["basi_sim_s"], route["sonu_sim_s"])
         assert route["basi_sim_s"] == start, folder.name
