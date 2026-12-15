@@ -476,6 +476,8 @@ class Recording:
         with self.lock:
             if self.t_sim is not None and t < self.t_sim - 1.0:
                 self.restarted = True
+            if self.restarted:  # the record ends: its last time, its speed and its last events are of the time before
+                return
             self.t_sim = t
             wall = time.monotonic()
             if not self.clock or wall - self.clock[-1][1] >= 0.5:
@@ -535,7 +537,9 @@ class Recording:
 
     def on_camera(self, message: CameraInfo) -> None:
         with self.lock:
-            self.pictures.append(seconds(message.header.stamp))
+            stamp = seconds(message.header.stamp)
+            if not self.pictures or stamp >= self.pictures[-1]:  # not those of a simulation started again: in order
+                self.pictures.append(stamp)
         if self.camera is None:
             width, height, fx, fy, cx, cy = camera_of(message)
             self.camera = {"genislik": width, "yukseklik": height, "fx": fx, "fy": fy, "cx": cx, "cy": cy}

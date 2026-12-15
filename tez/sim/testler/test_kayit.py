@@ -265,6 +265,27 @@ def test_the_speed_of_the_simulation_comes_from_its_clock(tmp_path, monkeypatch)
     assert recording.restarted
 
 
+def test_when_the_sim_clock_goes_back_the_record_keeps_the_last_time_before_it(tmp_path, monkeypatch):
+    """The world was reset while PX4 ran: the card had an end before its beginning and a mean speed of -5.87."""
+    recording = kayit.Recording(tmp_path, None, None, print)
+    wall = [0.0]
+    monkeypatch.setattr(kayit.time, "monotonic", lambda: wall[0])
+    for i in range(101):
+        wall[0] = 0.5 * i
+        recording.on_clock(sahte.clock(300.0 + 0.5 * i))
+        recording.on_camera(sahte.camera_info(300.0 + 0.5 * i))
+    for i in range(1, 5):
+        wall[0] = 50.0 + i
+        recording.on_clock(sahte.clock(0.4 * i))
+        recording.on_camera(sahte.camera_info(0.4 * i))
+    recording.note("kayit", "kayıt durdu", "sim yeniden başladı")
+    recording.flush()
+    assert recording.restarted and recording.t_sim == 350.0
+    assert recording.speed() == pytest.approx(1.0)
+    assert dk.read_events(tmp_path / dk.EVENTS)[-1].t_sim == 350.0
+    assert recording.gazebo_frames(300.0, 350.0, 0.0) == 101
+
+
 def test_the_card_and_the_summary_tell_the_same_route(tmp_path):
     """The walk to where the route begins was part of the route in the card, as it was in the summary."""
     walked = ornek_deneme.flight(tmp_path, "uzak", walk=ornek_deneme.WALK_S)
