@@ -722,3 +722,16 @@ def test_the_sections_are_named_in_the_order_they_begin():
     """zaman.png writes each name between its start and the next one's; they went in the order of ozet.SECTIONS."""
     s = {"bolumler": {k: {"basi_t_rota_s": t} for k, t in (("yerinde", 16.7), ("donus", 0.0), ("slalom", 8.0))}}
     assert karsilastir.section_starts(s) == [("Dönüş", 0.0), ("Slalom", 8.0), ("Yerinde", 16.7)]
+
+
+def test_the_plotjuggler_layout_loads_the_table_of_a_trial_named_as_a_record(tmp_path, monkeypatch, capsys):
+    """Its table has another file name than the trial (ozet.table_name); the curves keep the name of the trial."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.make(root, "algilama", minute=1, vision=True)
+    ornek_deneme.make(root, "hizli", minute=2, lost=(8.0, 8.4))
+    compare(tmp_path, monkeypatch, capsys, "algilama", "hizli")
+    layout = tmp_path / "karsilastirma" / "plotjuggler_karsilastir.xml"
+    files = xml.etree.ElementTree.parse(layout).findall(".//fileInfo")
+    assert [f.get("prefix") for f in files] == ["algilama", "hizli"]
+    for f in files:
+        assert "t_rota" in (layout.parent / f.get("filename")).read_text(encoding="utf-8").splitlines()[0]

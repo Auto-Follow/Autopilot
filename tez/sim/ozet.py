@@ -9,8 +9,8 @@ check that the clocks agree, and, if they are in the folder, the camera video an
 
 Writes into the folder: ozet.json (every number, for karsilastir.py), ozet.txt (the same for a person; also printed)
 and <ad>.csv (one 50 Hz table on the route clock t_rota, for PlotJuggler; named after the trial because PlotJuggler
-puts the file's base name in front of every column, so two trials must not share a file name). With a ULog of m15's
-mode and m15's tez/analiz/af_log_analiz.py in this repository: af_log_analiz.txt and .csv.
+puts the file's base name in front of every column, so two trials must not share a file name; table_name). With a
+ULog of m15's mode and m15's tez/analiz/af_log_analiz.py in this repository: af_log_analiz.txt and .csv.
 
 All times are on the sim clock (in SITL PX4's clock is the sim clock); t_rota = seconds since the route started.
 Values are measurements, not pass/fail: the thresholds are m01's job.
@@ -798,10 +798,17 @@ def summarize(trial: Trial) -> dict[str, Any]:
 # --- outputs --------------------------------------------------------------------------------------------------------
 
 
+# The tables a trial folder has from others: a trial may have such a name, its own table never takes their place
+OTHER_TABLES = (dk.TRUTH, dk.FRAMES, dk.DETECTIONS, dk.LOS, "af_log_analiz.csv")
+
+
 def table_name(trial_name: str) -> str:
     """File name of the trial's table. PlotJuggler's prefix is QFileInfo::baseName(): everything before the first
-    dot, so the name is cleaned as a folder name is (dk.clean_name: letters, digits, "_" and "-")."""
-    return dk.clean_name(trial_name) + ".csv"
+    dot, so the name is cleaned as a folder name is (dk.clean_name: letters, digits, "_" and "-"). A trial named as
+    one of OTHER_TABLES gets "_tablo" after its name: without it the summary of a trial "algilama" was written over
+    the record of the Vision chain."""
+    name = dk.clean_name(trial_name) + ".csv"
+    return name if name not in OTHER_TABLES else name.replace(".csv", "_tablo.csv")
 
 
 def merged_table(trial: Trial) -> pd.DataFrame:

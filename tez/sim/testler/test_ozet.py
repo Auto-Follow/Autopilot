@@ -456,3 +456,19 @@ def test_a_record_whose_person_only_walked_to_where_the_route_begins_says_so(tmp
 def test_a_record_that_began_after_its_route_says_where_in_it(tmp_path):
     route = ozet.write_summary(ornek_deneme.make(tmp_path, "gec", begin=7.0))["rota"]
     assert route["ilk_yuzde"] == 20 and route["not"].startswith("ölçülen kısım rotanın %20 noktasından başlıyor")
+
+
+# --- The summary never writes over a record -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["algılama", "algilama", "af_los", "gercek_degerler", "kamera_kareler"])
+def test_the_summary_of_a_trial_named_as_a_record_leaves_the_record_as_it_is(tmp_path, name):
+    """Its table was written over the record of that name: the first summary said nothing, the next one stopped."""
+    folder = ornek_deneme.make(tmp_path, name, vision=True)
+    raw = {f.name: f.read_bytes() for f in folder.iterdir() if f.is_file()}
+    first = ozet.write_summary(folder)
+    again = ozet.write_summary(folder)
+    assert {n: (folder / n).read_bytes() for n in raw} == raw
+    assert again == first and again["algilama"]["kare"] == 300
+    table = pd.read_csv(folder / ozet.table_name(name))
+    assert ozet.table_name(name) == f"{dk.clean_name(name)}_tablo.csv" and "t_rota" in table
