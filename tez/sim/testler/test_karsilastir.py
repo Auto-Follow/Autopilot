@@ -735,3 +735,11 @@ def test_the_plotjuggler_layout_loads_the_table_of_a_trial_named_as_a_record(tmp
     assert [f.get("prefix") for f in files] == ["algilama", "hizli"]
     for f in files:
         assert "t_rota" in (layout.parent / f.get("filename")).read_text(encoding="utf-8").splitlines()[0]
+
+
+def test_a_trial_without_its_ground_truth_is_said_in_turkish(two, tmp_path, monkeypatch, capsys):
+    (two[1] / dk.TRUTH).unlink()
+    code, out = run(tmp_path, monkeypatch, "yavas", "hizli")
+    printed = capsys.readouterr().out
+    assert code == 1 and printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed
+    assert str(two[1]) in printed and not out.exists()

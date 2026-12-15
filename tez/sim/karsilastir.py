@@ -1110,7 +1110,7 @@ def main() -> int:
         return 1
     try:
         summaries = [ozet.write_summary(f) for f in folders]
-    except ValueError as error:
+    except (FileNotFoundError, ValueError) as error:
         print(f"HATA: {error}")
         return 1
     trials = [ozet.read_trial(f, with_ulog=True) for f in folders]

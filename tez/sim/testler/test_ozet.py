@@ -472,3 +472,37 @@ def test_the_summary_of_a_trial_named_as_a_record_leaves_the_record_as_it_is(tmp
     assert again == first and again["algilama"]["kare"] == 300
     table = pd.read_csv(folder / ozet.table_name(name))
     assert ozet.table_name(name) == f"{dk.clean_name(name)}_tablo.csv" and "t_rota" in table
+
+
+# --- A record cut short ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("content", [b"", b"ULog\x01\x12\x35\x01", b"not a ULog at all, but long enough to be read"])
+def test_a_ulog_that_cannot_be_read_is_a_warning_and_the_rest_is_measured(tmp_path, content):
+    """PX4 or the computer stopped as the log began: the summary stopped with it, the ground truth unmeasured."""
+    folder = ornek_deneme.make(tmp_path, "kesik")
+    (folder / dk.ULOG).write_bytes(content)
+    summary = ozet.write_summary(folder)
+    assert summary["px4"] is None and summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(90.0)
+    assert "Uyarı: px4.ulg okunamadı, dosya boş ya da bozuk" in (folder / "ozet.txt").read_text(encoding="utf-8")
+
+
+def test_a_ulog_that_ended_before_the_position_of_the_drone_is_a_warning(tmp_path, monkeypatch):
+    folder = ornek_deneme.make(tmp_path, "cok_kisa")
+    (folder / dk.ULOG).write_bytes(b"")
+    status = pd.DataFrame({"timestamp": [5_000_000], "nav_state": [4], "t": [5.0]})
+    monkeypatch.setattr(ozet, "read_ulog", lambda path: {"vehicle_status": status})
+    summary = ozet.write_summary(folder)
+    assert summary["px4"] is None and any("dronun konumu yok" in u for u in summary["uyarilar"])
+
+
+@pytest.mark.parametrize("content", [None, b""], ids=["not there", "empty"])
+def test_without_the_ground_truth_the_command_says_so_in_turkish(tmp_path, monkeypatch, capsys, content):
+    folder = ornek_deneme.make(tmp_path, "yarim")
+    (folder / dk.TRUTH).unlink()
+    if content is not None:
+        (folder / dk.TRUTH).write_bytes(content)
+    monkeypatch.setattr("sys.argv", ["ozet", "yarim", "--kok", str(tmp_path)])
+    assert ozet.main() == 1
+    printed = capsys.readouterr().out
+    assert printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed and "Errno" not in printed

@@ -122,6 +122,23 @@ def join_ulogs(parts: list[dict[str, pd.DataFrame]]) -> dict[str, pd.DataFrame]:
     return out
 
 
+def read_ulogs(folder: Path) -> tuple[dict[str, pd.DataFrame] | None, list[str]]:
+    """The topics of the trial's ULogs as one (join_ulogs; None without a ULog that has the drone's position, which
+    every PX4 measurement needs), and what could not be read: a ULog that is empty or cut short must not take the
+    measurements of the ground truth with it."""
+    parts, warnings = [], []
+    for path in dk.ulog_files(folder):
+        try:
+            parts.append(read_ulog(path))
+        except Exception as error:  # noqa: BLE001 - pyulog raises whatever the broken bytes lead it to
+            warnings.append(f"{path.name} okunamadı, dosya boş ya da bozuk ({type(error).__name__}: {error})")
+    ulog = join_ulogs(parts)
+    if parts and "vehicle_local_position" not in ulog:
+        warnings.append("PX4 ULog'unda dronun konumu yok (kayıt hemen kesilmiş): PX4 ölçümleri yapılmadı")
+        return None, warnings
+    return ulog or None, warnings
+
+
 def read_csv(path: Path) -> pd.DataFrame | None:
     """A CSV of the folder, None if it is not there or has no lines."""
     if not path.is_file():
@@ -144,9 +161,14 @@ def in_record(rows: pd.DataFrame | None, end: float) -> pd.DataFrame | None:
 
 
 def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
-    """Reads a trial folder. Raises ValueError if its ground truth has no route. t_rota is 0 where the measured run of
-    the route begins (dk.route_runs: the walk to there is before it)."""
+    """Reads a trial folder. Raises FileNotFoundError without its ground truth, ValueError if that has no route.
+    t_rota is 0 where the measured run of the route begins (dk.route_runs: the walk to there is before it)."""
     folder = folder.resolve()
+    if not (folder / dk.TRUTH).is_file() or not (folder / dk.TRUTH).stat().st_size:
+        raise FileNotFoundError(
+            f"{folder}: {dk.TRUTH} yok ya da boş: bu klasör ölçülemez (bir sim_kayit denemesi değil ya da kaydı yarıda "
+            "kalmış). Başka bir deneme verin ya da yeniden kaydedin"
+        )
     card = dk.read_card(folder)
     truth = pd.read_csv(folder / dk.TRUTH)
     percents = truth["progress"] if "progress" in truth else [None] * len(truth)
@@ -162,9 +184,9 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end, runs=runs, run=run)
     if not card:
         trial.warnings.append("deneme.yaml yok: parametreler varsayılan sayıldı")
-    ulogs = dk.ulog_files(folder) if with_ulog else []
-    if ulogs:
-        trial.ulog = join_ulogs([read_ulog(path) for path in ulogs])
+    if with_ulog:
+        trial.ulog, unread = read_ulogs(folder)
+        trial.warnings += unread
     trial.frames = read_csv(folder / dk.FRAMES)
     record_end = float(truth.t.max())
     trial.detections = in_record(read_csv(folder / dk.DETECTIONS), record_end)
