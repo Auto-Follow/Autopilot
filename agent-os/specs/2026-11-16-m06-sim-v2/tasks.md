@@ -3082,3 +3082,8 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - [x] 1 VERSIONS.md: `libqt5svg5`, AMD ekran kartı
 - [x] 2 TEZ_README.md: `requirements-lock.txt` adımı, sorun giderme satırları
 - Denetim: ana kopyada `verify_pin` 15 dosyayı sayıyor, hepsi m15'in; `test_kurulum_denetimi` 19 geçti. `libqt5svg5` 5.15.13-1 kurulu makinede ikonlar var, eklenti gizlenince yok (temiz klon denemesi).
+
+### 20.12.2026 — Blok kartlarında girdi/çıktı: verinin adı ve taşıyıcısı
+- [ ] 1 `test_blok_bicimi.py`: `signal` / `link` denetimi ve kodla eşleşme (önce düşer)
+- [ ] 2 Yedi kart: `signal`, `link`, gerektiğinde `link_real`; her etiketin koddaki yeri rapora
+- [ ] Bağımsız inceleme (Vision tarafıyla birlikte)
