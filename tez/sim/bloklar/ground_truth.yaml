@@ -13,7 +13,7 @@ input:
   kind: scene
   text: "dronun, kameranın ve insanın konumları (aynı karenin)"
   from: [dunya_insan]
-  carrier: "Gazebo konuları: konumlar (Pose_V, saniyede 50) ve kameranın camera_info'su (her karede)"
+  carrier: "Gazebo topic'leri: konumlar (Pose_V, saniyede 50) ve kameranın camera_info'su (her karede)"
   hz: 30
   live: input
   fields:
@@ -22,7 +22,7 @@ input:
 output:
   kind: ground_truth
   text: "/model/insan/kutu: [u_min, v_min, u_max, v_max, görünen, los_x, los_y, los_z] ya da []"
-  carrier: "gz konusu /model/insan/kutu (gz.msgs.Float_V, her karede); kart sim_kutu_paylas'ın /auto_follow/sim_durum'undan okur"
+  carrier: "gz topic'i /model/insan/kutu (gz.msgs.Float_V, her karede); kart sim_kutu_paylas'ın /auto_follow/sim_durum'undan okur"
   hz: 30
   rule: "[] : insanın bir kısmı kameranın arkasında (kutu ve yön yok); yön her zaman birim uzunlukta"
   live: output
@@ -32,12 +32,12 @@ output:
     - {name: visible, unit: "-", what: "görünen pay, 0–1", key: visible, min: 0, max: 1}
     - {name: direction, unit: "-", what: "los_x, los_y, los_z: kameradan insana gövde yönü (ileri, sağ, aşağı)", key: direction, len: 3, norm: 1}
     - {name: range_m, unit: m, what: "insana yer uzaklığı", key: range_m, min: 0}
-    - {name: target, unit: "evet / hayır", what: "görünen eşiğine göre hedef var mı", key: target}
+    - {name: target, unit: "evet / hayır", what: "görünürlük eşiğine göre hedef var mı", key: target}
 swap: restart
 options:
   - option: acik
-    name: Açık (sim_kutu_paylas)
-    owner: Ahmet + Claude
+    name: Açık, kutu gönderici (sim_kutu_paylas)
+    owner: Ahmet Kazal
     item: m06
     code: >-
       Autopilot tez/sim/kutu_paylas.py · Boxes, box_of (sim_kutu_paylas); hesap tez/sim/sim_ortak.py · seen_by_camera,
@@ -47,12 +47,12 @@ options:
     ayarlar: [gorunen_esigi]
   - option: kapali
     name: Kapalı
-    owner: Ahmet + Claude
+    owner: Ahmet Kazal
     item: m06
     code: sim_kutu_paylas çalışmıyor; Vision'ın ground truth seçenekleri "veri yok" der, metrikler ground truth'suz kalır
 ayarlar:
   gorunen_esigi:
-    name: Görünen eşiği ("hedef var" kuralı)
+    name: Görünürlük eşiği ("hedef var" kuralı)
     default: 0.5
     min: 0.0
     max: 1.0
@@ -83,6 +83,6 @@ metrikler:
     gercek: false
   target_share:
     name: Hedef var payı
-    how: insanın en az "görünen eşiği" kadarının görüntüde olduğu karelerin payı, son 30 sim-sn
+    how: insanın en az "görünürlük eşiği" kadarının görüntüde olduğu karelerin payı, son 30 sim-sn
     unit: pay
     gercek: false

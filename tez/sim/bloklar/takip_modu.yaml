@@ -23,10 +23,10 @@ input:
   from:
     - gonderici
     - {slot: konum_kaynagi, when: "yalnız Follow Target (PX4'ün kendi modu) uçarken"}
-  carrier: "Kurt'un auto_follow_status'u: modun aldığı son AF_LOS (köprü PX4'ün ULog akışından okur)"
+  carrier: "takip modunun durumu (auto_follow_status): modun aldığı son AF_LOS (köprü PX4'ün ULog akışından okur)"
   hz: 30
   live: input
-  empty: "Kurt'un modu AF_LOS almıyor ya da konusu akışta yok"
+  empty: "Takip modu AF_LOS almıyor ya da topic'i akışta yok"
   fields:
     - {name: los_seq, unit: "-", what: "aldığı son AF_LOS'un sıra no'su (= data[4])", key: los_seq, min: 0}
     - {name: los_age, unit: ms, what: "onun yaşı (= data[3])", key: los_age, min: 0}
@@ -34,26 +34,26 @@ input:
 output:
   kind: setpoint
   text: "hız isteği (kuzey, doğu) [m/s], burun yönü [°], yükseklik (trajectory_setpoint)"
-  carrier: "uORB trajectory_setpoint (PX4'ün içinde); kart Kurt'un auto_follow_status'undan okur (köprü, ULog akışı)"
+  carrier: "uORB trajectory_setpoint (PX4'ün içinde); kart takip modunun auto_follow_status'undan okur (köprü, ULog akışı)"
   hz: 50
-  rule: "Kurt'un check_input'u: AF_LOS sonlu, yönü birim, sırası artan, yaşı sınırın altında; değilse istek kayıp kuralına geçer"
+  rule: "takip modunun check_input'u: AF_LOS sonlu, yönü birim, sırası artan, yaşı sınırın altında; değilse istek kayıp kuralına geçer"
   live: output.auto_follow.guidance
-  empty: "Kurt'un modu (AUTO FOLLOW) uçmuyor ya da konusu akışta yok; uçan modun isteği Dron'un girdisinde"
+  empty: "Takip modu (AUTO FOLLOW) uçmuyor ya da topic'i akışta yok; uçan modun isteği Dron'un girdisinde"
   fields:
-    - {name: vel_cmd, unit: m/sn, what: "yatay hız isteği (kuzey, doğu)", key: vel_cmd, len: 2}
+    - {name: vel_cmd, unit: m/s, what: "yatay hız isteği (kuzey, doğu)", key: vel_cmd, len: 2}
     - {name: yaw_cmd, unit: rad, what: "burun yönü (kuzeyden saat yönüne)", key: yaw_cmd}
     - {name: alt_hold_z, unit: m, what: "tutulan yükseklik (NED z: aşağı +)", key: alt_hold_z}
     - {name: range_est, unit: m, what: "insana tahmini yer uzaklığı (isteğin dayandığı)", key: range_est}
 swap: live
 options:
   - option: auto_follow
-    name: AUTO FOLLOW (Kurt)
+    name: AUTO FOLLOW (m15)
     owner: Yusuf Kurt
     item: m15
     code: >-
       Autopilot src/modules/auto_follow/ · AutoFollowGuidance.cpp (check_input: denetle, compute_geometry: geometri,
       compute_guidance: yönlendirme, update_state: durum makinesi), AlphaBetaFilter.hpp (süzgeç), AutoFollow.cpp
-      (process_input, publish_setpoint); durumu auto_follow_status konusunda (Kurt'un dalı ozellik/m15-takip-kodu;
+      (process_input, publish_setpoint); durumu auto_follow_status topic'inde (m15'in dalı ozellik/m15-takip-kodu;
       onun kodu, dokunulmaz)
     param_prefix: AF_
     params:
@@ -72,9 +72,9 @@ options:
       AF_NORM_TOL: yön vektörünün uzunluğunun 1'den en çok sapması
       AF_MIN_DEP: bundan küçük aşağı bakış açısında örnek reddedilir
       AF_MAX_RNG: bundan uzak yatay uzaklıkta örnek reddedilir
-      AF_GND_OFS: insanın durduğu yerin kalkış noktasına göre yüksekliği
-      AF_LOW_BAT: mod açıkken batarya kritik düzeye inince ne yapılacağı (0 yalnız uyarı, 1 eve dön, 2 in)
-      AF_GPS_LOSS: mod açıkken GPS 0,5 sn kaybolunca ne yapılacağı (0 yalnız uyarı, 1 in)
+      AF_GND_OFS: insanın durduğu yerin Takeoff noktasına göre yüksekliği
+      AF_LOW_BAT: mod açıkken Battery kritik düzeye inince ne yapılacağı (0 yalnız uyarı, 1 Return, 2 Land)
+      AF_GPS_LOSS: mod açıkken GPS 0,5 sn kaybolunca ne yapılacağı (0 yalnız uyarı, 1 Land)
   - option: follow_target
     name: Follow Target (PX4'ün)
     owner: PX4
@@ -109,11 +109,11 @@ metrikler:
   lost_max_s:
     name: En uzun kayıp
     how: KAYIP_BEKLE'de kesintisiz geçen en uzun süre
-    unit: s
+    unit: sn
     gercek: false
   range_err_m:
-    name: Uzaklık hatası (ortanca)
-    how: modun tahmini uzaklığı (range_est) ile ground truth yatay uzaklık (dron ↔ insan) arasındaki fark, ortanca
+    name: Uzaklık hatası (medyan)
+    how: modun tahmini uzaklığı (range_est) ile ground truth yatay uzaklık (dron ↔ insan) arasındaki fark, medyan
     unit: m
     gercek: true
   tilt_max_deg:

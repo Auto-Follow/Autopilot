@@ -13,6 +13,7 @@ is in ALLOWED with the reason: e.g. a person's name on the "owner" line of a car
 """
 
 import ast
+import fnmatch
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -39,7 +40,7 @@ FORBIDDEN = {
     r"(?i)\bkonu(su|sunu|sundan|suna|sunda|lar|ları|larını|ların)?\b": "topic",
     r"(?i)\bkalp atış": "heartbeat",
     r"(?i)\bkusursuz": "ground truth",
-    r"(?i)\btohum": "tekrar numarası",
+    r"(?i)(?<!-)\btohum": "tekrar numarası (seçenek --tohum görev 3'te --seed olur)",
     r"(?i)\bkapı(sı|sını|sına|sından|ya|yı|dan|lar)?\b": "port",
     r"(?i)\bkısayol": "bağlantı (symlink)",
     r"\bSİM\b": "Sim",
@@ -65,9 +66,10 @@ FORBIDDEN = {
     r"(?i)(?<![\w-])siz(in|i)?\b": "sen",
 }
 
-# (file relative to the repository, pattern, a piece of the text it is allowed in): why
+# (file relative to the repository or a glob of files, pattern, a piece of the text it is allowed in): why
 ALLOWED = {
-    ("tez/sim/bloklar/takip_modu.yaml", r"\bKurt\b", "Yusuf Kurt"): "owner (Sorumlu) satırı",
+    ("tez/sim/bloklar/*.yaml", r"\bAhmet\b", "owner: Ahmet Kazal"): "kartın sorumlusu (arayüzde Sorumlu)",
+    ("tez/sim/bloklar/takip_modu.yaml", r"\bKurt\b", "owner: Yusuf Kurt"): "kartın sorumlusu (arayüzde Sorumlu)",
     ("TEZ_README.md", r"\bClaude\b", "Claude Code"): "Agent OS'un çalıştığı aracın adı",
 }
 
@@ -134,20 +136,21 @@ def card_texts(path: Path) -> Iterator[tuple[int, str]]:
     """Every string value of a card (keys are names); the line is that of the first line holding the value."""
     lines = path.read_text(encoding="utf-8").splitlines()
 
-    def values(node: object) -> Iterator[str]:
+    def values(node: object, key: str = "") -> Iterator[tuple[str, str]]:
         if isinstance(node, dict):
-            for value in node.values():
-                yield from values(value)
+            for k, value in node.items():
+                yield from values(value, str(k))
         elif isinstance(node, list):
             for value in node:
-                yield from values(value)
+                yield from values(value, key)
         elif isinstance(node, str):
-            yield node
+            yield key, node
 
-    for value in values(yaml.safe_load("\n".join(lines))):
+    for key, value in values(yaml.safe_load("\n".join(lines))):
         first = value.split()[0] if value.split() else value
         number = next((i for i, line in enumerate(lines, 1) if first in line and not line.lstrip().startswith("#")), 0)
-        yield number, value
+        # with its key ("owner: ..."), so that ALLOWED can name the key
+        yield number, f"{key}: {value}"
 
 
 def cpp_texts(path: Path) -> Iterator[tuple[int, str]]:
@@ -184,7 +187,7 @@ def visible_texts() -> Iterator[tuple[str, int, str]]:
 
 
 def is_allowed(where: str, pattern: str, text: str) -> bool:
-    return any(f == where and p == pattern and piece in text for f, p, piece in ALLOWED)
+    return any(fnmatch.fnmatch(where, f) and p == pattern and piece in text for f, p, piece in ALLOWED)
 
 
 def forbidden_in(texts: list[tuple[str, int, str]]) -> list[str]:
@@ -206,7 +209,9 @@ def test_every_allowed_word_is_still_where_it_is_allowed():
     """An exception that is no longer needed is removed from ALLOWED, so that the list stays short and true."""
     texts = list(visible_texts())
     unused = [
-        key for key in ALLOWED if not any(w == key[0] and re.search(key[1], t) and key[2] in t for w, _, t in texts)
+        key
+        for key in ALLOWED
+        if not any(fnmatch.fnmatch(w, key[0]) and re.search(key[1], t) and key[2] in t for w, _, t in texts)
     ]
     assert unused == []
 
