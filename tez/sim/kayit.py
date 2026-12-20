@@ -681,9 +681,9 @@ class SimStates:
             first, off = self.first.get(slot), self.off.get(slot)
         said = []
         if first is not None and start is not None and first > start + START_LATE:
-            said.append(f"deneme sırasında başladı (sim {first:.1f} s)".replace(".", ","))
+            said.append(f"deneme sırasında başladı (sim {first:.1f} sn)".replace(".", ","))
         if off is not None:
-            said.append(f"deneme sırasında kapandı (sim {off:.1f} s)".replace(".", ","))
+            said.append(f"deneme sırasında kapandı (sim {off:.1f} sn)".replace(".", ","))
         return "; ".join(said) or None
 
 
@@ -803,14 +803,14 @@ class RecordState:
         said = []
         ulog = recording.px4.log_file_seen
         if ulog is None:
-            said.append("PX4 ULog yazmıyor (px4_logger.txt'ye bakın)")
+            said.append("PX4 ULog yazmıyor (px4_logger.txt'ye bak)")
         elif (quiet := self.stalled(dk.ULOG, ulog, now)) is not None:
             said.append(f"PX4 ULog'u {quiet:.0f} sn'dir büyümüyor")
         if (quiet := self.stalled(dk.TRUTH, recording.folder / dk.TRUTH, now)) is not None:
             said.append(f"ground truth (gercek_degerler.csv) {quiet:.0f} sn'dir yazılmıyor")
         if video != "yok" and (quiet := self.stalled(dk.FRAMES, recording.folder / dk.FRAMES, now)) is not None:
             where = f"GstCameraSystem UDP {recording.arguments.video_kapisi}'e yolluyor mu?" if video == "yayin" else (
-                "Gazebo'nun kamera konusu geliyor mu?"
+                "Gazebo'nun kamera topic'i geliyor mu?"
             )  # fmt: skip
             said.append(f"video yayını gelmiyor: {quiet:.0f} sn'dir yeni kare yok ({where})")
         for name, child in recording.children.items():
@@ -969,7 +969,7 @@ def restart_for_late_topics(px4: Px4, late: list[str], recording: Recording) -> 
         px4.log_file_seen = new
     recording.note(
         "kayit",
-        "PX4 kaydedicisi yeniden başlatıldı: yeni konular ULog'a girsin" if done else "PX4 kaydedicisi başlatılamadı",
+        "PX4 kaydedicisi yeniden başlatıldı: yeni topic'ler ULog'a girsin" if done else "PX4 kaydedicisi başlatılamadı",
         f"{', '.join(appeared)}; {new.name if new else said[-200:]}",
     )
     return [t for t in late if t not in appeared]
@@ -980,7 +980,7 @@ def person_height(told: float | None) -> tuple[float, str]:
     /model/insan/boy, or PERSON_HEIGHT if it told nothing (a plugin built before it could tell it)."""
     if told is not None:
         return round(told, 3), "/model/insan/boy (Gazebo'daki insan eklentisi)"
-    return PERSON_HEIGHT, f"varsayılan: {person_topic('boy')} konusundan bir şey gelmedi"
+    return PERSON_HEIGHT, f"varsayılan: {person_topic('boy')} topic'inden bir şey gelmedi"
 
 
 def link_or_copy(source: Path, target: Path) -> str:
@@ -1023,7 +1023,7 @@ def status_line(recording: Recording, started: float) -> str:
     ulog = sum(size_of(p) for p in [log, *px4.earlier_logs] if p is not None) / 1e6
     parts = [
         f"kayıt {int(wall // 60):02d}:{int(wall % 60):02d}",
-        f"sim {recording.t_sim or 0.0:.1f} s",
+        f"sim {recording.t_sim or 0.0:.1f} sn",
         f"RTF {speed:.2f}" if speed is not None else "RTF ?",
         f"video {frames} kare",
         f"ULog {ulog:.1f} MB" if log else "ULog -",
@@ -1282,11 +1282,11 @@ def main() -> int:
         "720p, 1080p, tam (Gazebo'nun her karesi yeniden kodlanır; sim yavaşlar), yok",
     )  # fmt: skip
     parser.add_argument(
-        "--video-kapisi", type=int, default=5600, help="yayin: GstCameraSystem'in UDP kapısı (varsayılan 5600)"
+        "--video-kapisi", type=int, default=5600, help="yayin: GstCameraSystem'in UDP portu (varsayılan 5600)"
     )
     parser.add_argument(
         "--vision-durum", type=int, default=VISION_STATUS_PORT,
-        help=f"Vision zincirinin durumunu dinleyen UDP kapısı (varsayılan {VISION_STATUS_PORT}; arayüzün 5610'u "
+        help=f"Vision zincirinin durumunu dinleyen UDP portu (varsayılan {VISION_STATUS_PORT}; arayüzün 5610'u "
         "değil); karta hangi slotta hangi seçenek çalıştığı yazılır. 0 = dinleme",
     )  # fmt: skip
     add_sim_arguments(parser)
@@ -1312,7 +1312,7 @@ def main() -> int:
     chosen = [p for p in running if arguments.px4 is None or p.instance == arguments.px4]
     if len(chosen) != 1:
         if not running:
-            say("HATA: açık bir PX4 yok. Önce simi açın (deponun kökünde): make px4_sitl gz_x500_kamera_35_duz_alan")
+            say("HATA: açık bir PX4 yok. Önce simi aç (deponun kökünde): make px4_sitl gz_x500_kamera_35_duz_alan")
         else:
             numbers = ", ".join(str(p.instance) for p in running)
             say(f"HATA: açık PX4'ler: {numbers}. Hangisi kaydedilecek? sim_kayit --px4 <numara>")
@@ -1431,7 +1431,7 @@ def main() -> int:
         failure = error
         say(f"HATA: kayıt durdu: {error!r}")
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # a second Ctrl+C must not cut the ending short
-        signal.signal(number, lambda n, _: hung_up() if n == signal.SIGHUP else say("Kayıt kapanıyor, bekleyin..."))
+        signal.signal(number, lambda n, _: hung_up() if n == signal.SIGHUP else say("Kayıt kapanıyor, bekle..."))
     if failure is not None:
         why = "hata"
     elif stop:

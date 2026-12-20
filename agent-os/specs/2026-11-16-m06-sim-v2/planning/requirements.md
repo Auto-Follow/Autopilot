@@ -60,8 +60,8 @@ Aynen (benim yazdığım):
 - Arayüz genel olacak: istersem gerçek uçuşta, istersem simde kullanabilmeliyim. Gerekli olmayan paneller başta kapalı
   gelip istersem açılabilmeli; v4 gibi biraz daha basit görünmeli. Her şeyi arayüzden yapabilmeliyim; kullanımı çok
   basit ve herkese uygun olmalı.
-- `commander takeoff`, `commander land` gibi kısa komutlar varken ayrı `sim-in`, `sim-kalk` saçma; `sim-ac` yerine de
-  PX4'ün kendi `make` komutu (Adım 40'ta yapıldı).
+- `commander takeoff`, `commander land` gibi kısa komutlar zaten var: ayrı `sim-in`, `sim-kalk` komutu gerekmez; `sim-ac`
+  yerine de PX4'ün kendi `make` komutu (Adım 40'ta yapıldı).
 - İstediğimde Gazebo'daki insanın boyunu değiştirebilmek; insanı değiştirmek.
 
 Ayrıca (24.11): her işte Claude sözlerime bağlı kalmadan en iyi yöntemi kendisi seçsin, önceki simin yöntemlerini de

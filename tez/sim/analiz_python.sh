@@ -13,7 +13,7 @@ elif python3 -c "$PACKAGES" 2>/dev/null; then
     PYTHON=python3
 else
     echo "HATA: analiz paketleri (numpy, pandas, matplotlib, pyulog, yaml) bulunamadı: $VENV yok ya da eksik,"
-    echo "python3'te de yok. tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygulayın:"
+    echo "python3'te de yok. tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygula:"
     echo "  python3 -m venv --system-site-packages $VENV"
     echo "  $VENV/bin/pip install -r $REPO/tez/env/analiz-requirements.txt"
     echo "Sonra yeniden $NAME."

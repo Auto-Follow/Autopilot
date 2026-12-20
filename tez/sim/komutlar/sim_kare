@@ -13,7 +13,7 @@ elif python3 -c "import cv2" 2>/dev/null; then
     PYTHON=python3
 else
     echo "HATA: OpenCV bulunamadı: $VENV yok ya da içinde OpenCV yok, python3'te de OpenCV yok."
-    echo "tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygulayın:"
+    echo "tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygula:"
     echo "  python3 -m venv --system-site-packages $VENV"
     echo "  $VENV/bin/pip install -r $REPO/tez/env/analiz-requirements.txt"
     echo "Sonra yeniden sim_kare."

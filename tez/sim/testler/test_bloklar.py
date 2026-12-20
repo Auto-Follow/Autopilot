@@ -218,7 +218,7 @@ def kurt_module() -> Path:
     if named and Path(named).is_file():
         return Path(named)
     pytest.skip(
-        f"Kurt'un modülü ({KURT}) bu dalda yok (m15 ayrı dalda) ve {KURT_ENV} bir dosya göstermiyor: AF_* adları "
+        f"Takip modülü ({KURT}) bu dalda yok (m15 ayrı dalda) ve {KURT_ENV} bir dosya göstermiyor: AF_* adları "
         f"denetlenemedi. Birleşik bir ağacın module.yaml'ı ile: {KURT_ENV}=<yol> sim_test"
     )
 

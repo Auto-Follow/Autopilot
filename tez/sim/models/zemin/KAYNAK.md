@@ -40,16 +40,16 @@ Tarif, bu projenin önceki simülasyonundaki (`cayir` dünyası) zeminin tarifid
 Rota değişirse zemin yeniden üretilir (üretim yaklaşık 4 dakika sürer). Komutlar deponun kökünden (`Autopilot/`)
 çalıştırılır; `tez/sim/kur.sh` daha önce bir kez çalıştırılmış olmalıdır.
 
-1. Simülasyonu kameralı dronla açın: `make px4_sitl gz_x500_kamera_35_duz_alan`. Dronu kaldırmak gerekmez. Kamerasız
+1. Simülasyonu kameralı dronla aç: `make px4_sitl gz_x500_kamera_35_duz_alan`. Dronu kaldırmak gerekmez. Kamerasız
    dronla (`gz_x500_duz_alan`) kayıt boş kalır: `gercek_degerler.py` dronun kamerasının bilgisi gelmeden satır yazmaz.
-2. İkinci bir terminalde kaydı başlatın: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
-3. Üçüncü bir terminalde rotayı başlatın: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`.
-   Bunu sim açıldıktan sonra, insan başka bir rota yürümeden ya da klavyeyle yönetilmeden yapın: rota insanın
+2. İkinci bir terminalde kaydı başlat: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
+3. Üçüncü bir terminalde rotayı başlat: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`.
+   Bunu sim açıldıktan sonra, insan başka bir rota yürümeden ya da klavyeyle yönetilmeden yap: rota insanın
    durduğu yerden başlar.
-4. İnsan rotayı bitirince kaydı Ctrl+C ile durdurun. Rota bitince kaydın ekran satırları `rota yok` ile biter
+4. İnsan rotayı bitirince kaydı Ctrl+C ile durdur. Rota bitince kaydın ekran satırları `rota yok` ile biter
    (`takip_testi` yaklaşık 2 dakika 43 saniye sürer).
-5. Zemini üretin: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`. Resimler ve mesh'ler (3B şekil dosyaları)
-   bu klasördekilerin üzerine yazılır; yeni zemin, sim yeniden açılınca görünür. Değişen dosyaları commit edin.
+5. Zemini üret: `python3 tez/sim/zemin_uret.py /tmp/yol.csv`. Resimler ve mesh'ler (3B şekil dosyaları)
+   bu klasördekilerin üzerine yazılır; yeni zemin, sim yeniden açılınca görünür. Değişen dosyaları commit et.
 
 Betik NumPy ve Pillow kullanır; yalnız zemini yeniden üreten kişide gerekir, simülasyonu çalıştırmak için gerekmez.
 

@@ -247,7 +247,7 @@ def test_with_px4_gidince_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
     assert not sim.interrupted  # it stopped by itself, before the Ctrl+C at the end of the scenario
     assert 4.4 <= sim.now <= 6.0  # first missed within a second after 1.5 s (a look a second), gone 3 s later
     assert max(times_of(messages)) <= 6.0
-    assert "PX4 3 s'dir çalışmıyor (--px4-gidince-dur 3)" in out
+    assert "PX4 3 sn'dir çalışmıyor (--px4-gidince-dur 3)" in out
     assert out.rstrip().endswith("Konum paylaşımı durdu.")  # the same last line as after Ctrl+C
 
 

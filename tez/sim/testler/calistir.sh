@@ -13,10 +13,10 @@ elif python3 -c "import pytest" 2>/dev/null; then
     PYTHON=python3
 else
     echo "HATA: pytest bulunamadı: $VENV yok ya da içinde pytest yok, python3'te de pytest yok."
-    echo "tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygulayın:"
+    echo "tez/env/VERSIONS.md'deki \"Laptop analiz/araç Python ortamı\" adımını uygula:"
     echo "  python3 -m venv --system-site-packages $VENV"
     echo "  $VENV/bin/pip install -r ${TESTS%/sim/testler}/env/analiz-requirements.txt"
-    echo "Sonra bu betiği yeniden çalıştırın."
+    echo "Sonra bu betiği yeniden çalıştır."
     exit 1
 fi
 # --rootdir: else pytest takes the folder it is called from (e.g. ~) as its root, for its cache and conftest.py files

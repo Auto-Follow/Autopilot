@@ -340,12 +340,12 @@ class StreamRecorder:
         self.csv_file.close()
         if count == 0:
             return (
-                f"Kamera yayını gelmedi: video yazılmadı (gelen {self.arrived} kare). GstCameraSystem bu kapıya mı "
+                f"Kamera yayını gelmedi: video yazılmadı (gelen {self.arrived} kare). GstCameraSystem bu porta mı "
                 "yolluyor, sim açık mı?"
             )
         size = self.video.stat().st_size / 1e6 if self.video.exists() else 0.0
         return (
-            f"Video: {count} kare ({count / FPS:.1f} s), {size:.1f} MB, {self.failed or 'tamam'}; GstCameraSystem'in "
+            f"Video: {count} kare ({count / FPS:.1f} sn), {size:.1f} MB, {self.failed or 'tamam'}; GstCameraSystem'in "
             f"yayını, yeniden kodlanmadan. Gelen {self.arrived}, ilk anahtar kareden önce atlanan {self.before_key}."
         )
 
@@ -373,7 +373,7 @@ def main() -> int:
         "--boyut", default=STREAM, type=parse_size,
         help="yayin (varsayılan: QGroundControl'ün aldığı yayın, yeniden kodlanmadan), 720p, 1080p, tam, <en>x<boy>",
     )  # fmt: skip
-    parser.add_argument("--kapi", default=STREAM_PORT, type=int, help=f"yayının UDP kapısı (varsayılan {STREAM_PORT})")
+    parser.add_argument("--kapi", default=STREAM_PORT, type=int, help=f"yayının UDP portu (varsayılan {STREAM_PORT})")
     add_sim_arguments(parser, person=False)
     arguments = parser.parse_args()
     stream = arguments.boyut == STREAM
@@ -388,7 +388,7 @@ def main() -> int:
         print(f"HATA: bu klasörde zaten bir video kaydı var ({error.filename}).")
         return 1
     except (ImportError, ValueError) as error:  # GStreamer's Python bindings (python3-gi, gir1.2-gstreamer-1.0)
-        print(f"HATA: GStreamer'ın Python bağları yok ({error}): --boyut 720p ile Gazebo'dan kaydedin.")
+        print(f"HATA: GStreamer'ın Python bağları yok ({error}): --boyut 720p ile Gazebo'dan kaydet.")
         return 1
     node = Node()
     if isinstance(recorder, StreamRecorder):

@@ -59,7 +59,7 @@ inline SizeChoice ChooseSize(const char *_text)
 	}
 
 	choice.warning = "KAMERA_BOYUTU=\"" + text + "\" kullanılamaz: " + kSizes[0].text + " (varsayılan, gerçek kamera) ya da "
-			 + kSizes[1].text + " yazın. Kamera varsayılan boyla (" + kSizes[0].text + ") açıldı.";
+			 + kSizes[1].text + " yaz. Kamera varsayılan boyla (" + kSizes[0].text + ") açıldı.";
 	return choice;
 }
 } // namespace tez

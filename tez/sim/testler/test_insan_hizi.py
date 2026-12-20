@@ -299,7 +299,7 @@ def test_ozet_tells_the_speed_on_the_route():
     assert on_route([(0.5, None), (16.0, 3.5)])["etiket"] == "rotadaki gibi"  # after the route ended
     during = on_route([(0.5, None), (8.0, 3.5)])
     assert during["degisti"] and during["hiz_m_s"] is None
-    assert during["etiket"] == "değişti: rotadaki gibi → 3,5 m/s (rota başından 3,0 s sonra)"
+    assert during["etiket"] == "değişti: rotadaki gibi → 3,5 m/s (rota başından 3,0 sn sonra)"
 
 
 def test_the_summary_tells_the_speed(tmp_path):

@@ -115,7 +115,7 @@ def test_a_height_outside_the_range_gives_the_default_and_says_so(driver: Path, 
 def test_centimetres_are_told_to_be_metres(driver: Path) -> None:
     height, warning = choose(driver, "185")
     assert height == sim_ortak.PERSON_HEIGHT
-    assert "dışında: santimetre değil metre yazın (185 değil 1.85)." in warning
+    assert "dışında: santimetre değil metre yaz (185 değil 1.85)." in warning
 
 
 @pytest.mark.parametrize("text", ["abc", "1.8x", "1.8.5", "1,8,5", "1.8,5", "nan", "inf", "1e400", "boy"])
@@ -123,7 +123,7 @@ def test_what_is_not_a_number_gives_the_default_and_says_so(driver: Path, text: 
     height, warning = choose(driver, text)
     assert height == sim_ortak.PERSON_HEIGHT
     assert warning == (
-        f'INSAN_BOYU="{text}" bir sayı değil: boyu metre olarak yazın, ör. INSAN_BOYU=1.85. '
+        f'INSAN_BOYU="{text}" bir sayı değil: boyu metre olarak yaz, ör. INSAN_BOYU=1.85. '
         "İnsan varsayılan boyla (1,72 m) açıldı."
     )
 
@@ -233,7 +233,7 @@ def test_without_a_height_the_scripts_wait_then_take_the_default_and_say_so() ->
     assert height.person(100.0 + sim_ortak.HEIGHT_WAIT) == sim_ortak.DEFAULT_PERSON
     assert said == [
         "UYARI: Gazebo insanın boyunu söylemedi (/model/insan/boy topic'inden 3 saniyede bir şey gelmedi): insan "
-        "eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştırın. Varsayılan boy 1.72 m kullanılıyor."
+        "eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştır. Varsayılan boy 1.72 m kullanılıyor."
     ]
     # told later (a plugin that tells it, after a new start of the simulation): it takes over
     height.on_height(SimpleNamespace(data=1.6))

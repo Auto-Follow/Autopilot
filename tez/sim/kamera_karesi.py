@@ -94,10 +94,10 @@ def main() -> int:
     except OSError as error:
         print(
             f"Kare kaydedilemedi: {error.filename}\nKlasör yazılabilir mi, diskte yer var mı? "
-            "Başka bir klasör için --klasor seçeneğini kullanın."
+            "Başka bir klasör için --klasor seçeneğini kullan."
         )
         return 1
-    print(f"Kare alındı: {message.width} × {message.height} piksel, sim saati {t:.3f} s")
+    print(f"Kare alındı: {message.width} × {message.height} piksel, sim saati {t:.3f} sn")
     print(f"Kaydedildi: {path}")
     return 0
 

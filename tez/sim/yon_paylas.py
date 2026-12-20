@@ -169,7 +169,8 @@ def follow_clock(node: Node, topic: str, simulation: Simulation, listening: bool
 def main() -> None:
     """Shares the direction until Ctrl+C."""
     parser = argparse.ArgumentParser(
-        description="Simülasyondaki insanın yönünü PX4'e Raspberry Pi gibi paylaşır (AF_LOS)."
+        description="Yön gönderici (sim_yon_paylas): simülasyondaki insanın ground truth yönünü hedef yönü (AF_LOS) "
+        "olarak PX4'e gönderir; Vision zincirinin yerine."
     )
     parser.add_argument(
         "--gecikme",
@@ -280,7 +281,7 @@ def main() -> None:
                     right = math.degrees(math.atan2(direction[1], direction[0]))
                     down = math.degrees(math.atan2(direction[2], math.hypot(direction[0], direction[1])))
                     print(
-                        f"t = {t:7.1f} s   yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
+                        f"t = {t:7.1f} sn   yön {abs(right):4.1f}° {'sağda' if right >= 0 else 'solda'}, "
                         f"{abs(down):4.1f}° {'aşağıda' if down >= 0 else 'yukarıda'}   "
                         f"{'hedef var' if present else 'hedef YOK'} (insanın %{100 * share:3.0f}'i görüntüde)   "
                         f"gecikme {age:3.0f} ms   saniyede {counter - count_shown} mesaj   sıra no {counter}",

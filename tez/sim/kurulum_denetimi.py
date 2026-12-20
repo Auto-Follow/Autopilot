@@ -143,7 +143,7 @@ def check_px4(repo: Repo, home: Path) -> list[Check]:
                 "px4_derlemesi",
                 "error",
                 f"PX4 derlenmemiş ({tilde(build, home)} yok ya da eksik): sim açılmaz, kur.sh çalışmaz.",
-                ["Deponun kökünde PX4'ü bir kez derleyin, sonra kur.sh'ı çalıştırın:", f"cd {tilde(repo.path, home)}",
+                ["Deponun kökünde PX4'ü bir kez derle, sonra kur.sh'ı çalıştır:", f"cd {tilde(repo.path, home)}",
                  "make px4_sitl", f"bash {tilde(repo.path, home)}/tez/sim/kur.sh"],
                 {"build": str(build)},
             )
@@ -161,7 +161,7 @@ def check_px4(repo: Repo, home: Path) -> list[Check]:
                 "warning",
                 f"make hedefi yok: {', '.join(missing)}. kur.sh'ın son adımı (PX4 derleme ayarının yenilenmesi) "
                 "çalışmamış ya da dünya sonradan eklendi.",
-                ["kur.sh'ı yeniden çalıştırın:", rerun(repo, home)],
+                ["kur.sh'ı yeniden çalıştır:", rerun(repo, home)],
                 {"missing": missing},
             )
         )
@@ -178,18 +178,18 @@ def link_check(group: str, name: str, at: Path, ours: Path, repo: Repo, home: Pa
     """Does the entry at (a link kur.sh made) show ours? must: False for a place where there must be no link to ours
     (a .post file next to PX4's own airframes)."""
     details: dict[str, Any] = {"at": str(at), "ours": str(ours)}
-    fix = ["kur.sh'ı yeniden çalıştırın:", rerun(repo, home)]
+    fix = ["kur.sh'ı yeniden çalıştır:", rerun(repo, home)]
     if not must:
         if at.is_symlink() or at.exists():
             return Check(group, name, "error", f"{name}: {tilde(at, home)} olmamalı (gz köprüsünün CMake'i ondan "
                          "sahte make hedefleri üretir; kur.sh onu yalnız derlemenin airframe klasörüne bağlar).",
-                         ["Silin (yalnız bu kısayolu):", f"rm {tilde(at, home)}"], details)  # fmt: skip
+                         ["Sil (yalnız bu bağlantıyı):", f"rm {tilde(at, home)}"], details)  # fmt: skip
         return Check(group, name, "ok", f"{name}: yalnız derlemenin airframe klasöründe", details=details)
     if at.is_symlink():
         shows = Path(os.path.realpath(at))
         details["shows"] = str(shows)
         if not at.exists():
-            return Check(group, name, "error", f"{name}: kırık kısayol ({tilde(at, home)} → {os.readlink(at)})", fix,
+            return Check(group, name, "error", f"{name}: kırık bağlantı ({tilde(at, home)} → {os.readlink(at)})", fix,
                          details)  # fmt: skip
         if shows != ours.resolve():
             return Check(group, name, "error", f"{name}: başka bir yeri gösteriyor ({tilde(shows, home)}); sim bu "
@@ -198,7 +198,7 @@ def link_check(group: str, name: str, at: Path, ours: Path, repo: Repo, home: Pa
     if at.exists():
         return Check(group, name, "warning", f"{name}: PX4'te bu adla gerçek bir dosya var ({tilde(at, home)}); "
                      "kur.sh ona dokunmaz (ATLANDI), sim PX4'ünkini kullanır.",
-                     ["Bu dosya kimin? PX4'ün kendi dosyasıysa bizimkinin adını değiştirin; değilse onu silip:",
+                     ["Bu dosya kimin? PX4'ün kendi dosyasıysa bizimkinin adını değiştir; değilse onu silip:",
                       rerun(repo, home)], details)  # fmt: skip
     return Check(group, name, "error", f"{name}: PX4'e tanıtılmamış ({tilde(at, home)} yok)", fix, details)
 
@@ -303,17 +303,17 @@ def check_commands(repo: Repo, home: Path, path_variable: str) -> list[Check]:
         if missing:
             problems.append(f"yok: {', '.join(missing)}")
         if broken:
-            problems.append(f"kırık kısayol (gösterdiği dosya yok): {', '.join(broken)}")
+            problems.append(f"kırık bağlantı (gösterdiği dosya yok): {', '.join(broken)}")
         if not elsewhere:  # else the fix of those (below) sets these up too
             fix += [
-                "kur.sh onları kurar (kırık kısayolları da siler):",
+                "kur.sh onları kurar (kırık bağlantıları da siler):",
                 rerun(repo, home) if not repo.worktree else main_kur,
             ]
     if only_here:
         status = "warning" if status == "ok" else status
         problems.append(f"bu dalda olup asıl klonda olmayan: {', '.join(only_here)}; kısa komutu yok (asıl dal bu "
                         "dalı alınca olur), uzun yoluyla çalışır")  # fmt: skip
-        fix += ["Bu dalın komutunu uzun yoluyla çalıştırın:"]
+        fix += ["Bu dalın komutunu uzun yoluyla çalıştır:"]
         fix += [f"bash {tilde(repo.path, home)}/tez/sim/komutlar/{name}" for name in only_here]
     if not_links:
         status = "warning" if status == "ok" else status
@@ -329,7 +329,7 @@ def check_commands(repo: Repo, home: Path, path_variable: str) -> list[Check]:
         problems.append(f"{len(elsewhere)} kısa komut {kind} gösteriyor: {where}; asıl klon {tilde(repo.main, home)}. "
                         "Kısa komutlar orada ne varsa onu çalıştırır")  # fmt: skip
         fix[:0] = [
-            "Kısa komutların kısayollarını silin (yalnız onları), sonra asıl klonun kur.sh'ı hepsini yeniden kurar:",
+            "Kısa komutların bağlantılarını sil (yalnız onları), sonra asıl klonun kur.sh'ı hepsini yeniden kurar:",
             "find ~/.local/bin -lname '*/tez/sim/komutlar/*' -delete",
             main_kur,
         ]
@@ -343,7 +343,7 @@ def check_commands(repo: Repo, home: Path, path_variable: str) -> list[Check]:
     if bin_folder not in folders:
         out.append(Check("kisa_komutlar", "kisa_komutlar_path", "warning", f"{tilde(bin_folder, home)} PATH'te "
                          "değil: kısa komutlar bu terminalde bulunmaz.",
-                         ["Oturumu kapatıp açın (Ubuntu ~/.profile ekler) ya da yalnız bu terminal için:",
+                         ["Oturumu kapatıp aç (Ubuntu ~/.profile ekler) ya da yalnız bu terminal için:",
                           "source ~/.profile"]))  # fmt: skip
         return out
     shadowed = {}
@@ -354,7 +354,7 @@ def check_commands(repo: Repo, home: Path, path_variable: str) -> list[Check]:
     if shadowed:
         out.append(Check("kisa_komutlar", "kisa_komutlar_path", "warning", "; ".join(
             f"{name}: önce {tilde(found, home)} çalışır" for name, found in sorted(shadowed.items())) + ".",
-            ["PATH'te ~/.local/bin'den önce gelen klasördeki aynı adlı programı kaldırın ya da adını değiştirin."],
+            ["PATH'te ~/.local/bin'den önce gelen klasördeki aynı adlı programı kaldır ya da adını değiştir."],
             {"shadowed": shadowed}))  # fmt: skip
     else:
         out.append(Check("kisa_komutlar", "kisa_komutlar_path", "ok", f"{tilde(bin_folder, home)} PATH'te; önünde "
@@ -459,8 +459,8 @@ def check_gazebo_log(home: Path, limit_mb: float) -> list[Check]:
     if total > limit_mb * 1e6:
         out.append(Check("gazebo_kaydi", "gazebo_kaydi", "warning", f"{text}; {limit_mb:g} MB'ı geçti. Hiçbir şey "
                          "silinmedi: silmek senin kararın.",
-                         [f"Dosya gezgininde {where} klasörünü açın (gizli klasörler: Ctrl+H); klasör adları oturumun "
-                          "tarihi ve saati. Gerekmeyen eski oturumları silin.",
+                         [f"Dosya gezgininde {where} klasörünü aç (gizli klasörler: Ctrl+H); klasör adları oturumun "
+                          "tarihi ve saati. Gerekmeyen eski oturumları sil.",
                           "sim_kayit'in denemeleri oturumun kaydını kendi klasöründe tutar (gazebo/state.tlog, aynı "
                           "dosya): oturum klasörünü silmek denemeyi bozmaz, ama o kadar yer de açmaz."],
                          details))  # fmt: skip
@@ -472,7 +472,7 @@ def check_gazebo_log(home: Path, limit_mb: float) -> list[Check]:
     if usage.free < FREE_LIMIT:
         out.append(Check("gazebo_kaydi", "disk", "warning", f"diskte {usage.free / 1e9:.1f} GB boş yer kaldı "
                          f"({FREE_LIMIT / 1e9:.0f} GB'tan az): sim, kayıtlar ve PX4'ün ULog'ları yazamayabilir.",
-                         ["Yer açın: büyük klasörler için Disk Kullanım Çözümleyicisi (baobab); denemeler "
+                         ["Yer aç: büyük klasörler için Disk Kullanım Çözümleyicisi (baobab); denemeler "
                           "~/auto_follow_kayitlar, Gazebo oturumları ~/.gz/sim/log."], disk))  # fmt: skip
     else:
         out.append(Check("gazebo_kaydi", "disk", "ok", f"diskte {usage.free / 1e9:.1f} GB boş yer", details=disk))

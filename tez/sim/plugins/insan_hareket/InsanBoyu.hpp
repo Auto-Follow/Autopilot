@@ -67,12 +67,12 @@ inline HeightChoice ChooseHeight(const char *_text)
 	const std::string tail = " İnsan varsayılan boyla (" + Metres(kDefaultHeight) + " m) açıldı.";
 
 	if (error != std::errc() || end != number.data() + number.size() || !std::isfinite(height)) {
-		choice.warning = "INSAN_BOYU=\"" + text + "\" bir sayı değil: boyu metre olarak yazın, ör. INSAN_BOYU=1.85." + tail;
+		choice.warning = "INSAN_BOYU=\"" + text + "\" bir sayı değil: boyu metre olarak yaz, ör. INSAN_BOYU=1.85." + tail;
 
 	} else if (height < kMinHeight || height > kMaxHeight) {
 		choice.warning = "INSAN_BOYU=" + text + " geçerli aralığın (" + Metres(kMinHeight) + " – " + Metres(kMaxHeight)
 				 + " m) dışında" + (height >= 100 * kMinHeight && height <= 100 * kMaxHeight
-						    ? ": santimetre değil metre yazın (185 değil 1.85)." : ".") + tail;
+						    ? ": santimetre değil metre yaz (185 değil 1.85)." : ".") + tail;
 
 	} else {
 		choice.height = std::round(height * 1000) / 1000;

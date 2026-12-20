@@ -262,7 +262,7 @@ class HeightListener:
                 self.used = DEFAULT_PERSON
                 self.say(
                     f"UYARI: Gazebo insanın boyunu söylemedi ({person_topic('boy')} topic'inden {HEIGHT_WAIT:g} "
-                    "saniyede bir şey gelmedi): insan eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştırın. "
+                    "saniyede bir şey gelmedi): insan eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştır. "
                     f"Varsayılan boy {metres(PERSON_HEIGHT)} m kullanılıyor."
                 )
             return self.used
@@ -362,13 +362,13 @@ class Px4Gone:
 
     def text(self) -> str:
         """The line a helper says when it stops for it."""
-        return f"PX4 {self.seconds:g} s'dir çalışmıyor ({PX4_GONE_OPTION} {self.seconds:g}): Ctrl+C almış gibi duruyor"
+        return f"PX4 {self.seconds:g} sn'dir çalışmıyor ({PX4_GONE_OPTION} {self.seconds:g}): Ctrl+C almış gibi duruyor"
 
     def start_text(self) -> str:
         """The line a helper says at its start ("" without the option)."""
         if self.seconds is None:
             return ""
-        return f"PX4 kapanınca {self.seconds:g} s sonra kendiliğinden durur ({PX4_GONE_OPTION} {self.seconds:g})."
+        return f"PX4 kapanınca {self.seconds:g} sn sonra kendiliğinden durur ({PX4_GONE_OPTION} {self.seconds:g})."
 
 
 def px4_watch(seconds: float | None, instance: int | None = None) -> Px4Gone:
@@ -749,7 +749,7 @@ def need_free_port(link: str, others: str) -> None:
         if time.monotonic() >= end:
             raise SystemExit(
                 f"HATA: UDP portu {port} kullanımda: {others} çalışıyor olmalı. İkisi birden PX4'e gönderemez: önce "
-                "onu kapatın (çalıştığı terminalde Ctrl+C), sonra bu komutu yeniden başlatın."
+                "onu kapat (çalıştığı terminalde Ctrl+C), sonra bu komutu yeniden başlat."
             )
         time.sleep(0.1)
 

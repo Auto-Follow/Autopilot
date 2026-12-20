@@ -249,7 +249,7 @@ def main() -> None:
     """Publishes the box until Ctrl+C."""
     parser = argparse.ArgumentParser(
         description="Simülasyondaki insanın kamera karesindeki ground truth kutusunu ve kameradan insana ground truth "
-        f"yönünü her karede {BOX_TOPIC} konusunda yayınlar (Vision zincirinin ground truth kutusu ve yönü için)."
+        f"yönünü her karede {BOX_TOPIC} topic'inde yayınlar (Vision zincirinin ground truth kutusu ve yönü için)."
     )
     parser.add_argument(
         "--gorunen", type=float, default=VISIBLE,
@@ -281,7 +281,7 @@ def main() -> None:
     node.subscribe(Double, person_topic("boy"), boxes.height.on_height)  # always the actor insan of the world
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), boxes.on_camera)
     print(
-        f"Kamera kareleri bekleniyor (simülasyon açık olmalı). Kutu ve yön {BOX_TOPIC} konusunda yayınlanacak. "
+        f"Kamera kareleri bekleniyor (simülasyon açık olmalı). Kutu ve yön {BOX_TOPIC} topic'inde yayınlanacak. "
         "Durdurmak için Ctrl+C." + (" " + px4_gone.start_text() if px4_gone.seconds else ""),
         flush=True,
     )
@@ -319,7 +319,7 @@ def main() -> None:
             else:
                 what = "insan kameranın arkasında: boş kutu"
             print(
-                f"t = {t:7.1f} s   {what}   saniyede {sent - count_shown} kutu   "
+                f"t = {t:7.1f} sn   {what}   saniyede {sent - count_shown} kutu   "
                 f"konum karenin {1000 * (t - t_places):2.0f} ms öncesinden",
                 flush=True,
             )

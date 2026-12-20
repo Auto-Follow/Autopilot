@@ -158,7 +158,7 @@ def invisible(command: str) -> str | None:
         if is_invisible(code):
             name = INVISIBLE_NAMES.get(code, "kontrol karakteri" if code < 0x20 or 0x7F <= code <= 0x9F else
                                        "görünmez karakter")  # fmt: skip
-            return f"görünmez karakter U+{code:04X}, {name}: yerine boşluk ya da sekme yazın"
+            return f"görünmez karakter U+{code:04X}, {name}: yerine boşluk ya da sekme yaz"
     return None
 
 
@@ -221,7 +221,7 @@ def check(file: Path, route: str, own: bool, speed: float | None = None) -> Chec
     out = Checked(route, str(file), own, speed=speed or None)
     text, utf8 = decode(file.read_bytes())
     if not utf8:
-        out.warnings.append(Problem(None, "dosya UTF-8 değil (Türkçe harfler bozuk görünür): UTF-8 olarak kaydedin"))
+        out.warnings.append(Problem(None, "dosya UTF-8 değil (Türkçe harfler bozuk görünür): UTF-8 olarak kaydet"))
     jobs, sections, errors = read(text)
     out.errors += errors
     out.jobs = jobs
@@ -283,7 +283,7 @@ def locate(asked: str, home: Path | None = None) -> tuple[Path, str, bool]:
     name = route_name(asked)
     if BAD_CHARACTERS.search(asked):
         raise RouteError(f'"{asked}": rotanın adında ya da yolunda boşluk, tırnak ya da ters bölü olmasın '
-                         f"(dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koyun)")  # fmt: skip
+                         f"(dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koy)")  # fmt: skip
     ours = ROUTES / f"{name}.txt"
     if "/" in asked:
         path = Path(asked).expanduser().resolve()
@@ -308,7 +308,7 @@ def sendable(path: Path) -> Path:
     if BAD_CHARACTERS.search(str(path)):
         raise RouteError(
             f"rota dosyasının tam yolunda [{path}] boşluk, tırnak ya da ters bölü var (eklenti mesajı boşlukta "
-            f"böler): dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koyup adıyla verin"
+            f"böler): dosyayı ~/{OWN_FOLDER}/ altına boşluksuz bir adla koyup adıyla ver"
         )
     return path
 
@@ -463,7 +463,7 @@ def topics_of_gazebo() -> list[str]:
 
 
 def not_open(topic: str, say: Callable[[str], None]) -> int:
-    say(f"HATA: sim açık değil ({topic} topic'i yok). Önce başka bir terminalde simi açın:")
+    say(f"HATA: sim açık değil ({topic} topic'i yok). Önce başka bir terminalde simi aç:")
     say(f"  cd {REPO}")
     say("  make px4_sitl gz_x500_kamera_35_duz_alan")
     say("Gazebo penceresinde insan görününce yeniden sim_rota.")
@@ -474,7 +474,7 @@ def send_speed(speed: float, topics: list[str], say: Callable[[str], None]) -> b
     """Sends the chosen speed to the plugin; False (and why) if the plugin cannot take one."""
     if SPEED_TOPIC not in topics:
         say(f"HATA: eklenti hız seçimini bilmiyor ({SPEED_TOPIC} topic'i yok): sim, hız seçimi eklenmeden önce")
-        say("derlenmiş bir eklentiyle açık. PX4'ü derleyip (make px4_sitl) kur.sh'ı çalıştırın, simi yeniden açın.")
+        say("derlenmiş bir eklentiyle açık. PX4'ü derleyip (make px4_sitl) kur.sh'ı çalıştır, simi yeniden aç.")
         say("Hiçbir şey gönderilmedi.")
         return False
     subprocess.run(["gz", "topic", "-t", SPEED_TOPIC, "-m", "gz.msgs.Double", "-p", f"data: {speed:g}"], check=True)
@@ -510,7 +510,7 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
     if not checked.ok:
         say(f"HATA: {name} rotası yürütülemez ({tilde(file)}):")
         show(checked, say)
-        say(f"Düzeltip yeniden deneyin; bütün denetim: sim_rota --denetle {name}")
+        say(f"Düzeltip yeniden dene; bütün denetim: sim_rota --denetle {name}")
         return 1
     names = [str(entry["name"]) for entry in checked.sections]
     if section and section not in names:

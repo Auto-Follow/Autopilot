@@ -326,9 +326,9 @@ class StreamControl:
         if self.phase == self.STOPPING and t - self.since > STOP_WAIT_S:
             return self.start(t)  # no answer to LOGGING_STOP (is the logger running?): try anyway
         if self.phase == self.STARTING and t - self.since > START_WAIT_S:
-            return self.fail(t, f"LOGGING_START'tan sonra {START_WAIT_S:g} s veri gelmedi")
+            return self.fail(t, f"LOGGING_START'tan sonra {START_WAIT_S:g} sn veri gelmedi")
         if self.phase == self.STREAMING and t - self.last_chunk > SILENCE_S:
-            self.events.append((t, "ULog akışı kesildi", f"{t - self.last_chunk:.1f} s parça yok; yeniden isteniyor"))
+            self.events.append((t, "ULog akışı kesildi", f"{t - self.last_chunk:.1f} sn parça yok; yeniden isteniyor"))
             return self.begin(t)
         if self.phase == self.BACKING_OFF and t >= self.next_try:
             return self.begin(t)
@@ -358,7 +358,7 @@ class StreamControl:
             self.phase, self.last_chunk, self.fails, self.reason = self.STREAMING, t, 0, None
             if self.fallback:
                 self.fallback = False
-                self.events.append((t, "yol B: canlı akış yeniden var", "px4-listener durdu"))
+                self.events.append((t, "canlı ULog akışı yeniden var", "px4-listener durdu"))
             return True
         return False
 
@@ -368,10 +368,16 @@ class StreamControl:
         wait = BACKOFF_S[min(self.fails, len(BACKOFF_S)) - 1]
         self.next_try = t + wait
         self.phase, self.since = self.BACKING_OFF, t
-        self.events.append((t, "ULog akışı istenemedi", f"{why}; {wait:g} s sonra yeniden"))
+        self.events.append((t, "ULog akışı istenemedi", f"{why}; {wait:g} sn sonra yeniden"))
         if self.fails >= FAILS_TO_C and not self.fallback:
             self.fallback = True
-            self.events.append((t, "yol C: canlı akış yok", "px4-listener auto_follow_status, saniyede ~5"))
+            self.events.append(
+                (
+                    t,
+                    "canlı ULog akışı yok: yedek yola (px4-listener) geçildi",
+                    "px4-listener auto_follow_status, saniyede ~5",
+                )
+            )
         return []
 
     def restart(self) -> None:
@@ -382,7 +388,7 @@ class StreamControl:
 
     def close(self, t: float) -> list[str]:
         if self.phase in (self.STOPPING, self.STARTING, self.STREAMING):
-            self.events.append((t, dk.BRIDGE_STOPPED, "LOGGING_STOP; PX4'ün ULog dosyasında ~0,2 s delik"))
+            self.events.append((t, dk.BRIDGE_STOPPED, "LOGGING_STOP; PX4'ün ULog dosyasında ~0,2 sn delik"))
             self.phase = self.WAIT
             return ["stop"]
         return []
@@ -872,7 +878,7 @@ class Bridge:
         """A time of PX4: it only goes on. boot: the time of ATTITUDE (time_boot_ms): if it went back more than a
         second, PX4 started again (a sample of the stream may be a little older than the link's clock)."""
         if boot and self.t is not None and t < self.t - 1.0:
-            self.event(t, "PX4 yeniden başladı", f"saati {self.t:.1f} s → {t:.1f} s; akış baştan istenecek")
+            self.event(t, "PX4 yeniden başladı", f"saati {self.t:.1f} sn → {t:.1f} sn; akış baştan istenecek")
             self.control.restart()
             self.stream = None
             self.late_done = False
@@ -914,8 +920,8 @@ class Bridge:
             a, b = stream.started_us * 1e-6, stream.first_data_us * 1e-6
             itself = "; PX4 akışı kendisi yeniden başlattı (kaydedici yeniden başladı)" if stream.restarts else ""
             self.event(a, dk.BRIDGE_STARTED,
-                       f"PX4'ün ULog dosyasında delik {a:.3f}–{b:.3f} s ({b - a:.2f} s); başlık {stream.header_chunks} "
-                       f"parça{itself}")  # fmt: skip
+                       f"PX4'ün ULog dosyasında delik {a:.3f}–{b:.3f} sn ({b - a:.2f} sn); "
+                       f"başlık {stream.header_chunks} parça{itself}")  # fmt: skip
             self.live.parameters = stream.parameters
             for problem in stream.problems:
                 self.say(f"UYARI: {problem}")
@@ -992,7 +998,7 @@ class Bridge:
         elif command == REQUEST_MESSAGE and result not in (ACCEPTED, IN_PROGRESS):
             if self.mode_list.denied(self.wall()):
                 self.say(
-                    f"PX4 mod listesini vermedi ({RESULTS.get(result, result)}); {MODES_DENIED_S:g} s sonra yeniden"
+                    f"PX4 mod listesini vermedi ({RESULTS.get(result, result)}); {MODES_DENIED_S:g} sn sonra yeniden"
                 )
 
     def run(self, actions: list[str]) -> None:
@@ -1013,7 +1019,7 @@ class Bridge:
             self.event(t, olay, not_)
 
     def event(self, t: float, olay: str, not_: str) -> None:
-        self.say(f"{t:8.1f} s  {olay}: {not_}")
+        self.say(f"{t:8.1f} sn  {olay}: {not_}")
         if self.record is not None:
             self.record.add([dk.Event(t, EVENT_SOURCE, olay, not_)])
 
@@ -1038,10 +1044,10 @@ class Bridge:
         or it is asked for again after 5 s of silence), its header with the topics."""
         self.late_done = True
         if done:
-            self.event(self.t or 0.0, "Follow Target'ın konuları geldi: kaydedici yeniden başlatıldı",
+            self.event(self.t or 0.0, "Follow Target'ın topic'leri geldi: kaydedici yeniden başlatıldı",
                        f"{', '.join(appeared)}; uçuşun ULog'u iki dosya")  # fmt: skip
         else:
-            self.event(self.t or 0.0, "Follow Target'ın konuları geldi: kaydedici başlatılamadı", said[-200:])
+            self.event(self.t or 0.0, "Follow Target'ın topic'leri geldi: kaydedici başlatılamadı", said[-200:])
 
     # -- from the interface
 
@@ -1090,7 +1096,7 @@ class Bridge:
             if self.clock_awaited():
                 reason = "PX4 konuşuyor, saati (ATTITUDE) bekleniyor: PX4 yeni açıldıysa değerler baştan gelecek"
                 return "no_data", reason, "no_data", reason
-            reason = f"PX4'ten {PX4_QUIET_S:g} s'dir mesaj yok: sim duraklatıldı ya da PX4 kapandı"
+            reason = f"PX4'ten {PX4_QUIET_S:g} sn'dir mesaj yok: sim duraklatıldı ya da PX4 kapandı"
             return "stopped", reason, "stopped", reason
         if control.fallback:
             follow = "canlı akış yok: px4-listener, saniyede ~5"
@@ -1103,15 +1109,22 @@ class Bridge:
         if control.phase == StreamControl.STREAMING:
             af = self.live.latest.get("auto_follow_status")
             if af is None:
-                return "warning", "akışta auto_follow_status yok: bu PX4'te Kurt'un modu yok", "running", None
+                return (
+                    "warning",
+                    "akışta auto_follow_status yok: bu PX4 derlemesinde takip modu (auto_follow) yok",
+                    "running",
+                    None,
+                )
             if self.t is None or not fresh(self.t - af[0]):
                 age = f"{self.t - af[0]:.1f} sim-sn" if self.t is not None else "bir süre"
                 return "warning", f"auto_follow_status {age}'dir gelmiyor: akış kesildi mi?", "running", None
             return "running", None, "running", None
         if control.phase == StreamControl.BACKING_OFF:
-            reason = f"ULog akışı istenemedi ({control.reason}); yeniden {control.next_try - (self.t or 0):.0f} s sonra"
+            reason = (
+                f"ULog akışı istenemedi ({control.reason}); yeniden {control.next_try - (self.t or 0):.0f} sn sonra"
+            )
             return "no_data", reason, "no_data", reason
-        reason = "ULog akışı başlıyor (~1,7 s)"
+        reason = "ULog akışı başlıyor (~1,7 sn)"
         return "no_data", reason, "no_data", reason
 
     def tick(self) -> None:
@@ -1124,7 +1137,7 @@ class Bridge:
         if self.request_waiting is not None and now - self.request_waiting[2] > REQUEST_WAIT_S:
             reply, asked, _ = self.request_waiting
             self.request_waiting = None
-            self.answer(reply, asked, "no_answer", f"PX4 {REQUEST_WAIT_S:g} s'de yanıt vermedi")
+            self.answer(reply, asked, "no_answer", f"PX4 {REQUEST_WAIT_S:g} sn'de yanıt vermedi")
         if now >= self.next_metrics:
             self.next_metrics = now + METRICS_PERIOD
             self.live.count_metrics(now)
@@ -1144,10 +1157,10 @@ class Bridge:
 
     def line(self, now: float) -> None:
         stream, af = self.stream, self.live.follow_rate.per_second(now)
-        path = "C (px4-listener)" if self.control.fallback else "B (ULog akışı)"
+        path = "yedek yol (px4-listener)" if self.control.fallback else "ULog akışı"
         lost = f", kopan parça {stream.missing}" if stream is not None else ""
-        t = f"{self.t:8.1f} s" if self.t is not None else "       – s"
-        self.say(f"{t}  yol {path}, {self.control.phase}: {self.chunks_line / LINE_PERIOD:.0f} parça/s, "
+        t = f"{self.t:8.1f} sn" if self.t is not None else "       – sn"
+        self.say(f"{t}  {path}, {self.control.phase}: {self.chunks_line / LINE_PERIOD:.0f} parça/s, "
                  f"auto_follow_status {af:.0f}/s{lost}")  # fmt: skip
         self.chunks_line = 0
 
@@ -1181,11 +1194,13 @@ class Listener(threading.Thread):
                 continue
             found = [p for p in Px4.running() if p.instance == self.instance]
             if not found:
-                self.tell(f"yol C: PX4 örnek {self.instance} bulunamadı")
+                self.tell(f"yedek yol: PX4 örneği {self.instance} bulunamadı")
                 continue
             values = parse_listener(found[0].run("listener", "auto_follow_status"))
             if values is None:
-                self.tell("yol C: px4-listener auto_follow_status bir şey yazmadı (Kurt'un modu yok mu?)")
+                self.tell(
+                    "yedek yol: px4-listener auto_follow_status bir şey yazmadı (bu derlemede takip modu yok mu?)"
+                )
                 continue
             self.bridge.live.sample("auto_follow_status", values, "px4_listener", time.monotonic())
 
@@ -1311,7 +1326,7 @@ def main() -> int:
             requests.bind(("127.0.0.1", arguments.istek_kapisi))
             requests.setblocking(False)
         except OSError as error:
-            say(f"NOT: istek kapısı {arguments.istek_kapisi} kullanımda ({error}); Follow Target isteği alınmaz")
+            say(f"NOT: istek portu {arguments.istek_kapisi} kullanımda ({error}); Follow Target isteği alınmaz")
             requests.close()
             requests = None
     out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
