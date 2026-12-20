@@ -16,9 +16,12 @@ import xml.etree.ElementTree
 from pathlib import Path
 
 import pytest
+from gz.msgs10.cmd_vel2d_pb2 import CmdVel2D
 
 import deneme_klasoru as dk
 import kayit
+import ornek_deneme
+import ozet
 import sahte
 import sim_ortak
 
@@ -226,6 +229,31 @@ def test_the_events_of_gazebo_are_noted_at_the_latest_sim_time(tmp_path):
     ]
 
 
+def test_a_person_driven_by_the_keys_of_the_interface_is_noted_once_and_when_they_stop(tmp_path, monkeypatch):
+    """The interface sends cmd_yon, the record knew only cmd_vel: in the events the route ended without a reason."""
+    recording = kayit.Recording(tmp_path, None, None, print)
+    wall = [100.0]
+    monkeypatch.setattr(kayit.time, "monotonic", lambda: wall[0])
+
+    def key(t: float, speed: float) -> None:
+        wall[0] = 100.0 + t
+        recording.on_clock(sahte.clock(40.0 + t))
+        recording.on_person_direction(CmdVel2D(velocity=speed, theta=0.5))
+
+    key(0.0, 0.0)  # a key let go that was not down: nothing
+    for t in (1.0, 1.2, 1.4):
+        key(t, 1.4)
+    key(1.6, 0.0)
+    key(1.8, float("nan"))
+    key(9.0, 3.5)
+    recording.flush()
+    assert [(e.t_sim, e.olay) for e in dk.read_events(tmp_path / dk.EVENTS)] == [
+        (41.0, "komut: insan elle yönetiliyor (cmd_yon)"),
+        (41.6, "komut: insan dur (cmd_yon 0)"),
+        (49.0, "komut: insan elle yönetiliyor (cmd_yon)"),
+    ]
+
+
 def test_the_speed_of_the_simulation_comes_from_its_clock(tmp_path, monkeypatch):
     recording = kayit.Recording(tmp_path, None, None, print)
     wall = iter([100.0, 101.0, 102.0, 103.0])
@@ -235,6 +263,81 @@ def test_the_speed_of_the_simulation_comes_from_its_clock(tmp_path, monkeypatch)
     assert recording.speed() == pytest.approx(0.9)
     recording.on_clock(sahte.clock(1.0))  # the time went back: the simulation was started again
     assert recording.restarted
+
+
+def test_sim_kayit_listens_to_every_command_the_person_takes(tmp_path, monkeypatch):
+    """The topic of the keys was not listened to; a test of the handler alone does not see that."""
+    heard = {}
+
+    def subscribed(kind, topic, callback):
+        heard[topic] = (kind, callback)
+        if topic == sim_ortak.clock_topic("duz_alan"):
+            callback(sahte.clock(10.0))
+
+    class CardTimeError(Exception):
+        pass
+
+    def stop(*arguments):
+        raise CardTimeError  # it listens by now; no PX4 is asked for anything
+
+    monkeypatch.setattr(kayit.Px4, "running", staticmethod(lambda proc=None: [kayit.Px4(1, 0, tmp_path, tmp_path)]))
+    monkeypatch.setattr(kayit, "Node", lambda: sahte.FakeNode(subscribed))
+    monkeypatch.setattr(kayit, "first_card", stop)
+    monkeypatch.setattr("sys.argv", ["sim_kayit", "--dunya", "duz_alan", "--kok", str(tmp_path / "denemeler")])
+    saved = {n: signal.getsignal(n) for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        with pytest.raises(CardTimeError):
+            kayit.main()
+    finally:
+        for number, handler in saved.items():
+            signal.signal(number, handler)
+    kinds = {"rota": kayit.StringMsg, "cmd_vel": kayit.Twist, "cmd_yon": CmdVel2D}
+    for what, kind in kinds.items():
+        assert heard[sim_ortak.person_topic(what)][0] is kind, what
+    recording = heard[sim_ortak.person_topic("cmd_yon")][1].__self__
+    heard[sim_ortak.person_topic("cmd_yon")][1](CmdVel2D(velocity=1.5, theta=0.0))
+    assert recording.pending[-1].olay == "komut: insan elle yönetiliyor (cmd_yon)"
+
+
+def test_when_the_sim_clock_goes_back_the_record_keeps_the_last_time_before_it(tmp_path, monkeypatch):
+    """The world was reset while PX4 ran: the card had an end before its beginning and a mean speed of -5.87."""
+    recording = kayit.Recording(tmp_path, None, None, print)
+    wall = [0.0]
+    monkeypatch.setattr(kayit.time, "monotonic", lambda: wall[0])
+    for i in range(101):
+        wall[0] = 0.5 * i
+        recording.on_clock(sahte.clock(300.0 + 0.5 * i))
+        recording.on_camera(sahte.camera_info(300.0 + 0.5 * i))
+    for i in range(1, 5):
+        wall[0] = 50.0 + i
+        recording.on_clock(sahte.clock(0.4 * i))
+        recording.on_camera(sahte.camera_info(0.4 * i))
+    recording.note("kayit", "kayıt durdu", "sim yeniden başladı")
+    recording.flush()
+    assert recording.restarted and recording.t_sim == 350.0
+    assert recording.speed() == pytest.approx(1.0)
+    assert dk.read_events(tmp_path / dk.EVENTS)[-1].t_sim == 350.0
+    assert recording.gazebo_frames(300.0, 350.0, 0.0) == 101
+
+
+def test_the_card_and_the_summary_tell_the_same_route(tmp_path):
+    """The walk to where the route begins was part of the route in the card, as it was in the summary."""
+    walked = ornek_deneme.flight(tmp_path, "uzak", walk=ornek_deneme.WALK_S)
+    again = ornek_deneme.make(tmp_path, "yeniden", minute=1)
+    ornek_deneme.restart_route(again, at=7.0, walk=1.0, percent=0)
+    before = ornek_deneme.make(tmp_path, "eski", minute=2)  # a record of before the percent column
+    ornek_deneme.read_rows(before).drop(columns="progress").to_csv(before / dk.TRUTH, index=False)
+    told = ornek_deneme.make(
+        tmp_path, "komutla", minute=3, events=(dk.Event(6.49, "gazebo", "komut: rota takip_testi"),)
+    )
+    rows = ornek_deneme.read_rows(told)  # the person stands where the route begins; started again there at 6.5
+    rows.loc[rows.t.between(5.0, 7.0), "progress"] = "0"
+    rows.to_csv(told / dk.TRUTH, index=False)
+    for folder, start in ((walked, 19.0), (again, 8.0), (before, 5.0), (told, 6.5)):
+        route = ozet.write_summary(folder)["rota"]
+        assert kayit.route_span(folder / dk.TRUTH) == (route["ad"], route["basi_sim_s"], route["sonu_sim_s"])
+        assert route["basi_sim_s"] == start, folder.name
+    assert kayit.route_span(tmp_path / "yok.csv") == (None, None, None)
 
 
 def test_the_height_of_the_person_comes_from_the_plugin_or_is_the_default():

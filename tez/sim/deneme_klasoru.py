@@ -23,6 +23,7 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import io
 import math
 import os
 import re
@@ -159,23 +160,28 @@ def trial_name(folder: Path) -> str:
 
 
 def find_trial(text: str, root: Path = ROOT) -> Path:
-    """The trial folder meant by text: a path to a folder, or the name of a folder in root, or the end of one
-    (its name without date and time, "ft_1"); the newest if several end so. Raises FileNotFoundError."""
+    """The trial folder meant by text: a path to a folder, or the name of a folder in root, or the name of a trial as
+    sim_kayit was given it ("koşu 1", the folder ends in kosu_1) or as its folder has it ("ft_1"); the newest if
+    several have it. Raises FileNotFoundError."""
     path = Path(text).expanduser()
     if path.is_dir():
         return path.resolve()
     if (root / text).is_dir():
         return (root / text).resolve()
-    matches = sorted(f for f in root.glob(f"*_{text}") if f.is_dir() and trial_name(f) == text) if root.is_dir() else []
+    matches = [f for f in trial_folders(root) if trial_name(f) in (text, clean_name(text))]
     if not matches:
         raise FileNotFoundError(f"Deneme bulunamadı: {text} (ne bir klasör ne de {root} içinde böyle adlı bir deneme)")
     return matches[-1].resolve()
 
 
+def trial_folders(root: Path) -> list[Path]:
+    """The trial folders of root by their names, which begin with the date and time: the oldest first."""
+    return sorted(f for f in root.glob("????-??-??_??-??-??_*") if f.is_dir()) if root.is_dir() else []
+
+
 def latest_trials(root: Path = ROOT, count: int = 1) -> list[Path]:
-    """The newest `count` trial folders of root (by their names, which begin with the date and time), oldest first."""
-    folders = sorted(f for f in root.glob("????-??-??_??-??-??_*") if f.is_dir()) if root.is_dir() else []
-    return folders[-count:]
+    """The newest `count` trial folders of root, oldest first."""
+    return trial_folders(root)[-count:]
 
 
 def folder_size(path: Path) -> int:
@@ -392,6 +398,88 @@ def sort_events(folder: Path) -> None:
         file.write(EVENTS_HEADER + "\t".join(EVENT_COLUMNS) + "\n")
         file.writelines(event_line(e) for e in events)
         file.truncate()
+
+
+def whole_lines(path: Path) -> io.StringIO:
+    """The text of a record without its last line if that has no line end: the computer stopped as it was written, and
+    its last number may be cut short ("9" of "99")."""
+    text = path.read_text(encoding="utf-8", errors="replace")  # the cut may be in the middle of a letter
+    return io.StringIO(text[: text.rfind("\n") + 1] or text)
+
+
+# --- The route of the ground truth ----------------------------------------------------------------------------------
+
+RESTART_BACK = 1  # [%] the percent of the route going back by more than this is the route begun again (it goes back by
+# 1 by itself: 96 -> 95 in 18 real records; never by more in 168)
+TELL_S = 1.0  # [s] the person's plugin tells the route and the percent once a second (InsanHareket, /model/insan/bolum)
+ROUTE_COMMAND = "komut: rota "  # the event of a route started (kayit.py); after it the route and, if told, the section
+SAME_SHARE = 2  # [%] two runs whose shares of the route are no further apart than this cover the same of it
+
+
+class RouteRun(NamedTuple):
+    """One walk of a route in a record: from where it, or a section of it, begins to where it ends or is left."""
+
+    route: str
+    start: float  # [s] sim time of its first line
+    end: float  # ... of its last one
+    first: float | None  # [%] of the route done at its first line; None: no line of the record has a percent
+    last: float | None  # ... at its last line
+
+
+def route_commands(events: Iterable[Event]) -> list[tuple[float, str]]:
+    """When which route was started during the record (sim_rota, the interface): (t, route)."""
+    asked = ((e.t_sim, e.olay.removeprefix(ROUTE_COMMAND).split()) for e in events if e.olay.startswith(ROUTE_COMMAND))
+    return [(t, Path(words[0]).stem) for t, words in asked if words]
+
+
+def route_runs(
+    lines: Iterable[tuple[float, str | None, float | None]], commands: Iterable[tuple[float, str]] = ()
+) -> list[RouteRun]:
+    """The runs of a route in the ground truth; lines: (t, route, progress) of each of its lines, None for an empty
+    cell. Where the route begins and ends is decided here for the card (kayit.py) and the summary (ozet.py) alike.
+
+    The lines of a route are those with a percent: while the person goes to where the route or a section begins, the
+    route is named without one (gercek_degerler.py), and that walk is not part of the route. A run ends where the
+    person leaves the route, goes to a beginning again or follows another route, and where the percent goes back by
+    more than RESTART_BACK. In the first RESTART_BACK percent the percent cannot tell that the route was started
+    again, and the person who stands there already does not walk to it: there a command does (commands:
+    route_commands), if it came later than TELL_S after the run began (the one that began it may be noted a moment
+    after its first line, and a route started twice within a second is one run). If no line has a percent (a record
+    of before that column, or the person never got to the beginning), all from the first line with a route to the
+    last one are one run, as they were always read."""
+    runs: list[RouteRun] = []
+    named: RouteRun | None = None  # from the first line with a route to the last one
+    going_on = False  # the line before is of the last run
+    commands = list(commands)
+
+    def told_again(run: RouteRun, t: float, percent: float) -> bool:
+        return percent <= RESTART_BACK and any(
+            name == run.route and max(run.end, run.start + TELL_S) < at <= t for at, name in commands
+        )
+
+    for t, route, percent in lines:
+        if route:
+            named = named._replace(end=t) if named else RouteRun(route, t, t, None, None)
+        if not route or percent is None:
+            going_on = False
+        elif (
+            going_on
+            and route == runs[-1].route
+            and percent >= runs[-1].last - RESTART_BACK
+            and not told_again(runs[-1], t, percent)
+        ):
+            runs[-1] = runs[-1]._replace(end=t, last=percent)
+        else:
+            runs.append(RouteRun(route, t, t, percent, percent))
+            going_on = True
+    return runs or ([named] if named else [])
+
+
+def measured_run(runs: list[RouteRun]) -> int:
+    """Which of the runs of a record (at least one) is measured: the one that covers the most of its route, the
+    first of those that cover the same. Never several as one: the waits and walks between them are not the route."""
+    shares = [(run.last or 0.0) - (run.first or 0.0) for run in runs]
+    return next(i for i, share in enumerate(shares) if share >= max(shares) - SAME_SHARE)
 
 
 # --- What the ULog tells ---------------------------------------------------------------------------------------------

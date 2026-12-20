@@ -9,6 +9,7 @@ Follow Target from t = 4 until it drops to Hold at t = 12 (70 % of the route). F
 import datetime
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -47,7 +48,9 @@ def truth(
         "box_u_min": BOX[0], "box_v_min": BOX[1], "box_u_max": BOX[2], "box_v_max": BOX[3], "visible": visible,
         "route": np.where(on_route, route, None),
         "section": np.where(on_route & sections, np.where(t < 10.0, first, second), None),
-        "progress": np.where(on_route, "50", None),
+        # [%] of the route done, as the plugin of the person tells it (floored; none while the person only goes to
+        # where the route begins, as with sections=False)
+        "progress": np.where(on_route & sections, np.floor((t - 5.0) * 10 + 1e-6).astype(int).astype(str), None),
     }, index=range(n))  # fmt: skip
 
 
@@ -63,6 +66,7 @@ def make(
     old_names: bool = False,
     drop: float | None = 12.0,
     end: float = 20.0,
+    begin: float = 0.0,
     follows: bool = True,
     route: str = "takip_testi",
     events: tuple[dk.Event, ...] = (),
@@ -72,14 +76,15 @@ def make(
     mode just before the drop (so the drop was by hand); vision: also algilama.csv, af_los.csv and a video's frames;
     old_names: the card names the blocks as the cards recorded before the renaming of Adım 47 did; drop: when it
     drops to Hold (None: it follows to the end); end: the record stops before this time (a route cut short if < 15);
-    follows: False if it never enters the follow mode; route: "model_testi" has sections ozet.SECTIONS does not know,
+    begin: the record begins at this time (the route already running if > 5); follows: False if it never enters the
+    follow mode; route: "model_testi" has sections ozet.SECTIONS does not know,
     "kisa_rota" one it does not know and one it does (geri, as kayit_ayar_0612's short route);
     events: more events (e.g. mode changes before the route); sections: False if the person only goes to where the
     route begins (the route started again during the record: the route is named, no section is)."""
     name_of = {new: old for old, new in dk.OLD_BLOCK_NAMES.items()} if old_names else {}
     folder = dk.new_folder(root, name, datetime.datetime(2026, 11, 24, 3, minute, 0))
     rows = truth(lost, route=route, sections=sections)
-    rows[rows.t < end].to_csv(folder / dk.TRUTH, index=False)
+    rows[(rows.t >= begin) & (rows.t < end)].to_csv(folder / dk.TRUTH, index=False)
     card = {
         "deneme": {"ad": name, "amac": "test"},
         "bloklar": {
@@ -134,3 +139,70 @@ def write_vision(folder: Path, lost: tuple[float, float]) -> None:
     pd.DataFrame({"kare_no": range(len(frames)), "t_sim": frames, "t_duvar": frames + 1e9, "kopya": copies}).to_csv(
         folder / dk.FRAMES, index=False
     )
+
+
+WALK_S = 14.0  # [s] of the walk of `flight`: the real record ft_hizli (27.11.2026) has 14.7 s of it
+
+
+def read_rows(folder: Path) -> pd.DataFrame:
+    """The ground truth of a made-up trial, to be changed and written again."""
+    return pd.read_csv(folder / dk.TRUTH, dtype={"route": object, "section": object, "progress": object})
+
+
+def flight(root: Path, name: str, *, minute: int = 0, walk: float = 0.0, lost: float = 6.0) -> Path:
+    """A trial of a 20 s route (duz, donus, 10 s each) followed all along, the person out of the picture for `lost`
+    seconds from 12 s after the beginning of the route on. walk: the person first goes to where the route begins for
+    this long (the route named, no section, no percent: gercek_degerler.py), the flight on the route is the same."""
+    folder = make(root, name, minute=minute, drop=None)
+    t = np.round(np.arange(0, int((30 + walk) * RATE)) / RATE, 3)
+    rows = pd.concat([read_rows(folder).head(1)] * len(t), ignore_index=True)
+    start = 5.0 + walk
+    on = (t >= start) & (t < start + 20)
+    rows["t"] = t
+    rows["route"] = np.where((t >= 5.0) & (t < start + 20), "takip_testi", None)
+    rows["section"] = np.where(on, np.where(t < start + 10, "duz", "donus"), None)
+    rows["progress"] = np.where(on, np.floor((t - start) * 5 + 1e-6).astype(int).astype(str), None)
+    rows["visible"] = np.where((t >= start + 12) & (t < start + 12 + lost), 0.0, 1.0)
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    return folder
+
+
+def restart_route(folder: Path, at: float, walk: float, percent: int) -> None:
+    """Starts the route of a made-up trial (make) again during its record: at `at` a section or the route is started;
+    for `walk` seconds the person goes to where it begins (InsanHareket::BeginRoute's approach: the route named, no
+    section, no percent; 0: the person is there already, and the plugin tells no approach); then the route runs on
+    from `percent`, 10 % a second as before."""
+    rows = read_rows(folder)
+    on, t = rows.route.notna(), rows.t
+    rows.loc[on & (t >= at) & (t < at + walk), ["section", "progress"]] = None
+    again = on & (t >= at + walk)
+    if again.any():
+        done = percent + np.floor((t[again] - float(t[again].min())) * 10 + 1e-6)
+        rows.loc[again, "progress"] = np.minimum(done, 99).astype(int).astype(str)
+    rows.to_csv(folder / dk.TRUTH, index=False)
+
+
+def two_runs(root: Path, name: str, drop: float | None, measured: int, **options: Any) -> Path:
+    """A made-up trial whose route (5 to 15 s) was started twice: the whole run is measured, the loss is at `drop`.
+    measured 2: 2 s of the first run, then the whole one; 1: the whole one, then 2 s more of it."""
+    folder = make(root, name, drop=drop, **options)
+    if measured == 2:
+        restart_route(folder, at=7.0, walk=0.0, percent=0)
+    else:
+        rows = read_rows(folder)
+        again = rows.t.between(16.0, 17.999)
+        rows.loc[again, ["route", "section", "progress"]] = ["takip_testi", "duz", "0"]
+        rows.to_csv(folder / dk.TRUTH, index=False)
+    return folder
+
+
+def own_route(folder: Path, first_section: float | None = None) -> None:
+    """Makes the route of a made-up trial a route file of one's own, written as the plugin tells it: named
+    "benim_rotam"; its lines before its first "bolum" line in no section (the plugin says "-", gercek_degerler writes
+    it empty) but with their percent. first_section: when the first "bolum" line (duz) begins (None: the file has no
+    "bolum" line)."""
+    rows = read_rows(folder)
+    on = rows.route.notna()
+    rows.loc[on, "route"] = "benim_rotam"
+    rows.loc[on if first_section is None else on & (rows.t < first_section), "section"] = None
+    rows.to_csv(folder / dk.TRUTH, index=False)

@@ -9,8 +9,8 @@ check that the clocks agree, and, if they are in the folder, the camera video an
 
 Writes into the folder: ozet.json (every number, for karsilastir.py), ozet.txt (the same for a person; also printed)
 and <ad>.csv (one 50 Hz table on the route clock t_rota, for PlotJuggler; named after the trial because PlotJuggler
-puts the file's base name in front of every column, so two trials must not share a file name). With a ULog of m15's
-mode and m15's tez/analiz/af_log_analiz.py in this repository: af_log_analiz.txt and .csv.
+puts the file's base name in front of every column, so two trials must not share a file name; table_name). With a
+ULog of m15's mode and m15's tez/analiz/af_log_analiz.py in this repository: af_log_analiz.txt and .csv.
 
 All times are on the sim clock (in SITL PX4's clock is the sim clock); t_rota = seconds since the route started.
 Values are measurements, not pass/fail: the thresholds are m01's job.
@@ -64,12 +64,14 @@ class Trial:
     card: dict[str, Any]
     truth: pd.DataFrame  # gercek_degerler.csv + t_rota
     events: list[dk.Event]
-    route_start: float  # [s] sim time
+    route_start: float  # [s] sim time, of the run of the route that is measured (runs[run])
     route_end: float
     ulog: dict[str, pd.DataFrame] | None = None  # topic -> DataFrame (time column "t" in sim seconds)
     frames: pd.DataFrame | None = None  # kamera_kareler.csv
     detections: pd.DataFrame | None = None  # algilama.csv (Vision)
     los: pd.DataFrame | None = None  # af_los.csv (Vision)
+    runs: list[dk.RouteRun] = field(default_factory=list)  # every run of a route in the record
+    run: int = 0  # which of them is measured (dk.measured_run)
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -120,11 +122,28 @@ def join_ulogs(parts: list[dict[str, pd.DataFrame]]) -> dict[str, pd.DataFrame]:
     return out
 
 
+def read_ulogs(folder: Path) -> tuple[dict[str, pd.DataFrame] | None, list[str]]:
+    """The topics of the trial's ULogs as one (join_ulogs; None without a ULog that has the drone's position, which
+    every PX4 measurement needs), and what could not be read: a ULog that is empty or cut short must not take the
+    measurements of the ground truth with it."""
+    parts, warnings = [], []
+    for path in dk.ulog_files(folder):
+        try:
+            parts.append(read_ulog(path))
+        except Exception as error:  # noqa: BLE001 - pyulog raises whatever the broken bytes lead it to
+            warnings.append(f"{path.name} okunamadı, dosya boş ya da bozuk ({type(error).__name__}: {error})")
+    ulog = join_ulogs(parts)
+    if parts and "vehicle_local_position" not in ulog:
+        warnings.append("PX4 ULog'unda dronun konumu yok (kayıt hemen kesilmiş): PX4 ölçümleri yapılmadı")
+        return None, warnings
+    return ulog or None, warnings
+
+
 def read_csv(path: Path) -> pd.DataFrame | None:
     """A CSV of the folder, None if it is not there or has no lines."""
     if not path.is_file():
         return None
-    frame = pd.read_csv(path)
+    frame = pd.read_csv(dk.whole_lines(path))
     return frame if len(frame) else None
 
 
@@ -142,21 +161,34 @@ def in_record(rows: pd.DataFrame | None, end: float) -> pd.DataFrame | None:
 
 
 def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
-    """Reads a trial folder. Raises ValueError if its ground truth has no route."""
+    """Reads a trial folder. Raises FileNotFoundError without its ground truth, ValueError if that has no route.
+    t_rota is 0 where the measured run of the route begins (dk.route_runs: the walk to there is before it)."""
     folder = folder.resolve()
+    if not (folder / dk.TRUTH).is_file() or not (folder / dk.TRUTH).stat().st_size:
+        raise FileNotFoundError(
+            f"{folder}: {dk.TRUTH} yok ya da boş: bu klasör ölçülemez (bir sim_kayit denemesi değil ya da kaydı yarıda "
+            "kalmış). Başka bir deneme verin ya da yeniden kaydedin"
+        )
     card = dk.read_card(folder)
-    truth = pd.read_csv(folder / dk.TRUTH)
-    on = truth.index[truth["route"].notna()]
-    if len(on) == 0:
+    truth = pd.read_csv(dk.whole_lines(folder / dk.TRUTH))
+    percents = truth["progress"] if "progress" in truth else [None] * len(truth)
+    events = dk.read_events(folder / dk.EVENTS)
+    lines = (
+        (float(t), None if pd.isna(route) else str(route), None if pd.isna(percent) else float(percent))
+        for t, route, percent in zip(truth["t"], truth["route"], percents, strict=True)
+    )
+    runs = dk.route_runs(lines, dk.route_commands(events))
+    if not runs:
         raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim_rota ile rota yürütün")
-    start, end = float(truth.t[on[0]]), float(truth.t[on[-1]])
+    run = dk.measured_run(runs)
+    start, end = runs[run].start, runs[run].end
     truth["t_rota"] = truth.t - start
-    trial = Trial(folder, card, truth, dk.read_events(folder / dk.EVENTS), start, end)
+    trial = Trial(folder, card, truth, events, start, end, runs=runs, run=run)
     if not card:
         trial.warnings.append("deneme.yaml yok: parametreler varsayılan sayıldı")
-    ulogs = dk.ulog_files(folder) if with_ulog else []
-    if ulogs:
-        trial.ulog = join_ulogs([read_ulog(path) for path in ulogs])
+    if with_ulog:
+        trial.ulog, unread = read_ulogs(folder)
+        trial.warnings += unread
     trial.frames = read_csv(folder / dk.FRAMES)
     record_end = float(truth.t.max())
     trial.detections = in_record(read_csv(folder / dk.DETECTIONS), record_end)
@@ -411,10 +443,16 @@ def ulog_holes(trial: Trial) -> list[dict[str, Any]]:
     return out
 
 
+def run_at(trial: Trial, t: float) -> int | None:
+    """Which run of a route in the record sim time t is in (from 1), None outside them."""
+    return next((i for i, run in enumerate(trial.runs, start=1) if run.start <= t <= run.end), None)
+
+
 def drop_reason(trial: Trial, event: dk.Event) -> str:
     """Why the drone left a follow mode at this event: the note of the event if it has one (the k1 prototype wrote
-    them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route; else "kayip" (the
-    follow mode gave up by itself: m15's Hold request after losing the person)."""
+    them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route (and in no other run
+    of it); else "kayip" (the follow mode gave up by itself: m15's Hold request after losing the person). The first
+    word is read by karsilastir and by the records page of the interface."""
     if event.not_:
         return event.not_
     if any(
@@ -422,18 +460,17 @@ def drop_reason(trial: Trial, event: dk.Event) -> str:
         for e in trial.events
     ):
         return "elle: yer istasyonu modu değiştirdi"
-    if event.t_sim > trial.route_end:
+    if event.t_sim > trial.route_end and run_at(trial, event.t_sim) is None:
         return "rota_sonu: rota bittikten sonra"
     return "kayip: takip modu kendisi bıraktı"
 
 
 def section_at(trial: Trial, t: float) -> str | None:
-    """The section of the route at sim time t ("rota öncesi", "rota sonrası" outside it)."""
+    """The section of the route at sim time t, also of a run that is not measured ("rota öncesi", "rota sonrası"
+    outside them)."""
     tr = trial.truth
-    if t < trial.route_start:
-        return "rota öncesi"
-    if t > trial.route_end:
-        return "rota sonrası"
+    if run_at(trial, t) is None and not trial.route_start <= t <= trial.route_end:
+        return "rota öncesi" if t < trial.route_start else "rota sonrası"
     i = int(np.searchsorted(tr.t.to_numpy(), t))
     s = tr.section.iloc[min(i, len(tr) - 1)]
     return None if pd.isna(s) else str(s)
@@ -473,6 +510,55 @@ def person_speed(card: dict[str, Any], start: float, end: float) -> dict[str, An
         "hiz_m_s": speed,
         "degisti": True,
     }
+
+
+def walk_before(trial: Trial) -> float:
+    """[s] how long the person went to where the measured run begins, just before it (0: they stood there)."""
+    tr = trial.truth
+    if "progress" not in tr or trial.runs[trial.run].first is None:
+        return 0.0
+    before = tr[tr.t < trial.route_start]
+    walking = (before.route.notna() & before.progress.isna()).to_numpy()[::-1]
+    count = int(np.argmin(walking)) if not walking.all() else len(walking)  # of the lines up to the run
+    return round(trial.route_start - float(before.t.iloc[-count]), 2) if count else 0.0
+
+
+def run_note(trial: Trial) -> str | None:
+    """What a person has to know of the measured run before they use its numbers: the route walked more than once in
+    the record, not walked at all, or not from its beginning; None if there is nothing to say."""
+    tr, run = trial.truth, trial.runs[trial.run]
+    if "progress" not in tr:
+        return None
+    if run.first is None:
+        return (
+            "rota kayıtta hiç başlamamış: insan yalnız rotanın başına yürümüş, sayılar bu yürüyüşün. Kaydı rota "
+            "başladıktan sonra durdurun"
+        )
+    if len(trial.runs) > 1:
+        return (
+            f"kayıtta rota {len(trial.runs)} kez başlatılmış: yalnız {trial.run + 1}. koşu ölçüldü ({run.route}, "
+            f"%{run.first:.0f}–%{run.last:.0f}, sim {fmt(run.start)} → {fmt(run.end)} s), öbürleri sayılarda yok. "
+            "Her koşuyu ayrı kaydedin"
+        )
+    if ((tr.t > run.end) & tr.route.notna()).any():
+        return (
+            "rota sonra yeniden başlatılmış, kayıt insan rotanın başına yürürken bitmiş: bu son yürüyüş sayılarda yok"
+        )
+    began = trial.truth.t.iloc[0]
+    started = any(began <= e.t_sim <= run.start and e.olay.startswith(dk.ROUTE_COMMAND) for e in trial.events)
+    # a record not made by sim_kayit has no commands: at 0 % its route may have begun with it
+    known = run.first >= 1 or any(e.kaynak == "kayit" for e in trial.events)
+    if run.start - began <= dk.TELL_S and known and not started:  # the plugin tells within TELL_S that the route runs
+        return (
+            f"kayıt rota yürürken başlamış (%{run.first:.0f}): rotanın bundan önceki kısmı kayıtta yok. Kaydı rotadan "
+            "önce başlat"
+        )
+    if run.first > 1:
+        return (
+            f"ölçülen kısım rotanın %{run.first:.0f} noktasından başlıyor: rota kayıttan önce başlamış ya da bir "
+            "bölümünden başlatılmış"
+        )
+    return None
 
 
 # The PX4 parameters ozet computes with (Trial.param): the values at the start of the route, as the card has them. A
@@ -532,9 +618,13 @@ def parameter_changes(trial: Trial) -> dict[str, Any]:
 
 
 def mode_summary(trial: Trial) -> dict[str, Any]:
-    """The follow mode's entries and drops, with the route time and section of each."""
+    """The follow mode's entries and drops, with the route time (of the measured run), the section and the run of the
+    route (kosu; None outside them) of each."""
 
     def item(e: dk.Event, why: str | None = None) -> dict[str, Any]:
+        run = run_at(trial, e.t_sim)
+        if why is not None and run not in (None, trial.run + 1):
+            why += f" (ölçülmeyen {run}. koşuda)"
         return {
             "t_sim_s": round(e.t_sim, 2),
             "t_rota_s": round(e.t_sim - trial.route_start, 2),
@@ -542,6 +632,7 @@ def mode_summary(trial: Trial) -> dict[str, Any]:
             "mod": e.olay.removeprefix("mod: "),
             "not": e.not_ if why is None else why,
             "bolum": section_at(trial, e.t_sim),
+            "kosu": run,
         }
 
     entries, drops, following = [], [], False
@@ -553,7 +644,7 @@ def mode_summary(trial: Trial) -> dict[str, Any]:
         elif name not in dk.FOLLOW_MODES and following:
             drops.append(item(e, drop_reason(trial, e)))
             following = False
-    losses = [h for h in drops if h["not"].startswith("kayip")]
+    losses = [h for h in drops if h["not"].startswith("kayip") and h["kosu"] in (None, trial.run + 1)]
     return {
         "takip_modu": trial.follow_mode,
         "takip_girisi": entries,
@@ -684,6 +775,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
     """Every number of the trial (what ozet.json holds)."""
     tr = trial.truth
     route = tr[(tr.t >= trial.route_start) & (tr.t <= trial.route_end)]
+    run, note = trial.runs[trial.run], run_note(trial)
     out: dict[str, Any] = {
         "deneme": trial.name,
         "klasor": str(trial.folder),
@@ -695,6 +787,12 @@ def summarize(trial: Trial) -> dict[str, Any]:
             "sure_s": round(trial.route_end - trial.route_start + 0.02, 2),
             "insan_hizi": person_speed(trial.card, trial.route_start, trial.route_end),
             "px4_ayari": parameter_changes(trial),
+            "ilk_yuzde": run.first,  # [%] of the route done where the measured run begins and ends
+            "son_yuzde": run.last,
+            "kosu": trial.run + 1,  # the measured run, of so many in the record
+            "kosu_sayisi": len(trial.runs),
+            "yuruyus_s": walk_before(trial),
+            "not": note,
         },
         "genel": truth_metrics(trial, route),
         "bolumler": {},
@@ -704,7 +802,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
         "algilama": detection_metrics(trial),
         "af_los": los_metrics(trial),
         "esikler": {"en_az_yarisi": HALF, "tamami": FULL, "kayip_en_kisa_s": LOSS_MIN_S, "iou_en_az": IOU_MIN},
-        "uyarilar": list(trial.warnings),
+        "uyarilar": ([note] if note else []) + trial.warnings,
     }
     sections = measured_sections(trial)
     for s in sections:
@@ -743,10 +841,17 @@ def summarize(trial: Trial) -> dict[str, Any]:
 # --- outputs --------------------------------------------------------------------------------------------------------
 
 
+# The tables a trial folder has from others: a trial may have such a name, its own table never takes their place
+OTHER_TABLES = (dk.TRUTH, dk.FRAMES, dk.DETECTIONS, dk.LOS, "af_log_analiz.csv")
+
+
 def table_name(trial_name: str) -> str:
     """File name of the trial's table. PlotJuggler's prefix is QFileInfo::baseName(): everything before the first
-    dot, so the name is cleaned as a folder name is (dk.clean_name: letters, digits, "_" and "-")."""
-    return dk.clean_name(trial_name) + ".csv"
+    dot, so the name is cleaned as a folder name is (dk.clean_name: letters, digits, "_" and "-"). A trial named as
+    one of OTHER_TABLES gets "_tablo" after its name: without it the summary of a trial "algilama" was written over
+    the record of the Vision chain."""
+    name = dk.clean_name(trial_name) + ".csv"
+    return name if name not in OTHER_TABLES else name.replace(".csv", "_tablo.csv")
 
 
 def merged_table(trial: Trial) -> pd.DataFrame:
@@ -857,6 +962,11 @@ def text_report(s: dict[str, Any]) -> str:
         f"Yön kaynağı: {source.get('ad', '–') if isinstance(source, dict) else source}   rota: {route['ad']}   "
         f"rota süresi: {fmt(route['sure_s'], ' s')}  (sim {fmt(route['basi_sim_s'])} → {fmt(route['sonu_sim_s'])} s)"
     )
+    if route.get("yuruyus_s"):
+        lines.append(
+            f"İnsan önce {fmt(route['yuruyus_s'], ' s')} rotanın başına yürüdü: rotadan sayılmadı, t_rota 0 rotanın "
+            "başladığı andır."
+        )
     lines.append(f"İnsanın hızı (rotada): {(route.get('insan_hizi') or {}).get('etiket', ROUTE_OWN)}")
     setting = route.get("px4_ayari") or {}
     if setting:

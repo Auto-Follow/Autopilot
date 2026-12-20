@@ -16,10 +16,12 @@ import argparse
 import bisect
 import collections
 import contextlib
+import errno
 import json
 import math
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -717,6 +719,40 @@ class RateCounter:
 
 
 # --- Running a script that listens to Gazebo until Ctrl+C -----------------------------------------------------------
+
+PORT_WAIT = 1.0  # [s] a script that was just stopped still holds its port while it ends (SEND_WAIT)
+
+
+def port_in_use(link: str) -> int | None:
+    """The UDP port of a link of pymavlink ("udpin:127.0.0.1:14540") if another program holds it, else None; also None
+    for a link that does not wait at a port. pymavlink opens its port with SO_REUSEADDR, so that Linux gives the port
+    to a second program too, and takes PX4's messages away from the first: no error, two senders. Asked here without
+    SO_REUSEADDR, the port is refused while anyone holds it (as udp_kapisi_bos_mu of the Vision chain); a program that
+    ended, even a moment ago, holds no UDP port."""
+    kind, _, place = link.partition(":")
+    host, _, port = place.rpartition(":")
+    if kind not in ("udp", "udpin") or not host or not port.isdigit():
+        return None
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as trial:
+        try:
+            trial.bind((host, int(port)))
+        except OSError as error:
+            return int(port) if error.errno == errno.EADDRINUSE else None
+    return None
+
+
+def need_free_port(link: str, others: str) -> None:
+    """Ends the script (exit code 1, one line) if another program holds the UDP port of the link, also after
+    PORT_WAIT. others: which programs that may be. To be called before the script listens to Gazebo."""
+    end = time.monotonic() + PORT_WAIT
+    while (port := port_in_use(link)) is not None:
+        if time.monotonic() >= end:
+            raise SystemExit(
+                f"HATA: UDP portu {port} kullanımda: {others} çalışıyor olmalı. İkisi birden PX4'e gönderemez: önce "
+                "onu kapatın (çalıştığı terminalde Ctrl+C), sonra bu komutu yeniden başlatın."
+            )
+        time.sleep(0.1)
+
 
 # [s] gz-transport sends from its own thread: the last message must go out before os._exit (as in kayit.py)
 SEND_WAIT = 0.3

@@ -346,3 +346,258 @@ def test_a_stream_video_has_no_copies_counted_not_none_of_them(tmp_path):
     said = "kopya kare yok (yayın: GstCameraSystem kare tekrarlamaz; ölçülmez), Gazebo'nun karesine göre eksik 2"
     assert said in text
     assert "%0" not in text.split("Kamera videosu")[1].split("\n")[0]
+
+
+# --- The route is the lines with a percent: the walk to where it begins is not part of it ---------------------------
+
+
+def test_the_walk_to_where_the_route_begins_is_not_part_of_the_route(tmp_path):
+    """The same flight, recorded once with the person where the route begins and once with a walk of 14 s to it (a
+    second record in the same simulation; real: ft_hizli, 27.11.2026, 14.7 s): the same numbers of the route."""
+    near = ozet.write_summary(ornek_deneme.flight(tmp_path, "yakin"))
+    far = ozet.write_summary(ornek_deneme.flight(tmp_path, "uzak", minute=1, walk=ornek_deneme.WALK_S))
+    assert far["rota"]["basi_sim_s"] == pytest.approx(5.0 + ornek_deneme.WALK_S)
+    assert far["rota"]["sure_s"] == near["rota"]["sure_s"] == pytest.approx(20.0)
+    assert near["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(70.0)
+    assert far["genel"] == pytest.approx(near["genel"])
+    for name, numbers in near["bolumler"].items():
+        assert far["bolumler"][name] == pytest.approx(numbers), name
+
+
+def test_the_summary_and_the_table_tell_the_walk_before_the_route(tmp_path):
+    folder = ornek_deneme.flight(tmp_path, "uzak", walk=ornek_deneme.WALK_S)
+    summary = ozet.write_summary(folder)
+    assert summary["rota"]["yuruyus_s"] == pytest.approx(14.0)
+    assert "İnsan önce 14,0 s rotanın başına yürüdü: rotadan sayılmadı" in (folder / "ozet.txt").read_text("utf-8")
+    table = pd.read_csv(folder / ozet.table_name("uzak"))
+    assert table.bolum_no[table.t_rota >= 0].iloc[0] == 2  # t_rota 0: the first line of the section duz
+    assert (table.bolum_no[table.t_rota < 0] == 0).all()
+    assert ozet.write_summary(ornek_deneme.flight(tmp_path, "yakin", minute=1))["rota"]["yuruyus_s"] == 0.0
+
+
+def test_a_record_of_before_the_percent_column_is_read_as_before(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "eski_kayit", sections=False)
+    ornek_deneme.read_rows(folder).drop(columns="progress").to_csv(folder / dk.TRUTH, index=False)
+    summary = ozet.write_summary(folder)
+    route = summary["rota"]
+    assert (route["basi_sim_s"], route["sonu_sim_s"], route["sure_s"]) == (5.0, 14.98, 10.0)
+    assert route["not"] is None and summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(90.0)
+
+
+@pytest.mark.parametrize("first_section", [None, 8.0])
+def test_a_route_of_ones_own_is_measured_from_its_first_line(tmp_path, first_section):
+    """A route file without a "bolum" line, or with work before its first one: those lines have no section but a
+    percent, they are of the route."""
+    folder = ornek_deneme.make(tmp_path, "kendi")
+    ornek_deneme.own_route(folder, first_section)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["ad"], route["basi_sim_s"], route["sure_s"]) == ("benim_rotam", 5.0, 10.0)
+    assert route["not"] is None
+
+
+def test_of_a_route_walked_twice_in_one_record_the_first_whole_run_is_measured(tmp_path):
+    """The wait between the two runs, and the second one, were taken for the route: a person always in the picture
+    on the route was in it for 60 % of it."""
+    folder = ornek_deneme.flight(tmp_path, "iki_kez", lost=0.0)
+    rows = ornek_deneme.read_rows(folder)
+    wait = rows.head(20 * ornek_deneme.RATE).assign(route=None, section=None, progress=None, visible=0.0)
+    twice = pd.concat([rows[rows.t < 25.0], wait, rows[rows.route.notna()]], ignore_index=True)
+    twice["t"] = np.round(np.arange(len(twice)) / ornek_deneme.RATE, 3)
+    twice.to_csv(folder / dk.TRUTH, index=False)
+    summary = ozet.write_summary(folder)
+    route = summary["rota"]
+    assert (route["kosu"], route["kosu_sayisi"], route["basi_sim_s"], route["sure_s"]) == (1, 2, 5.0, 20.0)
+    assert summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(100.0)
+    said = "Uyarı: kayıtta rota 2 kez başlatılmış: yalnız 1. koşu ölçüldü (takip_testi, %0–%99, sim 5,0 → 25,0 s)"
+    assert said in (folder / "ozet.txt").read_text("utf-8")
+
+
+@pytest.mark.parametrize("walk", [1.0, 0.0], ids=["with a walk to it", "where the person stands"])
+def test_of_a_route_started_again_the_run_that_covers_the_most_is_measured(tmp_path, walk):
+    """Stopped at 19 % and started again from the beginning: the second run."""
+    folder = ornek_deneme.make(tmp_path, "yeniden")
+    ornek_deneme.restart_route(folder, at=7.0, walk=walk, percent=0)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu"], route["kosu_sayisi"], route["basi_sim_s"]) == (2, 2, 7.0 + walk)
+    assert "yalnız 2. koşu ölçüldü" in route["not"] and route["yuruyus_s"] == walk
+
+
+def test_a_later_section_started_during_the_record_is_a_run_of_its_own(tmp_path):
+    """39 %, then the person goes to the section that begins at 48 %: the percent never went back."""
+    folder = ornek_deneme.make(tmp_path, "ileri_bolum")
+    ornek_deneme.restart_route(folder, at=9.0, walk=1.0, percent=48)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["kosu"], route["ilk_yuzde"], route["son_yuzde"]) == (2, 2, 48, 97)
+
+
+def test_a_percent_that_goes_back_by_one_is_not_a_route_started_again(tmp_path):
+    """18 real records: the percent goes back by one by itself (96 → 95)."""
+    folder = ornek_deneme.make(tmp_path, "geri_bir")
+    rows = ornek_deneme.read_rows(folder)
+    rows.loc[rows.t.between(14.1, 14.2), "progress"] = "89"  # after 90
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["sure_s"], route["not"]) == (1, 10.0, None)
+
+
+def test_a_percent_that_goes_back_from_four_to_zero_is_the_route_started_again(tmp_path):
+    """takip_testi: the person stands where the route begins for its first 5 % (7.2 s); started again there, the
+    percent goes back by less than in any other place, and there is no walk."""
+    folder = ornek_deneme.make(tmp_path, "bas_yeniden")
+    ornek_deneme.restart_route(folder, at=5.5, walk=0.0, percent=0)  # 4 -> 0
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu"], route["kosu_sayisi"], route["basi_sim_s"]) == (2, 2, 5.5)
+
+
+@pytest.mark.parametrize(
+    ("told", "runs"),
+    [((6.99, "takip_testi"), 2), ((6.99, "/ev/takip_testi.txt duz"), 2), ((6.99, "takpi_testi"), 1),
+     ((5.02, "takip_testi"), 1), ((11.0, "takip_testi"), 1), (None, 1)],
+    ids=["again", "by its file", "a name refused", "the first start, noted late", "past the beginning", "no command"],
+)  # fmt: skip
+def test_the_command_tells_a_route_started_again_where_the_percent_cannot(tmp_path, told, runs):
+    """The percent was 0 and is 0 again: only the command in the events tells it."""
+    events = [dk.Event(4.99, "gazebo", "komut: rota takip_testi")]
+    events += [dk.Event(told[0], "gazebo", f"komut: rota {told[1]}")] if told else []
+    folder = ornek_deneme.make(tmp_path, "bas_yeniden", events=tuple(events))
+    ornek_deneme.restart_route(folder, at=7.0, walk=0.0, percent=0)
+    rows = ornek_deneme.read_rows(folder)
+    rows.loc[rows.t.between(5.0, 6.999), "progress"] = "0"
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["basi_sim_s"]) == (runs, 7.0 if runs == 2 else 5.0)
+
+
+def test_a_record_that_ends_on_the_walk_to_a_new_run_leaves_the_walk_out_and_says_so(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "yuruyuste_bitti")
+    ornek_deneme.restart_route(folder, at=14.0, walk=2.0, percent=0)
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["sonu_sim_s"], route["sure_s"]) == (1, 13.98, 9.0)
+    assert route["not"].startswith("rota sonra yeniden başlatılmış")
+
+
+def test_a_record_whose_person_only_walked_to_where_the_route_begins_says_so(tmp_path):
+    route = ozet.write_summary(ornek_deneme.make(tmp_path, "yalniz_yuruyus", sections=False))["rota"]
+    assert route["ilk_yuzde"] is None and route["not"].startswith("rota kayıtta hiç başlamamış")
+
+
+@pytest.mark.parametrize(("begin", "percent"), [(7.0, 20), (5.12, 1), (5.02, 0)])
+def test_a_record_that_began_after_its_route_says_where_in_it(tmp_path, begin, percent):
+    """Also in the first 1 %: such a record is up to 3 s of takip_testi later than one of the whole route."""
+    begun = (dk.Event(begin, "kayit", "kayıt başladı"),)
+    route = ozet.write_summary(ornek_deneme.make(tmp_path, "gec", begin=begin, events=begun))["rota"]
+    assert route["ilk_yuzde"] == percent
+    assert route["not"].startswith(f"kayıt rota yürürken başlamış (%{percent}): ") and "önce başlat" in route["not"]
+
+
+def test_a_route_started_in_the_first_second_of_the_record_did_not_run_before_it(tmp_path):
+    command = (dk.Event(4.99, "gazebo", "komut: rota takip_testi"),)
+    folder = ornek_deneme.make(tmp_path, "hemen", begin=4.5, events=command)
+    assert ozet.write_summary(folder)["rota"]["not"] is None
+    unknown = ornek_deneme.make(tmp_path, "kayitsiz", minute=1, begin=5.0)  # not recorded by sim_kayit: no commands
+    assert ozet.write_summary(unknown)["rota"]["not"] is None
+
+
+def test_a_route_started_at_a_section_during_the_record_says_where_in_it(tmp_path):
+    folder = ornek_deneme.make(tmp_path, "bolumden")
+    rows = ornek_deneme.read_rows(folder)
+    rows.loc[rows.t < 10.0, ["route", "section", "progress"]] = None
+    rows.to_csv(folder / dk.TRUTH, index=False)
+    route = ozet.write_summary(folder)["rota"]
+    assert route["ilk_yuzde"] == 50 and route["not"].startswith("ölçülen kısım rotanın %50 noktasından başlıyor")
+
+
+# --- The summary never writes over a record -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["algılama", "algilama", "af_los", "gercek_degerler", "kamera_kareler"])
+def test_the_summary_of_a_trial_named_as_a_record_leaves_the_record_as_it_is(tmp_path, name):
+    """Its table was written over the record of that name: the first summary said nothing, the next one stopped."""
+    folder = ornek_deneme.make(tmp_path, name, vision=True)
+    raw = {f.name: f.read_bytes() for f in folder.iterdir() if f.is_file()}
+    first = ozet.write_summary(folder)
+    again = ozet.write_summary(folder)
+    assert {n: (folder / n).read_bytes() for n in raw} == raw
+    assert again == first and again["algilama"]["kare"] == 300
+    table = pd.read_csv(folder / ozet.table_name(name))
+    assert ozet.table_name(name) == f"{dk.clean_name(name)}_tablo.csv" and "t_rota" in table
+
+
+# --- A record cut short ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("content", [b"", b"ULog\x01\x12\x35\x01", b"not a ULog at all, but long enough to be read"])
+def test_a_ulog_that_cannot_be_read_is_a_warning_and_the_rest_is_measured(tmp_path, content):
+    """PX4 or the computer stopped as the log began: the summary stopped with it, the ground truth unmeasured."""
+    folder = ornek_deneme.make(tmp_path, "kesik")
+    (folder / dk.ULOG).write_bytes(content)
+    summary = ozet.write_summary(folder)
+    assert summary["px4"] is None and summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(90.0)
+    assert "Uyarı: px4.ulg okunamadı, dosya boş ya da bozuk" in (folder / "ozet.txt").read_text(encoding="utf-8")
+
+
+def test_a_ulog_that_ended_before_the_position_of_the_drone_is_a_warning(tmp_path, monkeypatch):
+    folder = ornek_deneme.make(tmp_path, "cok_kisa")
+    (folder / dk.ULOG).write_bytes(b"")
+    status = pd.DataFrame({"timestamp": [5_000_000], "nav_state": [4], "t": [5.0]})
+    monkeypatch.setattr(ozet, "read_ulog", lambda path: {"vehicle_status": status})
+    summary = ozet.write_summary(folder)
+    assert summary["px4"] is None and any("dronun konumu yok" in u for u in summary["uyarilar"])
+
+
+@pytest.mark.parametrize("content", [None, b""], ids=["not there", "empty"])
+def test_without_the_ground_truth_the_command_says_so_in_turkish(tmp_path, monkeypatch, capsys, content):
+    folder = ornek_deneme.make(tmp_path, "yarim")
+    (folder / dk.TRUTH).unlink()
+    if content is not None:
+        (folder / dk.TRUTH).write_bytes(content)
+    monkeypatch.setattr("sys.argv", ["ozet", "yarim", "--kok", str(tmp_path)])
+    assert ozet.main() == 1
+    printed = capsys.readouterr().out
+    assert printed.startswith("HATA: ") and "gercek_degerler.csv yok ya da boş" in printed and "Errno" not in printed
+
+
+@pytest.mark.parametrize("cut", ["progress", "section"])
+def test_a_last_line_cut_short_is_not_read(tmp_path, cut):
+    """The computer lost its power: "99" ended as "9", and the route was "2 kez başlatılmış"; cut in the name of the
+    section it was "sonra yeniden başlatılmış"."""
+    folder = ornek_deneme.make(tmp_path, "elektrik", end=14.995)
+    path = folder / dk.TRUTH
+    whole = path.read_text("utf-8").splitlines(keepends=True)
+    last = next(i for i, line in enumerate(whole) if line.endswith(",99\n"))
+    line = whole[last].rstrip("\n")
+    path.write_text("".join(whole[:last]) + (line[:-1] if cut == "progress" else line[: line.rindex(",") - 2]), "utf-8")
+    route = ozet.write_summary(folder)["rota"]
+    assert (route["kosu_sayisi"], route["son_yuzde"], route["not"]) == (1, 98, None)
+    assert route["sonu_sim_s"] == float(whole[last - 1].split(",")[0])
+
+
+# --- The losses in the runs of the route that are not measured ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("drop", "measured", "run", "section"), [(6.0, 2, 1, "duz"), (17.0, 1, 2, "duz"), (16.9, 1, 2, "duz")]
+)
+def test_a_loss_in_a_run_that_is_not_measured_has_its_own_reason_section_and_run(
+    tmp_path, drop, measured, run, section
+):
+    """The record of 05.12 13:19: a loss on model_testi was "rota_sonu: rota bittikten sonra" in "rota sonrası"."""
+    folder = ornek_deneme.two_runs(tmp_path, "iki_kosu", drop, measured)
+    summary = ozet.write_summary(folder)
+    assert (summary["rota"]["kosu"], summary["rota"]["kosu_sayisi"]) == (measured, 2)
+    (lost,) = summary["modlar"]["takipten_dusus"]
+    assert lost["not"] == f"kayip: takip modu kendisi bıraktı (ölçülmeyen {run}. koşuda)"
+    assert (lost["bolum"], lost["kosu"]) == (section, run)
+    assert summary["modlar"]["ilk_takip_kaybi_t_rota_s"] is None  # t_rota is the measured run's
+    assert f"bölüm {section})  kayip: " in (folder / "ozet.txt").read_text("utf-8")
+
+
+def test_a_mode_changed_by_hand_in_a_run_that_is_not_measured_stays_by_hand(tmp_path):
+    folder = ornek_deneme.two_runs(tmp_path, "elle", 6.0, 2, command_before_drop=True)
+    (left,) = ozet.write_summary(folder)["modlar"]["takipten_dusus"]
+    assert left["not"].startswith("elle: ") and left["kosu"] == 1  # the interface counts those that begin with "elle"
+
+
+def test_a_loss_between_two_runs_is_after_the_route(tmp_path):
+    (left,) = ozet.write_summary(ornek_deneme.two_runs(tmp_path, "arada", 15.5, 1))["modlar"]["takipten_dusus"]
+    assert (left["not"], left["bolum"], left["kosu"]) == ("rota_sonu: rota bittikten sonra", "rota sonrası", None)

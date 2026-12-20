@@ -55,6 +55,7 @@ from sim_ortak import (
     camera_topic,
     clock_topic,
     link_of,
+    need_free_port,
     person_topic,
     places_of_frame,
     pose_topic,
@@ -189,6 +190,7 @@ def main() -> None:
         parser.error("--gecikme 0 ya da daha büyük bir sayı olmalı [ms]: 0 = hemen gönder")
     if not 0 <= arguments.gorunen <= 1:
         parser.error("--gorunen 0 ile 1 arasında olmalı: 0.5 = insanın en az yarısı görüntüde")
+    need_free_port(arguments.baglanti, "başka bir yön göndericisi (sim_yon_paylas ya da Vision zinciri)")
     # Ctrl+C stops the script also when a shell script started it in the background (which makes Python ignore
     # SIGINT), and kill (SIGTERM) stops it the same way.
     signal.signal(signal.SIGINT, signal.default_int_handler)

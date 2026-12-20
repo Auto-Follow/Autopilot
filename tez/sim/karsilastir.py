@@ -41,6 +41,7 @@ import ozet
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a"]
 INK, INK2, MUTED, GRID = "#0b0b0b", "#52514e", "#8a8984", "#e4e3df"
 CHROME_PROFILE = Path(tempfile.gettempdir()) / "karsilastir-chrome"  # a throwaway profile, never the user's
+PDF_WAIT = 120.0  # [s] for Chrome to write the PDF
 FONT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")  # for the names written on the side-by-side video
 BEFORE_ROUTE_S = 5.0  # [s] the side-by-side video begins this long before the routes begin
 VIDEO_HEIGHT = 360  # [px] of each video in the side-by-side one (16:9 -> 640 x 360)
@@ -124,16 +125,19 @@ def delta(a: Any, b: Any, unit: str, nd: int) -> str:
 
 
 def best_index(
-    summaries: list[dict[str, Any]], where: str, key: str, better: str | None, among: list[int]
+    summaries: list[dict[str, Any]], where: str, key: str, better: str | None, among: list[int], nd: int
 ) -> int | None:
-    """Which trial of `among` is better in a row (to show it in bold), None if no one is."""
+    """Which trial of `among` is better in a row (to show it in bold), None if no one is. nd: the decimals the row
+    shows; two that look the same there are the same."""
     if better is None:
         return None
     vals = [value(s, where, key) for s in summaries]
-    ok = [(v, i) for i, v in enumerate(vals) if v is not None and i in among]
-    if len(ok) < 2 or len({v for v, _ in ok}) == 1:
+    ok = [(round(v, nd), i) for i, v in enumerate(vals) if v is not None and i in among]
+    if len(ok) < 2:
         return None
-    return (max if better == "cok" else min)(ok)[1]
+    best = (max if better == "cok" else min)(v for v, _ in ok)
+    of_best = [i for v, i in ok if v == best]
+    return of_best[0] if len(of_best) == 1 else None
 
 
 def flatten(d: Any, prefix: str = "") -> dict[str, str]:
@@ -239,6 +243,8 @@ def same_or_each(values: list[str]) -> str:
 
 SHARE = "en_az_yarisi_goruntude_yuzde"
 ROW_S = 0.02  # [s] one line of the ground truth (50 a second): ozet's sure_s counts the last line's
+START_APART = 1  # [%] the measured runs of the trials may begin this far apart on the route: the percent is told in
+# whole numbers, once a second
 
 
 @dataclass
@@ -257,6 +263,7 @@ class Decision:
     """Which trial is better and on what."""
 
     part_s: float  # [s] the compared part: the first part_s seconds of the route
+    same_place: bool  # ... which are the same part of one route in every trial
     same_part: bool  # every trial's comparable record is part_s long (at most one line of the ground truth apart)
     standings: list[Standing]
     order: list[int]  # the trials, the best first
@@ -290,8 +297,14 @@ def part_numbers(trial: ozet.Trial, part_s: float) -> dict[str, Any]:
 
 
 def rank(st: Standing) -> tuple[bool, bool, float, float]:
-    """What the trials are put in order by (the larger the better)."""
-    return st.entered, st.loss_s is None, st.loss_s or 0.0, float(st.numbers.get(SHARE) or 0.0)
+    """What the trials are put in order by (the larger the better). The numbers as they are shown (ozet.fmt, one
+    decimal): two that look the same do not make a trial better ("%72,8 ve %72,8"), the next thing decides."""
+    return (
+        st.entered,
+        st.loss_s is None,
+        round(st.loss_s or 0.0, 1),
+        round(float(st.numbers.get(SHARE) or 0.0), 1),
+    )
 
 
 def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decision:
@@ -319,9 +332,24 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
             for c in s["rota"]["px4_ayari"]["degisimler"])
         for s in summaries if setting_changed(s)
     )  # fmt: skip
+    again = [f"{s['deneme']}: {s['rota']['kosu_sayisi']} kez" for s in summaries if s["rota"]["kosu_sayisi"] > 1]
+    unwalked = [s["deneme"] for s in summaries if s["rota"]["ilk_yuzde"] is None and s["rota"]["not"]]
+    begins = [s["rota"]["ilk_yuzde"] for s in summaries]
+    known = [p for p in begins if p is not None]  # none of a record of before the percents
+    apart = bool(known) and max(known) - min(known) > START_APART
     no_verdict = None
     if len(routes) > 1:
         no_verdict = f"denemeler farklı rotalarda ({', '.join(routes)})"
+    elif unwalked:
+        no_verdict = f"rota kayıtta hiç başlamamış ({', '.join(unwalked)})"
+    elif again:  # which of its runs is the trial, the one that was lost or the one after it: only a person knows
+        no_verdict = f"rota aynı kayıtta birden çok kez başlatılmış ({', '.join(again)})"
+    elif apart:  # the same second is another place of the route
+        each = ", ".join(
+            f"{s['deneme']}: " + ("bilinmiyor" if p is None else f"%{p:.0f}")
+            for s, p in zip(summaries, begins, strict=True)
+        )
+        no_verdict = f"kayıtlar rotanın aynı yerinden başlamıyor ({each})"
     elif changed and settings:  # both (in one trial or each in its own): both are told
         no_verdict = f"rota sırasında insanın hızı değişti ({', '.join(changed)}) ve PX4 ayarı değişti ({settings})"
     elif changed:  # the same place of the route was walked at another speed: not one trial of the route
@@ -333,16 +361,21 @@ def decide(summaries: list[dict[str, Any]], trials: list[ozet.Trial]) -> Decisio
         no_verdict = f"insan denemelerde farklı hızda yürüdü ({each})"
     elif not top[0]:
         no_verdict = "hiçbir deneme takip moduna girmedi"
-    elif rank(standings[order[1]])[:3] == top[:3] and any(standings[i].numbers.get(SHARE) is None for i in order[:2]):
+    elif len(tied := [i for i in order if rank(standings[i])[:3] == top[:3]]) > 1 and any(
+        standings[i].numbers.get(SHARE) is None for i in tied
+    ):  # one of those only the share could tell apart has none: whatever the order the trials were given in
         no_verdict = "insanın görüntüdeki payı bu kısımda ölçülemedi"
     elif rank(standings[order[1]]) == top:
         no_verdict = "en iyi denemeler bu kısımda aynı"
     bold = [i for i in order if rank(standings[i])[:3] == top[:3]] if same and not no_verdict else []
-    return Decision(part, same, standings, order, None if no_verdict else order[0], no_verdict, bold)
+    same_place = len(routes) == 1 and not unwalked and not apart
+    return Decision(part, same_place, same, standings, order, None if no_verdict else order[0], no_verdict, bold)
 
 
 def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
     """The compared part in words: its length and its sections."""
+    if not d.same_place:
+        return f"her kaydın rotadaki ilk {ozet.fmt(d.part_s, ' sn')}'si, rotanın aynı kısmı değil"
     if d.same_part:  # the tables may show the lengths a tenth apart (9,9 and 10,0): say why they are the same
         apart = len({ozet.fmt(st.end_s) for st in d.standings}) > 1
         line = f"; kayıtlar en çok bir satır, {ozet.fmt(ROW_S, ' s', 2)} farklı" if apart else ""
@@ -370,7 +403,7 @@ def reason(names: list[str], d: Decision) -> str:
         return ", ".join(names[i] for i in d.order if not d.standings[i].entered) + " takip moduna hiç girmedi"
     if (a.loss_s is None) != (b.loss_s is None):
         return f"{names[r]} {ozet.fmt(b.loss_s)} s'de koptu, {names[w]} kopmadı"
-    if a.loss_s != b.loss_s:
+    if rank(a)[2] != rank(b)[2]:
         return f"{names[r]} {ozet.fmt(b.loss_s)} s'de, {names[w]} daha geç, {ozet.fmt(a.loss_s)} s'de koptu"
     both = "kopmadı" if a.loss_s is None else f"aynı anda ({ozet.fmt(a.loss_s)} s) koptu"
     return (
@@ -401,6 +434,13 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
     else:
         order = f" Sıra: {', '.join(names[i] for i in d.order)}." if len(names) > 2 else ""
         out = [f"<b>Daha iyi: {names[d.winner]}.</b> Dayanak: {part}. Bu kısımda {reason(names, d)}.{order}"]
+    out += [f"<b>{n}:</b> {s['rota']['not']}." for n, s in zip(names, summaries, strict=True) if s["rota"]["not"]]
+    for n, s in zip(names, summaries, strict=True):
+        if s["rota"]["yuruyus_s"]:
+            out.append(
+                f"<b>{n}:</b> insan önce {ozet.fmt(s['rota']['yuruyus_s'], ' sn')} rotanın başına yürüdü. Bu yürüyüş "
+                "sayılarda yok, ama dron rotaya hareket hâlinde girmiş olabilir."
+            )
     out.append("Bu kısımda (ground truth) " + "; ".join(
         f"{n}: {status(st)}" for n, st in zip(names, d.standings, strict=True)) + ".")  # fmt: skip
     if not d.same_part:
@@ -427,7 +467,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             out.append(
                 f"<b>{s['deneme']} rota başladıktan {ozet.fmt(st.by_hand_s, ' s')} sonra elle takip modundan "
                 f"çıkarıldı</b> ({section_words(hand['bolum'])}); sonrası "
-                "karşılaştırılmadı."
+                "karşılaştırılmadı." + losses_elsewhere(s)
             )
         elif loss is not None:
             t = loss["t_rota_s"]
@@ -438,10 +478,12 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec}{after}): insan "
                 f"{ozet.fmt(w.insan_hizi_m_s.max(), ' m/s', 1)} koşarken dron en çok "
                 f"{ozet.fmt(w.dron_hizi_m_s.max(), ' m/s', 1)} gidebildi, uzaklık "
-                f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı."
+                f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı." + losses_elsewhere(s)
             )
         elif followed(s, 0.0, s["rota"]["sure_s"]):
-            line = f"<b>{s['deneme']} hiç kopmadı</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
+            held = "ölçülen koşuda kopmadı" if losses_elsewhere(s) else "hiç kopmadı"
+            line = f"<b>{s['deneme']} {held}</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
+            line += losses_elsewhere(s)
             secs = {k: v for k, v in s["bolumler"].items() if v.get(SHARE) is not None}
             if secs:  # none on a route of sections ozet.SECTIONS does not know (model_testi)
                 k = min(secs, key=lambda x: secs[x][SHARE])
@@ -458,12 +500,15 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                     f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
                 )
             out.append(line)
+        elif any(e["t_rota_s"] > 0.0 for e in m["takip_girisi"]):  # after the route, or in another run of it
+            where = "ölçülen koşuda" if s["rota"]["kosu_sayisi"] > 1 else "rota boyunca"
+            out.append(f"<b>{s['deneme']} {where} takip modunda değildi.</b>" + losses_elsewhere(s))
         elif m["takip_girisi"]:  # only before the route
             last = m["takipten_dusus"][-1]
             how = "elle takip modundan çıkarıldı" if last["not"].startswith("elle") else "takip modundan çıktı"
             out.append(
                 f"<b>{s['deneme']} rota boyunca takip modunda değildi</b>: rota başlamadan "
-                f"{ozet.fmt(abs(last['t_rota_s']), ' s')} önce {how}."
+                f"{ozet.fmt(abs(last['t_rota_s']), ' s')} önce {how}." + losses_elsewhere(s)
             )
         else:
             out.append(f"<b>{s['deneme']} takip moduna hiç girmedi.</b>")
@@ -510,13 +555,30 @@ def style() -> None:
 
 
 def section_starts(s: dict[str, Any]) -> list[tuple[str, float]]:
-    """(name, t_rota) where every section of the route begins."""
-    return [(ozet.SECTION_NAMES[k], v["basi_t_rota_s"]) for k, v in s["bolumler"].items()]
+    """(name, t_rota) where every section of the route begins, in the order they begin (a route of one's own may have
+    the sections of takip_testi in another order)."""
+    starts = [(ozet.SECTION_NAMES[k], v["basi_t_rota_s"]) for k, v in s["bolumler"].items()]
+    return sorted(starts, key=lambda start: start[1])
 
 
 def losses(s: dict[str, Any]) -> list[dict[str, Any]]:
-    """The drops out of the follow mode that were losses (not by hand, not after the route; also before the route)."""
-    return [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip")]
+    """The drops out of the follow mode that were losses (not by hand, not after the route; also before the route),
+    without those in a run of the route that is not measured (losses_elsewhere): t_rota is the measured run's."""
+    return [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip") and not elsewhere(s, h)]
+
+
+def elsewhere(s: dict[str, Any], change: dict[str, Any]) -> bool:
+    """A change of the mode was in a run of the route that is not measured."""
+    return change["kosu"] not in (None, s["rota"]["kosu"])
+
+
+def losses_elsewhere(s: dict[str, Any]) -> str:
+    """The sentence of the losses in the runs of the route that are not measured, "" if there are none."""
+    lost = [h for h in s["modlar"]["takipten_dusus"] if h["not"].startswith("kayip") and elsewhere(s, h)]
+    if not lost:
+        return ""
+    where = ", ".join(f"{h['kosu']}. koşu: {section_words(h['bolum'])}" for h in lost)
+    return f" <b>Ölçülmeyen koşularda {len(lost)} kez koptu</b> ({where})."
 
 
 def plot_time(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], path: Path) -> None:
@@ -915,6 +977,7 @@ def mode_text(s: dict[str, Any]) -> str:
     parts = [f"{e['mod']} {ozet.fmt(e['t_rota_s'])} s" for e in m["takip_girisi"]]
     for h in m["takipten_dusus"]:
         why = h["not"].split(":")[0].replace("_", " ")
+        why += f", ölçülmeyen {h['kosu']}. koşu" if elsewhere(s, h) else ""
         parts.append(f"{h['mod']} {ozet.fmt(h['t_rota_s'])} s ({why})")
     src = {e["kaynak"] for e in m["takip_girisi"] + m["takipten_dusus"]}
     return "; ".join(parts) + (" <span class=m>(±1 s)</span>" if "pilot" in src else "")
@@ -937,7 +1000,7 @@ def html_report(
     )
     rows: dict[str, list[str]] = {"genel": [], "px4": []}
     for where, key, label, unit, nd, better in shown_rows(summaries):
-        bi = best_index(summaries, where, key, better, decision.bold)
+        bi = best_index(summaries, where, key, better, decision.bold, nd)
         cells = "".join(
             f'<td class="{"b" if i == bi else ""}">{cell(s, where, key, unit, nd)}</td>'
             for i, s in enumerate(summaries)
@@ -1031,16 +1094,20 @@ yan_yana.mp4 · bütün ölçümler yan yana: karsilastirma.csv</div>
 
 
 def to_pdf(html_path: Path, pdf_path: Path) -> bool:
-    """rapor.pdf from rapor.html with headless Chrome (no window, a throwaway profile); False without Chrome."""
+    """rapor.pdf from rapor.html with headless Chrome (no window, a throwaway profile); False without Chrome, or if it
+    fails or is not done after PDF_WAIT."""
     chrome = shutil.which("google-chrome") or shutil.which("chromium")
     if not chrome:
         return False
-    CHROME_PROFILE.mkdir(parents=True, exist_ok=True)
-    done = subprocess.run(
-        [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-pdf-header-footer",
-         f"--user-data-dir={CHROME_PROFILE}", f"--print-to-pdf={pdf_path}", html_path.as_uri()],
-        capture_output=True, text=True, timeout=120, check=False,
-    )  # fmt: skip
+    try:
+        CHROME_PROFILE.mkdir(parents=True, exist_ok=True)
+        done = subprocess.run(
+            [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-pdf-header-footer",
+             f"--user-data-dir={CHROME_PROFILE}", f"--print-to-pdf={pdf_path}", html_path.as_uri()],
+            capture_output=True, text=True, timeout=PDF_WAIT, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return False
     return done.returncode == 0 and pdf_path.is_file()
 
 
@@ -1089,7 +1156,7 @@ def main() -> int:
         return 1
     try:
         summaries = [ozet.write_summary(f) for f in folders]
-    except ValueError as error:
+    except (FileNotFoundError, ValueError) as error:
         print(f"HATA: {error}")
         return 1
     trials = [ozet.read_trial(f, with_ulog=True) for f in folders]
@@ -1105,6 +1172,7 @@ def main() -> int:
     lines = verdict(summaries, tables, decision)
     text = text_table(summaries, lines)
     (out / "karsilastirma.txt").write_text(text, encoding="utf-8")
+    print(text, flush=True)  # before the video and the PDF: whatever becomes of them, the result is on the screen
     metrics_csv(summaries, out / "karsilastirma.csv")
     plotjuggler_layout(
         summaries, prefixes_for(summaries), tables, out / "plotjuggler_karsilastir.xml",
@@ -1114,12 +1182,11 @@ def main() -> int:
     still = out / "yan_yana_kare.png" if video else None
     (out / "rapor.html").write_text(html_report(summaries, decision, lines, out, still), encoding="utf-8")
     pdf = False if arguments.pdf_yok else to_pdf(out / "rapor.html", out / "rapor.pdf")
-    print(text)
     made = ["karsilastirma.txt", "zaman.png", "bolumler.png", "rapor.html"] + (["rapor.pdf"] if pdf else [])
     made += ["karsilastirma.csv", "plotjuggler_karsilastir.xml"] + ([video] if video else [])
     print(f"\nYazıldı: {out}/\n  " + ", ".join(made))
     if not pdf and not arguments.pdf_yok:
-        print("PDF üretilemedi (Chrome yok ya da hata verdi); rapor.html tarayıcıda açılabilir.")
+        print("PDF üretilemedi (Chrome yok, hata verdi ya da çok uzun sürdü); rapor.html tarayıcıda açılabilir.")
     print(f"Eğriler PlotJuggler'da: o klasörde {PLOTJUGGLER} -n -l plotjuggler_karsilastir.xml")
     return 0
 

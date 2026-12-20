@@ -295,6 +295,7 @@ class SahteSim:
         monkeypatch.setattr(module, "Node", lambda: self.node)
         if hasattr(module, "mavutil"):
             monkeypatch.setattr(module.mavutil, "mavlink_connection", self.connect)
+        monkeypatch.setattr(sim_ortak, "port_in_use", lambda link: None)  # FakeLink opens no port of this computer
         monkeypatch.setattr(time, "sleep", self.sleep)
         monkeypatch.setattr(time, "monotonic", lambda: 1000.0 + self.now)
         # the handlers the script sets up for SIGINT / SIGTERM are kept here, not given to the test process
