@@ -681,9 +681,9 @@ class SimStates:
             first, off = self.first.get(slot), self.off.get(slot)
         said = []
         if first is not None and start is not None and first > start + START_LATE:
-            said.append(f"deneme sırasında başladı (sim {first:.1f} s)".replace(".", ","))
+            said.append(f"deneme sırasında başladı (sim {first:.1f} sn)".replace(".", ","))
         if off is not None:
-            said.append(f"deneme sırasında kapandı (sim {off:.1f} s)".replace(".", ","))
+            said.append(f"deneme sırasında kapandı (sim {off:.1f} sn)".replace(".", ","))
         return "; ".join(said) or None
 
 
@@ -1023,7 +1023,7 @@ def status_line(recording: Recording, started: float) -> str:
     ulog = sum(size_of(p) for p in [log, *px4.earlier_logs] if p is not None) / 1e6
     parts = [
         f"kayıt {int(wall // 60):02d}:{int(wall % 60):02d}",
-        f"sim {recording.t_sim or 0.0:.1f} s",
+        f"sim {recording.t_sim or 0.0:.1f} sn",
         f"RTF {speed:.2f}" if speed is not None else "RTF ?",
         f"video {frames} kare",
         f"ULog {ulog:.1f} MB" if log else "ULog -",

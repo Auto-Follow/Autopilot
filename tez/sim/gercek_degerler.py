@@ -243,7 +243,7 @@ class Recorder:
             where = f"görüntüde ({cells['center_u']}, {cells['center_v']})" if u is not None else "kameranın arkasında"
             on_route = f"   {told}"  # "takip_testi donus %12", "takip_testi donus başına gidiyor" or "rota yok"
             print(
-                f"t = {t:7.1f} s   dron-insan arası {ground_distance:5.1f} m   "
+                f"t = {t:7.1f} sn   dron-insan arası {ground_distance:5.1f} m   "
                 f"sağ-sol açısı {math.degrees(bearing):+6.1f}°   "
                 f"insanın %{100 * visible:3.0f}'i görünüyor, {where}{on_route}",
                 flush=True,

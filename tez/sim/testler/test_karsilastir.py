@@ -333,7 +333,7 @@ def test_a_trial_that_lost_the_follow_mode_on_a_shorter_route_is_not_better(tmp_
     for text in (printed, table, page):  # the terminal, karsilastirma.txt and the report say the same
         assert "Daha iyi: tam." in text and "Daha iyi: kesik" not in text
         assert "ilk 8,0 saniyesi" in text  # the part it rests on and its length
-        assert "kesik 6,0 s'de koptu" in text and "%87,5" in text and "%97,5" in text
+        assert "kesik 6,0 sn'de koptu" in text and "%87,5" in text and "%97,5" in text
     assert 'class="b"' not in page  # no bold on numbers of routes of different lengths
 
 
@@ -344,8 +344,8 @@ def test_a_trial_that_lost_the_follow_mode_only_after_the_common_part_is_better_
     ornek_deneme.make(root, "gec", minute=2, drop=14.0, lost=(8.0, 9.0))
     printed, _, _ = compare(tmp_path, monkeypatch, capsys, "erken", "gec")
     assert "Daha iyi: gec." in printed and "ilk 6,0 saniyesi" in printed
-    assert "erken 5,0 s'de koptu" in printed
-    assert "gec rota başladıktan 9,0 s sonra koptu" in printed and "karşılaştırılan kısımdan sonra" in printed
+    assert "erken 5,0 sn'de koptu" in printed
+    assert "gec rota başladıktan 9,0 sn sonra koptu" in printed and "karşılaştırılan kısımdan sonra" in printed
 
 
 def test_three_trials_are_put_in_order_on_the_part_all_three_recorded(tmp_path, monkeypatch, capsys):
@@ -382,7 +382,7 @@ def test_what_follows_a_drop_by_hand_is_not_compared(tmp_path, monkeypatch, caps
     ornek_deneme.make(root, "kendi", minute=2, drop=12.0, lost=(8.0, 8.2))
     printed, _, _ = compare(tmp_path, monkeypatch, capsys, "elle", "kendi")
     assert "Daha iyi: elle." in printed and "ilk 6,0 saniyesi" in printed
-    assert "elle rota başladıktan 6,0 s sonra elle takip modundan çıkarıldı" in printed
+    assert "elle rota başladıktan 6,0 sn sonra elle takip modundan çıkarıldı" in printed
 
 
 def test_two_trials_of_the_same_part_that_both_followed_get_bold_numbers_as_the_verdict(
@@ -424,9 +424,9 @@ def test_a_loss_before_the_route_after_which_the_trial_followed_the_whole_route_
     ornek_deneme.make(root, "kopan", minute=2, drop=12.0, lost=(8.0, 8.2))
     printed, table, page = compare(tmp_path, monkeypatch, capsys, "geri_girdi", "kopan")
     for text in (printed, table, page):
-        assert "Daha iyi: geri_girdi." in text and "kopan 7,0 s'de koptu, geri_girdi kopmadı" in text
+        assert "Daha iyi: geri_girdi." in text and "kopan 7,0 sn'de koptu, geri_girdi kopmadı" in text
         assert "geri_girdi: takip modunda kaldı" in text and "geri_girdi hiç kopmadı" in text
-        assert "−0,6 s'de koptu" not in text and "−0,6 s sonra koptu" not in text
+        assert "−0,6 sn'de koptu" not in text and "−0,6 sn sonra koptu" not in text
 
 
 def test_a_trial_taken_out_of_the_follow_mode_by_hand_before_the_route_did_not_follow_in_it(
@@ -456,7 +456,7 @@ def test_two_trials_of_a_route_without_known_sections_and_of_different_lengths_a
     printed, table, page = compare(tmp_path, monkeypatch, capsys, "tam", "kisa")
     for text in (printed, table, page):
         assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
-        assert "tam hiç kopmadı" in text and "(kaydedilen 10,0 s boyunca)." in text  # no weakest section
+        assert "tam hiç kopmadı" in text and "(kaydedilen 10,0 sn boyunca)." in text  # no weakest section
 
 
 def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypatch, capsys):
@@ -466,7 +466,7 @@ def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypat
     ornek_deneme.make(root, "hizli", minute=2, lost=(8.0, 8.4), end=14.93)  # 9,94 s
     printed, _, page = compare(tmp_path, monkeypatch, capsys, "yavas", "hizli")
     assert "Daha iyi: hizli." in printed and "farklı uzunluklarını" not in printed and "yarım" not in printed
-    assert "kaydedilen 9,9 saniyesi (hepsinde aynı; kayıtlar en çok bir satır, 0,02 s farklı)" in printed
+    assert "kaydedilen 9,9 saniyesi (hepsinde aynı; kayıtlar en çok bir satır, 0,02 sn farklı)" in printed
     row = page[page.index("<th>İnsanın en az yarısı görüntüde</th>") :].split("</tr>")[0]
     assert row.count('class="b"') == 1
 
@@ -482,7 +482,7 @@ def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypa
     for text in (printed, table, page):
         assert "Karar yok: rota kayıtta hiç başlamamış (basa_sardi)." in text and "Daha iyi" not in text
         assert "None" not in text
-    assert "basa_sardi rota başladıktan 7,0 s sonra koptu (bölüm dışında)" in printed
+    assert "basa_sardi rota başladıktan 7,0 sn sonra koptu (bölüm dışında)" in printed
 
 
 # --- A section, or a part, of too few lines to measure (prv, 04.12.2026): "–", and the rest is compared ---------------
@@ -580,7 +580,7 @@ def test_a_route_with_a_section_ozet_does_not_know_is_named_by_its_length(tmp_pa
         assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
         assert "yarım" not in text and "En zayıf bölüm" not in text
     assert section_row(table, "Geri") == ["–", "–"]
-    assert "kisa rota başladıktan 7,0 s sonra koptu (Geri bölümü)" in printed  # the section it dropped in
+    assert "kisa rota başladıktan 7,0 sn sonra koptu (Geri bölümü)" in printed  # the section it dropped in
 
 
 @pytest.mark.parametrize(
@@ -830,7 +830,7 @@ def test_two_numbers_that_look_the_same_do_not_make_a_trial_better(two, first, s
     assert decision.winner == verdict
     assert (decision.no_verdict or "en iyi").startswith("en iyi")
     if "loss" in first and verdict == 1:
-        assert "aynı anda (6,0 s) koptu" in karsilastir.reason(["a", "b"], decision)
+        assert "aynı anda (6,0 sn) koptu" in karsilastir.reason(["a", "b"], decision)
     row = ("genel", karsilastir.SHARE, "cok", [0, 1], 1)
     assert (karsilastir.best_index(summaries, *row) is None) == (verdict is None)
 

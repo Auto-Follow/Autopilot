@@ -319,7 +319,7 @@ def main() -> None:
             else:
                 what = "insan kameranın arkasında: boş kutu"
             print(
-                f"t = {t:7.1f} s   {what}   saniyede {sent - count_shown} kutu   "
+                f"t = {t:7.1f} sn   {what}   saniyede {sent - count_shown} kutu   "
                 f"konum karenin {1000 * (t - t_places):2.0f} ms öncesinden",
                 flush=True,
             )

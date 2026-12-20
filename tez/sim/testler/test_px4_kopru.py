@@ -191,7 +191,7 @@ def test_no_data_ten_seconds_after_start_is_a_failed_try():
     c.command_ack(px4_kopru.LOGGING_STOP, 0, 10.0)
     assert c.tick(19.9, True) == []
     c.tick(20.1, True)
-    assert c.phase == StreamControl.BACKING_OFF and "10 s veri gelmedi" in c.reason
+    assert c.phase == StreamControl.BACKING_OFF and "10 sn veri gelmedi" in c.reason
 
 
 def test_five_seconds_of_silence_ask_again_and_a_stream_that_runs_ends_path_c():
@@ -260,7 +260,7 @@ def test_the_start_of_the_stream_is_told_with_the_hole_it_leaves(tmp_path):
     events = dk.read_events(folder / dk.EVENTS)
     assert [(e.kaynak, e.olay) for e in events] == [("kopru", "ULog akışı başladı")]
     assert events[0].t_sim == pytest.approx(28.5)
-    assert "delik 28.500–29.000 s (0.50 s)" in events[0].not_
+    assert "delik 28.500–29.000 sn (0.50 sn)" in events[0].not_
 
 
 @pytest.mark.parametrize(
@@ -1197,7 +1197,7 @@ def test_with_px4_gidince_dur_the_bridge_finishes_once_px4_is_gone():
         px4.clock.now += 0.1
         px4.bridge.tick()
     assert px4.bridge.finished  # main() then closes it as after Ctrl+C
-    assert sum("PX4 3 s'dir çalışmıyor (--px4-gidince-dur 3)" in line for line in px4.said) == 1
+    assert sum("PX4 3 sn'dir çalışmıyor (--px4-gidince-dur 3)" in line for line in px4.said) == 1
 
 
 def test_without_the_option_the_bridge_waits_for_the_next_px4():

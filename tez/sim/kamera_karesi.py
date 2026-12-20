@@ -97,7 +97,7 @@ def main() -> int:
             "Başka bir klasör için --klasor seçeneğini kullan."
         )
         return 1
-    print(f"Kare alındı: {message.width} × {message.height} piksel, sim saati {t:.3f} s")
+    print(f"Kare alındı: {message.width} × {message.height} piksel, sim saati {t:.3f} sn")
     print(f"Kaydedildi: {path}")
     return 0
 

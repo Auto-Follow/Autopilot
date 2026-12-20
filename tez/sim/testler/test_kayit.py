@@ -822,8 +822,8 @@ def test_the_card_tells_the_blocks_that_ran_during_the_trial_not_only_at_its_end
     card = {"bloklar": {"takipci": {}}, "sim": {"dunya": "duz_alan"}, "saat": {"kayit_basi_sim_s": 10.0}}
     slots = kayit.slot_list(card, arguments(), kayit.VisionStatus(0), sim, blocks)
     assert slots["ground_truth"]["option"] == "acik"
-    assert slots["ground_truth"]["not"] == "deneme sırasında kapandı (sim 25,0 s)"
-    assert slots["konum_kaynagi"]["not"] == "deneme sırasında başladı (sim 31,0 s)"
+    assert slots["ground_truth"]["not"] == "deneme sırasında kapandı (sim 25,0 sn)"
+    assert slots["konum_kaynagi"]["not"] == "deneme sırasında başladı (sim 31,0 sn)"
 
 
 # --- What the box Kayıt tells of the camera's stream (Adım 53; design §6 "Kamera yayını") ---------------------------

@@ -140,7 +140,7 @@ def test_ozet_tells_only_the_changes_on_the_route(tmp_path):
         {"t_rota_s": 3.0, "ad": "AF_K_DIST", "eski": 0.5, "yeni": 1.0},
         {"t_rota_s": 4.5, "ad": "AF_VEL_MAX", "eski": 2, "yeni": 5},
     ]
-    assert told["etiket"] == "değişti: AF_K_DIST 0,5 → 1 (rota başından 3,0 s sonra); AF_VEL_MAX 2 → 5 (4,5 s)"
+    assert told["etiket"] == "değişti: AF_K_DIST 0,5 → 1 (rota başından 3,0 sn sonra); AF_VEL_MAX 2 → 5 (4,5 sn)"
     summary = ozet.write_summary(folder)
     assert summary["rota"]["px4_ayari"]["degisti"] is True
     text = (folder / "ozet.txt").read_text(encoding="utf-8")

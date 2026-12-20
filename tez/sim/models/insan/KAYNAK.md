@@ -51,6 +51,6 @@ hareketin kendisi aynı kalır; eklenti kalça hızlarını ve kalça yüksekli�
   dönüşte, duruşun son adımında ve yavaşken keskin dönüşte kalır. Ölçüm, video ve betikler Follow'da:
   `3_m06_Simulasyon/Deneme/ayak_0712/`.
 - Animasyonun adım boyu sabittir (yürüyüşte bir adım 0,64 m; Gazebo bir animasyonun genliğini değiştiremez). Bu
-  yüzden çok yavaş yürüyüşte adım uzun ve tempo düşüktür: 0,3 m/s'de bir adım 2,1 s sürer (dakikada ~28 adım;
+  yüzden çok yavaş yürüyüşte adım uzun ve tempo düşüktür: 0,3 m/s'de bir adım 2,1 sn sürer (dakikada ~28 adım;
   gerçek bir insan bu hızda daha kısa ve daha sık adım atar). Kayan ayaktan daha az göze batar, ama "ağır çekim"
   gibi görünür. Gerçekçi çok yavaş yürüyüş için kısa adımlı ayrı bir yürüyüş animasyonu gerekir.

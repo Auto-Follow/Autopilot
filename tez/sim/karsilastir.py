@@ -56,11 +56,11 @@ OUTPUTS = (  # the files a comparison writes into its folder
 # (where, key, label, unit, decimals, better) — where: "genel" (ground truth), "px4", "algilama" or "af_los" (the
 # Vision chain); better: "az" | "cok" | None
 ROWS = [
-    ("genel", "sure_s", "Kaydedilen rota", " s", 1, None),
+    ("genel", "sure_s", "Kaydedilen rota", " sn", 1, None),
     ("genel", "en_az_yarisi_goruntude_yuzde", "İnsanın en az yarısı görüntüde", " %", 1, "cok"),
     ("genel", "tamami_goruntude_yuzde", "İnsanın tamamı görüntüde", " %", 1, "cok"),
     ("genel", "takip_modunda_yuzde", "Takip modunda", " %", 1, "cok"),
-    ("genel", "en_uzun_kayip_s", "En uzun kayıp", " s", 1, "az"),
+    ("genel", "en_uzun_kayip_s", "En uzun kayıp", " sn", 1, "az"),
     ("genel", "uzaklik_ortanca_m", "Dron–insan uzaklığı, medyan", " m", 1, None),
     ("genel", "uzaklik_p5_m", "Uzaklık %5 – %95", " m", 1, None),
     ("genel", "uzaklik_hatasi_mutlak_p95_m", "Uzaklık hatası, %95 sınırı", " m", 1, "az"),
@@ -378,7 +378,7 @@ def part_text(summaries: list[dict[str, Any]], d: Decision) -> str:
         return f"her kaydın rotadaki ilk {ozet.fmt(d.part_s, ' sn')}'si, rotanın aynı kısmı değil"
     if d.same_part:  # the tables may show the lengths a tenth apart (9,9 and 10,0): say why they are the same
         apart = len({ozet.fmt(st.end_s) for st in d.standings}) > 1
-        line = f"; kayıtlar en çok bir satır, {ozet.fmt(ROW_S, ' s', 2)} farklı" if apart else ""
+        line = f"; kayıtlar en çok bir satır, {ozet.fmt(ROW_S, ' sn', 2)} farklı" if apart else ""
         return f"rotanın kaydedilen {ozet.fmt(d.part_s)} saniyesi (hepsinde aynı{line})"
     keys = [k for k in ozet.SECTIONS if any(s["bolumler"].get(k, {}).get("basi_t_rota_s", 1e9) < d.part_s
                                             for s in summaries)]  # fmt: skip
@@ -402,10 +402,10 @@ def reason(names: list[str], d: Decision) -> str:
     if a.entered != b.entered:
         return ", ".join(names[i] for i in d.order if not d.standings[i].entered) + " takip moduna hiç girmedi"
     if (a.loss_s is None) != (b.loss_s is None):
-        return f"{names[r]} {ozet.fmt(b.loss_s)} s'de koptu, {names[w]} kopmadı"
+        return f"{names[r]} {ozet.fmt(b.loss_s)} sn'de koptu, {names[w]} kopmadı"
     if rank(a)[2] != rank(b)[2]:
-        return f"{names[r]} {ozet.fmt(b.loss_s)} s'de, {names[w]} daha geç, {ozet.fmt(a.loss_s)} s'de koptu"
-    both = "kopmadı" if a.loss_s is None else f"aynı anda ({ozet.fmt(a.loss_s)} s) koptu"
+        return f"{names[r]} {ozet.fmt(b.loss_s)} sn'de, {names[w]} daha geç, {ozet.fmt(a.loss_s)} sn'de koptu"
+    both = "kopmadı" if a.loss_s is None else f"aynı anda ({ozet.fmt(a.loss_s)} sn) koptu"
     return (
         f"{names[w]} ve {names[r]} {both}; insanın en az yarısı görüntüde {names[w]}: %{ozet.fmt(a.numbers[SHARE])}, "
         f"{names[r]}: %{ozet.fmt(b.numbers[SHARE])}"
@@ -416,7 +416,7 @@ def status(st: Standing) -> str:
     """A trial on the compared part, in a few words."""
     if not st.entered:
         return "takip moduna girmedi"
-    held = "takip modunda kaldı" if st.loss_s is None else f"{ozet.fmt(st.loss_s)} s'de koptu"
+    held = "takip modunda kaldı" if st.loss_s is None else f"{ozet.fmt(st.loss_s)} sn'de koptu"
     g = st.numbers
     return (
         f"{held}, insanın en az yarısı görüntüde %{ozet.fmt(g.get('en_az_yarisi_goruntude_yuzde'))}, takip modunda "
@@ -445,8 +445,8 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
         f"{n}: {status(st)}" for n, st in zip(names, d.standings, strict=True)) + ".")  # fmt: skip
     if not d.same_part:
         items = [
-            f"{n} {ozet.fmt(s['rota']['sure_s'], ' s')}"
-            + (f", {ozet.fmt(st.by_hand_s, ' s')}'de elle takipten çıkarıldı" if st.by_hand_s is not None else "")
+            f"{n} {ozet.fmt(s['rota']['sure_s'], ' sn')}"
+            + (f", {ozet.fmt(st.by_hand_s, ' sn')}'de elle takipten çıkarıldı" if st.by_hand_s is not None else "")
             for n, s, st in zip(names, summaries, d.standings, strict=True)
         ]
         out.append(
@@ -465,7 +465,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
         if st.by_hand_s is not None:
             hand = next(h for h in m["takipten_dusus"] if h["t_rota_s"] == st.by_hand_s)
             out.append(
-                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(st.by_hand_s, ' s')} sonra elle takip modundan "
+                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(st.by_hand_s, ' sn')} sonra elle takip modundan "
                 f"çıkarıldı</b> ({section_words(hand['bolum'])}); sonrası "
                 "karşılaştırılmadı." + losses_elsewhere(s)
             )
@@ -475,14 +475,14 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             after = "; karşılaştırılan kısımdan sonra" if t > d.part_s else ""
             w = tab[(tab.t_rota > t - 6) & (tab.t_rota <= t)]
             out.append(
-                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' s')} sonra koptu</b> ({sec}{after}): insan "
+                f"<b>{s['deneme']} rota başladıktan {ozet.fmt(t, ' sn')} sonra koptu</b> ({sec}{after}): insan "
                 f"{ozet.fmt(w.insan_hizi_m_s.max(), ' m/s', 1)} koşarken dron en çok "
                 f"{ozet.fmt(w.dron_hizi_m_s.max(), ' m/s', 1)} gidebildi, uzaklık "
                 f"{ozet.fmt(w.uzaklik_m.max(), ' m')}'ye açıldı ve PX4 takip modundan çıktı." + losses_elsewhere(s)
             )
         elif followed(s, 0.0, s["rota"]["sure_s"]):
             held = "ölçülen koşuda kopmadı" if losses_elsewhere(s) else "hiç kopmadı"
-            line = f"<b>{s['deneme']} {held}</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' s')} boyunca)."
+            line = f"<b>{s['deneme']} {held}</b> (kaydedilen {ozet.fmt(s['rota']['sure_s'], ' sn')} boyunca)."
             line += losses_elsewhere(s)
             secs = {k: v for k, v in s["bolumler"].items() if v.get(SHARE) is not None}
             if secs:  # none on a route of sections ozet.SECTIONS does not know (model_testi)
@@ -490,7 +490,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 px = ((s.get("px4") or {}).get("bolumler") or {}).get(k, {})
                 extra = (
                     f", {px['kayip_bekle_girisi']} kısa KAYIP_BEKLE (en uzunu "
-                    f"{ozet.fmt(px['en_uzun_kayip_bekle_s'], ' s', 2)})"
+                    f"{ozet.fmt(px['en_uzun_kayip_bekle_s'], ' sn', 2)})"
                     if px and "kayip_bekle_girisi" in px
                     else ""
                 )
@@ -508,7 +508,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
             how = "elle takip modundan çıkarıldı" if last["not"].startswith("elle") else "takip modundan çıktı"
             out.append(
                 f"<b>{s['deneme']} rota boyunca takip modunda değildi</b>: rota başlamadan "
-                f"{ozet.fmt(abs(last['t_rota_s']), ' s')} önce {how}." + losses_elsewhere(s)
+                f"{ozet.fmt(abs(last['t_rota_s']), ' sn')} önce {how}." + losses_elsewhere(s)
             )
         else:
             out.append(f"<b>{s['deneme']} takip moduna hiç girmedi.</b>")
@@ -621,7 +621,7 @@ def plot_time(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], path:
             ax.plot(tables[0].t_rota, tables[0].insan_hizi_m_s, color=MUTED, lw=0.8, label="insanın hızı", zorder=2)
             ax.legend(loc="upper right", fontsize=7.5, handles=[ax.lines[-1]])
     axes[-1].set_xlim(-12, end + 3)
-    axes[-1].set_xlabel("rotanın başından beri süre [s]  (kesikli dikeyler: bölüm başları)")
+    axes[-1].set_xlabel("rotanın başından beri süre [sn]  (kesikli dikeyler: bölüm başları)")
     fig.savefig(path, dpi=170, bbox_inches="tight")
     plt.close(fig)
 
@@ -920,8 +920,8 @@ def side_by_side(trials: list[ozet.Trial], tables: list[pd.DataFrame], out: Path
         capture_output=True, check=False,
     )  # fmt: skip
     return (
-        f"yan_yana.mp4 ({count / VIDEO_FPS:.0f} s, sim saatiyle), yan_yana_kare.png "
-        f"(t_rota {begin + frame / VIDEO_FPS:.1f} s)"
+        f"yan_yana.mp4 ({count / VIDEO_FPS:.0f} sn, sim saatiyle), yan_yana_kare.png "
+        f"(t_rota {begin + frame / VIDEO_FPS:.1f} sn)"
     )
 
 
@@ -974,13 +974,13 @@ def img(path: Path) -> str:
 def mode_text(s: dict[str, Any]) -> str:
     """The mode changes of a trial in a few words."""
     m = s["modlar"]
-    parts = [f"{e['mod']} {ozet.fmt(e['t_rota_s'])} s" for e in m["takip_girisi"]]
+    parts = [f"{e['mod']} {ozet.fmt(e['t_rota_s'])} sn" for e in m["takip_girisi"]]
     for h in m["takipten_dusus"]:
         why = h["not"].split(":")[0].replace("_", " ")
         why += f", ölçülmeyen {h['kosu']}. koşu" if elsewhere(s, h) else ""
-        parts.append(f"{h['mod']} {ozet.fmt(h['t_rota_s'])} s ({why})")
+        parts.append(f"{h['mod']} {ozet.fmt(h['t_rota_s'])} sn ({why})")
     src = {e["kaynak"] for e in m["takip_girisi"] + m["takipten_dusus"]}
-    return "; ".join(parts) + (" <span class=m>(±1 s)</span>" if "pilot" in src else "")
+    return "; ".join(parts) + (" <span class=m>(±1 sn)</span>" if "pilot" in src else "")
 
 
 def block_name(card: dict[str, Any], block: str) -> str:
@@ -1081,7 +1081,7 @@ sütun sırasıyla, / ile)</div>
 <p class=foot>Kalın: o satırda daha iyi olan, yalnız sonucun ayıramadığı denemeler arasında (aynı uzunlukta kayıt;
 hepsi takip modunda kalmış ya da aynı anda kopmuş). Δ = {len(summaries)}. − 1. deneme. "En az yarısı" =
 sim_yon_paylas'ın "hedef var" eşiği.
-Kayıp = görünen &lt; %50 en az 0,3 s. Yön hatası: insanın dron burnuna göre açısı. İstenen uzaklık: AUTO FOLLOW'da
+Kayıp = görünen &lt; %50 en az 0,3 sn. Yön hatası: insanın dron burnuna göre açısı. İstenen uzaklık: AUTO FOLLOW'da
 (yükseklik − AF_TGT_HGT) / tan(AF_TRK_ANG), Follow Target'ta FLW_TGT_DST. Ölçümdür; geçti/kaldı eşiği m01'in
 işi.{(" " + warn) if warn else ""}</p>
 <img src="{img(out / "zaman.png")}" alt="Zaman grafikleri" style="margin-top:1.5mm">

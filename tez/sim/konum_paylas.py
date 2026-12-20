@@ -209,7 +209,7 @@ def main() -> None:
         "--dolasma", type=float, default=DRIFT_TIME,
         help="hatanın değişme süresi [sn]: hata yavaşça değişir, yaklaşık bu kadar saniyede bir başka hataya döner",
     )  # fmt: skip
-    parser.add_argument("--guncelleme", type=float, default=FIX_PERIOD, help="telefonun yeni konum ölçme aralığı [s]")
+    parser.add_argument("--guncelleme", type=float, default=FIX_PERIOD, help="telefonun yeni konum ölçme aralığı [sn]")
     parser.add_argument(
         "--hiz-gurultusu", type=float, default=SPEED_NOISE,
         help="bildirilen hızın gürültüsü [m/s, konum hatasının metresi başına]",
@@ -354,7 +354,7 @@ def main() -> None:
             if t - shown >= 1.0:
                 shown = t
                 print(
-                    f"t = {t:.1f} s   insan {east:+.1f} m doğu, {north:+.1f} m kuzey   "
+                    f"t = {t:.1f} sn   insan {east:+.1f} m doğu, {north:+.1f} m kuzey   "
                     f"paylaşılan konum {math.hypot(error[0], error[1]):.1f} m hatalı   "
                     f"hız {math.hypot(fix[4], fix[5]):.1f} m/s",
                     flush=True,

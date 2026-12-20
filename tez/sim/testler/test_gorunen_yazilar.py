@@ -50,7 +50,7 @@ FORBIDDEN = {
     r"(?i)\bMission Planner": "QGroundControl'deki adı",
     r"\bm/sn\b": "m/s",
     # a duration alone: "sn" (a compound unit keeps "s": m/s, °/s, parça/s; and ms, Hz)
-    r"(?:\d|\{\}|\]|–)\s?s(?![\w/²'’-])|(?<![\w/])\[s\]|(?<![\w/-])s'(de|dir|den|ten|te|e|ye|lik)\b": "sn",
+    r"(?:\d|\{\}|\]|–)\s?s(?![\w/²'’-])|(?<![\w/])\[s\]|^ s$|(?<![\w/-])s'(de|dir|den|ten|te|e|ye|lik)\b": "sn",
     r"°/sn\b": "°/s",
     r"\bAdım \d": "spec'teki bölümün adı",
     r"\b(k1|k2|g1|p1|r2|ua|kp)'(s|in|nin|den)\b": "kaynağın adı (ajan takma adı değil)",
@@ -122,7 +122,8 @@ def python_texts(path: Path, only_skip_reasons: bool = False) -> Iterator[tuple[
         nodes = [n for n in ast.walk(tree) if n not in inside and not is_docstring(n, parents)]
     for node in nodes:
         text = text_of(node) if node is not None else None
-        if text and re.search(r"\s", text.strip()):
+        # a sentence; or " s", the unit a number is written with (ozet.fmt(x, " s"))
+        if text and (re.search(r"\s", text.strip()) or text == " s"):
             yield node.lineno, text
 
 
@@ -245,6 +246,7 @@ def test_the_m06_spec_has_no_personal_path():
         ("komutu çalıştır; yalnız sen", 0),
         ("hız 1,4 m/sn", 1),
         ("{} s sonra; [s]; 2 s'de", 1),
+        (" s", 1),
         ("1,4 m/s; 60 ms; 30 Hz; 5 parça/s; 50/s; 2 sn'de; t_s; sim saati {} sn", 0),
     ],
 )

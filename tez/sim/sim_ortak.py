@@ -362,13 +362,13 @@ class Px4Gone:
 
     def text(self) -> str:
         """The line a helper says when it stops for it."""
-        return f"PX4 {self.seconds:g} s'dir çalışmıyor ({PX4_GONE_OPTION} {self.seconds:g}): Ctrl+C almış gibi duruyor"
+        return f"PX4 {self.seconds:g} sn'dir çalışmıyor ({PX4_GONE_OPTION} {self.seconds:g}): Ctrl+C almış gibi duruyor"
 
     def start_text(self) -> str:
         """The line a helper says at its start ("" without the option)."""
         if self.seconds is None:
             return ""
-        return f"PX4 kapanınca {self.seconds:g} s sonra kendiliğinden durur ({PX4_GONE_OPTION} {self.seconds:g})."
+        return f"PX4 kapanınca {self.seconds:g} sn sonra kendiliğinden durur ({PX4_GONE_OPTION} {self.seconds:g})."
 
 
 def px4_watch(seconds: float | None, instance: int | None = None) -> Px4Gone:

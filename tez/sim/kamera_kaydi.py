@@ -345,7 +345,7 @@ class StreamRecorder:
             )
         size = self.video.stat().st_size / 1e6 if self.video.exists() else 0.0
         return (
-            f"Video: {count} kare ({count / FPS:.1f} s), {size:.1f} MB, {self.failed or 'tamam'}; GstCameraSystem'in "
+            f"Video: {count} kare ({count / FPS:.1f} sn), {size:.1f} MB, {self.failed or 'tamam'}; GstCameraSystem'in "
             f"yayını, yeniden kodlanmadan. Gelen {self.arrived}, ilk anahtar kareden önce atlanan {self.before_key}."
         )
 

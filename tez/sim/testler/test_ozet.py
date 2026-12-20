@@ -368,7 +368,7 @@ def test_the_summary_and_the_table_tell_the_walk_before_the_route(tmp_path):
     folder = ornek_deneme.flight(tmp_path, "uzak", walk=ornek_deneme.WALK_S)
     summary = ozet.write_summary(folder)
     assert summary["rota"]["yuruyus_s"] == pytest.approx(14.0)
-    assert "İnsan önce 14,0 s rotanın başına yürüdü: rotadan sayılmadı" in (folder / "ozet.txt").read_text("utf-8")
+    assert "İnsan önce 14,0 sn rotanın başına yürüdü: rotadan sayılmadı" in (folder / "ozet.txt").read_text("utf-8")
     table = pd.read_csv(folder / ozet.table_name("uzak"))
     assert table.bolum_no[table.t_rota >= 0].iloc[0] == 2  # t_rota 0: the first line of the section duz
     assert (table.bolum_no[table.t_rota < 0] == 0).all()
@@ -408,7 +408,7 @@ def test_of_a_route_walked_twice_in_one_record_the_first_whole_run_is_measured(t
     route = summary["rota"]
     assert (route["kosu"], route["kosu_sayisi"], route["basi_sim_s"], route["sure_s"]) == (1, 2, 5.0, 20.0)
     assert summary["genel"]["en_az_yarisi_goruntude_yuzde"] == pytest.approx(100.0)
-    said = "Uyarı: kayıtta rota 2 kez başlatılmış: yalnız 1. koşu ölçüldü (takip_testi, %0–%99, sim 5,0 → 25,0 s)"
+    said = "Uyarı: kayıtta rota 2 kez başlatılmış: yalnız 1. koşu ölçüldü (takip_testi, %0–%99, sim 5,0 → 25,0 sn)"
     assert said in (folder / "ozet.txt").read_text("utf-8")
 
 
