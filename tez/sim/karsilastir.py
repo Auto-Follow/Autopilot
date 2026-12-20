@@ -61,24 +61,24 @@ ROWS = [
     ("genel", "tamami_goruntude_yuzde", "İnsanın tamamı görüntüde", " %", 1, "cok"),
     ("genel", "takip_modunda_yuzde", "Takip modunda", " %", 1, "cok"),
     ("genel", "en_uzun_kayip_s", "En uzun kayıp", " s", 1, "az"),
-    ("genel", "uzaklik_ortanca_m", "Dron–insan uzaklığı, ortanca", " m", 1, None),
+    ("genel", "uzaklik_ortanca_m", "Dron–insan uzaklığı, medyan", " m", 1, None),
     ("genel", "uzaklik_p5_m", "Uzaklık %5 – %95", " m", 1, None),
-    ("genel", "uzaklik_hatasi_mutlak_p95_m", "Uzaklık hatası, %95", " m", 1, "az"),
+    ("genel", "uzaklik_hatasi_mutlak_p95_m", "Uzaklık hatası, %95 sınırı", " m", 1, "az"),
     ("genel", "yon_hatasi_mutlak_ortalama_derece", "Yön hatası, ortalama", "°", 1, "az"),
-    ("genel", "yon_hatasi_mutlak_p95_derece", "Yön hatası, %95", "°", 1, "az"),
-    ("genel", "dron_hizi_ortanca_m_s", "Dron hızı, ortanca", " m/s", 2, None),
+    ("genel", "yon_hatasi_mutlak_p95_derece", "Yön hatası, %95 sınırı", "°", 1, "az"),
+    ("genel", "dron_hizi_ortanca_m_s", "Dron hızı, medyan", " m/s", 2, None),
     ("px4", "kayip_bekle_girisi", "KAYIP_BEKLE sayısı (kısa kayıp)", "", 0, "az"),
     ("px4", "istenen_hiz_en_cok_m_s", "İstenen hız, en çok", " m/s", 2, None),
     ("px4", "hiz_kirpma_yuzde", "Hız isteği sınırda (kırpılmış)", " %", 1, None),
-    ("px4", "gecikme_ortanca_ms", "Gecikme, ortanca", " ms", 0, "az"),
+    ("px4", "gecikme_ortanca_ms", "Gecikme, medyan", " ms", 0, "az"),
     ("px4", "uzaklik_kestirimi_hatasi_ortanca_m", "Uzaklık kestirimi hatası", " m", 2, None),
-    ("px4", "hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası, %95", " m", 2, "az"),
+    ("px4", "hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası, %95 sınırı", " m", 2, "az"),
     ("px4", "konum_mesaji_hizi_hz", "ULog'daki konum mesajı (Follow Target, en çok 2 Hz)", " Hz", 1, None),
     ("px4", "gercek_hiz_en_cok_m_s", "PX4'ün ölçtüğü hız, en çok", " m/s", 2, None),
     ("algilama", "yakalama_yuzde", "Algılama: yakalama", " %", 1, "cok"),
-    ("algilama", "model_ms_ortanca", "Algılama: model süresi, ortanca", " ms", 0, "az"),
-    ("af_los", "yon_farki_p95_derece", "AF_LOS yön farkı, %95", "°", 2, "az"),
-    ("af_los", "yas_ortanca_ms", "AF_LOS gecikmesi (yas_ms), ortanca", " ms", 0, "az"),
+    ("algilama", "model_ms_ortanca", "Algılama: model süresi, medyan", " ms", 0, "az"),
+    ("af_los", "yon_farki_p95_derece", "AF_LOS yön farkı, %95 sınırı", "°", 2, "az"),
+    ("af_los", "yas_ortanca_ms", "AF_LOS gecikmesi (yas_ms), medyan", " ms", 0, "az"),
 ]
 PJ_PLOTS = [  # (title, column) — the PlotJuggler layout and zaman.png show the same four
     ("Dron–insan uzaklığı [m]", "uzaklik_m"),
@@ -496,7 +496,7 @@ def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Deci
                 )
                 line += (
                     f" En zayıf bölüm {ozet.SECTION_NAMES[k]}: en az yarısı "
-                    f"%{ozet.fmt(secs[k][SHARE])}, yön hatası %95 "
+                    f"%{ozet.fmt(secs[k][SHARE])}, yön hatası %95 sınırı "
                     f"{ozet.fmt(secs[k]['yon_hatasi_mutlak_p95_derece'], '°')}{extra}."
                 )
             out.append(line)
@@ -635,7 +635,7 @@ def plot_sections(summaries: list[dict[str, Any]], trials: list[ozet.Trial], pat
     w = 0.8 / n
     for ax, key, title in (
         (axes[0], SHARE, "En az yarısı görüntüde [%]"),
-        (axes[1], "yon_hatasi_mutlak_p95_derece", "Yön hatası %95 [°]"),
+        (axes[1], "yon_hatasi_mutlak_p95_derece", "Yön hatası, %95 sınırı [°]"),
     ):
         for i, s in enumerate(summaries):
             v = [s["bolumler"][k].get(key) for k in keys]  # None: not measured, a "–" in the place of its bar
@@ -1127,7 +1127,7 @@ def find_folders(names: list[str], root: Path) -> list[Path]:
     if not names:
         latest = dk.latest_trials(root, 2)
         if len(latest) < 2:
-            raise FileNotFoundError(f"{root} içinde iki deneme yok: karşılaştırılacak denemeleri adlarıyla verin")
+            raise FileNotFoundError(f"{root} içinde iki deneme yok: karşılaştırılacak denemeleri adlarıyla ver")
         return latest
     return [dk.find_trial(name, root) for name in names]
 
@@ -1152,7 +1152,7 @@ def main() -> int:
         print(f"HATA: {error}")
         return 1
     if not 2 <= len(folders) <= len(COLORS):
-        print(f"HATA: iki ya da üç deneme verin (verilen: {len(folders)}).")
+        print(f"HATA: iki ya da üç deneme ver (verilen: {len(folders)}).")
         return 1
     try:
         summaries = [ozet.write_summary(f) for f in folders]

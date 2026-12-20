@@ -167,7 +167,7 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     if not (folder / dk.TRUTH).is_file() or not (folder / dk.TRUTH).stat().st_size:
         raise FileNotFoundError(
             f"{folder}: {dk.TRUTH} yok ya da boş: bu klasör ölçülemez (bir sim_kayit denemesi değil ya da kaydı yarıda "
-            "kalmış). Başka bir deneme verin ya da yeniden kaydedin"
+            "kalmış). Başka bir deneme ver ya da yeniden kaydet"
         )
     card = dk.read_card(folder)
     truth = pd.read_csv(dk.whole_lines(folder / dk.TRUTH))
@@ -179,7 +179,7 @@ def read_trial(folder: Path, with_ulog: bool = True) -> Trial:
     )
     runs = dk.route_runs(lines, dk.route_commands(events))
     if not runs:
-        raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim_rota ile rota yürütün")
+        raise ValueError(f"{folder}: gercek_degerler.csv'de rota yok (route sütunu boş): sim_rota ile rota yürüt")
     run = dk.measured_run(runs)
     start, end = runs[run].start, runs[run].end
     truth["t_rota"] = truth.t - start
@@ -532,13 +532,13 @@ def run_note(trial: Trial) -> str | None:
     if run.first is None:
         return (
             "rota kayıtta hiç başlamamış: insan yalnız rotanın başına yürümüş, sayılar bu yürüyüşün. Kaydı rota "
-            "başladıktan sonra durdurun"
+            "başladıktan sonra durdur"
         )
     if len(trial.runs) > 1:
         return (
             f"kayıtta rota {len(trial.runs)} kez başlatılmış: yalnız {trial.run + 1}. koşu ölçüldü ({run.route}, "
             f"%{run.first:.0f}–%{run.last:.0f}, sim {fmt(run.start)} → {fmt(run.end)} s), öbürleri sayılarda yok. "
-            "Her koşuyu ayrı kaydedin"
+            "Her koşuyu ayrı kaydet"
         )
     if ((tr.t > run.end) & tr.route.notna()).any():
         return (
@@ -816,7 +816,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
         elif "follow_target_estimator" in trial.ulog:
             source, part = "follow_target_estimator (Follow Target)", lambda a, b: follow_target_metrics(trial, a, b)
         else:
-            source, part = "ULog: takip modunun konusu yok", lambda a, b: {}
+            source, part = "ULog: takip modunun topic'i yok", lambda a, b: {}
         px4: dict[str, Any] = {
             "kaynak": source,
             "genel": part(trial.route_start, trial.route_end),
@@ -905,17 +905,17 @@ TEXT_ROWS = [  # (key, label, unit, decimals)
     ("tamami_goruntude_yuzde", "İnsanın tamamı görüntüde", " %", 1),
     ("hic_goruntude_degil_yuzde", "İnsan hiç görüntüde değil", " %", 1),
     ("takip_modunda_yuzde", "Takip modunda (AUTO FOLLOW ya da Follow Target)", " %", 1),
-    ("uzaklik_ortanca_m", "Dron–insan uzaklığı, ortanca", " m", 1),
+    ("uzaklik_ortanca_m", "Dron–insan uzaklığı, medyan", " m", 1),
     ("uzaklik_p5_m", "  %5", " m", 1),
-    ("uzaklik_p95_m", "  %95", " m", 1),
-    ("istenen_uzaklik_ortanca_m", "İstenen uzaklık, ortanca", " m", 1),
-    ("uzaklik_hatasi_ortanca_m", "Uzaklık hatası (ground truth − istenen), ortanca", " m", 1),
-    ("uzaklik_hatasi_mutlak_p95_m", "Uzaklık hatası, |%95|", " m", 1),
+    ("uzaklik_p95_m", "  %95 sınırı", " m", 1),
+    ("istenen_uzaklik_ortanca_m", "İstenen uzaklık, medyan", " m", 1),
+    ("uzaklik_hatasi_ortanca_m", "Uzaklık hatası (ground truth − istenen), medyan", " m", 1),
+    ("uzaklik_hatasi_mutlak_p95_m", "Mutlak uzaklık hatası, %95 sınırı", " m", 1),
     ("yon_hatasi_mutlak_ortalama_derece", "Burna göre yön hatası, |ortalama|", "°", 1),
-    ("yon_hatasi_mutlak_p95_derece", "Burna göre yön hatası, |%95|", "°", 1),
+    ("yon_hatasi_mutlak_p95_derece", "Burna göre mutlak yön hatası, %95 sınırı", "°", 1),
     ("en_uzun_kayip_s", "En uzun kayıp (yarısından azı görüntüde)", " s", 1),
     ("kayip_sayisi", f"Kayıp sayısı (≥ {LOSS_MIN_S:g} s)".replace(".", ","), "", 0),
-    ("dron_hizi_ortanca_m_s", "Dron hızı, ortanca", " m/s", 2),
+    ("dron_hizi_ortanca_m_s", "Dron hızı, medyan", " m/s", 2),
     ("insan_hizi_en_cok_m_s", "İnsan hızı, en çok", " m/s", 2),
 ]
 PX4_ROWS = [  # AUTO FOLLOW (m15)
@@ -923,23 +923,23 @@ PX4_ROWS = [  # AUTO FOLLOW (m15)
     ("durum_kayip_bekle_yuzde", "KAYIP_BEKLE (hedef yok, havada bekler)", " %", 1),
     ("kayip_bekle_girisi", "KAYIP_BEKLE'ye giriş sayısı", "", 0),
     ("en_uzun_kayip_bekle_s", "En uzun KAYIP_BEKLE", " s", 2),
-    ("istenen_hiz_ortanca_m_s", "İstenen hız (vel_cmd), ortanca", " m/s", 2),
+    ("istenen_hiz_ortanca_m_s", "İstenen hız (vel_cmd), medyan", " m/s", 2),
     ("istenen_hiz_en_cok_m_s", "İstenen hız, en çok", " m/s", 2),
-    ("gercek_hiz_ortanca_m_s", "PX4'ün ölçtüğü hız, ortanca", " m/s", 2),
-    ("hiz_farki_mutlak_p95_m_s", "|İstenen − ölçülen hız|, %95", " m/s", 2),
+    ("gercek_hiz_ortanca_m_s", "PX4'ün ölçtüğü hız, medyan", " m/s", 2),
+    ("hiz_farki_mutlak_p95_m_s", "|İstenen − ölçülen hız|, %95 sınırı", " m/s", 2),
     ("hiz_kirpma_yuzde", "Hız isteği AF_VEL_MAX'ta kırpılmış", " %", 1),
-    ("gecikme_ortanca_ms", "Gecikme (latency), ortanca", " ms", 0),
-    ("uzaklik_kestirimi_hatasi_ortanca_m", "Uzaklık kestirimi hatası (range_est − ground truth), ortanca", " m", 2),
-    ("hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası, %95", " m", 2),
+    ("gecikme_ortanca_ms", "Gecikme (latency), medyan", " ms", 0),
+    ("uzaklik_kestirimi_hatasi_ortanca_m", "Uzaklık kestirimi hatası (range_est − ground truth), medyan", " m", 2),
+    ("hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası, %95 sınırı", " m", 2),
     ("hedef_yok_mesaji", "'Hedef yok' mesajı", "", 0),
     ("hold_istegi", "Hold isteği (rota içinde)", "", 0),
 ]
 FT_ROWS = [  # Follow Target
-    ("hedef_konum_kestirimi_hatasi_ortanca_m", "İnsanın konum kestirimi hatası (takipte), ortanca", " m", 2),
-    ("hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası (takipte), %95", " m", 2),
+    ("hedef_konum_kestirimi_hatasi_ortanca_m", "İnsanın konum kestirimi hatası (takipte), medyan", " m", 2),
+    ("hedef_konum_kestirimi_hatasi_p95_m", "İnsanın konum kestirimi hatası (takipte), %95 sınırı", " m", 2),
     ("kestirim_bayat_yuzde", "Kestirim bayat (konum gelmiyor)", " %", 1),
     ("konum_mesaji_hizi_hz", "ULog'daki konum mesajı (FOLLOW_TARGET, ULog en çok 2 Hz yazar)", " Hz", 1),
-    ("gercek_hiz_ortanca_m_s", "PX4'ün ölçtüğü hız (takipte), ortanca", " m/s", 2),
+    ("gercek_hiz_ortanca_m_s", "PX4'ün ölçtüğü hız (takipte), medyan", " m/s", 2),
     ("gercek_hiz_en_cok_m_s", "PX4'ün ölçtüğü hız (takipte), en çok", " m/s", 2),
 ]
 
@@ -1083,19 +1083,19 @@ def extra_lines(s: dict[str, Any]) -> list[str]:
         lines += [
             "",
             f"Algılama (algilama.csv, {a['kare']} kare): yakalama %{fmt(a['yakalama_yuzde'])} (insanın en az yarısı "
-            f"görüntüdeyken, IoU ≥ {IOU_MIN:g}), IoU ortanca {fmt(a['iou_ortanca'], '', 2)}, yanlış alarm "
+            f"görüntüdeyken, IoU ≥ {IOU_MIN:g}), IoU medyan {fmt(a['iou_ortanca'], '', 2)}, yanlış alarm "
             f"%{fmt(a['yanlis_alarm_yuzde'])}, model {fmt(a['model_ms_ortanca'], ' ms', 0)} "
-            f"(%95 {fmt(a['model_ms_p95'], ' ms', 0)}).",
+            f"(%95 sınırı {fmt(a['model_ms_p95'], ' ms', 0)}).",
         ]
     los = s.get("af_los")
     if los:
         lines += [
             "",
             f"AF_LOS (af_los.csv, {los['karar']} karar, {los['gonderilen']} gönderildi, "
-            f"{fmt(los['gonderim_hizi_hz'], ' Hz')}): yön farkı ortanca "
-            f"{fmt(los['yon_farki_ortanca_derece'], '°', 2)}, %95 {fmt(los['yon_farki_p95_derece'], '°', 2)}; "
-            f"'hedef var' uyuşması %{fmt(los['hedef_uyusmasi_yuzde'])}; gecikme (yas_ms) ortanca "
-            f"{fmt(los['yas_ortanca_ms'], ' ms', 0)}, %95 {fmt(los['yas_p95_ms'], ' ms', 0)}.",
+            f"{fmt(los['gonderim_hizi_hz'], ' Hz')}): yön farkı medyan "
+            f"{fmt(los['yon_farki_ortanca_derece'], '°', 2)}, %95 sınırı {fmt(los['yon_farki_p95_derece'], '°', 2)}; "
+            f"'hedef var' uyuşması %{fmt(los['hedef_uyusmasi_yuzde'])}; gecikme (yas_ms) medyan "
+            f"{fmt(los['yas_ortanca_ms'], ' ms', 0)}, %95 sınırı {fmt(los['yas_p95_ms'], ' ms', 0)}.",
         ]
     return lines
 
@@ -1158,7 +1158,7 @@ def main() -> int:
         else:
             latest = dk.latest_trials(arguments.kok, 1)
             if not latest:
-                print(f"HATA: {arguments.kok} içinde deneme yok. Önce sim_kayit ile bir deneme kaydedin.")
+                print(f"HATA: {arguments.kok} içinde deneme yok. Önce sim_kayit ile bir deneme kaydet.")
                 return 1
             folder = latest[0]
         s = write_summary(folder, arguments.kurt_betigi)

@@ -669,7 +669,7 @@ def test_a_record_with_two_runs_of_the_route_gets_no_verdict(tmp_path, monkeypat
     for text in (printed, table, page):
         assert "Karar yok: rota aynı kayıtta birden çok kez başlatılmış (tekrar: 2 kez)." in text
         assert "kayıtta rota 2 kez başlatılmış: yalnız 2. koşu ölçüldü" in text and "Daha iyi" not in text
-        assert "Her koşuyu ayrı kaydedin." in text
+        assert "Her koşuyu ayrı kaydet." in text
     assert 'class="b"' not in page  # no bold: no row tells a better trial
 
 
