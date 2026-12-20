@@ -890,7 +890,7 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   (son istek). `ayarlar {}`, `metrikler {"window_s": 30}`, `gercek` false. Örnek:
   ```json
   {"surum": 1, "program": "InsanHareket", "t_sim": 52.316, "slot": "rota", "option": "takip_testi",
-   "name": "/home/ahmet/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/models/insan/rotalar/takip_testi.txt",
+   "name": "~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/models/insan/rotalar/takip_testi.txt",
    "status": "running", "reason": null, "hz": null, "ms": null, "input": {"command": "rota"},
    "output": {"route": "takip_testi", "section": "donus", "percent": 41, "approach": false, "line": 57,
               "text": "git   44     30    1.6      # ...", "job": "git",
