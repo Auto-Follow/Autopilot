@@ -169,7 +169,8 @@ def follow_clock(node: Node, topic: str, simulation: Simulation, listening: bool
 def main() -> None:
     """Shares the direction until Ctrl+C."""
     parser = argparse.ArgumentParser(
-        description="Simülasyondaki insanın yönünü PX4'e Raspberry Pi gibi paylaşır (AF_LOS)."
+        description="Yön gönderici (sim_yon_paylas): simülasyondaki insanın ground truth yönünü hedef yönü (AF_LOS) "
+        "olarak PX4'e gönderir; Vision zincirinin yerine."
     )
     parser.add_argument(
         "--gecikme",

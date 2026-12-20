@@ -256,7 +256,7 @@ inline std::string Invisible(const std::string &_command, bool _utf8)
 
 		char hex[16];
 		std::snprintf(hex, sizeof(hex), "U+%04X", static_cast<unsigned>(code));
-		return std::string("görünmez karakter ") + hex + ", " + name + ": yerine boşluk ya da sekme yazın";
+		return std::string("görünmez karakter ") + hex + ", " + name + ": yerine boşluk ya da sekme yaz";
 	}
 
 	return "";

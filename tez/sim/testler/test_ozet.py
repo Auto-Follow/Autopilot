@@ -284,7 +284,7 @@ def test_the_holes_of_the_ulog_are_named_by_the_events_of_the_bridge(tmp_path):
     r = probe.route_start
     events = [
         dk.Event(r - 10.0, dk.BRIDGE, dk.BRIDGE_STARTED, "PX4'ün ULog dosyasında delik ..."),
-        dk.Event(r + 5.0, "kayit", dk.LOGGER_RESTARTED + ": yeni konular ULog'a girsin", "follow_target"),
+        dk.Event(r + 5.0, "kayit", dk.LOGGER_RESTARTED + ": yeni topic'ler ULog'a girsin", "follow_target"),
         dk.Event(r + 20.0, dk.BRIDGE, dk.BRIDGE_STOPPED, "LOGGING_STOP"),
     ]
     trial = trial_with_a_ulog(tmp_path, [(r - 10.01, 1.7), (r + 5.0, 0.5), (r + 20.0, 0.25), (r + 30.0, 0.6)], events)

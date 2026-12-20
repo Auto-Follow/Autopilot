@@ -36,7 +36,7 @@ BIN="$HOME/.local/bin"
 # folder: an older kur.sh made a part of build/px4_sitl_default itself.
 if [ ! -f "$REPO/build/px4_sitl_default/CMakeCache.txt" ]; then
     echo "HATA: PX4 henüz derlenmemiş ($REPO/build/px4_sitl_default yok ya da eksik)."
-    echo "Önce deponun kökünde make px4_sitl çalıştırın, sonra bu betiği yeniden çalıştırın."
+    echo "Önce deponun kökünde make px4_sitl çalıştır, sonra bu betiği yeniden çalıştır."
     exit 1
 fi
 
@@ -60,7 +60,7 @@ remove_broken_links() {  # <folder> [<exclude file> <prefix of the lines in it>]
             cat "$2.kur" > "$2"
             rm -f "$2.kur"
         fi
-        echo "kısayol silindi: $(basename "$link") (gösterdiği dosya artık yok)"
+        echo "bağlantı (symlink) silindi: $(basename "$link") (gösterdiği dosya artık yok)"
     done
 }
 remove_broken_links "$PX4_WORLDS" "$EXCLUDE" worlds/
@@ -113,7 +113,7 @@ for airframe in "$OUR_AIRFRAMES"/*; do
             ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
             echo "PX4'e tanıtıldı: $name"
         else
-            echo "NOT: $name henüz hazır değil: PX4'ü bir kez derleyin (make px4_sitl), sonra bu betiği yeniden çalıştırın"
+            echo "NOT: $name henüz hazır değil: PX4'ü bir kez derle (make px4_sitl), sonra bu betiği yeniden çalıştır"
         fi
         continue
     fi
@@ -127,7 +127,7 @@ for airframe in "$OUR_AIRFRAMES"/*; do
         ln -sfn "$airframe" "$BUILD_AIRFRAMES/$name"
         echo "PX4'e tanıtıldı: $name"
     else
-        echo "NOT: $name henüz hazır değil: PX4'ü bir kez derleyin (make px4_sitl), sonra bu betiği yeniden çalıştırın"
+        echo "NOT: $name henüz hazır değil: PX4'ü bir kez derle (make px4_sitl), sonra bu betiği yeniden çalıştır"
     fi
 done
 
@@ -139,7 +139,7 @@ for command in "$OUR_COMMANDS"/*; do
     name="$(basename "$command")"
     if [ -L "$BIN/$name" ] && [ "$(readlink -f "$BIN/$name")" != "$(readlink -f "$command")" ]; then
         echo "ATLANDI $name: $BIN/$name başka bir yeri gösteriyor ($(readlink "$BIN/$name")); dokunulmadı."
-        echo "        Bu depodakini kullanmak için onu silin (rm $BIN/$name), sonra bu betiği yeniden çalıştırın"
+        echo "        Bu depodakini kullanmak için onu sil (rm $BIN/$name), sonra bu betiği yeniden çalıştır"
         continue
     fi
     if [ -e "$BIN/$name" ] && [ ! -L "$BIN/$name" ]; then
@@ -183,7 +183,7 @@ echo "kısa komutlar (her klasörden; ne yaptığı: <komut> --help): ${commands
 case ":$PATH:" in
 *":$BIN:"*) ;;
 *)
-    echo "NOT: $BIN PATH'te değil: kısa komutlar için oturumu kapatıp açın (Ubuntu ~/.profile ekler)."
+    echo "NOT: $BIN PATH'te değil: kısa komutlar için oturumu kapatıp aç (Ubuntu ~/.profile ekler)."
     echo "     Beklemeden yalnız bu terminalde kullanmak için: source ~/.profile"
     ;;
 esac

@@ -113,7 +113,7 @@ def test_one_message_for_every_frame_stamped_as_the_frame(
             behind += 1
     assert in_picture == 60 and behind == 31
     out = capsys.readouterr().out
-    assert "Kutu ve yön /model/insan/kutu konusunda yayınlanacak" in out
+    assert "Kutu ve yön /model/insan/kutu topic'inde yayınlanacak" in out
     assert re.search(r"insanın %100'i görüntüde   saniyede (29|30|31) kutu   konum karenin [ 1]\d ms öncesinden", out)
     assert "insan kameranın arkasında: boş kutu" in out
     # the direction as sim_yon_paylas writes it: the person walks to the left, below the camera

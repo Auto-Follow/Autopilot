@@ -92,7 +92,7 @@ def test_an_invisible_character_is_named_and_marked_in_the_line_shown():
     errors = rota.read("git 13 0 1.5\rgit 20 0 1.5\n")[2]
     assert [(e.line, e.text) for e in errors] == [
         (1, "okunamadı: git 13 0 1.5<U+000D>git 20 0 1.5 (görünmez karakter U+000D, satır başı CR: yerine boşluk ya "
-            "da sekme yazın)")
+            "da sekme yaz)")
     ]  # fmt: skip
 
 

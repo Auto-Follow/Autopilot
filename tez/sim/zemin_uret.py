@@ -74,7 +74,7 @@ def route_points(record: str) -> np.ndarray:
     if not rows:
         sys.exit(
             f"Kayıtta {ROUTE} rotasının satırı yok: {record}\nKaydı insan {ROUTE} rotasını yürürken "
-            "alın (tez/sim/models/zemin/KAYNAK.md, yeniden üretme adımları)."
+            "al (tez/sim/models/zemin/KAYNAK.md, yeniden üretme adımları)."
         )
     points = [(float(r["person_x"]), float(r["person_y"])) for r in rows]
     kept = [points[0]]

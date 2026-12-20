@@ -262,7 +262,7 @@ class HeightListener:
                 self.used = DEFAULT_PERSON
                 self.say(
                     f"UYARI: Gazebo insanın boyunu söylemedi ({person_topic('boy')} topic'inden {HEIGHT_WAIT:g} "
-                    "saniyede bir şey gelmedi): insan eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştırın. "
+                    "saniyede bir şey gelmedi): insan eklentisi eski olabilir, tez/sim/kur.sh'ı yeniden çalıştır. "
                     f"Varsayılan boy {metres(PERSON_HEIGHT)} m kullanılıyor."
                 )
             return self.used
@@ -749,7 +749,7 @@ def need_free_port(link: str, others: str) -> None:
         if time.monotonic() >= end:
             raise SystemExit(
                 f"HATA: UDP portu {port} kullanımda: {others} çalışıyor olmalı. İkisi birden PX4'e gönderemez: önce "
-                "onu kapatın (çalıştığı terminalde Ctrl+C), sonra bu komutu yeniden başlatın."
+                "onu kapat (çalıştığı terminalde Ctrl+C), sonra bu komutu yeniden başlat."
             )
         time.sleep(0.1)
 

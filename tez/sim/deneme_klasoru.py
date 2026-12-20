@@ -210,7 +210,7 @@ def storage_warning(root: Path = ROOT, limit: float = STORAGE_WARNING, gazebo: P
     return (
         f"UYARI: kayıtlar {(trials + sessions) / 1e9:.1f} GB yer kaplıyor (sınır {limit / 1e9:.0f} GB): denemeler "
         f"{trials / 1e9:.1f} GB ({root}), Gazebo oturum kayıtları {sessions / 1e9:.1f} GB ({gazebo}). Hiçbir şey "
-        "silinmedi: gereksizleri dosya gezgininden silebilirsiniz (bir denemenin gazebo/state.tlog'u oturum kaydının "
+        "silinmedi: gereksizleri dosya gezgininden silebilirsin (bir denemenin gazebo/state.tlog'u oturum kaydının "
         "kendisidir; oturum klasörü silinse de denemede kalır)."
     )
 
@@ -273,8 +273,8 @@ def read_card(folder: Path) -> dict[str, Any]:
 # wall clock after encoding, and the recording writes the sim time at arrival; the other sizes write Gazebo's stamp.
 STREAM_DELAY_MS = 60.0
 STREAM_DELAY_SOURCE = (
-    "k2'nin 27.11 ölçümü (aynı yayın yolu): 412 yayın karesi en benzer Gazebo karesiyle eşlendi, ortanca 60 ms, %90'ı "
-    "48-68 ms; her denemede ölçülmez"
+    "27.11.2026 ölçümü (aynı yayın yolu): 412 yayın karesi en benzer Gazebo karesiyle eşlendi, medyan 60 ms, "
+    "ölçümlerin %90'ı 48-68 ms arasında; her denemede ölçülmez"
 )
 
 

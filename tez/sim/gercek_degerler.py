@@ -282,7 +282,7 @@ def main() -> int | None:
     try:
         recorder = Recorder(arguments)
     except FileExistsError:
-        print(f"Bu dosya zaten var: {arguments.cikti}. Başka bir ad verin (--cikti).")
+        print(f"Bu dosya zaten var: {arguments.cikti}. Başka bir ad ver (--cikti).")
         return 1
     node = Node()
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), recorder.on_camera)
@@ -297,7 +297,7 @@ def main() -> int | None:
     while not stop and not recorder.restarted:
         time.sleep(0.2)
     if recorder.restarted:
-        print("\nSimülasyon yeniden başladı; kayıt durdu. Yeni kayıt için betiği yeniden başlatın.", flush=True)
+        print("\nSimülasyon yeniden başladı; kayıt durdu. Yeni kayıt için betiği yeniden başlat.", flush=True)
     recorder.close()
 
 

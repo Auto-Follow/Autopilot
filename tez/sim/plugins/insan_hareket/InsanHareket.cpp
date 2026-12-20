@@ -413,7 +413,7 @@ void InsanHareket::RejectCommand(const char *_kind)
 	// warnings are not shown.
 	if (++_rejected == _rejected_warn) {
 		gzerr << "InsanHareket: " << _kind << " komutunda sonlu olmayan bir sayı var (NaN ya da sonsuz), komut yok "
-		      << "sayıldı (şimdiye dek " << _rejected << " komut). Komutu gönderen programın hesabına bakın." << std::endl;
+		      << "sayıldı (şimdiye dek " << _rejected << " komut). Komutu gönderen programın hesabına bak." << std::endl;
 		_rejected_warn *= 10;
 	}
 }

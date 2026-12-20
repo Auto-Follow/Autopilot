@@ -521,7 +521,7 @@ def test_without_a_video_no_video_warning_and_without_a_ulog_a_warning(tmp_path)
     recording = kayit.Recording(tmp_path, arguments("yok"), px4, print)
     state = kayit.RecordState(recording, started=100.0, t_start=0.0)
     entry = state.entry(120.0)
-    assert entry["warnings"][0] == "PX4 ULog yazmıyor (px4_logger.txt'ye bakın)"
+    assert entry["warnings"][0] == "PX4 ULog yazmıyor (px4_logger.txt'ye bak)"
     assert not any("video" in w for w in entry["warnings"])
 
 

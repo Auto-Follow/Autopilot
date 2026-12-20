@@ -181,7 +181,7 @@ def test_failed_tries_back_off_and_two_in_a_row_go_to_path_c():
         assert c.fallback is (k >= 1)
     assert waits == [10.0, 20.0, 40.0, 40.0]
     olaylar = [e[1] for e in c.events]
-    assert olaylar.count("yol C: canlı akış yok") == 1
+    assert olaylar.count("canlı ULog akışı yok: yedek yola (px4-listener) geçildi") == 1
     assert olaylar.count("ULog akışı istenemedi") == 4
 
 
@@ -204,7 +204,7 @@ def test_five_seconds_of_silence_ask_again_and_a_stream_that_runs_ends_path_c():
     assert c.tick(16.6, True) == []
     assert c.tick(16.6, False) == []  # paused: PX4's clock stands, nothing is asked
     assert c.tick(16.8, True) == ["stop"]
-    assert [e[1] for e in c.events] == ["yol B: canlı akış yeniden var", "ULog akışı kesildi"]
+    assert [e[1] for e in c.events] == ["canlı ULog akışı yeniden var", "ULog akışı kesildi"]
 
 
 def test_closing_stops_a_stream_that_runs():
@@ -659,7 +659,7 @@ def kurt_msg() -> Path:
     told = os.environ.get(KURT_ENV)
     if told and Path(told).is_file():
         return Path(told)
-    pytest.skip(f"Kurt'un {KURT_MSG}'si bu ağaçta yok ve {KURT_ENV} bir dosya göstermiyor")
+    pytest.skip(f"Takip modunun {KURT_MSG}'si bu ağaçta yok ve {KURT_ENV} bir dosya göstermiyor")
 
 
 def test_the_steps_hold_every_field_of_kurts_message_once():
@@ -974,7 +974,7 @@ def test_follow_targets_late_topics_start_the_logger_again_once_when_no_trial_re
     late.look()
     assert ("logger", "stop") in calls and ("logger", "start", "-b", "1000", "-t", "-m", "all") in calls
     assert ("logger", "on") not in calls  # SDLOG_MODE as PX4 has it: the flight's ULog goes on in a second file
-    told = [line for line in px4.said if "Follow Target'ın konuları geldi" in line]
+    told = [line for line in px4.said if "Follow Target'ın topic'leri geldi" in line]
     assert len(told) == 1 and "kaydedici yeniden başlatıldı" in told[0] and "iki dosya" in told[0]
     calls.clear()
     late.look()

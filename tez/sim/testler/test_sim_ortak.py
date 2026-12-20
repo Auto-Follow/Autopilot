@@ -330,7 +330,7 @@ def test_a_second_sender_at_a_port_ends_with_the_reason(held: mavutil.mavudp, sc
     )  # fmt: skip
     assert done.returncode == 1 and "PX4 bekleniyor" not in done.stdout
     (line,) = done.stderr.splitlines()  # the interface shows the last line of a helper that ends at once
-    assert line.startswith(f"HATA: UDP portu {port} kullanımda") and "önce onu kapatın" in line
+    assert line.startswith(f"HATA: UDP portu {port} kullanımda") and "önce onu kapat" in line
 
 
 def test_a_script_started_again_waits_for_the_one_that_is_ending(held: mavutil.mavudp) -> None:

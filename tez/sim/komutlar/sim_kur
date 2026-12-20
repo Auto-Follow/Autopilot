@@ -8,11 +8,11 @@ if [ "${1:-}" = -h ] || [ "${1:-}" = --help ]; then
     echo "Kullanım: sim_kur              (kurar)"
     echo "          sim_kur --denetle     (yalnız bakar: kurulum denetimi; --json arayüz için)"
     echo "tez/sim/kur.sh'ı çalıştırır: dünyaları, modelleri ve airframe'leri PX4'e, kısa komutları ~/.local/bin'e"
-    echo "tanıtır, Gazebo eklentisini derler. Her git pull'dan sonra bir kez çalıştırın."
+    echo "tanıtır, Gazebo eklentisini derler. Her git pull'dan sonra bir kez çalıştır."
     echo "sim_kur --denetle hiçbir şeyi değiştirmez: PX4 derlemesi, PX4'e bağlananlar, eklentiler, kısa komutların"
     echo "gösterdiği klasör, .venv-tez'in sürümleri ve Gazebo oturum kaydının boyu; yanlışsa ne yapılacağını yazar."
-    echo "İlk kurulumda sim_kur henüz yoktur (onu da kur.sh koyar): PX4'ü bir kez derleyin (make px4_sitl), sonra"
-    echo "kur.sh'ı bir kez uzun yoluyla çalıştırın:"
+    echo "İlk kurulumda sim_kur henüz yoktur (onu da kur.sh koyar): PX4'ü bir kez derle (make px4_sitl), sonra"
+    echo "kur.sh'ı bir kez uzun yoluyla çalıştır:"
     echo "  bash $REPO/tez/sim/kur.sh"
     exit 0
 fi

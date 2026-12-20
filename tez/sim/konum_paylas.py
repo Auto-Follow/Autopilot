@@ -198,20 +198,23 @@ def settings_of(arguments: argparse.Namespace) -> dict[str, float | int | None]:
 
 def main() -> None:
     """Shares the position until Ctrl+C."""
-    parser = argparse.ArgumentParser(description="Simülasyondaki insanın konumunu PX4'e telefon gibi paylaşır.")
+    parser = argparse.ArgumentParser(
+        description="Konum gönderici (sim_konum_paylas): simülasyondaki insanın konumunu FOLLOW_TARGET mesajıyla "
+        "PX4'e gönderir; Follow Target modu bu konumu izler. Gerçek uçuşta bu işi telefondaki QGroundControl yapar."
+    )
     parser.add_argument(
         "--hata", type=float, default=POSITION_ERROR, help="paylaşılan konumun ortalama hatası [m]; 0 = hatasız"
     )
     parser.add_argument(
         "--dolasma", type=float, default=DRIFT_TIME,
-        help="hatanın dolaşma süresi [s]: hata yavaşça değişir, yaklaşık bu kadar sonra başka bir hatadır",
+        help="hatanın değişme süresi [sn]: hata yavaşça değişir, yaklaşık bu kadar saniyede bir başka hataya döner",
     )  # fmt: skip
     parser.add_argument("--guncelleme", type=float, default=FIX_PERIOD, help="telefonun yeni konum ölçme aralığı [s]")
     parser.add_argument(
         "--hiz-gurultusu", type=float, default=SPEED_NOISE,
         help="bildirilen hızın gürültüsü [m/s, konum hatasının metresi başına]",
     )  # fmt: skip
-    parser.add_argument("--tohum", type=int, help="aynı sayı her seferinde aynı hata dizisini verir")
+    parser.add_argument("--tohum", type=int, help="tekrar numarası: aynı sayı her seferinde aynı hata dizisini verir")
     add_sim_arguments(parser, drone=False)
     add_px4_gone_argument(parser)
     parser.add_argument(
@@ -268,9 +271,9 @@ def main() -> None:
         return
     print(
         f"PX4 bulundu. İnsanın konumu saniyede {1 / SEND_PERIOD:.0f} kez paylaşılıyor "
-        f"(hata yaklaşık {arguments.hata:g} m, {arguments.dolasma:g} s'de dolaşır, "
-        f"{arguments.guncelleme:g} s'de bir yeni konum).\n"
-        "Şimdi QGroundControl'den Follow Target moduna geçebilirsiniz. Durdurmak için Ctrl+C.",
+        f"(hata yaklaşık {arguments.hata:g} m, {arguments.dolasma:g} sn'de bir değişir, "
+        f"{arguments.guncelleme:g} sn'de bir yeni konum).\n"
+        "Şimdi QGroundControl'den Follow Target moduna geçebilirsin. Durdurmak için Ctrl+C.",
         flush=True,
     )
 

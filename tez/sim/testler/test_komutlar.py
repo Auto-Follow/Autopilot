@@ -447,7 +447,7 @@ def test_kur_sh_links_the_short_commands_into_local_bin(repo_to_set_up, tmp_path
     bin_folder = tmp_path / "home" / ".local" / "bin"
     assert links(bin_folder) == {name: str(command_of(repo_to_set_up, name)) for name in NAMES}
     assert f"kısa komutlar (her klasörden; ne yaptığı: <komut> --help): {' '.join(NAMES)}\n" in result.stdout
-    assert f"NOT: {bin_folder} PATH'te değil: kısa komutlar için oturumu kapatıp açın" in result.stdout
+    assert f"NOT: {bin_folder} PATH'te değil: kısa komutlar için oturumu kapatıp aç" in result.stdout
     assert result.stdout.endswith("bitti\n")
 
 

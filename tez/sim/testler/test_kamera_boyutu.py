@@ -115,6 +115,6 @@ def test_any_other_size_opens_the_default_camera_with_a_warning(driver: Path, te
     width, height, warning = choose(driver, text)
     assert (width, height) == (0, 0)
     assert warning == (
-        f'KAMERA_BOYUTU="{text.strip()}" kullanılamaz: 1920x1080 (varsayılan, gerçek kamera) ya da 2304x1296 yazın. '
+        f'KAMERA_BOYUTU="{text.strip()}" kullanılamaz: 1920x1080 (varsayılan, gerçek kamera) ya da 2304x1296 yaz. '
         "Kamera varsayılan boyla (1920x1080) açıldı."
     )

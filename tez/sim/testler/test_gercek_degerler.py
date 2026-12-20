@@ -150,7 +150,7 @@ def test_a_file_that_is_there_already_is_kept(
     monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti", str(old)])
     assert gercek_degerler.main() == 1
     assert old.read_text() == "eski kayit\n"
-    assert f"Bu dosya zaten var: {old}. Başka bir ad verin (--cikti)." in capsys.readouterr().out
+    assert f"Bu dosya zaten var: {old}. Başka bir ad ver (--cikti)." in capsys.readouterr().out
 
 
 def test_the_height_the_plugin_tells_is_in_the_record(tmp_path: Path) -> None:
