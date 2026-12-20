@@ -5,8 +5,7 @@ a string without one is a name, a key or a path, and names are not this test's m
 (sim_test shows them), the echo lines of the shell scripts, the values of the block cards (tez/sim/bloklar, the
 interface shows them), the strings of the Gazebo plugins (their messages in the terminal of the sim), TEZ_README.md and
 the source notes of the models. Comments and docstrings are read by developers only: not looked at here. The m06
-simulation spec, public with the repository, is looked at for personal paths (its tasks.md is not: written by the main
-session of the naming spec).
+simulation spec, public with the repository, is looked at for personal paths.
 
 Each word below has the text that replaces it in the decisions of the naming spec. A word that must stay in one place
 is in ALLOWED with the reason: e.g. a person's name on the "owner" line of a card (shown as "Sorumlu").
@@ -227,7 +226,6 @@ def test_the_m06_spec_has_no_personal_path():
     found = [
         f"{path.relative_to(REPO)}:{number}"
         for path in sorted(spec.rglob("*.md"))
-        if path.name != "tasks.md"
         for number, line in document_texts(path)
         if "/home/" in line
     ]

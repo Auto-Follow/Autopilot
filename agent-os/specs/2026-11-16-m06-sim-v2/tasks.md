@@ -28,7 +28,7 @@ ne geldi, ne değişti, ne çıkarıldı, ne gördüm.
 
 **Komutlar**
 
-    cd /home/ahmet/Desktop/Projects/Auto-Follow/Autopilot
+    cd ~/Desktop/Projects/Auto-Follow/Autopilot
     bash ./tez/sim/kur.sh
     make px4_sitl gz_x500_duz_alan
 
@@ -164,7 +164,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 
 **Benim bulgularım ve kararlar**
 - Dururken 0.3 m'lik çemberde dönmek "yeterince küçük değil" → olduğu yerde dönüş.
-- Dönerken yavaşlaması "saçma" → kaldırıldı. Yay yarıçapı = hız ÷ dönüş hızı; dar yay için Teleop'ta Yaw artırılır
+- Dönerken yavaşlaması gereksiz bulundu → kaldırıldı. Yay yarıçapı = hız ÷ dönüş hızı; dar yay için Teleop'ta Yaw artırılır
   (1.4 m/s'de Yaw 0.75 → 1.9 m).
 - Yürümeden koşmaya geçiş ve durunca poz sıçraması "biraz göze batıyor" → geçişler ayakların yan yana geldiği ana
   alındı.
@@ -1066,8 +1066,8 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
     kaydın bitmesi, var olan dosya; karenin kaydı, `_2`.
 - Çalıştırma, deponun kökünden:
 
-      /home/ahmet/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m pytest tez/sim/testler
-      /home/ahmet/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff check --config tez/sim/ruff.toml tez/sim
+      ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m pytest tez/sim/testler
+      ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -m ruff check --config tez/sim/ruff.toml tez/sim
 
 **Benim tespitlerim ve kararlar**
 - **K7:** ortak modül, gerçekçilik işinden (Aşama 3: başka insan modeli, başka dünya) önce yapılır; o işte değişecek
@@ -2689,7 +2689,7 @@ gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapa
 
 ## Adım 55 — Takipte hız ve eğim sınırları; kamera açısı (29–30.11.2026)
 
-**Neden** (Ahmet, 29.11 01:45 ve 02:20)
+**Neden** (gereksinim, 29.11)
 - Ahmet köprüyü kendi simiyle denerken Follow Target'ı "dron hızı, anlık ivmelenmesi tehlikeli derecede hızlı" buldu.
   ULog'u (`22_35_08.ulg`): yatay hız en çok 11,7 m/s, ivme 9,1 m/s², eğim 47°; parametreler PX4 varsayılanı
   (`MPC_XY_VEL_MAX 12`, `MPC_TILTMAX_AIR 45`). g1'in bulgusu: Kurt'un modu kayıpta ivme sınırı olmadan frenliyor.
