@@ -49,6 +49,8 @@ FORBIDDEN = {
     r"(?i)\bRaspberry Pi gibi": "işin adı (AF_LOS gönderir)",
     r"(?i)\bMission Planner": "QGroundControl'deki adı",
     r"\bm/sn\b": "m/s",
+    # a duration alone: "sn" (a compound unit keeps "s": m/s, °/s, parça/s; and ms, Hz)
+    r"(?:\d|\{\}|\]|–)\s?s(?![\w/²'’-])|(?<![\w/])\[s\]|(?<![\w/-])s'(de|dir|den|ten|te|e|ye|lik)\b": "sn",
     r"°/sn\b": "°/s",
     r"\bAdım \d": "spec'teki bölümün adı",
     r"\b(k1|k2|g1|p1|r2|ua|kp)'(s|in|nin|den)\b": "kaynağın adı (ajan takma adı değil)",
@@ -66,11 +68,14 @@ FORBIDDEN = {
     r"(?i)(?<![\w-])siz(in|i)?\b": "sen",
 }
 
+SECONDS = next(p for p in FORBIDDEN if FORBIDDEN[p] == "sn")
+
 # (file relative to the repository or a glob of files, pattern, a piece of the text it is allowed in): why
 ALLOWED = {
     ("tez/sim/bloklar/*.yaml", r"\bAhmet\b", "owner: Ahmet Kazal"): "kartın sorumlusu (arayüzde Sorumlu)",
     ("tez/sim/bloklar/takip_modu.yaml", r"\bKurt\b", "owner: Yusuf Kurt"): "kartın sorumlusu (arayüzde Sorumlu)",
     ("TEZ_README.md", r"\bClaude\b", "Claude Code"): "Agent OS'un çalıştığı aracın adı",
+    ("tez/sim/deneme_klasoru.py", SECONDS, "t_sim   [s] sim saati"): "olaylar.txt'nin başlığı (kayıt dosyası, görev 2)",
 }
 
 CACHES = {"__pycache__", ".pytest_cache", ".ruff_cache"}
@@ -239,6 +244,8 @@ def test_the_m06_spec_has_no_personal_path():
         ("komutu çalıştırın", 1),
         ("komutu çalıştır; yalnız sen", 0),
         ("hız 1,4 m/sn", 1),
+        ("{} s sonra; [s]; 2 s'de", 1),
+        ("1,4 m/s; 60 ms; 30 Hz; 5 parça/s; 50/s; 2 sn'de; t_s; sim saati {} sn", 0),
     ],
 )
 def test_the_guard_finds_the_words_it_is_meant_to(text, found):
