@@ -3084,6 +3084,6 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - Denetim: ana kopyada `verify_pin` 15 dosyayı sayıyor, hepsi m15'in; `test_kurulum_denetimi` 19 geçti. `libqt5svg5` 5.15.13-1 kurulu makinede ikonlar var, eklenti gizlenince yok (temiz klon denemesi).
 
 ### 20.12.2026 — Blok kartlarında girdi/çıktı: verinin adı ve taşıyıcısı
-- [ ] 1 `test_blok_bicimi.py`: `signal` / `link` denetimi ve kodla eşleşme (önce düşer)
-- [ ] 2 Yedi kart: `signal`, `link`, gerektiğinde `link_real`; her etiketin koddaki yeri rapora
+- [x] 1 `test_blok_bicimi.py`: 6 yeni test (her uçta `signal` / `link`; okun iki ucunda aynı ad; uORB topic'i PX4 `msg/`'de; AF_LOS, FOLLOW_TARGET ve portlar `yon_paylas.py`, `konum_paylas.py`, `kayit.py`'de; gz topic'leri `sim_ortak` ve `gz_bridge`'de; Dron'un canlı alanları "ölçülen"). Okuyucu 40 karakter sınırını denetler. Eski kartta 6'sı düşer (`89c6f957a6`).
+- [x] 2 Yedi kart: `signal`, `link`, `link_real` (Takip modu girdisi TELEM2, Dron ve Dünya ve insan ESC'ye PWM / DShot). Dron çıktısı motor komutları, canlı satırı ölçülen değerler. Ground truth girdisi `via` ile. Kod kanıtı rapor `2026-12-20-girdi-cikti-verisi/rapor.md` (`fd6c978b91`). Tam pytest 872 + bilinen 1 (boş submodule), ruff temiz.
 - [ ] Bağımsız inceleme (Vision tarafıyla birlikte)
