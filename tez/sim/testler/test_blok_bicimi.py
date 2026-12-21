@@ -274,9 +274,6 @@ def test_the_route_fits_the_plugins_real_status(driver: Path) -> None:  # noqa: 
     fits("rota", message)
 
 
-# --- the checker itself ---------------------------------------------------------------------------------------------
-
-
 # --- the data's name and its carrier on every end (20.12) -------------------------------------------------------------
 # The neighbouring blocks are already on the screen; an end names the data instead (signal: a MAVLink message, a uORB or
 # gz topic, a value) and how it travels (link; link_real when the real flight differs), as PX4's architecture diagram
@@ -379,6 +376,9 @@ def test_the_drone_card_says_its_live_values_are_measured() -> None:
     assert out["signal"].startswith("motor komutları")
     assert all(f["what"].startswith("ölçülen") for f in out["fields"]), out["fields"]
     assert "ölçülen" in out["text"]
+
+
+# --- the checker itself ---------------------------------------------------------------------------------------------
 
 
 def test_the_checker_says_what_does_not_fit() -> None:
