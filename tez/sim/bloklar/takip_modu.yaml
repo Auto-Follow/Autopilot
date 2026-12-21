@@ -19,6 +19,9 @@ what: >-
 # last AF_LOS it took). testler/test_blok_bicimi.py checks every live path and field against the bridge's real message.
 input:
   kind: message
+  signal: "hedef yönü (AF_LOS)"
+  link: "MAVLink 2 DEBUG_FLOAT_ARRAY, UDP 14540"
+  link_real: "MAVLink 2, TELEM2 (UART); m04'te kesinleşecek"
   text: "AF_LOS (yön, gecikme, sıra no, hedef var / yok); Follow Target'ta FOLLOW_TARGET konumu"
   from:
     - gonderici
@@ -33,6 +36,8 @@ input:
     - {name: los_target, unit: "evet / hayır", what: "hedef var mı (= data[5])", key: los_target}
 output:
   kind: setpoint
+  signal: "trajectory_setpoint (hız, yaw, z)"
+  link: "uORB"
   text: "hız isteği (kuzey, doğu) [m/s], burun yönü [°], yükseklik (trajectory_setpoint)"
   carrier: "uORB trajectory_setpoint (PX4'ün içinde); kart takip modunun auto_follow_status'undan okur (köprü, ULog akışı)"
   hz: 50

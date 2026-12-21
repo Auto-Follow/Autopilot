@@ -9,12 +9,17 @@ what: >-
   bir insan. İnsanın boyu ve kameranın çözünürlüğü sim açılırken seçilir; açık simde değişmez.
 input:
   kind: motion
+  signal: "motor komutları (4 motor hızı)"
+  link: "gz topic …/command/motor_speed"
+  link_real: "ESC'ye PWM / DShot (PX4 ayarına göre)"
   text: "dronun hareketi (PX4'ün motor komutları) ve insanın yürüyüşü (Rota): döngü burada kapanır"
   from:
     - dron
     - rota
 output:
   kind: scene
+  signal: "kamera resmi ve konumlar"
+  link: "gz topic …/imager/image, /world/duz_alan/pose/info"
   text: "kamera kareleri (1920×1080 ya da 2304×1296, 30 FPS), dronun ve insanın konumları (50/s)"
   carrier: "Gazebo topic'leri: kameranın resmi (gz.msgs.Image) ve konumlar (/world/<dünya>/pose/info, gz.msgs.Pose_V)"
   hz: 30
