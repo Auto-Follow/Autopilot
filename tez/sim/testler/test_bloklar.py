@@ -80,7 +80,11 @@ END = {
     "len": ((int,), False),  # the live value is a list of this many
     "norm": ((int, float), False),  # ... of this length (a direction: 1)
     "fields": ((list,), False),
+    "signal": ((str,), False),  # the data's name: a MAVLink message, a uORB or gz topic, a value (20.12)
+    "link": ((str,), False),  # how it travels in the sim: "uORB", "gz topic ...", "MAVLink 2 ..., UDP 14540"
+    "link_real": ((str,), False),  # how it travels in the real flight, when that differs
 }
+SIGNAL_MAX = 40  # [characters] the data's name is the first words of the card's end line
 SOURCE = {"slot": ((str,), True), "when": ((str,), False), "via": ((str,), False)}
 FIELD = {
     "name": ((str,), True),
@@ -155,6 +159,8 @@ def check_end(file: str, end: str, data: Any) -> None:
         raise CardError(f"{file}: {end}: live ile no_live birlikte olmaz")
     if "live" in data and "*" in data["live"].split(".")[:-1]:
         raise CardError(f"{file}: {end}.live: * yalnız sonda olur (kayıt listesi)")
+    if len(data.get("signal", "")) > SIGNAL_MAX:
+        raise CardError(f"{file}: {end}.signal en çok {SIGNAL_MAX} karakter: {data['signal']!r}")
     if "hz" in data and not data["hz"] > 0:
         raise CardError(f"{file}: {end}.hz 0'dan büyük olmalı [1/sn]")
     names: set[str] = set()

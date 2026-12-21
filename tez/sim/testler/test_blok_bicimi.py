@@ -179,6 +179,8 @@ def test_the_loop_closes_in_the_world() -> None:
         (lambda c: c["output"].update(hz=0), "hz 0'dan büyük"),
         (lambda c: c["input"].update(live="a.*.b"), "* yalnız sonda"),
         (lambda c: c["output"]["fields"].append(dict(c["output"]["fields"][0])), "'image' iki kez"),
+        (lambda c: c["output"].update(signal="x" * 41), "output.signal en çok 40 karakter"),
+        (lambda c: c["output"].update(link=3), "output.link türü yanlış"),
     ],
 )
 def test_a_wrong_end_is_refused_in_turkish(tmp_path: Path, change: Any, error: str) -> None:
@@ -273,6 +275,110 @@ def test_the_route_fits_the_plugins_real_status(driver: Path) -> None:  # noqa: 
 
 
 # --- the checker itself ---------------------------------------------------------------------------------------------
+
+
+# --- the data's name and its carrier on every end (20.12) -------------------------------------------------------------
+# The neighbouring blocks are already on the screen; an end names the data instead (signal: a MAVLink message, a uORB or
+# gz topic, a value) and how it travels (link; link_real when the real flight differs), as PX4's architecture diagram
+# labels its arrows. Every name is looked for in the code that makes it.
+
+PX4 = Path(__file__).resolve().parents[3]  # the PX4 tree of this repository
+SIM = Path(__file__).resolve().parents[1]
+
+
+def gz_topics(link: str) -> list[str]:
+    """The gz topics a carrier names: "gz topic /a/b, …/c" -> ["/a/b", "…/c"]."""
+    if "gz topic " not in link:
+        return []
+    return [t.strip() for t in link.split("gz topic ", 1)[1].split(",") if t.strip().startswith(("/", "…/"))]
+
+
+def test_every_end_names_its_data_and_its_carrier() -> None:
+    found = cards()
+    blocks = {c["name"].casefold() for c in found.values()} | set(found) | VISION_SLOTS
+    for slot, card in found.items():
+        for side in ("input", "output"):
+            end = card[side]
+            assert isinstance(end.get("signal"), str) and end["signal"].strip(), (slot, side)
+            assert len(end["signal"]) <= 40, (slot, side, end["signal"])
+            assert isinstance(end.get("link"), str) and end["link"].strip(), (slot, side)
+            assert end.get("link_real", "x").strip(), (slot, side)
+            assert end["signal"].casefold() not in blocks, (slot, side)  # the data, not a block
+
+
+def test_the_same_data_has_one_name_at_both_ends() -> None:
+    """An arrow nothing changes on the way has one name at both ends (the input may say more of how it travels)."""
+    found = cards()
+    for slot, card in found.items():
+        first = card["input"]["from"][0] if card["input"]["from"] else None
+        if first is None or isinstance(first, dict) and "via" in first or source_slot(first) not in found:
+            continue
+        made, taken = found[source_slot(first)]["output"], card["input"]
+        assert taken["signal"] == made["signal"], (source_slot(first), "→", slot)
+        assert taken["link"].startswith(made["link"]), (source_slot(first), "→", slot)
+        assert taken.get("link_real") == made.get("link_real"), (source_slot(first), "→", slot)
+
+
+def test_uorb_topics_are_px4_messages() -> None:
+    """An end that travels on uORB names its topic first; the topic is a message of PX4's msg/."""
+    found, named = cards(), 0
+    for slot, card in found.items():
+        for side in ("input", "output"):
+            end = card[side]
+            if end["link"] != "uORB":
+                continue
+            topic = end["signal"].split()[0]
+            message = "".join(part.capitalize() for part in topic.split("_")) + ".msg"
+            assert list(PX4.glob(f"msg/**/{message}")), (slot, side, topic)
+            named += 1
+    assert named >= 2  # Takip modu's output and Dron's input
+
+
+def test_mavlink_messages_and_ports_are_the_scripts() -> None:
+    found = cards()
+    sender = (SIM / "yon_paylas.py").read_text(encoding="utf-8")
+    los = found["takip_modu"]["input"]
+    assert "AF_LOS" in los["signal"] and 'NAME = b"AF_LOS"' in sender
+    assert "DEBUG_FLOAT_ARRAY" in los["link"] and "debug_float_array_send" in sender
+    assert "MAVLink 2" in los["link"] and 'os.environ["MAVLINK20"] = "1"' in sender
+    assert "UDP 14540" in los["link"] and 'default="udpin:127.0.0.1:14540"' in sender
+    assert "TELEM2" in los["link_real"] and "UART" in los["link_real"]
+    position = found["konum_kaynagi"]["output"]
+    script = (SIM / "konum_paylas.py").read_text(encoding="utf-8")
+    assert "FOLLOW_TARGET" in position["signal"] and "follow_target_send" in script
+    assert "UDP 14030" in position["link"] and 'default="udpin:127.0.0.1:14030"' in script
+    assert "MAVLink 2" not in position["link"] and "MAVLINK20" not in script  # pymavlink's MAVLink 1 there
+    assert "UDP 5600" in found["kayit"]["input"]["link"] and "default=5600" in (SIM / "kayit.py").read_text("utf-8")
+
+
+def test_gz_topics_are_the_ones_the_sim_publishes() -> None:
+    world, drone = sim_ortak.WORLD, sim_ortak.DRONE
+    esc = (PX4 / "src/modules/simulation/gz_bridge/GZMixingInterfaceESC.cpp").read_text(encoding="utf-8")
+    assert '"/" + model_name + "/command/motor_speed"' in esc and "Advertise<gz::msgs::Actuators>" in esc
+    known = {
+        sim_ortak.pose_topic(world), sim_ortak.camera_topic(world, drone, "image"),
+        sim_ortak.camera_topic(world, drone, "camera_info"), f"/{drone}/command/motor_speed",
+        *(sim_ortak.person_topic(what) for what in ("rota", "hiz", "cmd_vel", "kutu")),
+    }  # fmt: skip
+    assert kutu_paylas.BOX_TOPIC == sim_ortak.person_topic("kutu")
+    named = 0
+    for slot, card in cards().items():
+        for side in ("input", "output"):
+            for topic in gz_topics(card[side]["link"]):
+                tail = topic.removeprefix("…")
+                assert any(k == topic or topic.startswith("…") and k.endswith(tail) for k in known), (slot, side, topic)
+                named += 1
+    assert named >= 8
+    assert gz_topics(cards()["dron"]["output"]["link"]), "Dron's output: the motor commands' gz topic"
+    assert "PWM" in cards()["dron"]["output"]["link_real"] and "DShot" in cards()["dron"]["output"]["link_real"]
+
+
+def test_the_drone_card_says_its_live_values_are_measured() -> None:
+    """The arrow carries the motor commands; the card's live line is what PX4 measures: the card says so."""
+    out = cards()["dron"]["output"]
+    assert out["signal"].startswith("motor komutları")
+    assert all(f["what"].startswith("ölçülen") for f in out["fields"]), out["fields"]
+    assert "ölçülen" in out["text"]
 
 
 def test_the_checker_says_what_does_not_fit() -> None:
