@@ -3086,4 +3086,6 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 ### 20.12.2026 — Blok kartlarında girdi/çıktı: verinin adı ve taşıyıcısı
 - [x] 1 `test_blok_bicimi.py`: 6 yeni test (her uçta `signal` / `link`; okun iki ucunda aynı ad; uORB topic'i PX4 `msg/`'de; AF_LOS, FOLLOW_TARGET ve portlar `yon_paylas.py`, `konum_paylas.py`, `kayit.py`'de; gz topic'leri `sim_ortak` ve `gz_bridge`'de; Dron'un canlı alanları "ölçülen"). Okuyucu 40 karakter sınırını denetler. Eski kartta 6'sı düşer (`89c6f957a6`).
 - [x] 2 Yedi kart: `signal`, `link`, `link_real` (Takip modu girdisi TELEM2, Dron ve Dünya ve insan ESC'ye PWM / DShot). Dron çıktısı motor komutları, canlı satırı ölçülen değerler. Ground truth girdisi `via` ile. Kod kanıtı rapor `2026-12-20-girdi-cikti-verisi/rapor.md` (`fd6c978b91`). Tam pytest 872 + bilinen 1 (boş submodule), ruff temiz.
-- [ ] Bağımsız inceleme (Vision tarafıyla birlikte)
+- [x] Bağımsız inceleme (Vision tarafıyla birlikte, 21.12): Autopilot tarafında ENGEL / ORTA 0; iki küçük ek:
+  - [ ] Follow Target seçeneği kendi girdisini yazar (`options[].input`: FOLLOW_TARGET, UDP 14030; alan Vision spec'inde)
+  - [ ] Konum kaynağı çıktısı "MAVLink 2, UDP 14030": pymavlink PX4'ün ilk mesajından sonra kendisi MAVLink 2'ye geçer; testteki MAVLink 1 varsayımı kalkar
