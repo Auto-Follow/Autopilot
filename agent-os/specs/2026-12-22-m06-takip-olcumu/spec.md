@@ -58,6 +58,7 @@ Soru: A ve A2'de izlenen iki hız (1,4 m/s varsayılan ayarla, 2,5 m/s `AF_VEL_M
 - **Yan yana:** 2 sim. Modelin dizüstündeki toplam hızı iki kopyada tavana ulaşır (ölçüldü: 1, 2, 3 kopya 18, 29, 28 kare/sn).
 - **Yükseklik:** 6 ve 15 m seçildi (tezin uçuş yüksekliği 9 m'nin üçte ikisi ve 1,7 katı). Kamera açısı aynı olduğundan modun koruduğu yatay uzaklık ~7,3 ve ~20 m olur (9 m'de 11,6 m).
 - **Rüzgâr:** PX4'ün kendi yolu (`windy.sdf`'deki `<wind>`) artı Gazebo'nun dalgalanma sistemi: doğuya doğru 5 m/s, 10 sn'de bir ±%40 (3–7 m/s). Yalnız koşunun klasöründeki dünya kopyasına yazılır. Yalnız pervanelere etki eder, gövdenin sürüklemesi simde yoktur. Kısa denemede asılı duran dron 1,6–5,2° yattı (rüzgârsız ~0,1°).
+- **Sonradan eklenen deneme (22.12):** gerçek model izlenmeyince nedeni sınamak için, "hedef yok"u 0,3 sn bekleten bir taslakla her koşul birer kez koşuldu; geçerli koşulara sayılmaz (`sonuc.md`).
 - Ek ölçüler (eşiksiz, bilgi): modelin insanı yakalama oranı, insansız geçen en uzun süre, verilen yönün gerçek yönden farkı; hepsi yalnız mod açıkken.
 
 ## Başarı ölçütü (koşulardan önce yazıldı, 22.12.2026)

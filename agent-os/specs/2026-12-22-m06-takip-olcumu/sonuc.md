@@ -1,8 +1,12 @@
 # Sonuç: AUTO FOLLOW insanı hangi hızda ve gecikmede izliyor
 
-22.12.2026. 72 geçerli koşu (4 hız × 2 zamanlama × 3 ayar × 3 tekrar), hepsi simde. Ölçüt ve geçerlilik kuralları koşulardan önce yazıldı (`spec.md`).
+22.12.2026. 102 geçerli koşu, hepsi simde: A ve A2'de 72 (4 hız × 2 zamanlama × 3 ayar × 3 tekrar, yön ground truth'tan), C'de 30 (gerçek model, yükseklik, rüzgâr). Ölçüt ve geçerlilik kuralları koşulardan önce yazıldı (`spec.md`).
 
 ## Kısa cevap
+
+- **Gerçek modelle takip yürüyüşte bile kopuyor (C).** 1,4 m/s'de 12 koşunun 11'inde insan düz bölümde bırakıldı. Neden modelin arada kaçırdığı kareler ve buna verilen tepki: tek bir "hedef yok" mesajı dronu hemen durduruyor. Mesaj 0,3 sn bekletilince denenen dört koşulda da bütün rota izlendi (birer koşu). Yükseklik ve rüzgâr bu hızda neden değil: ground truth ile üçü de 3/3 izleniyor.
+
+Aşağıdaki dört madde yönün ground truth'tan geldiği koşular içindir (A, A2):
 
 - **Yürüyüşte (1,4 m/s) varsayılan ayar yetiyor.** İki zamanlamada da 3/3 koşuda, rotanın bütün bölümlerinde insan görüntüde; en büyük eğim 5–6°.
 - **Koşan insan için `AF_VEL_MAX` 5 gerekiyor.** Pi zamanlamasında 2,5 m/s'ye kadar bütün bölümler 3/3 izleniyor.
@@ -40,13 +44,56 @@ Uçuşun sertliği (üç tekrarın en kötüsü, Pi zamanlaması):
 3. **Hız kestirimi savruluyor (`AF_K_FF` 1).** İnsan 2,5 m/s ile koşarken modun kestirimi 0,4–11 m/s arasında savruluyor (değerlerin %90'ı; en çok 20), hız isteği de onu izliyor; dronun hızı medyan 0,5 m/s'ye düşüyor ve insan uzaklaşıyor. `AF_K_FF` 0 iken aynı kestirim 2,4–2,9 m/s, dronun hızı 2,5 m/s'dir (`AF_VEL_MAX` 5). 0 ile 1 arasındaki değerler ölçülmedi.
 4. **Kalkışta burun eğilmesi, uzun gecikmede (`AF_VEL_MAX` 5, dizüstü, 3,5 m/s).** Dron hızlanırken ~10° öne eğiliyor, kamera da onunla aşağı bakıyor ve insan üst kenardan çıkıyor; 130 ms'lik gecikmede bundan sonra kestirim 3. maddedeki gibi savruluyor (0–16 m/s) ve dron 0,6–0,8 m/s'de kalıyor. Pi zamanlamasında aynı kalkış sorunsuz geçiliyor.
 
+## C: gerçek model, yükseklik, rüzgâr
+
+Pi zamanlaması; 1,4 m/s varsayılan ayarla, 2,5 m/s `AF_VEL_MAX` 5 ile. Her hücre 3 tekrar.
+
+| Koşul | 1,4 m/s, ground truth | 1,4 m/s, gerçek model | 2,5 m/s, ground truth |
+|---|---|---|---|
+| 9 m | izliyor | **kaybetti 3/3** (düz, 44–51. sn) | izliyor |
+| 6 m | izliyor | **kaybetti 3/3** (düz, 34–35. sn) | kaybetti 3/3 (geri, 146. sn) |
+| 15 m | izliyor | **kaybetti 3/3** (düz, 26. sn) | izliyor |
+| 9 m, rüzgâr (3–7 m/s) | izliyor | **kaybetti 2/3** (düz, 53–54. sn), zorlanıyor 1/3 | kaybetti 3/3 (geri, 177. sn) |
+
+2,5 m/s gerçek modelle koşulmadı: 1,4 m/s izlenmiyor.
+
+**Gerçek modelle neden kopuyor:**
+
+1. Model insanı arada tek tek karelerde kaçırıyor (YOLOv8s COCO, eşik 0,4).
+2. Vision zinciri kutu bulamadığı her karede "hedef yok" (`AF_LOS` `data[5]` = 0) gönderiyor.
+3. m15 bu mesajla beklemeden KAYIP_BEKLE'ye geçiyor: hız isteği sıfırlanıyor, bulunduğu yeri tutuyor (`AutoFollowGuidance.cpp` `update_state`, `AutoFollow.cpp` `publish_setpoint`). m15 spec'inde yazılı davranıştır, hata değildir; 0,5 sn'lik `AF_DATA_TOUT` yalnız mesaj hiç gelmeyince beklenir.
+4. Dron her kaçırmada fren yapıyor, ortalama hızı insanınkinin altına düşüyor, uzaklık açılıyor, insan küçülüyor ve kaçırma artıyor. Sonunda 1 sn aralıksız kaçırmada (`AF_LOST_T`) Hold.
+
+Düz bölümün sonuna kadar kaçırma oranı (12 koşu birlikte, insanın en az yarısı görüntüdeyken):
+
+| Yatay uzaklık (m) | 0–9 | 9–13 | 13–16 | 16–20 | 20–25 | 25–30 | 30–45 |
+|---|---|---|---|---|---|---|---|
+| Kaçırılan kare (%) | 0,1 | 1,7 | 2,7 | 8,6 | 14,7 | 29,4 | 59,4 |
+
+Modun koruduğu uzaklık 9 m yükseklikte 11,6 m, 15 m'de 20 m'dir: 15 m'de dron daha başlangıçta zor bölgededir ve en erken orada kaybediyor. Modelin verdiği yön doğrudur: gerçek yönden farkının %95 sınırı 0,2–0,7°.
+
+**Çözüm denemesi (4 koşu, her koşulda bir tekrar; geçerli koşulara sayılmadı):** Vision zinciri "hedef yok"u ancak insan 0,3 sn boyunca bulunamazsa gönderdi; daha kısa boşlukta hiç mesaj gitmedi. m15 bu sessizlikte kendi kestirimiyle izlemeyi sürdürür (`AF_DATA_TOUT` 0,5 sn). m15'in kodu ve ayarları aynı kaldı, zincirdeki değişiklik depo dışında bir taslaktır.
+
+| 1,4 m/s, gerçek model | Bugünkü: sonuç | Bugünkü: en büyük uzaklık (m) | 0,3 sn: sonuç | 0,3 sn: en büyük uzaklık (m) | 0,3 sn: kaçırılan kare (%) |
+|---|---|---|---|---|---|
+| 9 m | kaybetti (50. sn) | 33,9 | izliyor, bütün rota | 14,8 | 0,6 |
+| 6 m | kaybetti (34. sn) | 23,4 | izliyor, bütün rota | 10,8 | 1,0 |
+| 15 m | kaybetti (26. sn) | 40,2 | izliyor, bütün rota | 24,0 | 6,2 |
+| 9 m, rüzgâr | zorlanıyor | 37,1 | izliyor, bütün rota | 15,0 | 0,7 |
+
+Uzaklık hatasının %95 sınırı 2,8–2,9 m'ye indi (ground truth ile 2,9–3,0). 15 m'de pay az: 4 kez hedefsiz beklendi, en uzun boşluk 0,53 sn. Tek tekrar olduğu için bu bir ölçüm sonucu değil, yönü gösteren bir denemedir; 0,3 sn dışında değer denenmedi.
+
+**2,5 m/s'de neden kopuyor (6 m ve rüzgâr):** insan drona doğru koşuyor, dron yeterince geri çekilmiyor, insan 5–8 m yakında görüntünün alt kenarından çıkıp dronun altından geçiyor. Rüzgârsız 9 m'nin payı da azdı: "geri" bölümünde en yakın 7,0 m'de insanın %57'si görünüyordu.
+
 ## İlk uçuş için önerilen sınırlar
 
 | | Ayar | İnsan |
 |---|---|---|
-| 1. adım | varsayılan: `AF_VEL_MAX` 2, `AF_K_FF` 0 | yürüyüş, en çok 1,4 m/s |
-| 2. adım, 1. adım sorunsuzsa | `AF_VEL_MAX` 5, `AF_K_FF` 0 | hafif koşu, en çok 2,5 m/s |
+| 1. adım | varsayılan: `AF_VEL_MAX` 2, `AF_K_FF` 0; yükseklik 6–9 m | yürüyüş, en çok 1,4 m/s |
+| 2. adım, 1. adım sorunsuzsa | `AF_VEL_MAX` 5, `AF_K_FF` 0; yükseklik 9 m, rüzgâr zayıf | hafif koşu, en çok 2,5 m/s, drona doğru koşmadan |
 
+- **Önce "hedef yok" kuralı değişmeli:** gönderen taraf, insan 0,3 sn boyunca bulunamadan "hedef yok" demesin. Bugünkü davranışla 1. adımın da insanı bırakması beklenir. Kural Pi ↔ Pixhawk arayüzüne aittir (ortak spec m05 yazılınca oraya girer); değer orada kesinleşir.
+- 15 m bu modelle önerilmez: kural değişse de payı az.
 - `AF_K_FF` 0 kalır.
 - İnsan drona doğru koşmaz.
 - 2. adımdan önce uçuş kaydından gecikme (`auto_follow_status.latency`) okunur: sonuç 60 ms medyan içindir, 144 ms'de 2,5 m/s kaybediliyor.
@@ -55,8 +102,10 @@ Bunlar ölçülmüş en yüksek hızlardır; 1,4 ile 2,5 ve 2,5 ile 3,5 arası �
 
 ## Bu sonucun kapsamadıkları
 
-- **Algılama kusursuzdu:** yön simin gerçek değerinden geliyor. Gerçek model insanı kaçırdığında ne olacağı ölçülmedi (C koşuları).
-- Tek yükseklik (9 m), tek kamera açısı (35°), rüzgâr yok, düz alan, tek insan.
+- **Gerçek modelin sayıları simin görüntüsündendir.** Kaçırma oranı gerçek kamerada, gerçek insanda ve Hailo'nun INT8 modelinde başka olur; ilk uçuş kaydından ölçülmeli. Mekanizma (tek kare kaçınca dron duruyor) modele bağlı değildir.
+- Gerçek modelli koşularda sim 0,3 hızdaydı ve yönün yaşı Pi'ninkinden biraz büyüktü (medyan 60 ms, Pi zamanlamasında 48).
+- Rüzgâr yalnız pervanelere etki etti; gövdenin sürüklemesi ve gerçek uçağın kütlesi simde yok.
+- Tek kamera açısı (35°), düz alan, tek insan.
 - Pi'nin 45 ms'si Pi'deki tespit programının ölçümünden alındı; Pixhawk'a seri hatla gönderim henüz yok.
 
 ## Ölçümde bulunan ve düzeltilen hata
@@ -65,4 +114,4 @@ Bunlar ölçülmüş en yüksek hızlardır; 1,4 ile 2,5 ve 2,5 ile 3,5 arası �
 
 ## Yeniden üretmek
 
-`tez/sim/takip_olcumu.py` (kullanımı dosyanın başında). 72 koşu 3 sim yan yana ~2 saat sürer, ~17 GB yer tutar (yarısı Gazebo'nun oynatma kaydı). Kullanılan kod: Autopilot bu dal, Vision `6afefae`; sim hızı bütün koşularda en az 0,95.
+`tez/sim/takip_olcumu.py` (kullanımı dosyanın başında; C için `--bolum c`). 72 koşu 3 sim yan yana ~2 saat sürer, ~17 GB yer tutar (yarısı Gazebo'nun oynatma kaydı). Kullanılan kod: Autopilot bu dal, Vision `6afefae`; sim hızı bütün koşularda en az 0,95.

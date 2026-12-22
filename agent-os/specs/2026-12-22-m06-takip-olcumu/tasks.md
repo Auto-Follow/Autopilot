@@ -18,9 +18,12 @@ Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken ya
   - `sim_rota` düzeltmesi: hız ve rota eklentiden doğrulanır, en çok 4 kez gönderilir, ulaşmazsa hata verir.
   - Uzaklık hatası ve en uzun kayıp yalnız mod açıkken ölçülür; Hold'dan sonraki saniyeler katılmaz.
 - [x] 6 B koşuları: gerekmedi (gerekçe spec'te).
-- [ ] 7 C koşuları: gerçek algılama, yükseklik, rüzgâr (kapsam ve değerler spec'te).
+- [x] 7 C koşuları: gerçek algılama, yükseklik, rüzgâr (kapsam ve değerler spec'te).
   - 22.12, taslak betikle ~60 sn'lik denemeler (rotanın ilk 20 sim sn'si), gerçek model, Pi zamanlaması: 0,4 hızda 2 sim → sim saniyesinde 26,6 yön (gereken 27), model medyan 88 ms; 0,25 hızda 3 sim → 29 yön ama model 126 ms, yönün yaşı 60 ms (Pi'de 48). Seçilen 0,3 hız, 2 sim.
   - 15 m'de insan yaklaşık her 7 karenin birinde bulunamadı (%15), 9 m'de %1'in altında.
   - Koşunun ev klasörü boş olduğundan preset'in `~/auto-follow-modeller` yolu bulunamıyordu; betik tam yolu yazar.
   - [x] Önce düşen testler, sonra kod: koşullar, hızlı koşunun yavaşa bağlanması, yavaş sim, rüzgâr, algılama ölçüleri, C tablosu.
-- [ ] 8 Sonuç raporu ve ilk uçuş sınırları (A ve A2'ninki `sonuc.md`'de; C'den sonra tamamlanır); "Kendin dene" adımları.
+  - 22.12 21:10: gerçek modelle 12 koşu (hepsi 1,4 m/s): 11'i düz bölümde kaybetti, biri (rüzgâr) zorlandı. 2,5 m/s kurala göre koşulmadı.
+  - 22.12 21:41: ground truth karşılıkları (6 m, 15 m, rüzgâr), 18 koşu: 1,4 m/s hepsinde 3/3 izlendi; 2,5 m/s 6 m'de ve rüzgârda "geri" bölümünde 3/3 kaybedildi.
+  - 22.12 22:27: depo dışında taslak deneme, "hedef yok" 0,3 sn sonra: dört koşulun dördünde bütün rota izlendi. İlk seferinde taslaktaki bir hata yüzünden zincir açılmadı, düzeltilip yinelendi.
+- [ ] 8 Sonuç raporu ve ilk uçuş sınırları (`sonuc.md`, tamam); "Kendin dene" adımları.
