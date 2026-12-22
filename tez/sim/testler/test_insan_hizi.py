@@ -207,6 +207,43 @@ def test_sim_rota_sends_the_speed_before_the_route(repo, tmp_path):
     ]
 
 
+def lossy_gz(tmp_path: Path, lost: int) -> Path:
+    """A gz whose plugin tells the speed in force (sim_durum) and does not hear the first `lost` speeds sent to it."""
+    log, speed = tmp_path / "gz.log", tmp_path / "speed"
+    speed.write_text("null")
+    status = '{\\"slot\\": \\"rota\\", \\"ayarlar\\": {\\"secilen_hiz_m_s\\": %s}}'
+    stub(
+        tmp_path / "bin" / "gz",
+        f"""if [ "$2" = -l ]; then printf '/model/insan/rota\\n/model/insan/hiz\\n/auto_follow/sim_durum\\n'; exit 0; fi
+if [ "$2" = -e ]; then while sleep 0.05; do printf 'data: "{status}"\\n' "$(cat '{speed}')"; done; fi
+echo "$*" >> '{log}'
+case "$*" in *model/insan/hiz*)
+    if [ "$(grep -c model/insan/hiz '{log}')" -gt {lost} ]; then echo "${{*##*data: }}" > '{speed}'; fi;;
+esac""",
+    )
+    return log
+
+
+def test_sim_rota_sends_a_lost_speed_again_before_the_route(repo, tmp_path):
+    """A message to the plugin can get lost (22.12: 3 of 48 runs were walked at the route's own speeds, up to 6 m/s,
+    although sim_rota said the speed was sent)."""
+    log = lossy_gz(tmp_path, lost=2)
+    result = run(command_of(repo, "sim_rota"), "kare", "--hiz", "0,8", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout
+    assert log.read_text().splitlines() == [
+        *["topic -t /model/insan/hiz -m gz.msgs.Double -p data: 0.8"] * 3,
+        'topic -t /model/insan/rota -m gz.msgs.StringMsg -p data: "kare"',
+    ]
+
+
+def test_sim_rota_does_not_send_the_route_when_the_speed_never_arrives(repo, tmp_path):
+    log = lossy_gz(tmp_path, lost=99)
+    result = run(command_of(repo, "sim_rota"), "kare", "--hiz", "0,8", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 1
+    assert "HATA: insanın hızı sime ulaşmadı" in result.stdout
+    assert "insan/rota" not in log.read_text()
+
+
 def test_sim_rota_refuses_a_bad_speed_and_a_plugin_that_cannot_take_one(repo, tmp_path):
     result = sim_rota(repo, tmp_path, "kare", "--hiz", "9")
     assert result.returncode == 1 and "0,3 ile 6 m/s arası" in result.stdout

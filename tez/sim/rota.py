@@ -21,12 +21,17 @@ it runs with the system's python3; gz (Gazebo's command) sends the route, as bef
 """
 
 import argparse
+import contextlib
 import json
 import math
+import os
 import re
+import signal
 import subprocess
 import sys
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -38,6 +43,9 @@ ROUTES = SIM / "models" / "insan" / "rotalar"  # the routes of the repository (<
 OWN_FOLDER = "auto_follow_rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
 TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>" or "<route> <section>"
 SPEED_TOPIC = sim_ortak.person_topic("hiz")  # read by the plugin: the speed of the "git" lines [m/s], 0 = their own
+SPEED_TOLD = re.compile(r'secilen_hiz_m_s\\*":\s*(null|[\d.]+)')  # in the box Rota's message, quotes escaped or not
+SPEED_TRIES = 4  # a message of gz topic -p can get lost (22.12: 3 of 48): the speed is sent again
+SPEED_WAIT_S = 1.5  # [s] for the plugin to tell the new speed; it tells the box twice a second
 # --hiz in words (Turkish letters or not): the presets of the interface, and the route's own speeds
 SPEED_WORDS = {
     **sim_ortak.SPEED_PRESETS, "yürüyüş": sim_ortak.SPEED_PRESETS["yuruyus"],
@@ -470,15 +478,56 @@ def not_open(topic: str, say: Callable[[str], None]) -> int:
     return 1
 
 
+@contextlib.contextmanager
+def speed_told() -> Iterator[Callable[[], float | None]]:
+    """The speed in force, as the plugin tells it from now on: a function that gives the latest one (0: the route's
+    own speeds; None: nothing told yet)."""
+    latest: list[float] = []
+    echo = subprocess.Popen(
+        ["gz", "topic", "-e", "-t", sim_ortak.STATUS_TOPIC, "-d", "20"],
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+
+    def read() -> None:
+        for line in echo.stdout or ():
+            latest.extend(0.0 if word == "null" else float(word) for word in SPEED_TOLD.findall(line))
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        yield lambda: latest[-1] if latest else None
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(echo.pid, signal.SIGTERM)
+        echo.wait()
+
+
 def send_speed(speed: float, topics: list[str], say: Callable[[str], None]) -> bool:
-    """Sends the chosen speed to the plugin; False (and why) if the plugin cannot take one."""
+    """Sends the chosen speed to the plugin until the plugin tells that it is in force; False (and why) if the plugin
+    cannot take one or never does."""
     if SPEED_TOPIC not in topics:
         say(f"HATA: eklenti hız seçimini bilmiyor ({SPEED_TOPIC} topic'i yok): sim, hız seçimi eklenmeden önce")
         say("derlenmiş bir eklentiyle açık. PX4'ü derleyip (make px4_sitl) kur.sh'ı çalıştır, simi yeniden aç.")
         say("Hiçbir şey gönderilmedi.")
         return False
-    subprocess.run(["gz", "topic", "-t", SPEED_TOPIC, "-m", "gz.msgs.Double", "-p", f"data: {speed:g}"], check=True)
-    return True
+    message = ["gz", "topic", "-t", SPEED_TOPIC, "-m", "gz.msgs.Double", "-p", f"data: {speed:g}"]
+    if sim_ortak.STATUS_TOPIC not in topics:  # nobody tells the speed in force: it cannot be checked
+        subprocess.run(message, check=True)
+        return True
+    with speed_told() as told:
+        for _ in range(SPEED_TRIES):
+            subprocess.run(message, check=True)
+            end = time.monotonic() + SPEED_WAIT_S
+            while time.monotonic() < end:
+                now = told()
+                if now is not None and math.isclose(now, speed, abs_tol=0.005):
+                    return True
+                time.sleep(0.02)
+    say(f"HATA: insanın hızı sime ulaşmadı ({SPEED_TRIES} kez gönderildi, eklenti yeni hızı söylemedi).")
+    say("Rota başlatılmadı. Aynı komutu yeniden dene; sürerse simi yeniden aç.")
+    return False
 
 
 def send(arguments: list[str], say: Callable[[str], None]) -> int:
