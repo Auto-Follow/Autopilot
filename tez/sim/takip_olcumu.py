@@ -31,15 +31,22 @@ from typing import Any
 import numpy as np
 import yaml
 
+import ozet
+from sim_ortak import speed_text
+
 SIM = Path(__file__).resolve().parent
 REPO = SIM.parents[1]
 ROUTE = "takip_testi"
 SECTIONS = ("yerinde", "duz", "dur_kalk", "donus", "slalom", "daire", "geri")
 
-# The runs of part A of the spec
+# The runs of parts A and A2 of the spec
 SPEEDS = (0.8, 1.4, 2.5, 3.5)  # [m/s] of the person on the whole route
 REPEATS = 3
-SETTINGS = {"varsayilan": {}, "hizli": {"AF_VEL_MAX": 5, "AF_K_FF": 1}}  # parameters of m15 that are changed
+SETTINGS = {  # parameters of m15 that are changed
+    "varsayilan": {},
+    "hizli": {"AF_VEL_MAX": 5, "AF_K_FF": 1},
+    "hizsiniri": {"AF_VEL_MAX": 5},  # A2: which of the two makes the following worse
+}
 
 
 @dataclass(frozen=True)
@@ -81,7 +88,7 @@ STOPPED = 4  # exit code: a simulation of somebody else is open
 
 @dataclass(frozen=True)
 class Case:
-    """One run of part A."""
+    """One run."""
 
     speed: float
     timing: str
@@ -142,12 +149,15 @@ def followed_seconds(summary: dict[str, Any]) -> tuple[float, bool]:
     return sum(b - a for a, b in spans(summary)), on
 
 
-def invalid_reasons(summary: dict[str, Any], timing: str) -> list[str]:
+def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
     """Why the run does not count (the spec's "Geçerli koşu"); empty if it does."""
     reasons = []
     speed = summary["kart"]["sim"].get("sim_hizi_ortalama")
     if speed is None or speed < SPEED_MIN:
         reasons.append(f"sim hızı {speed} (en az {SPEED_MIN})")
+    walked = summary["rota"]["insan_hizi"]
+    if walked["degisti"] or walked["hiz_m_s"] != case.speed:
+        reasons.append(f"insan {speed_text(walked['hiz_m_s'])} yürüdü (istenen {speed_text(case.speed)})")
     seconds, on = followed_seconds(summary)
     if not on:
         reasons.append("AUTO FOLLOW rota başlarken açık değildi")
@@ -158,7 +168,7 @@ def invalid_reasons(summary: dict[str, Any], timing: str) -> list[str]:
     px4 = summary["px4"]
     if not px4 or not px4["genel"]:
         return [*reasons, "ULog yok"]
-    rate = TIMINGS[timing].rate
+    rate = TIMINGS[case.timing].rate
     got = (px4["genel"]["kabul_edilen_mesaj"] + px4["genel"]["hedef_yok_mesaji"]) / max(seconds, 1e-3)
     if on and got < RATE_MIN * rate:
         reasons.append(f"saniyede {got:.1f} yön geldi (beklenen {rate:g})")
@@ -190,13 +200,24 @@ def motion(attitude: dict[str, Any], rates: dict[str, Any], during: list[tuple[f
     return {"egim_en_cok_derece": round(float(tilt.max()), 1), "donus_en_cok_derece_s": round(float(turn.max()), 1)}
 
 
+def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
+    """The distance to the person and the longest loss while the mode was on: ozet's, without the seconds after Hold
+    (the person walks on, the drone stays)."""
+    t = trial.truth.t
+    inside = np.any([(t >= a) & (t <= b) for a, b in during], axis=0)
+    found = ozet.truth_metrics(trial, trial.truth[inside])
+    return {k: found[k] for k in ("uzaklik_hatasi_mutlak_p95_m", "en_uzun_kayip_s")} | {"takip_s": found["sure_s"]}
+
+
 def write_motion(trial: Path, summary: dict[str, Any]) -> None:
-    """hareket.json of a trial, from its ULog."""
+    """hareket.json of a trial, from its ULog and its ground truth."""
     from pyulog import ULog
 
     topics = ["vehicle_attitude", "vehicle_angular_velocity"]
     data = {d.name: d.data for d in ULog(str(trial / "px4.ulg"), topics).data_list}
-    (trial / MOTION).write_text(json.dumps(motion(data[topics[0]], data[topics[1]], spans(summary))), encoding="utf-8")
+    found = motion(data[topics[0]], data[topics[1]], spans(summary))
+    found |= followed_metrics(ozet.read_trial(trial, with_ulog=False), spans(summary))
+    (trial / MOTION).write_text(json.dumps(found), encoding="utf-8")
 
 
 # --- the table -------------------------------------------------------------------------------------------------------
@@ -245,7 +266,7 @@ def valid_runs(root: Path) -> dict[Case, dict[str, Any]]:
     """The summary of every run that counts."""
     out = {}
     for case in plan():
-        good = [s for s in summaries(root, case) if not invalid_reasons(s, case.timing)]
+        good = [s for s in summaries(root, case) if not invalid_reasons(s, case)]
         if good:
             out[case] = good[0]
     return out
@@ -263,6 +284,11 @@ def next_folder(root: Path, case: Case) -> Path:
     return root / case.name / str(max(earlier, default=0) + 1)
 
 
+def setting_text(setting: str) -> str:
+    """A setting as the table names it: its parameters."""
+    return ", ".join(f"{name} {value}" for name, value in SETTINGS[setting].items()) or "varsayılan"
+
+
 def worst(repeats: list[dict[str, Any]], *keys: str) -> float | None:
     """The largest value of a number of the summaries, None if none has it."""
     values = []
@@ -278,8 +304,8 @@ def worst(repeats: list[dict[str, Any]], *keys: str) -> float | None:
 def motion_table(summary_of: dict[Case, dict[str, Any]]) -> list[str]:
     """How the drone moved while it followed: no limits, the worst of the repeats."""
     columns = [
-        ("Uzaklık hatası, %95 sınırı (m)", 1, ("genel", "uzaklik_hatasi_mutlak_p95_m")),
-        ("En uzun kayıp (sn)", 1, ("genel", "en_uzun_kayip_s")),
+        ("Uzaklık hatası, %95 sınırı (m)", 1, ("hareket", "uzaklik_hatasi_mutlak_p95_m")),
+        ("En uzun kayıp (sn)", 1, ("hareket", "en_uzun_kayip_s")),
         ("Hedefsiz bekleyiş sayısı", 0, ("px4", "genel", "kayip_bekle_girisi")),
         ("En büyük eğim (°)", 0, ("hareket", "egim_en_cok_derece")),
         ("En büyük dönüş hızı (°/s)", 0, ("hareket", "donus_en_cok_derece_s")),
@@ -297,7 +323,7 @@ def motion_table(summary_of: dict[Case, dict[str, Any]]) -> list[str]:
                 own = [s for c, s in summary_of.items() if (c.speed, c.timing, c.setting) == (speed, timing, setting)]
                 values = [(worst(own, *keys), digits) for _, digits, keys in columns]
                 cells = ["–" if v is None else f"{v:.{digits}f}" for v, digits in values]
-                lines.append("| " + " | ".join([timing, setting, f"{speed:g}", *cells]) + " |")
+                lines.append("| " + " | ".join([timing, setting_text(setting), f"{speed:g}", *cells]) + " |")
     return lines
 
 
@@ -317,18 +343,18 @@ def table(root: Path) -> str:
                 own = [c for c in runs if (c.speed, c.timing, c.setting) == (speed, timing, setting)]
                 cells = [cell(runs[c][s] for c in own) for s in SECTIONS]
                 losses = [f"{at['t_rota_s']:.0f}" for c in own if (at := loss(summary_of[c]))]
-                row = [timing, setting, f"{speed:g}", *cells, ", ".join(losses) or "–"]
+                row = [timing, setting_text(setting), f"{speed:g}", *cells, ", ".join(losses) or "–"]
                 lines.append("| " + " | ".join(row) + " |")
     lines += ["", *motion_table(summary_of), "", "Bütün bölümleri üç tekrarda da izlenen en yüksek hız:", ""]
     for timing in TIMINGS:
         for setting in SETTINGS:
             best = highest_followed(runs, timing, setting)
-            lines.append(f"- {timing}, {setting}: " + (f"{best:g} m/s" if best else "yok"))
+            lines.append(f"- {timing}, {setting_text(setting)}: " + (f"{best:g} m/s" if best else "yok"))
     bad = [
         f"- {c.name}, {i}. deneme: {'; '.join(why)}"
         for c in plan()
         for i, s in enumerate(summaries(root, c), start=1)
-        if (why := invalid_reasons(s, c.timing))
+        if (why := invalid_reasons(s, c))
     ]
     return "\n".join([*lines, *(["", "Sayılmayan koşular:", "", *bad] if bad else [])])
 
@@ -616,7 +642,7 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
     if summary["px4"] and spans(summary):
         write_motion(trial, summary)
     results = ", ".join(f"{s} {r}" for s, r in section_results(summary).items())
-    reasons = invalid_reasons(summary, case.timing)
+    reasons = invalid_reasons(summary, case)
     run.say(f"{case.name}: {results}" + (f"  SAYILMAZ: {'; '.join(reasons)}" if reasons else ""))
     return 0
 

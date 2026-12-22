@@ -32,6 +32,10 @@ Sabit olanlar: `duz_alan`, `gz_x500_kamera_35`, 9 m yükseklik, rüzgâr yok, ro
 
 `AF_VEL_MAX` 2 m/s iken 2,5 ve 3,5 m/s'lik insanın gerisinde kalmak beklenen sonuçtur; bulgu diye yazılmaz, sınır diye yazılır.
 
+### A2. Hangi parametre bozuyor (24 koşu, 22.12'de A'nın sonucundan sonra eklendi)
+
+A'da "hızlı" ayar varsayılandan kötü çıktı: 2,5 m/s'de insanı düz koşuda, 1,4 m/s'de dönüş ve slalomda bırakıyor. Kayıtlarda `AF_K_FF` 1 iken modun insan hızı kestirimi (gerçekte 2,5 m/s) 0,2–18 m/s arasında savruluyor, hız isteği de onunla; dron yavaşlayıp geride kalıyor. Bu ayar iki parametreyi birlikte değiştirdiği için etkileri ayrılmıyordu. A2 yalnız `AF_VEL_MAX` 5'i (`AF_K_FF` 0) aynı 4 hız × 2 zamanlama × 3 tekrarla ölçer.
+
 ### B. Kaybın ardındaki bölümler
 
 Mod Hold'a geçince rotanın kalanı ölçülemez. A'da "ölçülemedi" kalan bölümler, dron o bölümün başında insanın 11,6 m gerisinde başlatılarak ayrı ayrı koşulur. Gerekli olup olmadığına tek deneme koşusu ve A'nın sonucu karar verir.
@@ -64,7 +68,8 @@ Bir koşu ancak şunların hepsi sağlanırsa sayılır; sağlanmazsa nedeniyle 
 2. PX4'e saniyede gelen yön sayısı beklenenin %90'ından az değil (Pi 30, dizüstü 10).
 3. Rota başlamadan AUTO FOLLOW açık ve insan görüntüde.
 4. ULog'da delik yok ya da toplamı 0,5 sn'nin altında.
-5. Mod insanı bırakmadıysa rota sonuna kadar yürünmüş; mod elle değiştirilmemiş.
+5. İnsan rotayı istenen hızda yürümüş (kaydın kartındaki hız). 22.12'de eklendi: A'nın 3 koşusunda `sim_rota --hiz` mesajı kaybolmuş, insan rotanın kendi hızlarıyla (6 m/s'ye kadar) yürümüştü. `sim_rota` artık hızın yürürlüğe girdiğini eklentiden doğruluyor, kaybolursa yeniden gönderiyor.
+6. Mod insanı bırakmadıysa rota sonuna kadar yürünmüş; mod elle değiştirilmemiş.
 
 ## Birden fazla sim yan yana
 
@@ -77,7 +82,7 @@ Başka bir sim ya da QGroundControl açılırsa koşular durur, yarım kalan ko�
 1. Tek komut bir koşuyu penceresiz yürütür, kaydeder, özetler ve açtığı her süreci kapatır.
 2. Tek komut kalan bütün koşuları yürütür; yeniden başlatılınca bitmiş koşuları atlar.
 3. Tek komut kayıtlardan hız × zamanlama × ayar × bölüm tablosunu çıkarır; ölçüt ve geçerlilik kuralları testlidir.
-4. 48 geçerli koşu ve tablosu; ilk uçuş için önerilen sınırlar gerekçesiyle.
+4. A ve A2'nin 72 geçerli koşusu ve tablosu; ilk uçuş için önerilen sınırlar gerekçesiyle.
 5. Autopilot testleri yeşil; `verify_pin.sh --worktree` ortak sim dalında zaten verdiği uyarılara (m15'in 15 dosyası) yenisini eklemez.
 
 ## Varsayımlar

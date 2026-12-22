@@ -6,19 +6,26 @@ from xml.etree import ElementTree
 
 import numpy as np
 import pytest
+import takip_olcumu as to
 import yaml
 
-import takip_olcumu as to
+import ornek_deneme
+import ozet
 
 
-def summary(percent=100.0, drop=None, speed=1.0, messages=3000, holes=(), sections=to.SECTIONS, last=100.0):
+def summary(percent=100.0, drop=None, speed=1.0, messages=3000, holes=(), sections=to.SECTIONS, last=100.0, walked=1.4):
     """What takip_olcumu reads of ozet.json; percent: of every section, or of some by name."""
     of = percent if isinstance(percent, dict) else {}
     usual = 100.0 if isinstance(percent, dict) else percent
     drops = [] if drop is None else [{"not": drop[1], "bolum": drop[0], "t_rota_s": 32.5, "kosu": 1}]
     return {
         "kart": {"sim": {"sim_hizi_ortalama": speed}},
-        "rota": {"sure_s": 100.0, "basi_sim_s": 50.0, "son_yuzde": last},
+        "rota": {
+            "sure_s": 100.0,
+            "basi_sim_s": 50.0,
+            "son_yuzde": last,
+            "insan_hizi": {"hiz_m_s": walked, "degisti": False},
+        },
         "bolumler": {s: {"en_az_yarisi_goruntude_yuzde": of.get(s, usual), "kayip_sayisi": 0} for s in sections},
         "modlar": {
             "takip_girisi": [{"mod": "AUTO FOLLOW", "t_rota_s": -5.0}],
@@ -33,13 +40,15 @@ def summary(percent=100.0, drop=None, speed=1.0, messages=3000, holes=(), sectio
 
 
 LOST = "kayip: takip modu kendisi bıraktı"
+PI = to.Case(1.4, "pi", "varsayilan", 1)
+LAPTOP = to.Case(1.4, "dizustu", "varsayilan", 1)
 
 
-def test_the_plan_has_48_runs_and_every_setting_once_before_any_is_repeated():
+def test_the_plan_has_72_runs_and_every_setting_once_before_any_is_repeated():
     plan = to.plan()
-    assert len(plan) == len(set(plan)) == 48
-    assert len({(c.speed, c.timing, c.setting) for c in plan[:16]}) == 16
-    assert [c.repeat for c in plan] == [1] * 16 + [2] * 16 + [3] * 16
+    assert len(plan) == len(set(plan)) == 72
+    assert len({(c.speed, c.timing, c.setting) for c in plan[:24]}) == 24
+    assert [c.repeat for c in plan] == [1] * 24 + [2] * 24 + [3] * 24
 
 
 def test_the_name_of_a_run_says_its_setting_and_is_read_back():
@@ -73,8 +82,8 @@ def test_a_section_that_is_not_in_the_record_is_not_measured():
 
 
 def test_a_run_counts_when_the_sim_the_directions_the_mode_and_the_ulog_were_right():
-    assert to.invalid_reasons(summary(), "pi") == []
-    assert to.invalid_reasons(summary(messages=1000), "dizustu") == []
+    assert to.invalid_reasons(summary(), PI) == []
+    assert to.invalid_reasons(summary(messages=1000), LAPTOP) == []
 
 
 @pytest.mark.parametrize(
@@ -87,10 +96,12 @@ def test_a_run_counts_when_the_sim_the_directions_the_mode_and_the_ulog_were_rig
         (summary() | {"px4": None}, "ULog"),
         (summary(drop=("yerinde", "elle: yer istasyonu modu değiştirdi")), "elle"),
         (summary(last=60.0), "yarım"),
+        (summary(walked=None), "rotadaki gibi"),  # the chosen speed never reached the plugin (22.12)
+        (summary(walked=2.5), "2,5 m/s"),
     ],
 )
 def test_a_run_does_not_count_and_says_why(made, word):
-    reasons = to.invalid_reasons(made, "pi")
+    reasons = to.invalid_reasons(made, PI)
     assert len(reasons) == 1
     assert word in reasons[0]
 
@@ -98,20 +109,20 @@ def test_a_run_does_not_count_and_says_why(made, word):
 def test_a_run_whose_mode_was_not_on_before_the_route_does_not_count():
     late = summary()
     late["modlar"]["araliklar"] = [[51.0, None]]
-    assert "AUTO FOLLOW" in to.invalid_reasons(late, "pi")[0]
+    assert "AUTO FOLLOW" in to.invalid_reasons(late, PI)[0]
 
 
 def test_a_route_the_mode_gave_up_on_need_not_be_finished():
-    assert to.invalid_reasons(summary(drop=("duz", LOST), last=20.0), "pi") == []
+    assert to.invalid_reasons(summary(drop=("duz", LOST), last=20.0), PI) == []
 
 
 def test_a_finished_route_was_last_told_at_99_percent():
-    assert to.invalid_reasons(summary(last=99.0), "pi") == []
+    assert to.invalid_reasons(summary(last=99.0), PI) == []
 
 
 def test_the_directions_are_counted_only_while_the_mode_followed():
     """The mode stops counting when it gives up: 32.5 s of a route of 100 s, 30 a second."""
-    assert to.invalid_reasons(summary(drop=("duz", LOST), messages=975), "pi") == []
+    assert to.invalid_reasons(summary(drop=("duz", LOST), messages=975), PI) == []
 
 
 @pytest.mark.parametrize(
@@ -149,6 +160,7 @@ def test_the_highest_followed_speed_is_a_measured_one_with_no_slower_failure():
 
 
 def write_run(root, case, attempt, made):
+    made["rota"]["insan_hizi"]["hiz_m_s"] = case.speed
     trial = root / case.name / str(attempt) / "2026-12-22_18-00-00_x"
     trial.mkdir(parents=True)
     (trial / "ozet.json").write_text(json.dumps(made), encoding="utf-8")
@@ -222,13 +234,32 @@ def test_the_largest_tilt_and_turn_are_those_of_the_following_only():
 def test_the_second_table_gives_the_worst_repeat(tmp_path):
     for repeat, (error, tilt) in enumerate([(1.0, 5.0), (3.0, 25.0)], start=1):
         made = summary(messages=99999)
-        made["genel"] = {"uzaklik_hatasi_mutlak_p95_m": error, "en_uzun_kayip_s": 0.0}
         made["px4"]["genel"] |= {"kayip_bekle_girisi": 0, "gecikme_ortanca_ms": 60.0}
         case = to.Case(0.8, "pi", "varsayilan", repeat)
         write_run(tmp_path, case, 1, made)
         trial = next((tmp_path / case.name / "1").glob("20*"))
-        (trial / to.MOTION).write_text(json.dumps({"egim_en_cok_derece": tilt, "donus_en_cok_derece_s": 9.0}))
+        moved = {"egim_en_cok_derece": tilt, "donus_en_cok_derece_s": 9.0}
+        moved |= {"uzaklik_hatasi_mutlak_p95_m": error, "en_uzun_kayip_s": 0.0}
+        (trial / to.MOTION).write_text(json.dumps(moved))
     row = next(
-        r for r in to.table(tmp_path).split("Hareket")[1].splitlines() if r.startswith("| pi | varsayilan | 0.8")
+        r for r in to.table(tmp_path).split("Hareket")[1].splitlines() if r.startswith("| pi | varsayılan | 0.8")
     )
     assert [c.strip() for c in row.strip("|").split("|")][3:] == ["3.0", "0.0", "0", "25", "9", "60"]
+
+
+def test_the_distance_is_measured_only_while_the_mode_followed(tmp_path):
+    """After Hold the person walks on and the drone stays: that distance says nothing about the following."""
+    folder = ornek_deneme.make(tmp_path, "ft")
+    whole = ozet.write_summary(folder)
+    trial = ozet.read_trial(folder)
+    found = to.followed_metrics(trial, to.spans(whole))
+    assert found["en_uzun_kayip_s"] <= whole["genel"]["en_uzun_kayip_s"]
+    inside = trial.truth[(trial.truth.t >= to.spans(whole)[0][0]) & (trial.truth.t <= to.spans(whole)[-1][1])]
+    assert found["takip_s"] == pytest.approx(sum(b - a for a, b in to.spans(whole)), abs=0.05)
+    assert found["uzaklik_hatasi_mutlak_p95_m"] <= abs(inside.ground_distance - 11.4).max() + 1e-6
+
+
+def test_the_settings_are_named_by_their_parameters_in_the_table():
+    assert to.setting_text("varsayilan") == "varsayılan"
+    assert to.setting_text("hizli") == "AF_VEL_MAX 5, AF_K_FF 1"
+    assert to.setting_text("hizsiniri") == "AF_VEL_MAX 5"

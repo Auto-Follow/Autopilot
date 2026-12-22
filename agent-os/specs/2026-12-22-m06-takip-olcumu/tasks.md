@@ -12,7 +12,10 @@ Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken ya
   - Aynı ayar (1,4 m/s, Pi, varsayılan) tek başına ve üçü yan yana: iki koşu da geçerli, yedi bölümün sonucu aynı; medyan uzaklık 13,98 / 13,88 m, yön hatasının %95 sınırı 2,48° / 2,48°, gecikme medyan 60 / 60 ms, en büyük eğim 5,5° / 5,4°. 2'li karşılaştırma gerekmedi.
 - [x] 3 Koşu betiği: önce düşen testler (sıra, bitmiş koşuyu atlama, preset'in örnek numarasına göre yazılması, geçerlilik), sonra kod.
 - [x] 4 Sonuç tablosu: önce düşen testler (dört sonuç, üç tekrarın birleşmesi), sonra kod.
-- [ ] 5 A koşuları (48).
+- [ ] 5 A koşuları (48) ve A2 koşuları (24).
+  - 22.12: A'nın 48 koşusu bitti (17:57–19:11, 3 sim yan yana); 3'ü sayılmadı (0.8_pi_varsayilan_2, 3.5_pi_varsayilan_1 ve _2: insanın hızı sime ulaşmamış), yeniden koşulur.
+  - `sim_rota --hiz` düzeltmesi: hız eklentiden doğrulanır, en çok 4 kez gönderilir, ulaşmazsa rota başlatılmaz.
+  - Uzaklık hatası ve en uzun kayıp yalnız mod açıkken ölçülür; Hold'dan sonraki saniyeler katılmaz.
 - [ ] 6 B koşuları: A'da "ölçülemedi" kalan bölümler (gerekirse).
 - [ ] 7 C koşuları: gerçek algılama, yükseklik, rüzgâr (kapsam A'dan sonra spec'e yazılır).
 - [ ] 8 Sonuç raporu ve ilk uçuş sınırları; "Kendin dene" adımları.
