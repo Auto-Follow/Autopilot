@@ -103,6 +103,10 @@ def test_a_route_the_mode_gave_up_on_need_not_be_finished():
     assert to.invalid_reasons(summary(drop=("duz", LOST), last=20.0), "pi") == []
 
 
+def test_a_finished_route_was_last_told_at_99_percent():
+    assert to.invalid_reasons(summary(last=99.0), "pi") == []
+
+
 def test_the_directions_are_counted_only_while_the_mode_followed():
     """The mode stops counting when it gives up: 32.5 s of a route of 100 s, 30 a second."""
     assert to.invalid_reasons(summary(drop=("duz", LOST), messages=975), "pi") == []

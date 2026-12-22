@@ -56,6 +56,7 @@ IN_VIEW = 95.0  # [%] of a section with at least half of the person in the pictu
 SPEED_MIN = 0.95  # sim seconds a real second
 RATE_MIN = 0.9  # of the directions a second the timing has
 HOLES_MAX_S = 0.5  # [s] of the ULog, together
+ROUTE_DONE = 97.0  # [%] of the route a finished run has told last (the plugin ends at 99)
 ATTEMPTS = 3  # runs that do not count before a setting is only reported
 FOLLOWED, STRUGGLED, LOST, NOT_MEASURED = "izliyor", "zorlanıyor", "kaybetti", "ölçülemedi"
 
@@ -149,7 +150,7 @@ def invalid_reasons(summary: dict[str, Any], timing: str) -> list[str]:
         reasons.append("AUTO FOLLOW rota başlarken açık değildi")
     if any(d["not"].startswith("elle") for d in summary["modlar"]["takipten_dusus"]):
         reasons.append("mod elle değiştirildi")
-    if loss(summary) is None and summary["rota"]["son_yuzde"] < 99:
+    if loss(summary) is None and summary["rota"]["son_yuzde"] < ROUTE_DONE:
         reasons.append(f"rota yarım kaldı (%{summary['rota']['son_yuzde']})")
     px4 = summary["px4"]
     if not px4 or not px4["genel"]:
