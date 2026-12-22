@@ -181,6 +181,8 @@ def test_the_loop_closes_in_the_world() -> None:
         (lambda c: c["output"]["fields"].append(dict(c["output"]["fields"][0])), "'image' iki kez"),
         (lambda c: c["output"].update(signal="x" * 41), "output.signal en çok 40 karakter"),
         (lambda c: c["output"].update(link=3), "output.link türü yanlış"),
+        (lambda c: c["options"][0].update(input={"signal": "x"}), "options[0].input.link eksik"),
+        (lambda c: c["options"][0].update(input={"signal": "x" * 41, "link": "y"}), "options[0].input.signal en çok 40"),
     ],
 )
 def test_a_wrong_end_is_refused_in_turkish(tmp_path: Path, change: Any, error: str) -> None:
@@ -314,6 +316,18 @@ def test_the_same_data_has_one_name_at_both_ends() -> None:
         assert taken["signal"] == made["signal"], (source_slot(first), "→", slot)
         assert taken["link"].startswith(made["link"]), (source_slot(first), "→", slot)
         assert taken.get("link_real") == made.get("link_real"), (source_slot(first), "→", slot)
+
+
+def test_follow_target_writes_its_own_input() -> None:
+    """While PX4's own mode flies, Takip modu takes the shared position, not AF_LOS: the option says so (options[].input),
+    with the name and the carrier of what Konum kaynağı sends (review of 21.12)."""
+    found = cards()
+    options = {o["option"]: o for o in found["takip_modu"]["options"]}
+    taken, made = options["follow_target"]["input"], found["konum_kaynagi"]["output"]
+    assert taken["from"] == ["konum_kaynagi"]
+    assert (taken["signal"], taken["link"], taken.get("link_real")) == (made["signal"], made["link"], made.get("link_real"))
+    assert taken["signal"] != found["takip_modu"]["input"]["signal"]
+    assert "input" not in options["auto_follow"]  # the card's own input is this option's
 
 
 def test_uorb_topics_are_px4_messages() -> None:
