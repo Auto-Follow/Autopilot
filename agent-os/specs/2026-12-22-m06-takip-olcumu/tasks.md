@@ -2,7 +2,10 @@
 
 Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken yapılmaz.
 
-- [ ] 1 Tek deneme koşusu: taslak betikle 1,4 m/s, Pi zamanlaması, varsayılan ayar. Bakılacaklar: PX4 örnek numarası 1 ile portlar, sim hızı, işlemci, bölüm sonuçları, Hold'un yeri. Taslak repoya girmez; bulgular buraya yazılır.
+- [x] 1 Tek deneme koşusu: taslak betikle 1,4 m/s, Pi zamanlaması, varsayılan ayar. Bakılacaklar: PX4 örnek numarası 1 ile portlar, sim hızı, işlemci, bölüm sonuçları, Hold'un yeri. Taslak repoya girmez; bulgular buraya yazılır.
+  - 22.12, 1,4 m/s, Pi zamanlaması, varsayılan ayar: rotanın tamamı (293 sn) izlendi, insan %100 görüntüde, kayıp ve Hold yok; uzaklık hatası medyan 2,0 m. Sim hızı 1,00, ULog'da delik yok.
+  - PX4 örnek numarası 1 ile bütün bağlantılar çalışıyor; yer istasyonu heartbeat'i PX4'ün kendi portuna (18570 + örnek) gidiyor, 14550 boş kalıyor.
+  - Yük ~3,3 çekirdek (Gazebo 2,6), ~1,1 GB bellek; koşu başına ~45 sn açılış, ~10 sn kapanış. ULog 285 sn'de 83 MB: 48 koşu ~4 GB.
 - [ ] 2 Yan yana koşu: aynı ayar tek başına, 2'li ve 3'lü; geçerlilik koşulları ve bölüm sonuçları karşılaştırılır, sayı seçilir.
 - [ ] 3 Koşu betiği: önce düşen testler (sıra, bitmiş koşuyu atlama, preset'in örnek numarasına göre yazılması, geçerlilik), sonra kod.
 - [ ] 4 Sonuç tablosu: önce düşen testler (dört sonuç, üç tekrarın birleşmesi), sonra kod.
