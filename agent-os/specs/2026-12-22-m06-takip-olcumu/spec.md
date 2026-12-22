@@ -40,15 +40,26 @@ A'da "hızlı" ayar varsayılandan kötü çıktı: 2,5 m/s'de insanı düz koş
 
 Mod Hold'a geçince rotanın kalanı ölçülemez. Bu bölümleri ayrı ayrı koşmak ancak bir hızın sınırı onlara bağlıysa gerekir. A ve A2'de gerekmedi: önerilen iki ayarın sınırı (1,4 ve 2,5 m/s) bütün bölümleri ölçülmüş koşulardan geliyor, daha hızlı koşularda da ilk kayıp yeri sınırı belirliyor.
 
-### C. Gerçeğe yaklaştırma
+### C. Gerçeğe yaklaştırma (en çok 24 koşu)
 
-Yalnız izlenen hızlarda (1,4 m/s varsayılan ayarla, 2,5 m/s `AF_VEL_MAX` 5 ile), her biri 3 tekrar:
+Soru: A ve A2'de izlenen iki hız (1,4 m/s varsayılan ayarla, 2,5 m/s `AF_VEL_MAX` 5 ile), insanı simin gerçek değeri yerine **gerçek model** bulduğunda, başka yükseklikte ve rüzgârda da izleniyor mu?
 
-1. Gerçek algılama (`coco_onnx_pi_esigi`): model insanı kaçırınca mod ne yapıyor.
-2. Yükseklik: 9 m'den alçak ve yüksek birer değer.
-3. Rüzgâr: simin rüzgârı destekleyip desteklemediğine tek koşuda bakılır.
+| Koşul | Algılama | Yükseklik | Rüzgâr |
+|---|---|---|---|
+| `model` | gerçek model | 9 m | yok |
+| `model6m` | gerçek model | 6 m | yok |
+| `model15m` | gerçek model | 15 m | yok |
+| `modelruzgar` | gerçek model | 9 m | ortalama 5 m/s |
 
-Model dizüstünde kare başına ~70 ms sürer; zamanlaması Pi'nin değil dizüstünündür ve yan yana koşu sayısı yeniden sınanır. Kesin değerler ilk denemeden sonra buraya yazılır.
+- **Tekrar ve sıra:** her koşul 3 tekrar; önce dört koşulun 1,4 m/s'si. Bir koşulda 1,4 m/s "izliyor" değilse 2,5 m/s koşulmaz: cevap bellidir (`highest_followed`'un kuralı).
+- **Nedeni ayırmak:** bir koşul izlenmezse aynı yükseklik ya da rüzgâr ground truth ile de (modelsiz) koşulur (`6m`, `15m`, `ruzgar`). İzlenen koşulda bu koşular gerekmez.
+- **Gerçek model:** `coco_onnx_pi_esigi`: Pi'deki programın modeli (YOLOv8s, COCO) ve eşiği (0,4). Yönü Ortatepe'nin m10 hesabı verir. Hailo'nun INT8 dönüşümü ve 640×640 girişi yoktur.
+- **Pi'nin zamanlaması, yavaşlatılmış simle:** model dizüstünde kare başına ~55 ms (tek başına), yan yana ~90 ms sürer; Pi'de kare 33 ms'de bir gelir. Bu yüzden gerçek modelli koşularda sim 0,3 hızda koşar (PX4'ün `PX4_SIM_SPEED_FACTOR`'ı): her kare işlenir, yön Pi'deki gibi 45 ms yaşında gider. PX4 ve mod sim saatiyle çalıştığı için uçuş değişmez; geçerlilik kuralı 1 istenen hızın 0,95'idir (0,285).
+- **Yan yana:** 2 sim. Modelin dizüstündeki toplam hızı iki kopyada tavana ulaşır (ölçüldü: 1, 2, 3 kopya 18, 29, 28 kare/sn).
+- **Yükseklik:** 6 ve 15 m seçildi (tezin uçuş yüksekliği 9 m'nin üçte ikisi ve 1,7 katı). Kamera açısı aynı olduğundan modun koruduğu yatay uzaklık ~7,3 ve ~20 m olur (9 m'de 11,6 m).
+- **Rüzgâr:** PX4'ün kendi yolu (`windy.sdf`'deki `<wind>`) artı Gazebo'nun dalgalanma sistemi: doğuya doğru 5 m/s, 10 sn'de bir ±%40 (3–7 m/s). Yalnız koşunun klasöründeki dünya kopyasına yazılır. Yalnız pervanelere etki eder, gövdenin sürüklemesi simde yoktur. Kısa denemede asılı duran dron 1,6–5,2° yattı (rüzgârsız ~0,1°).
+- **Sonradan eklenen deneme (22.12):** gerçek model izlenmeyince nedeni sınamak için, "hedef yok"u 0,3 sn bekleten bir taslakla her koşul birer kez koşuldu; geçerli koşulara sayılmaz (`sonuc.md`).
+- Ek ölçüler (eşiksiz, bilgi): modelin insanı yakalama oranı, insansız geçen en uzun süre, verilen yönün gerçek yönden farkı; hepsi yalnız mod açıkken.
 
 ## Başarı ölçütü (koşulardan önce yazıldı, 22.12.2026)
 
@@ -70,7 +81,7 @@ Her rota bölümü (yerinde, duz, dur_kalk, donus, slalom, daire, geri) ayrı de
 
 Bir koşu ancak şunların hepsi sağlanırsa sayılır; sağlanmazsa nedeniyle birlikte yazılır ve yinelenir:
 
-1. Simin hızı (sim süresi / gerçek süre) koşu boyunca en az 0,95.
+1. Simin hızı (sim süresi / gerçek süre) koşu boyunca en az 0,95 (C'nin gerçek modelli koşularında istenen 0,3'ün 0,95'i).
 2. PX4'e saniyede gelen yön sayısı beklenenin %90'ından az değil (Pi 30, dizüstü 10).
 3. Rota başlamadan AUTO FOLLOW açık ve insan görüntüde.
 4. ULog'da delik yok ya da toplamı 0,5 sn'nin altında.
