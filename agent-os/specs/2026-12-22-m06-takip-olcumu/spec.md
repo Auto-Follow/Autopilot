@@ -36,13 +36,19 @@ Sabit olanlar: `duz_alan`, `gz_x500_kamera_35`, 9 m yükseklik, rüzgâr yok, ro
 
 A'da "hızlı" ayar varsayılandan kötü çıktı: 2,5 m/s'de insanı düz koşuda, 1,4 m/s'de dönüş ve slalomda bırakıyor. Kayıtlarda `AF_K_FF` 1 iken modun insan hızı kestirimi (gerçekte 2,5 m/s) 0,2–18 m/s arasında savruluyor, hız isteği de onunla; dron yavaşlayıp geride kalıyor. Bu ayar iki parametreyi birlikte değiştirdiği için etkileri ayrılmıyordu. A2 yalnız `AF_VEL_MAX` 5'i (`AF_K_FF` 0) aynı 4 hız × 2 zamanlama × 3 tekrarla ölçer.
 
-### B. Kaybın ardındaki bölümler
+### B. Kaybın ardındaki bölümler (yapılmadı)
 
-Mod Hold'a geçince rotanın kalanı ölçülemez. A'da "ölçülemedi" kalan bölümler, dron o bölümün başında insanın 11,6 m gerisinde başlatılarak ayrı ayrı koşulur. Gerekli olup olmadığına tek deneme koşusu ve A'nın sonucu karar verir.
+Mod Hold'a geçince rotanın kalanı ölçülemez. Bu bölümleri ayrı ayrı koşmak ancak bir hızın sınırı onlara bağlıysa gerekir. A ve A2'de gerekmedi: önerilen iki ayarın sınırı (1,4 ve 2,5 m/s) bütün bölümleri ölçülmüş koşulardan geliyor, daha hızlı koşularda da ilk kayıp yeri sınırı belirliyor.
 
 ### C. Gerçeğe yaklaştırma
 
-A'dan sonra, yalnız A'da izlenen hızlarda: gerçek algılama (`coco_onnx_pi_esigi`), başka yükseklikler, rüzgâr. Koşu sayıları A'nın sonucuna göre burada yazılır.
+Yalnız izlenen hızlarda (1,4 m/s varsayılan ayarla, 2,5 m/s `AF_VEL_MAX` 5 ile), her biri 3 tekrar:
+
+1. Gerçek algılama (`coco_onnx_pi_esigi`): model insanı kaçırınca mod ne yapıyor.
+2. Yükseklik: 9 m'den alçak ve yüksek birer değer.
+3. Rüzgâr: simin rüzgârı destekleyip desteklemediğine tek koşuda bakılır.
+
+Model dizüstünde kare başına ~70 ms sürer; zamanlaması Pi'nin değil dizüstünündür ve yan yana koşu sayısı yeniden sınanır. Kesin değerler ilk denemeden sonra buraya yazılır.
 
 ## Başarı ölçütü (koşulardan önce yazıldı, 22.12.2026)
 
