@@ -1,0 +1,22 @@
+# Görevler
+
+Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken yapılmaz.
+
+- [x] 1 Tek deneme koşusu: taslak betikle 1,4 m/s, Pi zamanlaması, varsayılan ayar. Bakılacaklar: PX4 örnek numarası 1 ile portlar, sim hızı, işlemci, bölüm sonuçları, Hold'un yeri. Taslak repoya girmez; bulgular buraya yazılır.
+  - 22.12, 1,4 m/s, Pi zamanlaması, varsayılan ayar: rotanın tamamı (293 sn) izlendi, insan %100 görüntüde, kayıp ve Hold yok; uzaklık hatası medyan 2,0 m. Sim hızı 1,00, ULog'da delik yok.
+  - PX4 örnek numarası 1 ile bütün bağlantılar çalışıyor; yer istasyonu heartbeat'i PX4'ün kendi portuna (18570 + örnek) gidiyor, 14550 boş kalıyor.
+  - Yük ~3,3 çekirdek (Gazebo 2,6), ~1,1 GB bellek; koşu başına ~45 sn açılış, ~10 sn kapanış. ULog 285 sn'de 83 MB: 48 koşu ~4 GB.
+- [x] 2 Yan yana koşu: aynı ayar tek başına, 2'li ve 3'lü; geçerlilik koşulları ve bölüm sonuçları karşılaştırılır, sayı seçilir.
+  - 22.12, ekibin simi olduğu gibi: 3 sim yan yana sim hızı 0,68 (işlemci %94), 2 sim 0,97 (%80). Yükün çoğu QGroundControl'e giden x264 görüntü yayını (sim başına ~2 çekirdek). Yayın ölçümde kapatıldı: dünya dosyasının koşu klasöründeki kopyasından yalnız o eklenti çıkarılır; Vision zinciri kareyi zaten Gazebo'dan alır.
+  - Yayın kapalıyken 3 sim yan yana: sim hızı 0,99–1,00, işlemci %60. Seçilen sayı 3.
+  - Aynı ayar (1,4 m/s, Pi, varsayılan) tek başına ve üçü yan yana: iki koşu da geçerli, yedi bölümün sonucu aynı; medyan uzaklık 13,98 / 13,88 m, yön hatasının %95 sınırı 2,48° / 2,48°, gecikme medyan 60 / 60 ms, en büyük eğim 5,5° / 5,4°. 2'li karşılaştırma gerekmedi.
+- [x] 3 Koşu betiği: önce düşen testler (sıra, bitmiş koşuyu atlama, preset'in örnek numarasına göre yazılması, geçerlilik), sonra kod.
+- [x] 4 Sonuç tablosu: önce düşen testler (dört sonuç, üç tekrarın birleşmesi), sonra kod.
+- [x] 5 A koşuları (48) ve A2 koşuları (24).
+  - 22.12: A'nın 48 koşusu bitti (17:57–19:11, 3 sim yan yana); 3'ü sayılmadı (0.8_pi_varsayilan_2, 3.5_pi_varsayilan_1 ve _2: insanın hızı sime ulaşmamış), yeniden koşulur.
+  - 22.12 20:08: 72 geçerli koşu tamam (`sonuc.md`). Bir koşuda rota mesajı kaybolmuş, 900 sn'de bırakılıp yinelendi.
+  - `sim_rota` düzeltmesi: hız ve rota eklentiden doğrulanır, en çok 4 kez gönderilir, ulaşmazsa hata verir.
+  - Uzaklık hatası ve en uzun kayıp yalnız mod açıkken ölçülür; Hold'dan sonraki saniyeler katılmaz.
+- [x] 6 B koşuları: gerekmedi (gerekçe spec'te).
+- [ ] 7 C koşuları: gerçek algılama, yükseklik, rüzgâr (kapsam A'dan sonra spec'e yazılır).
+- [ ] 8 Sonuç raporu ve ilk uçuş sınırları (A ve A2'ninki `sonuc.md`'de; C'den sonra tamamlanır); "Kendin dene" adımları.
