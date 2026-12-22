@@ -68,7 +68,7 @@ Bir koşu ancak şunların hepsi sağlanırsa sayılır; sağlanmazsa nedeniyle 
 
 ## Birden fazla sim yan yana
 
-A'nın rota süresi toplam ~3,7 saat, açılış ve kapanışla ~4,7 saat. Süreyi kısaltmak için 2–3 sim yan yana koşar: her biri kendi `GZ_PARTITION`'ı ve PX4 örnek numarasıyla (1, 2, 3; 0 ekibin elle açtığı simindir). PX4'ün portları örnek numarasıyla kayar; Vision zincirininkiler koşunun kendi klasörüne yazılan preset'te verilir. Yan yana koşu ancak şu gösterilince kullanılır: aynı ayar tek başına ve yan yana koşunca geçerlilik koşullarının hepsi sağlanıyor ve bölüm sonuçları aynı.
+A'nın rota süresi toplam ~3,7 saat, açılış ve kapanışla ~4,7 saat. Süreyi kısaltmak için 2–3 sim yan yana koşar: her biri kendi `GZ_PARTITION`'ı ve PX4 örnek numarasıyla (1, 2, 3; 0 ekibin elle açtığı simindir). PX4'ün portları örnek numarasıyla kayar; Vision zincirininkiler koşunun kendi klasörüne yazılan preset'te verilir. Görüntü yayını (QGroundControl'ün videosu, UDP 5600) koşularda kapalıdır: kimse izlemez, sim başına ~2 çekirdek harcar ve ekibin açık QGroundControl'üne karışırdı. Yan yana koşu ancak şu gösterilince kullanılır: aynı ayar tek başına ve yan yana koşunca geçerlilik koşullarının hepsi sağlanıyor ve bölüm sonuçları aynı.
 
 Başka bir sim ya da QGroundControl açılırsa koşular durur, yarım kalan koşu silinmez ama sayılmaz; betik kaldığı yerden sürer.
 

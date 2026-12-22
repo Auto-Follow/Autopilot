@@ -2,7 +2,9 @@
 section and the table. No simulation: the summaries are the parts of ozet.json the measurement reads."""
 
 import json
+from xml.etree import ElementTree
 
+import numpy as np
 import pytest
 import yaml
 
@@ -193,3 +195,40 @@ def test_the_preset_of_a_run_has_its_own_drone_ports_and_folder(tmp_path):
 def test_instance_0_is_the_teams_own_sim():
     with pytest.raises(SystemExit):
         to.arguments(["kos", "1.4_pi_varsayilan_1", "--vision", "x", "--kok", "y", "--ornek", "0"])
+
+
+def test_the_world_of_a_run_is_the_teams_without_the_video_stream(tmp_path):
+    """The stream (x264, ~2 cores a simulation) goes to QGroundControl, which no run has; everything else stays."""
+    own = to.world_without_stream(tmp_path).read_text(encoding="utf-8")
+    teams = (to.SIM / "worlds/duz_alan.sdf").read_text(encoding="utf-8")
+    assert "GstCameraSystem" in teams
+    assert "GstCameraSystem" not in own
+    assert own.count("<plugin") == teams.count("<plugin") - 1
+    assert own.count("</plugin>") == teams.count("</plugin>") - 1
+    assert "gz-sim-sensors-system" in own
+    ElementTree.fromstring(own)
+
+
+def test_the_largest_tilt_and_turn_are_those_of_the_following_only():
+    t = np.array([0.0, 1.0, 2.0, 3.0])
+    half = np.radians([0.0, 10.0, 20.0, 60.0]) / 2  # pitch; the last one after the mode was left
+    attitude = {"timestamp": t * 1e6, "q[1]": np.zeros(4), "q[2]": np.sin(half)}
+    rates = {"timestamp": t * 1e6, "xyz[2]": np.radians([0.0, -30.0, 5.0, 90.0])}
+    found = to.motion(attitude, rates, [(0.5, 2.5)])
+    assert found["egim_en_cok_derece"] == pytest.approx(20.0)
+    assert found["donus_en_cok_derece_s"] == pytest.approx(30.0)
+
+
+def test_the_second_table_gives_the_worst_repeat(tmp_path):
+    for repeat, (error, tilt) in enumerate([(1.0, 5.0), (3.0, 25.0)], start=1):
+        made = summary(messages=99999)
+        made["genel"] = {"uzaklik_hatasi_mutlak_p95_m": error, "en_uzun_kayip_s": 0.0}
+        made["px4"]["genel"] |= {"kayip_bekle_girisi": 0, "gecikme_ortanca_ms": 60.0}
+        case = to.Case(0.8, "pi", "varsayilan", repeat)
+        write_run(tmp_path, case, 1, made)
+        trial = next((tmp_path / case.name / "1").glob("20*"))
+        (trial / to.MOTION).write_text(json.dumps({"egim_en_cok_derece": tilt, "donus_en_cok_derece_s": 9.0}))
+    row = next(
+        r for r in to.table(tmp_path).split("Hareket")[1].splitlines() if r.startswith("| pi | varsayilan | 0.8")
+    )
+    assert [c.strip() for c in row.strip("|").split("|")][3:] == ["3.0", "0.0", "0", "25", "9", "60"]

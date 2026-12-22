@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import yaml
 
 SIM = Path(__file__).resolve().parent
@@ -59,8 +60,11 @@ HOLES_MAX_S = 0.5  # [s] of the ULog, together
 ROUTE_DONE = 97.0  # [%] of the route a finished run has told last (the plugin ends at 99)
 ATTEMPTS = 3  # runs that do not count before a setting is only reported
 FOLLOWED, STRUGGLED, LOST, NOT_MEASURED = "izliyor", "zorlanıyor", "kaybetti", "ölçülemedi"
+MOTION = "hareket.json"  # next to ozet.json: how hard the drone moved (motion)
 
 # The simulations
+WORLD = "duz_alan"
+STREAM = re.compile(r"[ \t]*<plugin [^>]*GstCameraSystem.*?</plugin>\n", re.S)  # QGroundControl's video
 PARTITION = "takip_olcumu_"  # + PX4 instance: the Gazebo partition of a run
 DRONE = "x500_kamera_35"
 HEIGHT = 9.0  # [m] MIS_TAKEOFF_ALT of the airframe 22001
@@ -134,9 +138,8 @@ def section_results(summary: dict[str, Any]) -> dict[str, str]:
 def followed_seconds(summary: dict[str, Any]) -> tuple[float, bool]:
     """How long the mode was on during the route, and whether it was on when the route began."""
     start = summary["rota"]["basi_sim_s"]
-    end = start + summary["rota"]["sure_s"]
-    spans = [(a, end if b is None else b) for a, b in summary["modlar"]["araliklar"]]
-    return sum(max(0.0, min(b, end) - max(a, start)) for a, b in spans), any(a <= start <= b for a, b in spans)
+    on = any(a <= start and (b is None or b > start) for a, b in summary["modlar"]["araliklar"])
+    return sum(b - a for a, b in spans(summary)), on
 
 
 def invalid_reasons(summary: dict[str, Any], timing: str) -> list[str]:
@@ -163,6 +166,37 @@ def invalid_reasons(summary: dict[str, Any], timing: str) -> list[str]:
     if holes >= HOLES_MAX_S:
         reasons.append(f"ULog'da {holes:.2f} sn delik")
     return reasons
+
+
+def spans(summary: dict[str, Any]) -> list[tuple[float, float]]:
+    """When the mode was on during the route, in sim time."""
+    start = summary["rota"]["basi_sim_s"]
+    end = start + summary["rota"]["sure_s"]
+    ends = [(max(a, start), end if b is None else min(b, end)) for a, b in summary["modlar"]["araliklar"]]
+    return [(a, b) for a, b in ends if b > a]
+
+
+def motion(attitude: dict[str, Any], rates: dict[str, Any], during: list[tuple[float, float]]) -> dict[str, float]:
+    """The largest tilt and turn of the drone while the mode was on, from PX4's own estimates (vehicle_attitude,
+    vehicle_angular_velocity)."""
+
+    def inside(timestamp: Any) -> np.ndarray:
+        t = np.asarray(timestamp) / 1e6
+        return np.any([(t >= a) & (t <= b) for a, b in during], axis=0)
+
+    upright = 1 - 2 * (np.asarray(attitude["q[1]"]) ** 2 + np.asarray(attitude["q[2]"]) ** 2)
+    tilt = np.degrees(np.arccos(np.clip(upright, -1, 1)))[inside(attitude["timestamp"])]
+    turn = np.degrees(np.abs(rates["xyz[2]"]))[inside(rates["timestamp"])]
+    return {"egim_en_cok_derece": round(float(tilt.max()), 1), "donus_en_cok_derece_s": round(float(turn.max()), 1)}
+
+
+def write_motion(trial: Path, summary: dict[str, Any]) -> None:
+    """hareket.json of a trial, from its ULog."""
+    from pyulog import ULog
+
+    topics = ["vehicle_attitude", "vehicle_angular_velocity"]
+    data = {d.name: d.data for d in ULog(str(trial / "px4.ulg"), topics).data_list}
+    (trial / MOTION).write_text(json.dumps(motion(data[topics[0]], data[topics[1]], spans(summary))), encoding="utf-8")
 
 
 # --- the table -------------------------------------------------------------------------------------------------------
@@ -199,8 +233,12 @@ def highest_followed(runs: dict[Case, dict[str, str]], timing: str, setting: str
 
 def summaries(root: Path, case: Case) -> list[dict[str, Any]]:
     """The summaries of the attempts of a run, in their order."""
-    found = sorted((root / case.name).glob("*/20*/ozet.json"), key=lambda p: int(p.parts[-3]))
-    return [json.loads(p.read_text(encoding="utf-8")) for p in found]
+    out = []
+    for path in sorted((root / case.name).glob("*/20*/ozet.json"), key=lambda p: int(p.parts[-3])):
+        moved = path.with_name(MOTION)
+        extra = json.loads(moved.read_text(encoding="utf-8")) if moved.exists() else {}
+        out.append(json.loads(path.read_text(encoding="utf-8")) | {"hareket": extra})
+    return out
 
 
 def valid_runs(root: Path) -> dict[Case, dict[str, Any]]:
@@ -225,6 +263,44 @@ def next_folder(root: Path, case: Case) -> Path:
     return root / case.name / str(max(earlier, default=0) + 1)
 
 
+def worst(repeats: list[dict[str, Any]], *keys: str) -> float | None:
+    """The largest value of a number of the summaries, None if none has it."""
+    values = []
+    for summary in repeats:
+        value: Any = summary
+        for key in keys:
+            value = (value or {}).get(key)
+        if value is not None:
+            values.append(float(value))
+    return max(values, default=None)
+
+
+def motion_table(summary_of: dict[Case, dict[str, Any]]) -> list[str]:
+    """How the drone moved while it followed: no limits, the worst of the repeats."""
+    columns = [
+        ("Uzaklık hatası, %95 sınırı (m)", 1, ("genel", "uzaklik_hatasi_mutlak_p95_m")),
+        ("En uzun kayıp (sn)", 1, ("genel", "en_uzun_kayip_s")),
+        ("Hedefsiz bekleyiş sayısı", 0, ("px4", "genel", "kayip_bekle_girisi")),
+        ("En büyük eğim (°)", 0, ("hareket", "egim_en_cok_derece")),
+        ("En büyük dönüş hızı (°/s)", 0, ("hareket", "donus_en_cok_derece_s")),
+        ("Gecikme, medyan (ms)", 0, ("px4", "genel", "gecikme_ortanca_ms")),
+    ]
+    lines = [
+        "Hareket (eşiksiz, bilgi; tekrarların en kötüsü, mod insanı bıraktıysa o ana kadar):",
+        "",
+        "| Zamanlama | Ayar | İnsan (m/s) | " + " | ".join(name for name, _, _ in columns) + " |",
+        "|" + "---|" * (len(columns) + 3),
+    ]
+    for timing in TIMINGS:
+        for setting in SETTINGS:
+            for speed in SPEEDS:
+                own = [s for c, s in summary_of.items() if (c.speed, c.timing, c.setting) == (speed, timing, setting)]
+                values = [(worst(own, *keys), digits) for _, digits, keys in columns]
+                cells = ["–" if v is None else f"{v:.{digits}f}" for v, digits in values]
+                lines.append("| " + " | ".join([timing, setting, f"{speed:g}", *cells]) + " |")
+    return lines
+
+
 def table(root: Path) -> str:
     """The results as Markdown: a row for every setting and speed, a column for every section."""
     summary_of = valid_runs(root)
@@ -243,7 +319,7 @@ def table(root: Path) -> str:
                 losses = [f"{at['t_rota_s']:.0f}" for c in own if (at := loss(summary_of[c]))]
                 row = [timing, setting, f"{speed:g}", *cells, ", ".join(losses) or "–"]
                 lines.append("| " + " | ".join(row) + " |")
-    lines += ["", "Bütün bölümleri üç tekrarda da izlenen en yüksek hız:", ""]
+    lines += ["", *motion_table(summary_of), "", "Bütün bölümleri üç tekrarda da izlenen en yüksek hız:", ""]
     for timing in TIMINGS:
         for setting in SETTINGS:
             best = highest_followed(runs, timing, setting)
@@ -316,6 +392,20 @@ def chain_preset(vision: Path, preset: str, instance: int, folder: Path) -> Path
     told["kayit"] = {"kok": str(folder / "vision")}
     path = folder / f"{preset}_{instance}.yaml"
     path.write_text(yaml.safe_dump(told, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def world_without_stream(folder: Path) -> Path:
+    """The team's world, without the video stream to QGroundControl, in the run's folder: no run has a
+    QGroundControl, the chain takes its frames from Gazebo itself, and the stream (x264) takes ~2 cores a simulation
+    and goes to every program that listens on 5600, also to the team's."""
+    text = (SIM / f"worlds/{WORLD}.sdf").read_text(encoding="utf-8")
+    text, taken = STREAM.subn("", text)
+    if taken != 1:
+        raise RunError(f"{WORLD}.sdf'de görüntü yayını eklentisi bulunamadı")
+    path = folder / "worlds" / f"{WORLD}.sdf"
+    path.parent.mkdir()
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -433,7 +523,9 @@ def fly(run: Run, vision: Path, preset: str, parameters: dict[str, Any], speed: 
     n, work = run.instance, run.folder / "px4"
     work.mkdir()
     shutil.copytree(run.build / "etc", run.folder / "etc")
-    shutil.copy(run.build / "rootfs/gz_env.sh", work)
+    gazebo = (run.build / "rootfs/gz_env.sh").read_text(encoding="utf-8")
+    gazebo += f"\nexport PX4_GZ_WORLDS='{world_without_stream(run.folder).parent}'\n"
+    (work / "gz_env.sh").write_text(gazebo, encoding="utf-8")
     run.start(
         "px4",
         [run.build / "bin/px4", "-i", n, "-d", "-w", work, run.folder / "etc"],
@@ -442,7 +534,7 @@ def fly(run: Run, vision: Path, preset: str, parameters: dict[str, Any], speed: 
         HEADLESS="1",
         PX4_SYS_AUTOSTART="22001",
         PX4_SIM_MODEL=f"gz_{DRONE}",
-        PX4_GZ_WORLD="duz_alan",
+        PX4_GZ_WORLD=WORLD,
         GZ_TRANSPORT_SNDHWM="50",
         GZ_TRANSPORT_RCVHWM="50",
     )
@@ -521,6 +613,8 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
         run.say("HATA: özet çıkmadı (ozet.txt)")
         return 1
     summary = json.loads((trial / "ozet.json").read_text(encoding="utf-8"))
+    if summary["px4"] and spans(summary):
+        write_motion(trial, summary)
     results = ", ".join(f"{s} {r}" for s, r in section_results(summary).items())
     reasons = invalid_reasons(summary, case.timing)
     run.say(f"{case.name}: {results}" + (f"  SAYILMAZ: {'; '.join(reasons)}" if reasons else ""))

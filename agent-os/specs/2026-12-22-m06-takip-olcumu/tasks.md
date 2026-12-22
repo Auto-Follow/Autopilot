@@ -7,6 +7,7 @@ Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken ya
   - PX4 örnek numarası 1 ile bütün bağlantılar çalışıyor; yer istasyonu heartbeat'i PX4'ün kendi portuna (18570 + örnek) gidiyor, 14550 boş kalıyor.
   - Yük ~3,3 çekirdek (Gazebo 2,6), ~1,1 GB bellek; koşu başına ~45 sn açılış, ~10 sn kapanış. ULog 285 sn'de 83 MB: 48 koşu ~4 GB.
 - [ ] 2 Yan yana koşu: aynı ayar tek başına, 2'li ve 3'lü; geçerlilik koşulları ve bölüm sonuçları karşılaştırılır, sayı seçilir.
+  - 22.12, ekibin simi olduğu gibi: 3 sim yan yana sim hızı 0,68 (işlemci %94), 2 sim 0,97 (%80). Yükün çoğu QGroundControl'e giden x264 görüntü yayını (sim başına ~2 çekirdek). Yayın ölçümde kapatıldı: dünya dosyasının koşu klasöründeki kopyasından yalnız o eklenti çıkarılır; Vision zinciri kareyi zaten Gazebo'dan alır.
 - [ ] 3 Koşu betiği: önce düşen testler (sıra, bitmiş koşuyu atlama, preset'in örnek numarasına göre yazılması, geçerlilik), sonra kod.
 - [ ] 4 Sonuç tablosu: önce düşen testler (dört sonuç, üç tekrarın birleşmesi), sonra kod.
 - [ ] 5 A koşuları (48).
