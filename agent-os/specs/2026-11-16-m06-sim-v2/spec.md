@@ -1115,3 +1115,12 @@ Temiz klon denemesinde (15.12) kurulum adımları çalıştı; belgelerde yazmay
   3. Intel/AMD + AMD ekran kartlı laptopta Gazebo'nun güçlü kartta nasıl çalıştırılacağı yazar.
   4. Sorun giderme tablosu iki belirtiyi açıklar: sim dalında `verify_pin`'in "KILIT BOZULMUS" demesi ve `kconfiglib is not installed`.
 - **Kapsam dışı:** `sim_kur --denetle`'ye Qt paketi denetimi eklenmez: paketi yalnız Vision'daki arayüz kullanır, gereği kendi README'sinde yazar. `allowed-paths.txt` değişmez (repo sorumlusunun işi).
+
+## Blok kartlarında girdi/çıktı: verinin adı ve taşıyıcısı (20.12)
+
+- **Neden:** Ahmet (20.12): kapalı kartta yalnız komşu blokların adı vardı ("nereden: PX4'e gönder"), bunlar panelde zaten görünüyor. İstenen: kutuya giren ve çıkan verinin kendisi, PX4'ün mimari şemasındaki oklar gibi (`docs/assets/diagrams/PX4_Architecture.svg`: "Setpoints", "PWM / UART / CAN", "via UART / UDP"). Arayüz tarafı ve kararların tamamı Vision `2026-11-27-m20-genel-arayuz/spec.md`, "Blok girdi/çıktısı: verinin adı ve taşıyıcısı (20.12)".
+- **Kabul ölçütleri:**
+  1. Bu repodaki 7 kartın (`tez/sim/bloklar/`) her ucunda `signal` (verinin adı, en çok 40 karakter) ve `link` (taşıyıcı: MAVLink mesajı ve portu, uORB, gz topic'i, PWM / DShot), gerçek uçuşta farklıysa `link_real` var. Örnek: Takip modu çıktısı `trajectory_setpoint` · uORB; Dron çıktısı motor komutları · simde gz topic'i, gerçekte ESC'ye PWM / DShot.
+  2. `tez/sim/testler/test_blok_bicimi.py` bunları denetler: alanlar dolu; aynı verinin iki ucunda eşit; uORB topic'leri PX4'ün `msg/` klasöründe, MAVLink mesajları ve portlar sim betiklerinde, gz topic'leri sim kodunun yayınladığı adlarda var.
+  3. Her etiketin koddaki yeri rapora yazılır; bilinmeyen tahminle doldurulmaz.
+- **Kapsam dışı:** Kurt'un modunun ve PX4'ün kodu (kart yalnız onları anlatır).

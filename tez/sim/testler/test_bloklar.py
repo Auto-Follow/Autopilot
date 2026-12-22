@@ -80,7 +80,11 @@ END = {
     "len": ((int,), False),  # the live value is a list of this many
     "norm": ((int, float), False),  # ... of this length (a direction: 1)
     "fields": ((list,), False),
+    "signal": ((str,), False),  # the data's name: a MAVLink message, a uORB or gz topic, a value (20.12)
+    "link": ((str,), False),  # how it travels in the sim: "uORB", "gz topic ...", "MAVLink 2 ..., UDP 14540"
+    "link_real": ((str,), False),  # how it travels in the real flight, when that differs
 }
+SIGNAL_MAX = 40  # [characters] the data's name is the first words of the card's end line
 SOURCE = {"slot": ((str,), True), "when": ((str,), False), "via": ((str,), False)}
 FIELD = {
     "name": ((str,), True),
@@ -91,6 +95,16 @@ FIELD = {
     "norm": ((int, float), False),
     "min": ((int, float), False),
     "max": ((int, float), False),
+}
+# options[].input: what this option takes when it is not the card's input (Follow Target: the shared position); the same
+# keys as Vision's reader
+OPTION_INPUT = {
+    "signal": ((str,), True),
+    "link": ((str,), True),
+    "link_real": ((str,), False),
+    "link_replay": ((str,), False),  # where a playback reads it from
+    "text": ((str,), False),
+    "from": ((list,), False),
 }
 OPTION = {
     "option": ((str,), True),
@@ -103,6 +117,7 @@ OPTION = {
     "function": ((str,), False),
     "params": ((dict,), False),
     "param_prefix": ((str,), False),
+    "input": ((dict,), False),
 }
 SETTING = {
     "name": ((str,), True),
@@ -142,19 +157,36 @@ def check(file: str, where: str, data: Any, fields: dict[str, tuple]) -> None:
             raise CardError(f"{file}: {where}{key} türü yanlış: {value!r}")
 
 
+def check_sources(file: str, end: str, sources: list[Any]) -> None:
+    for i, source in enumerate(sources):
+        if not isinstance(source, str):
+            check(file, f"{end}.from[{i}].", source, SOURCE)
+
+
+def check_signal(file: str, end: str, data: dict[str, Any]) -> None:
+    if len(data.get("signal", "")) > SIGNAL_MAX:
+        raise CardError(f"{file}: {end}.signal en çok {SIGNAL_MAX} karakter: {data['signal']!r}")
+
+
+def check_option_input(file: str, end: str, data: Any) -> None:
+    """The input of an option that takes other data than its card's input (options[].input)."""
+    check(file, f"{end}.", data, OPTION_INPUT)
+    check_sources(file, end, data.get("from", []))
+    check_signal(file, end, data)
+
+
 def check_end(file: str, end: str, data: Any) -> None:
     """An input or output of a card (blok_io): its keys, its sources, its fields."""
     check(file, f"{end}.", data, END)
     if "from" in data:
         if end != "input":
             raise CardError(f"{file}: output.from olmaz: nereye gittiği girdilerin from'undan çıkar")
-        for i, source in enumerate(data["from"]):
-            if not isinstance(source, str):
-                check(file, f"input.from[{i}].", source, SOURCE)
+        check_sources(file, end, data["from"])
     if "live" in data and "no_live" in data:
         raise CardError(f"{file}: {end}: live ile no_live birlikte olmaz")
     if "live" in data and "*" in data["live"].split(".")[:-1]:
         raise CardError(f"{file}: {end}.live: * yalnız sonda olur (kayıt listesi)")
+    check_signal(file, end, data)
     if "hz" in data and not data["hz"] > 0:
         raise CardError(f"{file}: {end}.hz 0'dan büyük olmalı [1/sn]")
     names: set[str] = set()
@@ -180,6 +212,8 @@ def read_card(path: Path) -> dict[str, Any]:
         check(file, f"options[{i}].", option, OPTION)
         if option.get("only", "sim") not in ONLY:
             raise CardError(f"{file}: options[{i}].only şunlardan biri olmalı: {', '.join(ONLY)}")
+        if "input" in option:
+            check_option_input(file, f"options[{i}].input", option["input"])
         for name in option.get("ayarlar", []):
             if name not in data["ayarlar"]:
                 raise CardError(f"{file}: options[{i}].ayarlar: '{name}' ayarlar'da yok")

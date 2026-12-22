@@ -11,6 +11,8 @@ what: >-
   sim_rota --denetle onu sim açmadan satır satır denetler.
 input:
   kind: command
+  signal: "rota, hız ya da yürüme komutu"
+  link: "gz topic /model/insan/rota, …/hiz, …/cmd_vel"
   text: "rota ve bölüm adı (sim_rota takip_testi donus), rotaların hızı (sim_rota --hiz kosu) ya da hız komutu (cmd_vel)"
   from: []
   carrier: "gz topic'leri /model/insan/rota, /model/insan/hiz, /model/insan/cmd_vel (sim_rota, arayüzün Rota paneli, klavye)"
@@ -19,6 +21,8 @@ input:
     - {name: command, unit: "-", what: "son komut, eklentinin aldığı gibi", key: command}
 output:
   kind: motion
+  signal: "insanın yürüyüşü (konum, hız)"
+  link: "Gazebo'nun içinde (eklenti InsanHareket)"
   text: "insanın yürüyüşü; /auto_follow/sim_durum'da (slot rota) rota, bölüm, yüzde ve yürünen satır"
   carrier: "insan Gazebo'da yürür (eklenti InsanHareket); kart eklentinin /auto_follow/sim_durum'undan okur (saniyede 2 ve değişince)"
   rule: "RotaDosyasi.hpp: rota dosyasının her satırı okunurken denetlenir; okunamayan rota hiç başlamaz"

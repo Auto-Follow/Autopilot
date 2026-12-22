@@ -9,6 +9,8 @@ what: >-
   Follow Target modu bu konumu izler. Simde konum telefonun GPS'i gibi birkaç metre hatalıdır ve yavaşça kayar.
 input:
   kind: position
+  signal: "insanın konumu (Pose_V)"
+  link: "gz topic /world/duz_alan/pose/info"
   text: "insanın ground truth konumu (sim) ya da telefonun GPS'i (gerçek uçuş)"
   from:
     - {slot: dunya_insan, via: "insanın konumunu Gazebo'nun konum topic'inden alır (gerçek uçuşta telefonun GPS'i)"}
@@ -20,6 +22,8 @@ input:
     - {name: position, unit: m, what: "insanın ground truth konumu (x doğu, y kuzey; Gazebo dünyası)", key: position, len: 2}
 output:
   kind: message
+  signal: "FOLLOW_TARGET (enlem, boylam, hız)"
+  link: "MAVLink, UDP 14030"
   text: "FOLLOW_TARGET: enlem, boylam, yükseklik, hız; saniyede 4 mesaj, saniyede 1 yeni konum"
   carrier: "MAVLink FOLLOW_TARGET (UDP 14030: PX4'ün yük bilgisayarı bağlantısı); kart sim_konum_paylas'ın /auto_follow/sim_durum'undan okur"
   hz: 4
