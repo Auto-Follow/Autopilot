@@ -10,6 +10,7 @@ import math
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -207,41 +208,71 @@ def test_sim_rota_sends_the_speed_before_the_route(repo, tmp_path):
     ]
 
 
-def lossy_gz(tmp_path: Path, lost: int) -> Path:
-    """A gz whose plugin tells the speed in force (sim_durum) and does not hear the first `lost` speeds sent to it."""
-    log, speed = tmp_path / "gz.log", tmp_path / "speed"
-    speed.write_text("null")
-    status = '{\\"slot\\": \\"rota\\", \\"ayarlar\\": {\\"secilen_hiz_m_s\\": %s}}'
-    stub(
-        tmp_path / "bin" / "gz",
-        f"""if [ "$2" = -l ]; then printf '/model/insan/rota\\n/model/insan/hiz\\n/auto_follow/sim_durum\\n'; exit 0; fi
-if [ "$2" = -e ]; then while sleep 0.05; do printf 'data: "{status}"\\n' "$(cat '{speed}')"; done; fi
-echo "$*" >> '{log}'
-case "$*" in *model/insan/hiz*)
-    if [ "$(grep -c model/insan/hiz '{log}')" -gt {lost} ]; then echo "${{*##*data: }}" > '{speed}'; fi;;
-esac""",
-    )
+def lossy_gz(tmp_path: Path, lost_speeds: int = 0, lost_routes: int = 0, asked: str | None = None) -> Path:
+    """A gz whose plugin tells the speed in force and the last route asked for (sim_durum) and does not hear the first
+    messages of each kind; asked: a route it was asked for before."""
+    log, plugin = tmp_path / "gz.log", tmp_path / "plugin.py"
+    plugin.write_text(f"""import json, pathlib, sys, time
+log, words = pathlib.Path({str(log)!r}), sys.argv[1:]
+def heard(topic, lost):
+    sent = [l.split("data: ")[1] for l in log.read_text().splitlines() if topic in l] if log.exists() else []
+    return sent[lost:][-1:]
+if words[1] == "-l":
+    print("/model/insan/rota\\n/model/insan/hiz\\n/auto_follow/sim_durum")
+elif words[1] == "-e":
+    while True:
+        speed, route = heard("insan/hiz", {lost_speeds}), heard("insan/rota", {lost_routes})
+        data = json.loads(route[0]) if route else {asked!r}
+        request = {{"data": data, "result": "started", "reason": None}} if data else None
+        box = {{"slot": "rota", "output": {{"request": request}},
+               "ayarlar": {{"secilen_hiz_m_s": (float(speed[0]) or None) if speed else None}}}}
+        print(json.dumps({{"data": json.dumps({{"slot": "insan"}})}}), flush=True)
+        print(json.dumps({{"data": json.dumps(box)}}), flush=True)
+        time.sleep(0.05)
+else:
+    with log.open("a") as file:
+        file.write(" ".join(words) + "\\n")
+""")
+    stub(tmp_path / "bin" / "gz", f"exec '{sys.executable}' '{plugin}' \"$@\"")
     return log
 
 
-def test_sim_rota_sends_a_lost_speed_again_before_the_route(repo, tmp_path):
-    """A message to the plugin can get lost (22.12: 3 of 48 runs were walked at the route's own speeds, up to 6 m/s,
-    although sim_rota said the speed was sent)."""
-    log = lossy_gz(tmp_path, lost=2)
+SPEED_SENT = "topic -t /model/insan/hiz -m gz.msgs.Double -p data: 0.8"
+ROUTE_SENT = 'topic -t /model/insan/rota -m gz.msgs.StringMsg -p data: "kare"'
+
+
+@pytest.mark.parametrize(("speeds", "routes"), [(0, 0), (2, 0), (0, 2), (1, 1)])
+def test_sim_rota_sends_a_lost_speed_or_route_again(repo, tmp_path, speeds, routes):
+    """A message to the plugin can get lost (22.12: 3 of 76 speeds, so that the person walked at the route's own
+    speeds, and 1 route, so that nobody walked), although sim_rota said it was sent."""
+    log = lossy_gz(tmp_path, speeds, routes)
     result = run(command_of(repo, "sim_rota"), "kare", "--hiz", "0,8", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 0, result.stdout
-    assert log.read_text().splitlines() == [
-        *["topic -t /model/insan/hiz -m gz.msgs.Double -p data: 0.8"] * 3,
-        'topic -t /model/insan/rota -m gz.msgs.StringMsg -p data: "kare"',
-    ]
+    assert log.read_text().splitlines() == [SPEED_SENT] * (speeds + 1) + [ROUTE_SENT] * (routes + 1)
 
 
 def test_sim_rota_does_not_send_the_route_when_the_speed_never_arrives(repo, tmp_path):
-    log = lossy_gz(tmp_path, lost=99)
+    log = lossy_gz(tmp_path, lost_speeds=99)
     result = run(command_of(repo, "sim_rota"), "kare", "--hiz", "0,8", home=tmp_path / "home", stubs=tmp_path / "bin")
     assert result.returncode == 1
     assert "HATA: insanın hızı sime ulaşmadı" in result.stdout
     assert "insan/rota" not in log.read_text()
+
+
+def test_sim_rota_says_when_the_route_never_arrives(repo, tmp_path):
+    lossy_gz(tmp_path, lost_routes=99)
+    result = run(command_of(repo, "sim_rota"), "kare", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 1
+    assert "HATA: rota sime ulaşmadı" in result.stdout
+
+
+def test_a_route_asked_for_again_is_sent_once(repo, tmp_path):
+    """The plugin tells the last request: the same one again cannot be told from the first, and sent twice the person
+    would begin twice."""
+    log = lossy_gz(tmp_path, lost_routes=99, asked="kare")
+    result = run(command_of(repo, "sim_rota"), "kare", home=tmp_path / "home", stubs=tmp_path / "bin")
+    assert result.returncode == 0
+    assert log.read_text().splitlines() == [ROUTE_SENT]
 
 
 def test_sim_rota_refuses_a_bad_speed_and_a_plugin_that_cannot_take_one(repo, tmp_path):

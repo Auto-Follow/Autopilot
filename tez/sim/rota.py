@@ -34,6 +34,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 import sim_ortak
 
@@ -43,9 +44,8 @@ ROUTES = SIM / "models" / "insan" / "rotalar"  # the routes of the repository (<
 OWN_FOLDER = "auto_follow_rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
 TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>" or "<route> <section>"
 SPEED_TOPIC = sim_ortak.person_topic("hiz")  # read by the plugin: the speed of the "git" lines [m/s], 0 = their own
-SPEED_TOLD = re.compile(r'secilen_hiz_m_s\\*":\s*(null|[\d.]+)')  # in the box Rota's message, quotes escaped or not
-SPEED_TRIES = 4  # a message of gz topic -p can get lost (22.12: 3 of 48): the speed is sent again
-SPEED_WAIT_S = 1.5  # [s] for the plugin to tell the new speed; it tells the box twice a second
+SEND_TRIES = 4  # a message of gz topic -p can get lost (22.12: 4 of 152): it is sent again
+SEND_WAIT_S = 1.5  # [s] for the plugin to tell that it has it; it tells the box Rota twice a second
 # --hiz in words (Turkish letters or not): the presets of the interface, and the route's own speeds
 SPEED_WORDS = {
     **sim_ortak.SPEED_PRESETS, "yürüyüş": sim_ortak.SPEED_PRESETS["yuruyus"],
@@ -478,13 +478,15 @@ def not_open(topic: str, say: Callable[[str], None]) -> int:
     return 1
 
 
+Box = dict[str, Any]  # a message of the box Rota (RotaDosyasi.hpp, StatusJson)
+
+
 @contextlib.contextmanager
-def speed_told() -> Iterator[Callable[[], float | None]]:
-    """The speed in force, as the plugin tells it from now on: a function that gives the latest one (0: the route's
-    own speeds; None: nothing told yet)."""
-    latest: list[float] = []
+def box_rota() -> Iterator[Callable[[], Box | None]]:
+    """What the plugin tells of the box Rota from now on: a function that gives the latest message (None: none yet)."""
+    latest: list[Box] = []
     echo = subprocess.Popen(
-        ["gz", "topic", "-e", "-t", sim_ortak.STATUS_TOPIC, "-d", "20"],
+        ["gz", "topic", "-e", "--json-output", "-t", sim_ortak.STATUS_TOPIC],
         stdout=subprocess.PIPE,
         text=True,
         start_new_session=True,
@@ -492,10 +494,12 @@ def speed_told() -> Iterator[Callable[[], float | None]]:
 
     def read() -> None:
         for line in echo.stdout or ():
-            latest.extend(0.0 if word == "null" else float(word) for word in SPEED_TOLD.findall(line))
+            with contextlib.suppress(ValueError, KeyError, TypeError):  # not a message of the boxes
+                box = json.loads(json.loads(line)["data"])
+                if box["slot"] == "rota":
+                    latest.append(box)
 
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
+    threading.Thread(target=read, daemon=True).start()
     try:
         yield lambda: latest[-1] if latest else None
     finally:
@@ -504,29 +508,64 @@ def speed_told() -> Iterator[Callable[[], float | None]]:
         echo.wait()
 
 
+def waited(told: Callable[[], Box | None], true: Callable[[Box], bool]) -> bool:
+    """Whether the plugin tells a message of which this is true within SEND_WAIT_S."""
+    end = time.monotonic() + SEND_WAIT_S
+    while time.monotonic() < end:
+        box = told()
+        if box is not None and true(box):
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def publish(message: list[str], arrived: Callable[[Box], bool], topics: list[str], *, once: bool = False) -> bool:
+    """Sends a message to the plugin until the plugin tells that it has it; False if it never does. Sent once when
+    that cannot be known: nobody tells the box Rota; or, with once (a message that must not be heard twice), the
+    plugin tells nothing before it is sent, or what it would tell is true already."""
+    command = ["gz", "topic", *message]
+    if sim_ortak.STATUS_TOPIC not in topics:
+        subprocess.run(command, check=True)
+        return True
+    with box_rota() as told:
+        if once and (not waited(told, lambda _: True) or arrived(told() or {})):
+            subprocess.run(command, check=True)
+            return True
+        for _ in range(SEND_TRIES):
+            subprocess.run(command, check=True)
+            if waited(told, arrived):
+                return True
+    return False
+
+
 def send_speed(speed: float, topics: list[str], say: Callable[[str], None]) -> bool:
-    """Sends the chosen speed to the plugin until the plugin tells that it is in force; False (and why) if the plugin
-    cannot take one or never does."""
+    """Sends the chosen speed to the plugin; False (and why) if the plugin cannot take one or never has it."""
     if SPEED_TOPIC not in topics:
         say(f"HATA: eklenti hız seçimini bilmiyor ({SPEED_TOPIC} topic'i yok): sim, hız seçimi eklenmeden önce")
         say("derlenmiş bir eklentiyle açık. PX4'ü derleyip (make px4_sitl) kur.sh'ı çalıştır, simi yeniden aç.")
         say("Hiçbir şey gönderilmedi.")
         return False
-    message = ["gz", "topic", "-t", SPEED_TOPIC, "-m", "gz.msgs.Double", "-p", f"data: {speed:g}"]
-    if sim_ortak.STATUS_TOPIC not in topics:  # nobody tells the speed in force: it cannot be checked
-        subprocess.run(message, check=True)
+
+    def in_force(box: Box) -> bool:
+        return math.isclose((box.get("ayarlar") or {}).get("secilen_hiz_m_s") or 0.0, speed, abs_tol=0.005)
+
+    if publish(["-t", SPEED_TOPIC, "-m", "gz.msgs.Double", "-p", f"data: {speed:g}"], in_force, topics):
         return True
-    with speed_told() as told:
-        for _ in range(SPEED_TRIES):
-            subprocess.run(message, check=True)
-            end = time.monotonic() + SPEED_WAIT_S
-            while time.monotonic() < end:
-                now = told()
-                if now is not None and math.isclose(now, speed, abs_tol=0.005):
-                    return True
-                time.sleep(0.02)
-    say(f"HATA: insanın hızı sime ulaşmadı ({SPEED_TRIES} kez gönderildi, eklenti yeni hızı söylemedi).")
+    say(f"HATA: insanın hızı sime ulaşmadı ({SEND_TRIES} kez gönderildi, eklenti yeni hızı söylemedi).")
     say("Rota başlatılmadı. Aynı komutu yeniden dene; sürerse simi yeniden aç.")
+    return False
+
+
+def send_route(data: str, topics: list[str], say: Callable[[str], None]) -> bool:
+    """Sends the request for a route to the plugin; False (and why) if the plugin never has it."""
+
+    def asked(box: Box) -> bool:
+        return ((box.get("output") or {}).get("request") or {}).get("data") == data
+
+    if publish(["-t", TOPIC, "-m", "gz.msgs.StringMsg", "-p", f'data: "{data}"'], asked, topics, once=True):
+        return True
+    say(f"HATA: rota sime ulaşmadı ({SEND_TRIES} kez gönderildi, eklenti isteği söylemedi).")
+    say("Aynı komutu yeniden dene; sürerse simi yeniden aç.")
     return False
 
 
@@ -575,7 +614,8 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
     # The plugin finds a route of the repository by its name; an own file goes by its full path (the plugin looks in
     # its own ~/auto_follow_rotalar too, but Gazebo may run with another HOME)
     data = (str(file) if own else name) + (f" {section}" if section else "")
-    subprocess.run(["gz", "topic", "-t", TOPIC, "-m", "gz.msgs.StringMsg", "-p", f'data: "{data}"'], check=True)
+    if not send_route(data, topics, say):
+        return 1
     at = f", insanın hızı {sim_ortak.speed_text(speed)}" if speed is not None else ""
     say(f"Gönderildi: {name}{f' ({section} bölümünden)' if section else ''}{at}. Rota başlamazsa nedeni sim "
         f"terminalinde yazar (ve Rota kutusunda: gz topic -e -t {sim_ortak.STATUS_TOPIC}).")  # fmt: skip
