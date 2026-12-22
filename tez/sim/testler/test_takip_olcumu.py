@@ -263,3 +263,118 @@ def test_the_settings_are_named_by_their_parameters_in_the_table():
     assert to.setting_text("varsayilan") == "varsayılan"
     assert to.setting_text("hizli") == "AF_VEL_MAX 5, AF_K_FF 1"
     assert to.setting_text("hizsiniri") == "AF_VEL_MAX 5"
+
+
+# --- part C: a run of A with one thing nearer to the real flight -----------------------------------------------------
+
+
+def model_case(speed=1.4, setting="varsayilan", repeat=1, condition="model"):
+    return to.Case(speed, "pi", setting, repeat, condition)
+
+
+def test_the_name_of_a_run_of_part_c_ends_with_its_condition():
+    case = model_case(repeat=2, condition="model15m")
+    assert case.name == "1.4_pi_varsayilan_2_model15m"
+    assert to.Case.read(case.name) == case
+    assert to.Case.read("1.4_pi_varsayilan_2").condition == ""  # the names of A stay
+    with pytest.raises(ValueError, match="bilinmeyen"):
+        to.Case.read("1.4_pi_varsayilan_2_bilinmeyen")
+
+
+def test_part_c_has_the_two_followed_speeds_with_the_settings_that_follow_them():
+    plan = to.plan_c(["model", "model15m"])
+    assert len(plan) == len(set(plan)) == 2 * 2 * to.REPEATS
+    assert {(c.speed, c.setting) for c in plan} == {(1.4, "varsayilan"), (2.5, "hizsiniri")}
+    assert {c.speed for c in plan[: 2 * to.REPEATS]} == {1.4}  # the slower speed first: it decides about the faster
+
+
+def test_a_faster_speed_is_not_run_where_the_slower_one_is_not_followed(tmp_path):
+    plan = to.plan_c(["model", "model15m"])
+    for case in plan:
+        if case.speed == 1.4:
+            lost = summary(messages=99999, drop=("duz", LOST), speed=to.MODEL_SPEED)
+            write_run(tmp_path, case, 1, lost if case.name == "1.4_pi_varsayilan_2_model15m" else good_run())
+    waiting = to.remaining(tmp_path, plan)
+    assert {c.condition for c in waiting} == {"model"}
+    assert {c.speed for c in waiting} == {2.5}
+
+
+def good_run():
+    return summary(messages=99999, speed=to.MODEL_SPEED)
+
+
+def test_the_faster_speed_waits_for_every_repeat_of_the_slower_one(tmp_path):
+    plan = to.plan_c(["model"])
+    for case in plan[:2]:
+        write_run(tmp_path, case, 1, good_run())
+    assert [c.name for c in to.remaining(tmp_path, plan)] == ["1.4_pi_varsayilan_3_model"]
+
+
+def test_a_run_with_the_real_model_counts_at_its_own_slower_sim_speed():
+    """The laptop needs ~90 ms for a frame, the Pi 33: the simulation is slowed, so that no frame is left out."""
+    assert to.invalid_reasons(summary(speed=to.MODEL_SPEED), model_case()) == []
+    assert "sim hızı" in to.invalid_reasons(summary(speed=0.9 * to.MODEL_SPEED), model_case())[0]
+    assert to.invalid_reasons(summary(speed=1.0), model_case(condition="15m")) == []
+
+
+def vision_with(tmp_path, preset):
+    vision = tmp_path / "Vision"
+    (vision / "config/tarifler").mkdir(parents=True)
+    (vision / "config/profil").mkdir()
+    (vision / f"config/tarifler/{to.MODEL_PRESET}.yaml").write_text(preset)
+    (vision / "config/profil/sim.yaml").write_text("kare_kaynagi: {tur: gz, dunya: duz_alan, dron: x500_kamera_35_0}\n")
+    return vision
+
+
+def test_the_directions_of_the_real_model_are_as_old_as_on_the_pi(tmp_path):
+    """Its preset, with the Pi's 45 ms; the model file is the user's (the home folder of a run is empty)."""
+    preset = "ad: m\nprofil: sim\nalgilayici: {tur: opencv_onnx, model: ~/m.onnx, guven: 0.4}\n"
+    told = yaml.safe_load(
+        to.chain_preset(vision_with(tmp_path, preset), to.MODEL_PRESET, 1, tmp_path, to.MODEL_AGE_MS).read_text()
+    )
+    assert told["bozucu"] == {"gecikme_ms": 45, "her": 1}
+    assert told["algilayici"]["model"] == str(to.Path.home() / "m.onnx")
+    assert told["algilayici"]["guven"] == 0.4
+
+
+def test_the_wind_is_written_into_the_world_of_the_run_only(tmp_path):
+    calm = to.own_world(tmp_path / "a", to.CONDITIONS["model"]).read_text(encoding="utf-8")
+    windy = to.own_world(tmp_path / "b", to.CONDITIONS["modelruzgar"]).read_text(encoding="utf-8")
+    assert "<wind>" not in calm
+    world = ElementTree.fromstring(windy.lstrip("\ufeff")).find("world")
+    assert world.findtext("wind/linear_velocity") == f"{to.WIND_SPEED:g} 0 0"
+    assert [p.get("name") for p in world.iter("plugin")].count("gz::sim::systems::WindEffects") == 1
+
+
+def test_the_height_of_a_run_is_the_take_off_height_and_the_settings_stay():
+    assert to.parameters(model_case(condition="model15m")) == {"MIS_TAKEOFF_ALT": 15}
+    assert to.parameters(model_case(2.5, "hizsiniri")) == {"AF_VEL_MAX": 5}  # 9 m is the airframe's own
+    assert to.parameters(PI) == {}
+
+
+def test_the_model_is_judged_only_while_the_mode_followed(tmp_path):
+    """Found frames and the longest time without the person, of the frames in the time the mode was on."""
+    folder = ornek_deneme.make(tmp_path, "ft", vision=True)
+    trial = ozet.read_trial(folder)
+    during = [(trial.route_start, trial.route_start + 10.0)]
+    found = to.model_metrics(trial, during)
+    d = trial.detections
+    assert found["kare"] == int(((d.t_kare >= during[0][0]) & (d.t_kare <= during[0][1])).sum())
+    assert 0 <= found["yakalama_yuzde"] <= 100
+    assert found["en_uzun_bulunamama_s"] >= 0
+
+
+def test_the_longest_time_without_the_person_is_between_two_found_frames():
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4, 0.5])
+    found = np.array([True, False, False, True, False, True])
+    assert to.longest_gap(t, found) == pytest.approx(0.3)
+    assert to.longest_gap(t, np.zeros(6, dtype=bool)) == pytest.approx(0.5)
+
+
+def test_the_table_of_part_c_names_the_condition(tmp_path):
+    for case in to.plan_c(["model"]):
+        write_run(tmp_path, case, 1, good_run())
+    text = to.table_c(tmp_path)
+    row = next(r for r in text.splitlines() if r.startswith("| gerçek model, 9 m | varsayılan | 1.4"))
+    assert row.count("izliyor") == len(to.SECTIONS)
+    assert "72" not in text.splitlines()[0]

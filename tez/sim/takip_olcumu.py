@@ -7,6 +7,7 @@ route takip_testi at one speed; its summary is ozet.py's. m15's code and the Vis
     $P tez/sim/takip_olcumu.py kos 1.4_pi_varsayilan_1 --kok <folder> --vision <Vision repository>    # one run
     $P tez/sim/takip_olcumu.py hepsi --kok <folder> --vision <Vision repository> --yan-yana 2         # what is left
     $P tez/sim/takip_olcumu.py tablo --kok <folder>                                                   # the table
+    $P tez/sim/takip_olcumu.py hepsi --bolum c --kosul model model15m --kok <folder> --vision <...>   # part C
 
 Runs beside each other have their own Gazebo partition and PX4 instance (from 1; 0 is the simulation the team opens
 by hand). A simulation or a QGroundControl of somebody else stops the measurement; it goes on where it was.
@@ -14,6 +15,7 @@ by hand). A simulation or a QGroundControl of somebody else stops the measuremen
 
 import argparse
 import contextlib
+import copy
 import json
 import os
 import re
@@ -49,6 +51,39 @@ SETTINGS = {  # parameters of m15 that are changed
 }
 
 
+HEIGHT = 9.0  # [m] MIS_TAKEOFF_ALT of the airframe 22001
+
+
+@dataclass(frozen=True)
+class Condition:
+    """What a run of part C changes against part A, to be nearer to the real flight."""
+
+    text: str
+    model: bool = False  # the real model finds the person, not the ground truth
+    height: float = HEIGHT  # [m] of the drone
+    wind: bool = False
+
+
+# Part C: only the speeds that are followed in A, with the setting that follows them; the slower one first
+C_RUNS = ((1.4, "varsayilan"), (2.5, "hizsiniri"))
+CONDITIONS = {
+    "": Condition("ground truth, 9 m"),  # part A
+    "model": Condition("gerçek model, 9 m", model=True),
+    "model6m": Condition("gerçek model, 6 m", model=True, height=6),
+    "model15m": Condition("gerçek model, 15 m", model=True, height=15),
+    "modelruzgar": Condition("gerçek model, 9 m, rüzgâr", model=True, wind=True),
+    # only to tell the cause apart where the real model did not follow
+    "6m": Condition("ground truth, 6 m", height=6),
+    "15m": Condition("ground truth, 15 m", height=15),
+    "ruzgar": Condition("ground truth, 9 m, rüzgâr", wind=True),
+}
+MODEL_PRESET = "coco_onnx_pi_esigi"  # the model and the confidence threshold of the program on the Pi
+MODEL_AGE_MS = 45  # [ms] of a direction when it is sent: the Pi's, as kusursuz_pi_zamanlamasi
+MODEL_SPEED = 0.3  # sim seconds a real second: the laptop needs ~90 ms for a frame that comes every 33 ms
+WIND_SPEED = 5.0  # [m/s] mean
+GUST, GUST_S = 0.4, 10  # the wind goes up and down by this part of its mean, once in so many seconds
+
+
 @dataclass(frozen=True)
 class Timing:
     """When the directions arrive: a preset of the Vision chain and the directions a second it makes."""
@@ -74,7 +109,6 @@ WORLD = "duz_alan"
 STREAM = re.compile(r"[ \t]*<plugin [^>]*GstCameraSystem.*?</plugin>\n", re.S)  # QGroundControl's video
 PARTITION = "takip_olcumu_"  # + PX4 instance: the Gazebo partition of a run
 DRONE = "x500_kamera_35"
-HEIGHT = 9.0  # [m] MIS_TAKEOFF_ALT of the airframe 22001
 AUTO_FOLLOW = 23  # vehicle_status.nav_state of the external mode 1
 ARMED = 2  # vehicle_status.arming_state
 FOLLOWING = 1  # auto_follow_status.state: a target is followed
@@ -94,17 +128,24 @@ class Case:
     timing: str
     setting: str
     repeat: int
+    condition: str = ""  # of part C
 
     @property
     def name(self) -> str:
-        return f"{self.speed}_{self.timing}_{self.setting}_{self.repeat}"
+        return "_".join([str(self.speed), self.timing, self.setting, str(self.repeat), *filter(None, [self.condition])])
 
     @classmethod
     def read(cls, name: str) -> "Case":
-        speed, timing, setting, repeat = name.split("_")
-        if timing not in TIMINGS or setting not in SETTINGS:
+        speed, timing, setting, repeat, *condition = name.split("_")
+        case = cls(float(speed), timing, setting, int(repeat), *condition)
+        if timing not in TIMINGS or setting not in SETTINGS or case.condition not in CONDITIONS:
             raise ValueError(name)
-        return cls(float(speed), timing, setting, int(repeat))
+        return case
+
+    @property
+    def sim_speed(self) -> float:
+        """Sim seconds a real second."""
+        return MODEL_SPEED if CONDITIONS[self.condition].model else 1.0
 
 
 def plan() -> list[Case]:
@@ -116,6 +157,23 @@ def plan() -> list[Case]:
         for timing in TIMINGS
         for speed in SPEEDS
     ]
+
+
+def plan_c(conditions: Iterable[str]) -> list[Case]:
+    """The runs of part C in these conditions, the slower speed first."""
+    conditions = list(conditions)
+    return [
+        Case(speed, "pi", setting, repeat, condition)
+        for speed, setting in C_RUNS
+        for repeat in range(1, REPEATS + 1)
+        for condition in conditions
+    ]
+
+
+def parameters(case: Case) -> dict[str, Any]:
+    """The parameters of PX4 the run sets."""
+    height = CONDITIONS[case.condition].height
+    return SETTINGS[case.setting] | ({"MIS_TAKEOFF_ALT": height} if height != HEIGHT else {})
 
 
 # --- what a run says -------------------------------------------------------------------------------------------------
@@ -153,8 +211,9 @@ def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
     """Why the run does not count (the spec's "Geçerli koşu"); empty if it does."""
     reasons = []
     speed = summary["kart"]["sim"].get("sim_hizi_ortalama")
-    if speed is None or speed < SPEED_MIN:
-        reasons.append(f"sim hızı {speed} (en az {SPEED_MIN})")
+    least = SPEED_MIN * case.sim_speed
+    if speed is None or speed < least:
+        reasons.append(f"sim hızı {speed} (en az {least:.3g})")
     walked = summary["rota"]["insan_hizi"]
     if walked["degisti"] or walked["hiz_m_s"] != case.speed:
         reasons.append(f"insan {speed_text(walked['hiz_m_s'])} yürüdü (istenen {speed_text(case.speed)})")
@@ -209,14 +268,39 @@ def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> di
     return {k: found[k] for k in ("uzaklik_hatasi_mutlak_p95_m", "en_uzun_kayip_s")} | {"takip_s": found["sure_s"]}
 
 
+def longest_gap(t: np.ndarray, found: np.ndarray) -> float:
+    """The longest time between two frames with the person in them (or to the first and from the last frame)."""
+    return float(np.diff(np.concatenate([t[:1], t[found], t[-1:]])).max())
+
+
+def model_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
+    """How the detector and the direction of the Vision chain did while the mode was on (ozet's measures)."""
+    own = copy.copy(trial)
+    for name in ("detections", "los"):
+        rows = getattr(trial, name)
+        setattr(own, name, rows[np.any([(rows.t_kare >= a) & (rows.t_kare <= b) for a, b in during], axis=0)])
+    found, los = ozet.detection_metrics(own), ozet.los_metrics(own)
+    seen = own.detections.kutu_sayisi.to_numpy() > 0
+    return {
+        "kare": found["kare"],
+        "yakalama_yuzde": found["yakalama_yuzde"],
+        "en_uzun_bulunamama_s": round(longest_gap(own.detections.t_kare.to_numpy(), seen), 2),
+        "yon_farki_ortanca_derece": los["yon_farki_ortanca_derece"],
+        "yon_farki_p95_derece": los["yon_farki_p95_derece"],
+    }
+
+
 def write_motion(trial: Path, summary: dict[str, Any]) -> None:
-    """hareket.json of a trial, from its ULog and its ground truth."""
+    """hareket.json of a trial, from its ULog, its ground truth and the tables of the Vision chain."""
     from pyulog import ULog
 
     topics = ["vehicle_attitude", "vehicle_angular_velocity"]
     data = {d.name: d.data for d in ULog(str(trial / "px4.ulg"), topics).data_list}
     found = motion(data[topics[0]], data[topics[1]], spans(summary))
-    found |= followed_metrics(ozet.read_trial(trial, with_ulog=False), spans(summary))
+    read = ozet.read_trial(trial, with_ulog=False)
+    found |= followed_metrics(read, spans(summary))
+    if read.detections is not None and read.los is not None:
+        found |= model_metrics(read, spans(summary))
     (trial / MOTION).write_text(json.dumps(found), encoding="utf-8")
 
 
@@ -262,10 +346,10 @@ def summaries(root: Path, case: Case) -> list[dict[str, Any]]:
     return out
 
 
-def valid_runs(root: Path) -> dict[Case, dict[str, Any]]:
-    """The summary of every run that counts."""
+def valid_runs(root: Path, cases: Iterable[Case] | None = None) -> dict[Case, dict[str, Any]]:
+    """The summary of every run that counts (of part A if no others are asked for)."""
     out = {}
-    for case in plan():
+    for case in plan() if cases is None else cases:
         good = [s for s in summaries(root, case) if not invalid_reasons(s, case)]
         if good:
             out[case] = good[0]
@@ -273,9 +357,18 @@ def valid_runs(root: Path) -> dict[Case, dict[str, Any]]:
 
 
 def remaining(root: Path, cases: list[Case]) -> list[Case]:
-    """The runs that have no attempt that counts and fewer than ATTEMPTS that do not."""
-    done = valid_runs(root)
-    return [c for c in cases if c not in done and len(summaries(root, c)) < ATTEMPTS]
+    """The runs that have no attempt that counts and fewer than ATTEMPTS that do not. In part C a faster speed only
+    where every slower one is followed: the answer of the condition is known without it."""
+    done = valid_runs(root, cases)
+
+    def open_(case: Case) -> bool:
+        slower = [speed for speed, _ in C_RUNS if case.condition and speed < case.speed]
+        return all(
+            followed([section_results(s) for c, s in done.items() if (c.speed, c.condition) == (v, case.condition)])
+            for v in slower
+        )
+
+    return [c for c in cases if c not in done and len(summaries(root, c)) < ATTEMPTS and open_(c)]
 
 
 def next_folder(root: Path, case: Case) -> Path:
@@ -301,29 +394,37 @@ def worst(repeats: list[dict[str, Any]], *keys: str) -> float | None:
     return max(values, default=None)
 
 
+MOTION_COLUMNS = [
+    ("Uzaklık hatası, %95 sınırı (m)", 1, ("hareket", "uzaklik_hatasi_mutlak_p95_m")),
+    ("En uzun kayıp (sn)", 1, ("hareket", "en_uzun_kayip_s")),
+    ("Hedefsiz bekleyiş sayısı", 0, ("px4", "genel", "kayip_bekle_girisi")),
+    ("En büyük eğim (°)", 0, ("hareket", "egim_en_cok_derece")),
+    ("En büyük dönüş hızı (°/s)", 0, ("hareket", "donus_en_cok_derece_s")),
+    ("Gecikme, medyan (ms)", 0, ("px4", "genel", "gecikme_ortanca_ms")),
+]
+
+
+def motion_cells(repeats: list[dict[str, Any]]) -> list[str]:
+    """The worst of the repeats, a cell for every column."""
+    values = [(worst(repeats, *keys), digits) for _, digits, keys in MOTION_COLUMNS]
+    return ["–" if v is None else f"{v:.{digits}f}" for v, digits in values]
+
+
 def motion_table(summary_of: dict[Case, dict[str, Any]]) -> list[str]:
     """How the drone moved while it followed: no limits, the worst of the repeats."""
-    columns = [
-        ("Uzaklık hatası, %95 sınırı (m)", 1, ("hareket", "uzaklik_hatasi_mutlak_p95_m")),
-        ("En uzun kayıp (sn)", 1, ("hareket", "en_uzun_kayip_s")),
-        ("Hedefsiz bekleyiş sayısı", 0, ("px4", "genel", "kayip_bekle_girisi")),
-        ("En büyük eğim (°)", 0, ("hareket", "egim_en_cok_derece")),
-        ("En büyük dönüş hızı (°/s)", 0, ("hareket", "donus_en_cok_derece_s")),
-        ("Gecikme, medyan (ms)", 0, ("px4", "genel", "gecikme_ortanca_ms")),
-    ]
     lines = [
         "Hareket (eşiksiz, bilgi; tekrarların en kötüsü, mod insanı bıraktıysa o ana kadar):",
         "",
-        "| Zamanlama | Ayar | İnsan (m/s) | " + " | ".join(name for name, _, _ in columns) + " |",
-        "|" + "---|" * (len(columns) + 3),
+        "| Zamanlama | Ayar | İnsan (m/s) | " + " | ".join(name for name, _, _ in MOTION_COLUMNS) + " |",
+        "|" + "---|" * (len(MOTION_COLUMNS) + 3),
     ]
     for timing in TIMINGS:
         for setting in SETTINGS:
             for speed in SPEEDS:
                 own = [s for c, s in summary_of.items() if (c.speed, c.timing, c.setting) == (speed, timing, setting)]
-                values = [(worst(own, *keys), digits) for _, digits, keys in columns]
-                cells = ["–" if v is None else f"{v:.{digits}f}" for v, digits in values]
-                lines.append("| " + " | ".join([timing, setting_text(setting), f"{speed:g}", *cells]) + " |")
+                lines.append(
+                    "| " + " | ".join([timing, setting_text(setting), f"{speed:g}", *motion_cells(own)]) + " |"
+                )
     return lines
 
 
@@ -350,13 +451,47 @@ def table(root: Path) -> str:
         for setting in SETTINGS:
             best = highest_followed(runs, timing, setting)
             lines.append(f"- {timing}, {setting_text(setting)}: " + (f"{best:g} m/s" if best else "yok"))
+    return "\n".join([*lines, *not_counted(root, plan())])
+
+
+def not_counted(root: Path, cases: Iterable[Case]) -> list[str]:
+    """The attempts that do not count, with the reason."""
     bad = [
         f"- {c.name}, {i}. deneme: {'; '.join(why)}"
-        for c in plan()
+        for c in cases
         for i, s in enumerate(summaries(root, c), start=1)
         if (why := invalid_reasons(s, c))
     ]
-    return "\n".join([*lines, *(["", "Sayılmayan koşular:", "", *bad] if bad else [])])
+    return ["", "Sayılmayan koşular:", "", *bad] if bad else []
+
+
+def table_c(root: Path) -> str:
+    """Part C as Markdown: a row for every condition and speed; the first ones are part A's, to compare with."""
+    cases = plan_c(CONDITIONS)
+    summary_of = valid_runs(root, cases)
+    head = ["Koşul", "Ayar", "İnsan (m/s)"]
+    results = ["| " + " | ".join([*head, *SECTIONS, "Bıraktığı an (rota sn)"]) + " |", "|" + "---|" * 11]
+    extra = ["Yakalama, en düşük (%)", "En uzun bulunamama (sn)", "Yön farkı, %95 sınırı (°)"]
+    moved = ["| " + " | ".join([*head, *extra, *(name for name, _, _ in MOTION_COLUMNS)]) + " |"]
+    moved.append("|" + "---|" * (len(head) + len(extra) + len(MOTION_COLUMNS)))
+    for name, condition in CONDITIONS.items():
+        for speed, setting in C_RUNS:
+            own = [s for c, s in summary_of.items() if (c.condition, c.speed) == (name, speed)]
+            if not own:
+                continue
+            row = [condition.text, setting_text(setting), f"{speed:g}"]
+            cells = [cell(section_results(s)[section] for s in own) for section in SECTIONS]
+            losses = [f"{at['t_rota_s']:.0f}" for s in own if (at := loss(s))]
+            results.append("| " + " | ".join([*row, *cells, ", ".join(losses) or "–"]) + " |")
+            caught = [s["hareket"]["yakalama_yuzde"] for s in own if s["hareket"].get("yakalama_yuzde") is not None]
+            numbers = [f"{min(caught):.1f}" if caught else "–"]
+            for key in ("en_uzun_bulunamama_s", "yon_farki_p95_derece"):
+                value = worst(own, "hareket", key)
+                numbers.append("–" if value is None else f"{value:.1f}")
+            moved.append("| " + " | ".join([*row, *numbers, *motion_cells(own)]) + " |")
+    lines = [f"Geçerli koşu: {len(summary_of)}. Hücre: {REPEATS} tekrarın en kötü sonucu.", "", *results]
+    lines += ["", "Hareket (eşiksiz, bilgi; tekrarların en kötüsü, mod insanı bıraktıysa o ana kadar):", "", *moved]
+    return "\n".join([*lines, *not_counted(root, [c for c in cases if c.condition])])
 
 
 # --- one run ---------------------------------------------------------------------------------------------------------
@@ -407,9 +542,14 @@ def status_port(instance: int) -> int:
     return 5614 + 100 * instance
 
 
-def chain_preset(vision: Path, preset: str, instance: int, folder: Path) -> Path:
-    """The preset with the drone, the ports and the record folder of this run, written into the run's folder."""
+def chain_preset(vision: Path, preset: str, instance: int, folder: Path, age_ms: float | None = None) -> Path:
+    """The preset with the drone, the ports and the record folder of this run, written into the run's folder; with
+    age_ms every direction is sent when it is that old."""
     told = yaml.safe_load((vision / f"config/tarifler/{preset}.yaml").read_text(encoding="utf-8"))
+    if age_ms is not None:
+        told["bozucu"] = {"gecikme_ms": age_ms, "her": 1}
+    if "model" in told.get("algilayici", {}):  # ~ is the empty home folder of the run
+        told["algilayici"]["model"] = str(Path(told["algilayici"]["model"]).expanduser())
     profile = yaml.safe_load((vision / "config/profil/sim.yaml").read_text(encoding="utf-8"))
     told["kare_kaynagi"] = profile["kare_kaynagi"] | {"dron": f"{DRONE}_{instance}"}
     told["mavlink"] = {"baglanti": f"udpin:127.0.0.1:{14540 + instance}"}  # px4-rc.mavlink: 14540 + instance
@@ -430,16 +570,45 @@ def world_without_stream(folder: Path) -> Path:
     if taken != 1:
         raise RunError(f"{WORLD}.sdf'de görüntü yayını eklentisi bulunamadı")
     path = folder / "worlds" / f"{WORLD}.sdf"
-    path.parent.mkdir()
+    path.parent.mkdir(parents=True)
     path.write_text(text, encoding="utf-8")
+    return path
+
+
+def own_world(folder: Path, condition: Condition) -> Path:
+    """The world of a run; with wind it gets PX4's way of wind (its world windy.sdf: <wind>, which pushes the rotors)
+    and Gazebo's system that makes the wind go up and down. The drag of the drone's body is not simulated."""
+    path = world_without_stream(folder)
+    if condition.wind:
+        text = path.read_text(encoding="utf-8")
+        wind = f"""    <wind>
+      <linear_velocity>{WIND_SPEED:g} 0 0</linear_velocity>
+    </wind>
+    <plugin filename="gz-sim-wind-effects-system" name="gz::sim::systems::WindEffects">
+      <horizontal>
+        <magnitude>
+          <time_for_rise>1</time_for_rise>
+          <sin>
+            <amplitude_percent>{GUST:g}</amplitude_percent>
+            <period>{GUST_S:g}</period>
+          </sin>
+        </magnitude>
+      </horizontal>
+    </plugin>
+"""
+        before = "    <gravity>"
+        if text.count(before) != 1:
+            raise RunError(f"{WORLD}.sdf'de rüzgârın yazılacağı yer bulunamadı")
+        path.write_text(text.replace(before, wind + before), encoding="utf-8")
     return path
 
 
 class Run:
     """The processes of one run, all in its own Gazebo partition, and its folder."""
 
-    def __init__(self, folder: Path, instance: int, build: Path) -> None:
+    def __init__(self, folder: Path, instance: int, build: Path, sim_speed: float = 1.0) -> None:
         self.folder, self.instance, self.build = folder, instance, build
+        self.sim_speed = sim_speed  # sim seconds a real second: what the drone does takes longer in a slower one
         self.partition = f"{PARTITION}{instance}"
         self.children: dict[str, subprocess.Popen[bytes]] = {}
         self.ended = threading.Event()
@@ -495,8 +664,12 @@ class Run:
         found = re.search(rf"^\s+{re.escape(name)}: (-?[\d.]+)", self.px4("listener", topic, "-n", "1"), re.M)
         return float(found[1]) if found else float("nan")
 
+    def rest(self, seconds: float) -> None:
+        """Waits so many sim seconds."""
+        time.sleep(seconds / self.sim_speed)
+
     def wait(self, what: str, true: Callable[[], bool], seconds: float) -> None:
-        end = time.monotonic() + seconds
+        end = time.monotonic() + seconds / self.sim_speed
         while not true():
             if time.monotonic() > end:
                 raise RunError(f"{what}: {seconds:g} sn'de olmadı")
@@ -544,13 +717,14 @@ class Run:
         self.say(f"kapandı; açık kalan süreç: {', '.join(left) or 'yok'}")
 
 
-def fly(run: Run, vision: Path, preset: str, parameters: dict[str, Any], speed: float, about: str) -> None:
+def fly(run: Run, vision: Path, case: Case) -> None:
     """The whole run, until the route or the following ends. RunError if it cannot be one that counts."""
+    condition, speed = CONDITIONS[case.condition], case.speed
     n, work = run.instance, run.folder / "px4"
     work.mkdir()
     shutil.copytree(run.build / "etc", run.folder / "etc")
     gazebo = (run.build / "rootfs/gz_env.sh").read_text(encoding="utf-8")
-    gazebo += f"\nexport PX4_GZ_WORLDS='{world_without_stream(run.folder).parent}'\n"
+    gazebo += f"\nexport PX4_GZ_WORLDS='{own_world(run.folder, condition).parent}'\n"
     (work / "gz_env.sh").write_text(gazebo, encoding="utf-8")
     run.start(
         "px4",
@@ -563,10 +737,11 @@ def fly(run: Run, vision: Path, preset: str, parameters: dict[str, Any], speed: 
         PX4_GZ_WORLD=WORLD,
         GZ_TRANSPORT_SNDHWM="50",
         GZ_TRANSPORT_RCVHWM="50",
+        **({} if run.sim_speed == 1 else {"PX4_SIM_SPEED_FACTOR": f"{run.sim_speed:g}"}),
     )
     run.say("sim açılıyor")
     run.wait("PX4'ün açılışı", lambda: "Startup script returned successfully" in run.screen("px4"), 180)
-    for name, value in parameters.items():
+    for name, value in parameters(case).items():
         run.px4("param", "set", name, str(value))
     threading.Thread(target=run.heartbeats, daemon=True).start()
     run.start("kutu", [sys.executable, SIM / "kutu_paylas.py", "--dron", f"{DRONE}_{n}"])
@@ -577,23 +752,29 @@ def fly(run: Run, vision: Path, preset: str, parameters: dict[str, Any], speed: 
         return run.field("vehicle_status", "arming_state") == ARMED
 
     run.wait("Arm ve Takeoff", armed, 90)
-    run.wait(f"{HEIGHT:g} m'ye çıkış", lambda: run.field("vehicle_local_position", "z") < 0.3 - HEIGHT, 60)
-    run.start("zincir", [vision / ".venv/bin/vision_zinciri", chain_preset(vision, preset, n, run.folder), "--etkin"])
+    height = condition.height
+    run.wait(f"{height:g} m'ye çıkış", lambda: run.field("vehicle_local_position", "z") < 0.3 - height, 60)
+    chosen = (
+        (MODEL_PRESET, n, run.folder, MODEL_AGE_MS) if condition.model else (TIMINGS[case.timing].preset, n, run.folder)
+    )
+    run.start("zincir", [vision / ".venv/bin/vision_zinciri", chain_preset(vision, *chosen), "--etkin"])
     run.wait("ilk yönler", lambda: run.field("auto_follow_status", "accept_count") > 20, 40)
-    options = ["--kok", run.folder, "--px4", n, "--video", "yok", "--vision-durum", status_port(n), "--amac", about]
+    options = ["--kok", run.folder, "--px4", n, "--video", "yok", "--vision-durum", status_port(n)]
+    options += ["--amac", f"takip ölçümü: {case.name}"]
     record = run.start("kayit", [sys.executable, SIM / "kayit.py", "takip_olcumu", *options])
     run.wait("kaydın başlaması", lambda: "Durdurmak için" in run.screen("kayit"), 60)
     time.sleep(2)
     run.px4("commander", "mode", "ext1")
     run.wait("AUTO FOLLOW", lambda: run.field("auto_follow_status", "state") == FOLLOWING, 10)
-    time.sleep(5)  # the drone comes to its own distance before the person walks
+    # the drone comes to its own distance before the person walks: from 13 m to ~12 at 9 m height, to 7 or 20 at others
+    run.rest(5 if height == HEIGHT else 12)
     route = run.start("rota", [sys.executable, "-B", SIM / "rota.py", ROUTE, "--hiz", speed])
     if route.wait(30) != 0:
         raise RunError(f"rota başlamadı: {run.screen('rota')[-300:]}")
     run.say(f"rota başladı: {ROUTE}, {speed:g} m/s")
     begun = time.monotonic()
     events = next(run.folder.glob("20*/")) / "olaylar.txt"
-    while time.monotonic() - begun < LONGEST_S:
+    while time.monotonic() - begun < LONGEST_S / run.sim_speed:
         time.sleep(1)
         if other := other_simulation():
             raise OtherSimulationError(f"başka bir sim açıldı: {other}")
@@ -606,12 +787,13 @@ def fly(run: Run, vision: Path, preset: str, parameters: dict[str, Any], speed: 
         state = run.field("vehicle_status", "nav_state")
         if state == state and state != AUTO_FOLLOW:
             run.say(
-                f"mod bırakıldı: {MODES.get(int(state), int(state))}, rotanın {time.monotonic() - begun:.0f}. sn'si"
+                f"mod bırakıldı: {MODES.get(int(state), int(state))}, "
+                f"rotanın {(time.monotonic() - begun) * run.sim_speed:.0f}. sn'si"
             )
             break
     else:
         raise RunError(f"rota {LONGEST_S:g} sn'de bitmedi")
-    time.sleep(3)
+    run.rest(3)
 
 
 def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -> int:
@@ -619,11 +801,10 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
     if other := other_simulation():
         print(f"Açık bir sim var: {other}. Koşu başlatılmadı.")
         return STOPPED
-    run = Run(next_folder(root, case), instance, build)
+    run = Run(next_folder(root, case), instance, build, case.sim_speed)
     code = 0
     try:
-        about = f"takip ölçümü: {case.name}"
-        fly(run, vision, TIMINGS[case.timing].preset, SETTINGS[case.setting], case.speed, about)
+        fly(run, vision, case)
     except (RunError, subprocess.TimeoutExpired) as error:
         run.say(f"HATA: {error}")
         code = STOPPED if isinstance(error, OtherSimulationError) else 1
@@ -633,6 +814,9 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
     if code:  # the record stays, without a summary: it is not counted
         return code
     trial = next(run.folder.glob("20*/"))
+    if CONDITIONS[case.condition].model:  # what the chain found and sent, for the summary
+        for name in (ozet.dk.DETECTIONS, ozet.dk.LOS):
+            shutil.copy2(next(run.folder.glob(f"vision/20*/{name}")), trial / name)
     with (run.folder / "ozet.txt").open("w", encoding="utf-8") as screen:
         subprocess.run([sys.executable, str(SIM / "ozet.py"), str(trial)], stdout=screen, stderr=subprocess.STDOUT)
     if not (trial / "ozet.json").exists():
@@ -650,7 +834,7 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
 # --- all runs --------------------------------------------------------------------------------------------------------
 
 
-def run_all(root: Path, vision: Path, build: Path, beside: int) -> int:
+def run_all(root: Path, vision: Path, build: Path, beside: int, cases: list[Case]) -> int:
     """The runs that are left, `beside` of them at a time; stops for somebody else's simulation or three failures
     in a row."""
     lock, stop, busy, failures = threading.Lock(), threading.Event(), set(), [0]
@@ -668,11 +852,15 @@ def run_all(root: Path, vision: Path, build: Path, beside: int) -> int:
     def work(instance: int) -> None:
         while not stop.is_set():
             with lock:
-                left = [c for c in remaining(root, plan()) if c not in busy]
-                if not left:
+                left = [c for c in remaining(root, cases) if c not in busy]
+                if not left and not busy:
                     return
-                busy.add(left[0])
-                print(f"Kalan koşu: {len(left) + len(busy) - 1}", flush=True)
+                if left:
+                    busy.add(left[0])
+                    print(f"Kalan koşu: {len(left) + len(busy) - 1}", flush=True)
+            if not left:  # a run that is going on can open others (part C's faster speed)
+                stop.wait(5)
+                continue
             case = left[0]
             command = [sys.executable, __file__, "kos", case.name, "--kok", root, "--vision", vision]
             command += ["--derleme", build, "--ornek", instance]
@@ -716,6 +904,10 @@ def arguments(words: list[str] | None = None) -> argparse.Namespace:
         command.add_argument("--derleme", type=Path, default=REPO / "build/px4_sitl_default", help="PX4'ün derlemesi")
     for command in (one, every, commands.add_parser("tablo", help="sonuç tablosu (Markdown)")):
         command.add_argument("--kok", type=Path, required=True, help="koşuların klasörü (deponun dışında)")
+    for command in (every, commands.choices["tablo"]):
+        command.add_argument("--bolum", choices=("a", "c"), default="a", help="spec'in bölümü (varsayılan a)")
+    names = [name for name in CONDITIONS if name]
+    every.add_argument("--kosul", nargs="+", choices=names, default=names, help="C'nin koşulları (varsayılan hepsi)")
     return parser.parse_args(words)
 
 
@@ -723,11 +915,11 @@ def main() -> int:
     a = arguments()
     root = a.kok.expanduser().resolve()
     if a.komut == "tablo":
-        print(table(root))
+        print(table_c(root) if a.bolum == "c" else table(root))
         return 0
     vision, build = a.vision.expanduser().resolve(), a.derleme.expanduser().resolve()
     if a.komut == "hepsi":
-        return run_all(root, vision, build, a.yan_yana)
+        return run_all(root, vision, build, a.yan_yana, plan_c(a.kosul) if a.bolum == "c" else plan())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that close() runs
     return run_case(a.kosu, root, vision, build, a.ornek)
 
