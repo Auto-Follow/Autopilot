@@ -1,4 +1,4 @@
-# Blok kartı: 12 · Kayıt (kayit), SİM satırı. Açık bloklar tasarımı (K12) §3, §5.5, §6; m06 spec gereksinim 11.
+# Blok kartı: 12 · Kayıt (kayit), SİM satırı. Açık bloklar tasarımı §3, §5.5, §6; m06 spec gereksinim 11.
 slot: kayit
 order: 12
 row: sim

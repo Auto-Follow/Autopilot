@@ -289,7 +289,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   (deneme klasörlerinin adları, tarih-saatiyle: aynı adlı iki deneme çifti aynı klasöre yazmaz); karşılaştırmanın
   kendi dosyaları her koşuda yeniden yazılır ya da silinir, rapor yalnız bu koşuda üretilen video karesini gösterir.
 
-**12. Açık bloklar: m06'nın payı** (Adım 49; karar K12, tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf`
+**12. Açık bloklar: m06'nın payı** (Adım 49; karar K12, tasarım çalışma arşivi: `m06_Acik_Bloklar_Tasarimi.pdf`
 §1.1 c, §3, §5.3, §6, §7.1)
 - Tasarımın amacı: takip zincirinin her parçası ayrı, görünen bir kutu (blok); her kutunun kartında ne yaptığı, ne
   girip ne çıktığı, seçenekleri, ayarları ve sınırları, metrikleri (ground truth'a göre sayıları), kodunun yeri ve
@@ -417,7 +417,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 - Testler önce yazılır (sahte sim, `sahte.py`); katalog ↔ kod uyumu `test_bloklar.py`'de.
 
 **14. PX4 köprüsü: Takip modu ve Dron kutularının içi canlı** (Adım 52; karar K12, tasarım §4.9, §5.6, §5.7; kp'nin
-deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor.md`: "B, dört koşulla")
+deneme kapısı çalışma arşivi: `px4_kopru_kapisi`: "B, dört koşulla")
 - Amaç: pipeline'ın 7. ve 8. kutusu (Takip modu, Dron) simde canlı: Kurt'un modunun (m15) her çevrimde yazdığı
   `auto_follow_status`'un bütün alanları dört adımına ve durum makinesine ayrılmış, Follow Target'ın konuları, dronun
   eğimi, açısal hızı, istenen ve ölçülen hızı, son 30 sim-sn'nin metrikleri. Kaynak PX4'ün kendi ULog'unun MAVLink
@@ -546,7 +546,7 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
 
 **15. Öbür kapalı kutular: Kurulum denetimi ve Rota** (Adım 54; karar K12, tasarım §6 "Projedeki öbür kapalı
 kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı, A4; rv'nin incelemesi O5
-`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/rapor.md`)
+çalışma arşivi: `inceleme_2811`)
 - Amaç: içi görünmeyen iki şey açılır. (1) `kur.sh`'ın neyi nereye bağladığı ve kısa komutların hangi klasörü
   gösterdiği (27.11'de kısa komutlar bir worktree'yi gösteriyordu ve kimse fark etmedi); (2) Rota kutusunda yürünen
   satır ve kullanıcının kendi rota dosyası. Kamera yayını satırı (tasarım §6) Adım 53'te (ayrı dal).
@@ -780,7 +780,7 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   başka bir mesaj, frekans ya da "hedef yok" davranışı seçerse betik değişir.
 - **Kusursuz kutu konusu ve ground truth yönü.** `/model/insan/kutu`, `gz.msgs.Float_V`, `data = [u_min, v_min,
   u_max, v_max, görünen, los_x, los_y, los_z]` ya da `[]`: m12'nin önerdiği biçim (m12 spec'i, "Varsayımlar",
-  "Simin gerçek yönü (m06 ↔ m12 sözleşmesi)"; gerekçe `~/Desktop/Follow/3_m06_Simulasyon/Deneme/acik_bloklar_vision/`);
+  "Simin gerçek yönü (m06 ↔ m12 sözleşmesi)"; gerekçe çalışma arşivi: `acik_bloklar_vision`);
   adı ve biçimi m06 belirler, Vision onu `sim` profilinde değer olarak tutar ve "en az 5 değer" okur. Yön AF_LOS'unki
   gibi insanın ortasına ve gövde eksenindedir (aşağıdaki iki madde). Kutu ayakta duran insan ölçülerinin (boy, omuz, kalça) kutusudur, insan
   ağının ya da etiketçinin çizeceği kutu değil; algılama modelinin kutusu biraz farklı olabilir (m08/m10).
@@ -951,7 +951,7 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
 ## Görsel tasarım
 
 `planning/visuals/` yok. Panelin görünüşü `panel.md`'de; çalışan tasarım örneği depoda değildir
-(`~/Desktop/Follow/3_m06_Simulasyon/Arayuz_Arastirmasi/tasarim/v10/panel.html`). Sahnenin görünüşü (zemin, yol)
+(çalışma arşivi: `tasarim`). Sahnenin görünüşü (zemin, yol)
 eski simle yan yana karşılaştırılarak seçildi (Adım 24).
 
 ## Yararlanılan hazır kod

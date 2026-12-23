@@ -168,7 +168,7 @@ def test_each_height_and_each_clone_has_a_folder_of_its_own(driver: Path, tmp_pa
 
     names = ("walk.dae", "stand_adjusted.dae", "walk_adjusted.dae", "run_adjusted.dae")
     here = [str(MESHES / name) for name in names]
-    # another clone: its files at another path, whatever this clone's folder is called (rv's D6: a path without
+    # another clone: its files at another path, whatever this clone's folder is called (a path without
     # "/Autopilot" in it made the two the same)
     other_clone = [
         str(tmp_path / "baska_klon" / "tez" / "sim" / "models" / "insan" / "meshes" / name) for name in names

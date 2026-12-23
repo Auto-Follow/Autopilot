@@ -22,7 +22,7 @@ constexpr double kStepTurnRate = 1.0;
 // Moving, the legs go with the way covered, so that the foot on the ground stays where it is, however slowly the
 // person walks (the interface offers 0.3 m/s; there a step takes 2.1 s) and also while they set off from standing.
 // Stepping faster than that would slide the foot back over the ground: as fast as the legs outrun the person (at
-// 0.3 m/s with the legs at 0.6 m/s, 0.3 m/s; measured in Follow: Deneme/ayak_0712). Only where the person does not
+// 0.3 m/s with the legs at 0.6 m/s, 0.3 m/s; measured with a side camera). Only where the person does not
 // move forward, or hardly, the legs step at least at kMinLegSpeed: turning on the spot (the feet step round), the
 // last step of a stop (braking to the point where the feet pass each other, which the legs reach soon) and a slow
 // person turning sharply.

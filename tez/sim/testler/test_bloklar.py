@@ -1,15 +1,15 @@
-"""The block catalogue of the PX4 and sim side, tez/sim/bloklar/<slot>.yaml (the open blocks design, K12; m06 spec
+"""The block catalogue of the PX4 and sim side, tez/sim/bloklar/<slot>.yaml (the open blocks design; m06 spec
 requirement 12): every file fits the schema, and what a card names is really there: the paths of the code, the short
-commands, the PX4 parameters (Yusuf Kurt's AF_* from his module.yaml), the limits of the settings, the routes and
+commands, the PX4 parameters (the follow mode's AF_* from its module.yaml), the limits of the settings, the routes and
 the video choices of the record. The card must not fall behind the code.
 
-The schema is the one of the m12 spec ("Varsayımlar", "Blok kataloğu"; H23) with four additions of m06 (row, params,
-param_prefix, the swap values). Three of its keys are Turkish (Ahmet, 28.11, Adım 50; the fourth, yuvalar, is one of
+The schema is the one of the m12 spec ("Varsayımlar", "Blok kataloğu") with four additions of m06 (row, params,
+param_prefix, the swap values). Three of its keys are Turkish (the fourth, yuvalar, is one of
 the status message of the chain): ayarlar (settings, of a card and of an option), metrikler (metrics) and gercek
 (ground truth, of a metric); the others are English. Vision's own reader (vision/zincir/katalog.py) is not imported: the
 repositories do not depend on each other (rule 7); the small checker below holds the same rules.
 
-Kurt's module is not on the m06 branch: its parameters are read from src/modules/auto_follow/module.yaml when it is
+The follow module is not on the m06 branch: its parameters are read from src/modules/auto_follow/module.yaml when it is
 in this tree, else from the file AUTO_FOLLOW_MODULE_YAML names (e.g. a merged trial tree); without either the test is
 skipped and says why.
 """
@@ -244,7 +244,7 @@ def options(slot: str | None = None) -> list[dict[str, Any]]:
 
 
 def follow_module() -> Path:
-    """Kurt's module.yaml: in this tree, or the one AUTO_FOLLOW_MODULE_YAML names; else the test is skipped."""
+    """The follow module.yaml: in this tree, or the one AUTO_FOLLOW_MODULE_YAML names; else the test is skipped."""
     here = REPO / FOLLOW_MODULE / "module.yaml"
     if here.is_file():
         return here
@@ -316,7 +316,8 @@ def test_a_wrong_card_is_refused(tmp_path: Path, change: Any, error: str) -> Non
 
 
 def test_the_paths_of_the_code_are_there() -> None:
-    """Every path a card names (tez/..., src/...) is in this repository; Kurt's folder only where his module is."""
+    """Every path a card names (tez/..., src/...) is in this repository; the follow mode's folder only where its module
+    is."""
     checked = 0
     for option in options():
         for path in re.findall(r"(?<![\w/])((?:tez|src)/[\w./-]+)", option["code"]):
@@ -361,7 +362,7 @@ def test_the_files_of_the_follow_mode_are_its_authors() -> None:
 
 
 def test_every_parameter_of_the_follow_module_is_on_the_card() -> None:
-    """Every AF_* of Kurt's module.yaml is on the card without a line for it (AF_ENABLE, and one he adds tomorrow):
+    """Every AF_* of the follow module.yaml is on the card without a line for it (AF_ENABLE, and one added tomorrow):
     the card names a prefix; the names it gives a Turkish line are his (none left behind by a rename)."""
     (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
     his = set(follow_params())

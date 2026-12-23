@@ -6,10 +6,10 @@ decoded as they come.
 PX4 sends the stream after MAV_CMD_LOGGING_START (logger.cpp start_log_mavlink; PX4's own reader is
 Tools/mavlink_ulog_streaming.py): the header of the ULog (formats, parameters, subscriptions) in chunks it waits an
 acknowledgement for, then the data in chunks it does not. The formats of the topics are read from the ULog's own
-format messages ("F"), so no message definition of PX4 is needed here (nor Kurt's AutoFollowStatus.msg).
+format messages ("F"), so no message definition of PX4 is needed here (nor AutoFollowStatus.msg).
 
 Only the standard library. The MAVLink frames other than the two chunks are handed back as bytes (px4_kopru.py
-parses them with pymavlink): pymavlink takes ~85 µs a chunk, struct ~5 µs (kp's gate, 28.11: the bridge's CPU 10.7 %
+parses them with pymavlink): pymavlink takes ~85 µs a chunk, struct ~5 µs (measured 28.11: the bridge's CPU 10.7 %
 with pymavlink, 5.4 % with struct). The CRC of a frame is not checked: the link is the computer's own loopback.
 
 ULog: PX4 v1.17.0 docs/en/dev_log/ulog_file_format.md. A stream begins with the 16 bytes of the file header (magic,

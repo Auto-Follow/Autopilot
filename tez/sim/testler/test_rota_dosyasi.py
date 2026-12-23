@@ -369,7 +369,7 @@ def refusal(driver: Path, status: str, open_: bool, age: float) -> tuple[str, st
 
 
 def test_a_refused_request_warns_while_nothing_moves_the_person_or_for_ten_seconds(driver):
-    """r2's D5: one refused request kept the box warning until the next started route, also while the route before it
+    """One refused request kept the box warning until the next started route, also while the route before it
     walked on and after the keyboard took over. While a route or the keyboard moves the person, ten seconds; while
     nothing does, until something happens (the plugin then clears it: a started route, a keyboard command, the route's
     end); the refusal stays in output.request."""
@@ -421,7 +421,7 @@ def read_raw(driver: Path, file: Path) -> tuple[list[int], int, bytes]:
 
 @pytest.mark.parametrize("case", SHARED, ids=[case["name"] for case in SHARED])
 def test_both_readers_take_the_files_of_the_shared_cases_as_expected(driver, tmp_path, case):
-    """tez/sim/testler/rota_satirlari.json (Adım 56, r2's D1; its 16 edge lines first): every file given to both
+    """tez/sim/testler/rota_satirlari.json (its 16 edge lines first): every file given to both
     readers as the same bytes. Both take it or refuse it as expected, at the same line, with the same text."""
     data, expected = bytes_of(case), case["expected"]
     file = tmp_path / "rota.txt"

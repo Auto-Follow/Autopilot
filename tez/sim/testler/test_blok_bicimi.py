@@ -1,10 +1,10 @@
-"""What goes in and out of the blocks of the PX4 and sim side (blok_io, 12.12; the open blocks design, K12).
+"""What goes in and out of the blocks of the PX4 and sim side (the open blocks design).
 
-Ahmet: "her bloğun girdisini ve çıktısını görebilirsem güzel olur, böylece her bloğun içeriği yani kodu değişse bile
-zincirin neden bozulmadığını kafamda daha iyi canlandırabilirim." The interface (m20) shows, on every card, what goes in
-and what comes out: from which block, to which block, in what format (carrier, fields with units, expected rate) and
-the live value, checked against that format. The format of an arrow is written once, on the output of the block that
-makes it; an input names where it comes from (from). Where an output goes is not written: it is found from the inputs.
+They let a person see why the chain does not break when the code inside a block changes. The interface (m20) shows, on
+every card, what goes in and what comes out: from which block, to which block, in what format (carrier, fields with
+units, expected rate) and the live value, checked against that format. The format of an arrow is written once, on the
+output of the block that makes it; an input names where it comes from (from). Where an output goes is not written: it is
+found from the inputs.
 
 These tests keep the cards from falling behind the code: every live path and every field of a card is in the message
 the real script sends (the bridge from FakePx4's ULog stream, kutu_paylas and konum_paylas against sahte's Gazebo,
@@ -36,7 +36,7 @@ from sahte import SahteSim
 # the slots of Vision's catalogue (config/bloklar/ of Auto-Follow/Vision): an input here may come from one of them;
 # their cards are not read (rule 7)
 VISION_SLOTS = {"kare_kaynagi", "algilayici", "hedef_secici", "pikselden_yon", "bozucu", "gonderici"}
-DIRECTION_TOLERANCE = 1e-3  # the chain's YON_TOLERANSI (and Kurt's check of the norm)
+DIRECTION_TOLERANCE = 1e-3  # the chain's YON_TOLERANSI (and the follow mode's check of the norm)
 
 
 def value_at(root: Any, path: str) -> tuple[bool, Any]:
@@ -217,7 +217,7 @@ def test_the_follow_mode_and_the_drone_fit_the_bridges_real_messages() -> None:
     assert follow["status"] == "running" and drone["status"] == "running"
     fits("takip_modu", follow)
     fits("dron", drone)
-    # the AF_LOS the mode reports is the one Vision's sender makes: the names of the card are Kurt's fields
+    # the AF_LOS the mode reports is the one Vision's sender makes: the names of the card are the follow mode's fields
     assert [f["name"] for f in cards()["takip_modu"]["input"]["fields"]] == list(follow["input"])
     assert follow["output"]["auto_follow"]["guidance"]["vel_cmd"] == [1.5, 0.0]
     assert drone["input"]["vel_sp"][2] is None  # an axis without a request: null, which the format allows

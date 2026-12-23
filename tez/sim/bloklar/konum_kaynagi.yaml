@@ -1,4 +1,4 @@
-# Blok kartı: 13 · Konum kaynağı (konum_kaynagi), konum hattı. Açık bloklar tasarımı (K12) §3, §6; m06 spec gereksinim 9.
+# Blok kartı: 13 · Konum kaynağı (konum_kaynagi), konum hattı. Açık bloklar tasarımı §3, §6; m06 spec gereksinim 9.
 slot: konum_kaynagi
 order: 13
 row: konum

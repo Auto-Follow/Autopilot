@@ -503,7 +503,7 @@ inline std::string JsonStringOrNull(const std::string &_text)
 	return _text.empty() ? "null" : JsonString(_text);
 }
 
-// The speed of the person chosen for routes (05.12, Ahmet: walking and running from the interface): sent to
+// The speed of the person chosen for routes (walking and running, from the interface): sent to
 // /model/<name of the actor>/hiz (gz.msgs.Double, m/s), it replaces the speed of every "git" line of every route
 // at once, also of the route being walked; "don" and "bekle" stay, and so does the approach (it is not part of the
 // route). 0 gives the routes their own speeds back. It stays until another one comes (a new simulation starts with 0).
@@ -602,7 +602,7 @@ struct RouteStatus {
 };
 
 // How long a refused route request is a warning of the box Rota while a route or the keyboard still moves the
-// person [s of real time] (m06 spec, Varsayımlar: "Rota slotunun durum mesajı"; r2's D5).
+// person [s of real time] (m06 spec, Varsayımlar: "Rota slotunun durum mesajı").
 constexpr double kRefusedWarnS = 10.0;
 
 // The box after the last route request was refused. _open: nothing has moved the person since (no route started,

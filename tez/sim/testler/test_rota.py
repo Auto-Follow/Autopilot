@@ -180,7 +180,7 @@ def test_a_path_is_that_file_but_not_one_with_the_name_of_a_route_of_the_reposit
 
 
 def test_an_own_file_whose_full_path_has_a_space_is_refused(home, tmp_path, monkeypatch):
-    """r2's D2 (c4): an own file goes to the plugin by its full path, which the plugin splits at a space. Given by a
+    """An own file goes to the plugin by its full path, which the plugin splits at a space. Given by a
     relative path from a folder with a space ("Yeni Klasör", Nautilus's name of a new folder), the check passed and
     the plugin looked for another file. The full path is checked too; so is the own folder of a home with a space."""
     folder = tmp_path / "Yeni Klasör"
@@ -299,7 +299,7 @@ def test_the_help_lists_the_own_routes_too(repo, home, tmp_path):
 
 def test_the_listing_reads_a_file_as_the_check_and_the_plugin_do(home):
     """A file whose lines end in a carriage return alone is one line that cannot be read, for the check and for the
-    plugin (r2's D1): the list of --help says so too, not the sections a text reading with universal line ends sees
+    plugin: the list of --help says so too, not the sections a text reading with universal line ends sees
     in it (Adım 56m)."""
     (home / rota.OWN_FOLDER / "cr.txt").write_bytes(b"bolum a\rgit 13 0 1.6\r")
     assert not rota.check(home / rota.OWN_FOLDER / "cr.txt", "cr", True).ok

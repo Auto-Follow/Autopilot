@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """PX4 köprüsü (sim_px4_kopru): what happens inside PX4, live, for the boxes Takip modu and Dron of the interface
-(m20). Only in the simulation. m06 spec requirement 14; design ~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf §4.9,
-§5.6; kp's gate (28.11): ~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor.md.
+(m20). Only in the simulation. m06 spec requirement 14; the open blocks design, §4.9 and §5.6.
 
     sim_px4_kopru                 # the PX4 of `make px4_sitl gz_x500_kamera_35_duz_alan` (instance 0)
     sim_px4_kopru --px4 17        # another instance
 
 It is the only one on the extra MAVLink link of the airframe's .post (PX4 listens on 15560 + instance and sends to
-24560 + instance). It asks PX4 for its live ULog (MAV_CMD_LOGGING_START) and decodes, as they come, Kurt's
-auto_follow_status (m15; his code is not touched, only read), the drone's attitude, rates, speed and the speed asked
+24560 + instance). It asks PX4 for its live ULog (MAV_CMD_LOGGING_START) and decodes, as they come, the follow mode's
+auto_follow_status (m15; its code is not touched, only read), the drone's attitude, rates, speed and the speed asked
 of it, the mode and Follow Target's topics. Ten times a second it sends the boxes' messages to the interface (UDP
 5613; the keys of the SİM boxes' messages, sim_ortak.status_entry) and takes the interface's request for Follow
 Target (UDP 5612) to PX4 as DO_SET_MODE (1, 4, 8). Its events (the stream started, with the hole it leaves in PX4's
@@ -16,10 +15,10 @@ ULog file; stopped, path C ...) go to the terminal and, while sim_kayit records,
 
 It also asks PX4 for its mode list (AVAILABLE_MODES) on its own link and puts it into the Dron message
 (output.available_modes; m06 Adım 62): PX4 sends the list only when asked, and QGC asks only when it connects, so an
-interface opened after QGC had no names for the modes (Kurt's AUTO FOLLOW was "Dış mod 1"; ENGEL 1 of ua, 01.12).
+interface opened after QGC had no names for the modes (AUTO FOLLOW was "Dış mod 1").
 
-kp's four conditions: (1) LOGGING_STOP, its ACCEPTED, then LOGGING_START; every acked chunk acknowledged at once;
-LOGGING_STOP at the end. (2) The stream asked for as soon as PX4 talks (before take-off), again after 5 s of
+The four conditions of the stream: (1) LOGGING_STOP, its ACCEPTED, then LOGGING_START; every acked chunk acknowledged at
+once; LOGGING_STOP at the end. (2) The stream asked for as soon as PX4 talks (before take-off), again after 5 s of
 silence, after a failed try only 10, 20, 40 s later; every start an event. (3) The socket read by the bridge itself,
 the chunks by struct (ulog_akisi.py). (4) Two failed tries in a row: path C, px4-listener's one-message call five
 times a second, "no live stream". Times are PX4's (in SITL the sim clock): a paused or slow simulation asks nothing
@@ -74,11 +73,11 @@ SIM = Path(__file__).resolve().parent
 CATALOGUE = SIM / "bloklar"
 PROGRAM = "sim_px4_kopru"
 NAME = "px4_kopru.py"
-PX4_PORT = 15560  # + instance: where PX4 listens on the link of the .post (none of PX4's own ports, r2's D7)
+PX4_PORT = 15560  # + instance: where PX4 listens on the link of the .post (none of PX4's own ports)
 BRIDGE_PORT = 24560  # + instance: where PX4 sends it, where the bridge listens
 INTERFACE = ("127.0.0.1", 5613)  # where the messages of the boxes go (m20 spec: "öneri UDP 5613")
 REQUEST_PORT = 5612  # where the bridge takes requests (Vision: 5610 state, 5611 settings; sim_kayit 5614)
-SYSTEM = 245  # the bridge's MAVLink system id (kp's gate); component: onboard computer, as the sim's other scripts
+SYSTEM = 245  # the bridge's MAVLink system id (free); component: onboard computer, as the sim's other scripts
 COMPONENT = mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER
 EVENT_SOURCE = dk.BRIDGE  # kaynak of its lines in olaylar.txt
 
@@ -90,7 +89,7 @@ SERIES_MAX = 50  # samples of auto_follow_status a message carries at most (5 at
 LINE_PERIOD = 5.0  # [s of real time] between two lines in the terminal
 TICK_PERIOD = 0.02  # [s of real time] the main loop lets time pass (tick) at most this often, however many datagrams
 
-# kp's conditions, in PX4's seconds (the sim clock) unless said
+# The conditions of the stream, in PX4's seconds (the sim clock) unless said
 SILENCE_S = 5.0  # no chunk this long while PX4 talks: the logger was started again, ask again
 STOP_WAIT_S = 5.0  # for LOGGING_STOP's ACCEPTED; then LOGGING_START anyway
 START_WAIT_S = 10.0  # for the first data chunk after LOGGING_START (its header takes ~1.7 s)
@@ -100,7 +99,7 @@ PX4_QUIET_S = 3.0  # [s of real time] nothing at all from PX4: the simulation is
 CLOSE_WAIT_S = 1.0  # [s of real time] for LOGGING_STOP's answer when the bridge ends
 REQUEST_TEXT = 100  # [characters] of each text of a request are told back
 REQUEST_WAIT_S = 3.0  # [s of real time] for PX4's answer to a request of the interface
-LISTENER_PERIOD = 0.2  # [s of real time] between two px4-listener calls of path C (kp C2: 4.7 a second)
+LISTENER_PERIOD = 0.2  # [s of real time] between two px4-listener calls of path C (4.7 a second)
 FRESH_S = 1.0  # [s of sim time] a value this near to PX4's clock is fresh: shown, and used before the one of MAVLink
 
 # PX4's mode list (Adım 62), in seconds of real time: PX4 answers at once, also while the simulation is slow
@@ -134,15 +133,15 @@ TOPICS: dict[str, set[str] | None] = {
     "follow_target_status": None,
 }
 # PX4 logs these faster than the cards need (with SDLOG_PROFILE's estimator replay vehicle_attitude 250 a second):
-# one sample every 20 ms is decoded, the rate of the default logging profile (g1 measured on those). Kurt's topic
-# (50 a second) is decoded whole.
+# one sample every 20 ms is decoded, the rate of the default logging profile (the measurements were made with it). The
+# follow mode's topic (50 a second) is decoded whole.
 INTERVALS = {"vehicle_attitude": 0.02, "vehicle_angular_velocity": 0.02, "vehicle_local_position": 0.02}
 FOLLOW_TARGET_TOPICS = {"follow_target": "target", "follow_target_estimator": "estimator",
                         "follow_target_status": "status"}  # fmt: skip
 
-# Kurt's auto_follow_status (msg/AutoFollowStatus.msg of his m15 branch) split into the four steps of his mode and
-# its state machine, by the names of his fields (design §4.9; the card shows them as they are). A field of his that
-# is not here goes to "other". test_px4_kopru.py checks the table against his msg file when it is there.
+# The follow mode's auto_follow_status (msg/AutoFollowStatus.msg of the m15 branch) split into the four steps of the
+# mode and its state machine, by the names of its fields (design §4.9; the card shows them as they are). A field
+# that is not here goes to "other". test_px4_kopru.py checks the table against the msg file when it is there.
 STEPS: dict[str, tuple[str, ...]] = {
     "check": ("los_timestamp", "los_frd", "los_age", "los_seq", "los_target", "check_result", "accept_count",
               "reject_name_count", "reject_nonfinite_count", "reject_norm_count", "reject_seq_count",
@@ -159,14 +158,14 @@ STATE_NAMES = ("STATE_PASIF", "STATE_TAKIP", "STATE_KAYIP_BEKLE", "STATE_HOLD_IS
 CHECK_NAMES = ("CHECK_OK", "CHECK_NAME", "CHECK_NONFINITE", "CHECK_NORM", "CHECK_SEQ", "CHECK_AGE", "CHECK_NO_TARGET",
                "CHECK_POSITION", "CHECK_DEPRESSION", "CHECK_RANGE")  # fmt: skip
 TAKIP, KAYIP_BEKLE = 1, 2
-EXTERNAL_FIRST = 23  # nav_state of the first external mode (Kurt's AUTO FOLLOW registers first)
+EXTERNAL_FIRST = 23  # nav_state of the first external mode (AUTO FOLLOW registers first)
 FOLLOW_TARGET, HOLD = 19, 4  # nav_states (dk.NAV_STATES)
 ARMED = 2  # vehicle_status.arming_state
 HALF = 0.5  # share of the person in the picture that counts as "in view" (ozet.HALF, sim_yon_paylas)
 MATCH_S = 0.1  # [s] a value of another topic is used for an instant if it is this near to it
 POSES_PER_S = 10  # Gazebo's pose/info (every link of the world) taken this often: at its own ~51 a second (78
 # poses each) the Python callback cost ~2.4 % of a core (29.11); the range error needs one pose MATCH_S near each
-# sample of Kurt's topic
+# sample of the follow mode's topic
 
 # PX4's custom mode in a HEARTBEAT (main, sub) -> nav_state (px4_custom_mode.h), for path C (no vehicle_status)
 HEARTBEAT_MODES = {
@@ -189,7 +188,7 @@ def compact(value: object, digits: int = 4) -> object:
 
 
 def tilt_of_quaternion(q: list[float]) -> float:
-    """[°] between the body's z axis and the vertical (g1's ozet.py: the q of vehicle_attitude, w x y z)."""
+    """[°] between the body's z axis and the vertical (from the q of vehicle_attitude, w x y z)."""
     return math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2])))))
 
 
@@ -206,9 +205,9 @@ def fresh(age: float) -> bool:
 
 
 def af_los_comes(values: dict[str, object]) -> bool:
-    """Kurt's status (published every cycle, in any mode) tells of an AF_LOS that arrived at most FRESH_S before it:
-    los_timestamp 0 is none ever (shadow mode, Hold), an older one the last of a chain that stopped (the live sim of
-    13.12). Without the field, or without the times, its los_* values are kept."""
+    """The follow mode's status (published every cycle, in any mode) tells of an AF_LOS that arrived at most FRESH_S
+    before it: los_timestamp 0 is none ever (shadow mode, Hold), an older one the last of a chain that stopped (the live
+    sim of 13.12). Without the field, or without the times, its los_* values are kept."""
     arrived, stamp = values.get("los_timestamp"), values.get("timestamp")
     if not isinstance(arrived, int | float) or not isinstance(stamp, int | float):
         return True
@@ -238,8 +237,8 @@ def nearest(items: list[tuple[float, Any]], t: float) -> Any:
 
 class CardParameters(NamedTuple):
     """The PX4 parameters an option of a card shows (tez/sim/bloklar/<slot>.yaml): those its params names, in the
-    file's order, then every other one whose name begins with its param_prefix, by name (Kurt's AF_*: one he adds is
-    shown without a line in the catalogue)."""
+    file's order, then every other one whose name begins with its param_prefix, by name (the follow mode's AF_*: a new
+    one is shown without a line in the catalogue)."""
 
     names: tuple[str, ...] = ()
     prefix: str = ""
@@ -297,7 +296,7 @@ def number(text: str) -> int | float:
             return math.nan
 
 
-# --- kp's conditions 1, 2 and 4: when to ask for the stream ---------------------------------------------------------
+# --- conditions 1, 2 and 4: when to ask for the stream -------------------------------------------------------------
 
 
 class StreamControl:
@@ -409,12 +408,12 @@ class Live:
 
     def forget(self) -> None:
         """Everything known of the PX4 (and of its simulation): at the start, and when PX4 started again, so that
-        nothing of the old one is shown as the new one's (r2's Y1). In place: Gazebo's threads hold this object."""
+        nothing of the old one is shown as the new one's. In place: Gazebo's threads hold this object."""
         with self.lock:
             self.latest: dict[str, tuple[float, dict[str, object]]] = {}  # topic -> (t, values)
             self.parameters: dict[str, float] = {}
             # Two clocks write into the windows of PX4 (the samples of the stream and MAVLink's time_boot_ms, a few
-            # hundred ms ahead): an earlier time is put in its place, the windows are forgotten only here (r2's D3)
+            # hundred ms ahead): an earlier time is put in its place, the windows are forgotten only here
             self.follow = Window(WINDOW_S, in_order=True)  # (t, (state, mode_active, hold_request_count, range_est))
             self.tilt = Window(WINDOW_S, in_order=True)  # (t, tilt [°])
             self.rate = Window(WINDOW_S, in_order=True)  # (t, |angular velocity| [°/s])
@@ -516,7 +515,7 @@ class Live:
     # -- the metrics (the names of tez/sim/bloklar/takip_modu.yaml and dron.yaml)
 
     def follow_nav_state(self) -> int:
-        """The nav_state of AUTO FOLLOW: what Kurt's mode says it got, else the first external one."""
+        """The nav_state of AUTO FOLLOW: what the follow mode says it got, else the first external one."""
         af = self.latest.get("auto_follow_status")
         told = int(af[1].get("mode_nav_state") or 0) if af else 0
         return told or EXTERNAL_FIRST
@@ -605,7 +604,7 @@ class Live:
             option = self.option()
             output: dict[str, object] = self.mode()
             output["auto_follow"] = steps_of(values) if values else None
-            # Follow Target's estimator starts and stops with its mode, its last sample says "valid" (r2's O1): only
+            # Follow Target's estimator starts and stops with its mode, its last sample says "valid": only
             # what is fresh; none of them, null
             topics = {key: self.fresh_sample(topic, t_sim) for topic, key in FOLLOW_TARGET_TOPICS.items()}
             output["follow_target"] = {key: compact(v) for key, v in topics.items() if v is not None} or None
@@ -623,7 +622,7 @@ class Live:
             hz = self.follow_rate.per_second(wall) if af else None
             settings = self.settings("takip_modu", option)
         given = None
-        if values and af_los_comes(values):  # Kurt's los_* without an AF_LOS that comes are not an input
+        if values and af_los_comes(values):  # the follow mode's los_* without an AF_LOS that comes are not an input
             given = {"los_seq": values.get("los_seq"), "los_age": compact(values.get("los_age"), 1),
                      "los_target": values.get("los_target")}  # fmt: skip
         return status_entry(PROGRAM, t_sim, "takip_modu", option, NAME, status, reason=reason, hz=hz, input=given,
@@ -663,7 +662,7 @@ def modes_at(modes: list[tuple[float, int]], times: list[float]) -> list[int | N
 
 
 def steps_of(values: dict[str, object]) -> dict[str, object]:
-    """auto_follow_status split into Kurt's steps (STEPS), with the names of the state and of the check."""
+    """auto_follow_status split into the follow mode's steps (STEPS), with the names of the state and of the check."""
     out: dict[str, object] = {}
     state, check = values.get("state"), values.get("check_result")
     out["state_name"] = STATE_NAMES[state] if isinstance(state, int) and 0 <= state < len(STATE_NAMES) else None
@@ -863,13 +862,13 @@ class Bridge:
     def alive(self) -> bool:
         """PX4 talks, and its clock came in the last PX4_QUIET_S: a PX4 started again often sends its HEARTBEAT before
         its first ATTITUDE, by which the bridge sees the restart; until then its boxes would be live with the old
-        PX4's values (rf's trial, 29.11)."""
+        PX4's values (seen in a trial of 29.11)."""
         now = self.wall()
         return self.heard is not None and now - self.heard <= PX4_QUIET_S and now - self.clocked <= PX4_QUIET_S
 
     def clock_awaited(self) -> bool:
         """PX4 talks, but its clock has not come in the last PX4_QUIET_S: until it comes the bridge does not know
-        whose values it has (back: a PX4 started again; on: the same one). In rf's second trial PX4 #2's HEARTBEAT came
+        whose values it has (back: a PX4 started again; on: the same one). In a trial PX4 #2's HEARTBEAT came
         3.8 s before its first ATTITUDE; the boxes' output had PX4 #1's values (30.11)."""
         now = self.wall()
         return self.heard is not None and now - self.heard <= PX4_QUIET_S and now - self.clocked > PX4_QUIET_S
@@ -882,8 +881,8 @@ class Bridge:
             self.control.restart()
             self.stream = None
             self.late_done = False
-            self.live.forget()  # nothing of the old PX4 is shown as the new one's (r2's Y1)
-            self.mode_list.forget()  # its modes neither: a build without Kurt's mode may have come
+            self.live.forget()  # nothing of the old PX4 is shown as the new one's
+            self.mode_list.forget()  # its modes neither: a build without the follow mode may have come
             self.modes_said = None
             self.next_metrics = 0.0  # counted again at once, from the empty windows
             self.t = t
@@ -900,7 +899,7 @@ class Bridge:
                     self.message(message)
 
     def chunk(self, chunk: ulog_akisi.Chunk) -> None:
-        if chunk.acked and self.target is not None:  # at once, also those of an old stream (kp's condition 1)
+        if chunk.acked and self.target is not None:  # at once, also those of an old stream (condition 1)
             self.send_px4(self.mav.logging_ack_encode(self.target, 1, chunk.sequence).pack(self.mav))
         if self.stream is None or self.control.phase not in (StreamControl.STARTING, StreamControl.STREAMING):
             return
@@ -1179,7 +1178,7 @@ class Bridge:
 
 class Listener(threading.Thread):
     """While the bridge is on path C: px4-listener auto_follow_status (one message a call; its `-n` form spins a core
-    of a PX4 started without a terminal and prints nothing, kp's C1) every LISTENER_PERIOD seconds."""
+    of a PX4 started without a terminal and prints nothing) every LISTENER_PERIOD seconds."""
 
     def __init__(self, bridge: Bridge, instance: int, stop: threading.Event) -> None:
         super().__init__(daemon=True)
@@ -1261,7 +1260,7 @@ class Truth:
 
     def on_box(self, message: object) -> None:
         # An empty box: a part of the person is behind the camera (kutu_paylas.box_of). Not in view: ozet counts those
-        # frames by gercek_degerler.csv's visible, which was < 0.5 in all 4185 such rows of 41 real runs (r2's D4).
+        # frames by gercek_degerler.csv's visible, which was < 0.5 in all 4185 such rows of 41 real runs.
         visible = float(message.data[4]) if len(message.data) >= 5 else 0.0
         self.live.truth_in_view(seconds(message.header.stamp), visible, time.monotonic())
 

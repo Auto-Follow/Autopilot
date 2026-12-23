@@ -135,7 +135,7 @@ def test_every_line_of_a_route_file_can_be_read(route: Path) -> None:
 
 
 def test_the_approach_runs_and_walks_as_the_route_files_do() -> None:
-    """K10: the person runs to where a route or a section begins at the run of the route files, and walks the last
+    """The person runs to where a route or a section begins at the run of the route files, and walks the last
     part at their walk (InsanHareket.cpp, kApproachSpeed and kApproachWalkSpeed)."""
     speeds = {
         values[2] for route in ROUTES for word, values in read_route(route.read_text().splitlines()) if word == "git"

@@ -24,7 +24,7 @@ param set-default SDLOG_MODE 0
 # (step 18 of agent-os/specs/2026-11-16-m06-sim-v2/tasks.md). FLW_TGT_DST is now 11.4, the distance of m15 (below);
 # measured again with it in step 26: the whole person is in the picture as often as with 12 m (67.7 % / 67.8 %).
 param set-default FLW_TGT_HT 9       # [m] flight height while following: the same as the take-off height
-param set-default FLW_TGT_DST 11.4   # [m] distance to the person: about that of the follow mode of m15 (Yusuf Kurt),
+param set-default FLW_TGT_DST 11.4   # [m] distance to the person: about that of the follow mode of m15,
                                      # (9 - AF_TGT_HGT 1.0) / tan(AF_TRK_ANG 35 deg) = 11.4 m with its own default
                                      # AF_TGT_HGT, so that PX4's Follow Target and m15 are compared at the same
                                      # distance. With AF_TGT_HGT 0.86 (below) m15 holds 11.6 m; 11.4 stays, so that
@@ -36,7 +36,7 @@ param set-default FLW_TGT_MAX_VEL 2  # [m/s] how fast the drone may circle aroun
 # as they are, and there only two limits act (PositionControl.cpp): the velocity setpoint is cut at MPC_XY_VEL_MAX
 # and the tilt of the thrust at MPC_TILTMAX_AIR. MPC_ACC_HOR, MPC_ACC_HOR_MAX and MPC_JERK_AUTO have no effect in these
 # two modes (measured: the same flight). With PX4's own 12 m/s and 45 deg, Follow Target entered 17 m away from the
-# point it wants flew 10.2 m/s, 8.5 m/s2 and 43.6 deg (Ahmet's flight of 28.11, entered 41 m away: 11.7 m/s, 47 deg);
+# point it wants flew 10.2 m/s, 8.5 m/s2 and 43.6 deg (a flight of 28.11, entered 41 m away: 11.7 m/s, 47 deg);
 # with 5 and 30: 5.4 m/s, 5.4 m/s2, 28.9 deg, at least half of the person in the picture as often or more (74.7 % /
 # 72.8 % of the route) and never nearer to the person than 4.6 m (3.5 m). AUTO FOLLOW flies the same with them (its
 # AF_VEL_MAX is at most 5 m/s). 25 deg softened its stop on a lost target more, but held the drone back when the
@@ -46,7 +46,7 @@ param set-default MPC_TILTMAX_AIR 30  # [deg] PX4's own: 45; largest horizontal 
 param set-default MPC_VEL_MANUAL 5    # [m/s] PX4's own: 10; PX4 would lower it to MPC_XY_VEL_MAX itself, with a
                                       # warning on the ground station ("Manual speed has been constrained")
 
-# AUTO FOLLOW (m15, Yusuf Kurt): two values that come from this simulation, not from tuning; the other AF_*
+# AUTO FOLLOW (m15): two values that come from this simulation, not from tuning; the other AF_*
 # parameters stay as m15 sets them. -s: no error while the PX4 that is built has no auto_follow module (this branch
 # alone); once m15's code is in the same build they apply by themselves.
 param set-default -s AF_TRK_ANG 35     # [deg] tilt of this model's camera (x500_kamera_35: 0.610865 rad); m15's own: 30
@@ -62,7 +62,7 @@ export GST_REGISTRY_FORK=no
 
 # gz-transport (ZeroMQ) keeps up to 1000 messages a connection by default, at the sender (the gz server: SNDHWM) and
 # at the receiver (RCVHWM). A 1920x1080 frame of the camera is 6.2 MB, so one subscriber that fell behind took 13 GiB in
-# about a minute (Follow/3_m06_Simulasyon/Deneme/ram_0612). 50 messages are 1.7 s of the 30 Hz camera, at most
+# about a minute. 50 messages are 1.7 s of the 30 Hz camera, at most
 # ~310 MB a connection; a subscriber further behind loses its oldest messages, the others go on. Read here, before
 # px4-rc.gzsim starts gz sim and gz sim -g, so a sim opened with plain make gets them too; a value the user has set
 # stays. The same limit as sim_ortak.GZ_QUEUE_LIMIT (test_gz_kuyruklari.py).

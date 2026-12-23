@@ -334,8 +334,9 @@ class SahteSim:
 
 CHUNK_DATA = 249  # [bytes] the data of one LOGGING_DATA
 ULOG_MAGIC = b"ULog\x01\x12\x35"
-# The fields of Kurt's auto_follow_status (msg/AutoFollowStatus.msg of his branch, m15) as the ULog's format message
-# would list them: only names and types matter to the bridge; the order here is the msg file's, PX4's would differ.
+# The fields of the follow mode's auto_follow_status (msg/AutoFollowStatus.msg of the m15 branch) as the ULog's format
+# message would list them: only names and types matter to the bridge; the order here is the msg file's, PX4's would
+# differ.
 AUTO_FOLLOW_FIELDS = [
     ("uint64_t", "timestamp"), ("uint8_t", "mode_nav_state"), ("bool", "mode_active"), ("uint8_t", "state"),
     ("uint64_t", "los_timestamp"), ("float[3]", "los_frd"), ("float", "los_age"), ("uint32_t", "los_seq"),

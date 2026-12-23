@@ -15,5 +15,7 @@ Her grup ayrı commit; önce düşen test, sonra değişiklik. Grup bitince test
   - `araclar/animasyon.py` arşiv dalından alındı; depodaki üç hareket dosyasını kaynağından birebir üretiyor (`testler/test_animasyon.py`, komutlar `models/insan/KAYNAK.md`)
   - `*_tez.dae` → `*_adjusted.dae`, eklentilerin ad alanı `tez::` → `auto_follow::` (bir kez `kur.sh` ister: eklentiler yeniden derlenir)
   - `insan_izle` modeli DEĞİŞMEDİ: arayüz insanın yerini bu adla okuyor (`arayuz/src/main.cpp`); değişseydi eski bir arayüz yeni simde insanı bulamazdı
-- [ ] 5 Yorumlar
+- [x] 5 Yorumlar: kişi adları, ajan takma adları, sohbet alıntıları ve kişisel yollar çıktı; spec'lerdeki yerel yollar "çalışma arşivi: <konu>" oldu
+  - Yalnız yorum ve docstring değişti: her dosyada kodun geri kalanı betikle karşılaştırıldı, birebir aynı; 961 test geçti, 1 düştü (worktree'de boş submodule)
+  - Takip ölçümü bir kez baştan sona koşuldu (1,4 m/s, 7 bölümün hepsi "izliyor", açık süreç kalmadı; 23.12)
 - [ ] Bağımsız inceleme, kısa başsız sim kaydı, "Kendin dene" adımları

@@ -390,7 +390,7 @@ def test_without_frames_the_state_says_why(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_the_message_rate_counts_the_time_of_the_messages_only() -> None:
-    """rv's D4: the span of msg_hz was that of every frame of the window, the messages only those published: a
+    """The span of msg_hz was that of every frame of the window, the messages only those published: a
     window whose first second had no messages yet (the height not known) gave ~29 instead of 30."""
     boxes = kutu_paylas.Boxes("dron", "insan", lambda message: None, sim_ortak.HeightListener(lambda text: None))
     for n in range(300):  # 10 s of frames, 30 a second; in the first second no box yet

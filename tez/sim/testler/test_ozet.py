@@ -1,6 +1,6 @@
 """The summary of a trial (ozet.py) on a made-up trial whose numbers are known by hand (ornek_deneme.py). That the
-numbers are those of the k1 prototype was checked on its two real runs of 24.11 (190 and 360 numbers, the 50 Hz
-tables cell by cell; Deneme/kayit/rapor.md); the measurements here are the same functions."""
+numbers are those of the first version of sim_kayit was checked on its two real runs of 24.11 (190 and 360 numbers, the
+50 Hz tables cell by cell); the measurements here are the same functions."""
 
 import json
 
@@ -187,7 +187,7 @@ def test_a_chain_that_wrote_only_after_the_record_has_no_numbers(tmp_path):
 
 
 def test_a_frame_is_paired_with_the_ground_truth_as_the_ground_truth_preset_pairs_it(tmp_path):
-    """rv's O2: sim_yon_paylas and sim_kutu_paylas pair a frame with the newest pose not later than it
+    """sim_yon_paylas and sim_kutu_paylas pair a frame with the newest pose not later than it
     (places_of_frame); ozet paired it with the nearest line of gercek_degerler.csv, the next one for a third of the
     frames. A chain that gives back the ground truth of its own frames (the ground truth preset) must get no
     direction error and IoU 1 while the drone turns (60°/s) and the box moves (2000 px/s); the frames are 30 a second

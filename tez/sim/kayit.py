@@ -1126,7 +1126,7 @@ SCREEN_FILE = "sim_kayit.txt"  # in terminal/ of the trial: everything sim_kayit
 
 class Screen:
     """What sim_kayit prints: on its terminal, and once the trial's folder exists also into terminal/sim_kayit.txt
-    (keep). When the terminal window is closed, printing fails (OSError 5: rv's b6) and SIGHUP comes: the terminal is
+    (keep). When the terminal window is closed, printing fails (OSError 5) and SIGHUP comes: the terminal is
     then left alone (gone), the file goes on, and the ending of the recording is never cut short by a print."""
 
     def __init__(self, out: Callable[[str], object] = lambda text: print(text, flush=True)) -> None:
