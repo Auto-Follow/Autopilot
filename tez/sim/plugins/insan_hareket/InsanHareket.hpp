@@ -68,7 +68,7 @@ namespace tez
 // no route (not started, finished, or stopped by the keyboard) the message is "rota yok".
 //
 // A route file is one of the repository (<route_folder> in the world file: tez/sim/models/insan/rotalar), one of the
-// user (~/auto_follow_rotalar/<name>.txt, outside the repository) or any file by its full path (/.../<name>.txt);
+// user (~/auto-follow-rotalar/<name>.txt, outside the repository) or any file by its full path (/.../<name>.txt);
 // by name the repository comes first, and a file of the user may not have the name of a route of the repository
 // (RotaDosyasi.hpp, FindRoute). The box Rota of the interface is told on /auto_follow/sim_durum, as the other boxes of
 // the SİM row are (m06 spec requirements 13 and 15): which route, which section, the number and the text of the

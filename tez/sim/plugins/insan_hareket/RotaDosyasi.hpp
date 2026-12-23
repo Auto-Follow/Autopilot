@@ -21,9 +21,10 @@
 
 namespace tez
 {
-// The folder of the user's own route files, in the home folder (outside the repository, as ~/auto_follow_bloklar of
+// The folder of the user's own route files, in the home folder (outside the repository, as ~/auto-follow-bloklar of
 // the blocks; tasarım A4). sim_rota looks there too (tez/sim/rota.py, OWN_FOLDER).
-constexpr const char *kOwnRouteFolder = "auto_follow_rotalar";
+constexpr const char *kOwnRouteFolder = "auto-follow-rotalar";
+constexpr const char *kOldRouteFolder = "auto_follow_rotalar"; // its name until 23.12.2026: still read, after the new one
 constexpr std::size_t kLineTextMax = 200; // [bytes] the text of a line in the message is cut to this
 
 // One job of a route file, as it is written.
@@ -391,11 +392,12 @@ inline std::string RouteName(const std::string &_asked)
 // Finds the file of a route request (the first word of the message on /model/<actor>/rota):
 //   a full path (/.../<name>.txt): that file;
 //   a name: the route of the repository of that name (_repo_file: what Gazebo found for it in <route_folder>, empty
-//   if none), else <_own_folder>/<name>.txt.
+//   if none), else <name>.txt in the first of _own_folders that has it (the user's own; the errors name the first).
 // The repository comes first, and a file of the user cannot have the name of a route of the repository: trials are
 // kept by the name of their route (/model/<actor>/bolum, the route column of the record), and two different routes
 // of one name would be compared as the same.
-inline RouteLocation FindRoute(const std::string &_asked, const std::string &_repo_file, const std::string &_own_folder)
+inline RouteLocation FindRoute(const std::string &_asked, const std::string &_repo_file,
+			       const std::vector<std::string> &_own_folders)
 {
 	RouteLocation out;
 	out.name = RouteName(_asked);
@@ -428,16 +430,18 @@ inline RouteLocation FindRoute(const std::string &_asked, const std::string &_re
 		return out;
 	}
 
-	const std::filesystem::path own = std::filesystem::path(_own_folder) / (out.name + ".txt");
+	for (const std::string &folder : _own_folders) {
+		const std::filesystem::path own = std::filesystem::path(folder) / (out.name + ".txt");
 
-	if (!_own_folder.empty() && std::filesystem::is_regular_file(own, error)) {
-		out.path = own.string();
-		out.own = true;
-		return out;
+		if (std::filesystem::is_regular_file(own, error)) {
+			out.path = own.string();
+			out.own = true;
+			return out;
+		}
 	}
 
-	out.error = "[" + out.name + "] adında bir rota yok (depoda ve " + (_own_folder.empty() ? std::string("~/")
-		    + kOwnRouteFolder : _own_folder) + " içinde)";
+	out.error = "[" + out.name + "] adında bir rota yok (depoda ve " + (_own_folders.empty() ? std::string("~/")
+		    + kOwnRouteFolder : _own_folders.front()) + " içinde)";
 	return out;
 }
 

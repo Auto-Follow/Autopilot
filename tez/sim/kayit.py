@@ -4,7 +4,7 @@ truth (gercek_degerler.py), the camera of the drone as a video (kamera_kaydi.py)
 (olaylar.txt), where the Gazebo log of the session is, and a card of what was tried (deneme.yaml). When it stops it
 writes the summary (ozet.py). This is what sim_kayit runs.
 
-    sim_kayit                      # ~/auto_follow_kayitlar/denemeler/<date>_<time>_deneme/
+    sim_kayit                      # ~/auto-follow-kayitlar/denemeler/<date>_<time>_deneme/
     sim_kayit ft_hizli             # ..._ft_hizli/
     sim_kayit ft_hizli --amac "FLW_TGT_MAX_VEL 5 ile"
 
@@ -1323,6 +1323,7 @@ def main() -> int:
 
     recording_node = Node()
     started_at = datetime.datetime.now()
+    moved = dk.move_note() if arguments.kok == dk.ROOT else None  # before the new folder is made
     folder = dk.new_folder(arguments.kok, arguments.ad, started_at)
     screen.keep(folder / dk.TERMINAL / SCREEN_FILE)
     recording = Recording(folder, arguments, px4, say)
@@ -1384,6 +1385,8 @@ def main() -> int:
                  "--kapi", str(arguments.video_kapisi)]  # fmt: skip
         recording.start_child("kamera", [*video, *sim_options])
     say(f"Kayıt: {folder}\nDurdurmak için Ctrl+C.")
+    if moved:
+        say(moved)
     warning = dk.storage_warning(arguments.kok)
     if warning:
         say(warning)

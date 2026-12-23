@@ -74,7 +74,6 @@ ALLOWED = {
     ("tez/sim/bloklar/*.yaml", r"\bAhmet\b", "owner: Ahmet Kazal"): "kartın sorumlusu (arayüzde Sorumlu)",
     ("tez/sim/bloklar/takip_modu.yaml", r"\bKurt\b", "owner: Yusuf Kurt"): "kartın sorumlusu (arayüzde Sorumlu)",
     ("TEZ_README.md", r"\bClaude\b", "Claude Code"): "Agent OS'un çalıştığı aracın adı",
-    ("tez/sim/deneme_klasoru.py", SECONDS, "t_sim   [s] sim saati"): "olaylar.txt'nin başlığı (kayıt dosyası, görev 2)",
 }
 
 CACHES = {"__pycache__", ".pytest_cache", ".ruff_cache"}

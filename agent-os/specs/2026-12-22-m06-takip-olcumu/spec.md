@@ -24,7 +24,7 @@ Bugün bilinmeyen: yürüyüş hızında ve Raspberry Pi 5'in zamanlamasıyla ta
 | Değişken | Değerler |
 |---|---|
 | İnsanın hızı | 0,8 · 1,4 (yürüyüş) · 2,5 · 3,5 m/s (koşu); `sim_rota takip_testi --hiz <m/s>` |
-| Zamanlama | Pi: 45 ms, her kare (`kusursuz_pi_zamanlamasi`) · dizüstü: 130 ms, her 3 karede bir (`kusursuz_gecikmeli`) |
+| Zamanlama | Pi: 45 ms, her kare (`ground_truth_pi_zamanlamasi`) · dizüstü: 130 ms, her 3 karede bir (`ground_truth_gecikmeli`) |
 | Modun ayarı | varsayılan (`AF_VEL_MAX` 2, `AF_K_FF` 0) · hızlı (`AF_VEL_MAX` 5, `AF_K_FF` 1) |
 | Tekrar | 3 |
 

@@ -1,6 +1,6 @@
 """The route files as the plugin of the person reads them (plugins/insan_hareket/RotaDosyasi.hpp, built here with g++
 and tried through a small driver): the jobs with their line numbers and texts, the errors, finding the file of a
-route request (the repository, ~/auto_follow_rotalar, a full path) and the message of the box Rota on
+route request (the repository, ~/auto-follow-rotalar, a full path) and the message of the box Rota on
 /auto_follow/sim_durum (m06 spec requirement 15)."""
 
 import json
@@ -62,7 +62,8 @@ int main(int argc, char **argv)
 
 	} else if (what == "find") {
 		const std::string repo = argv[3];
-		const tez::RouteLocation where = tez::FindRoute(argv[2], repo == "-" ? "" : repo, argv[4]);
+		const std::vector<std::string> own(argv + 4, argv + argc);
+		const tez::RouteLocation where = tez::FindRoute(argv[2], repo == "-" ? "" : repo, own);
 		std::cout << where.path << "\n" << where.name << "\n" << where.own << "\n" << where.error << "\n";
 
 	} else if (what == "status") {
@@ -145,9 +146,9 @@ def read_text(driver: Path, tmp_path: Path, text: str | bytes) -> tuple[list[lis
     return read(driver, file)
 
 
-def find(driver: Path, asked: str, repo: Path | None, folder: Path) -> tuple[str, str, bool, str]:
+def find(driver: Path, asked: str, repo: Path | None, *folders: Path) -> tuple[str, str, bool, str]:
     out = subprocess.run(
-        [str(driver), "find", asked, str(repo) if repo else "-", str(folder)], capture_output=True, text=True
+        [str(driver), "find", asked, str(repo) if repo else "-", *map(str, folders)], capture_output=True, text=True
     ).stdout.split("\n")
     return out[0], out[1], out[2] == "1", out[3]
 
@@ -226,7 +227,7 @@ def test_a_file_without_jobs_is_an_error(driver, tmp_path):
 @pytest.fixture
 def places(tmp_path: Path) -> tuple[Path, Path]:
     repo = tmp_path / "repo" / "rotalar"
-    own = tmp_path / "home" / "auto_follow_rotalar"
+    own = tmp_path / "home" / "auto-follow-rotalar"
     repo.mkdir(parents=True)
     own.mkdir(parents=True)
     for name in ("takip_testi", "model_testi"):
@@ -248,6 +249,17 @@ def test_a_name_is_the_repository_first_then_the_own_folder(driver, places):
     assert find(driver, "benim.txt", None, own)[:3] == (str(own / "benim.txt"), "benim", True)
     path, _, _, error = find(driver, "yok", None, own)
     assert path == "" and error == f"[yok] adında bir rota yok (depoda ve {own} içinde)"
+
+
+def test_the_folder_of_before_comes_after_the_own_folder(driver, places, tmp_path):
+    _, own = places
+    before = tmp_path / "home" / "auto_follow_rotalar"
+    before.mkdir()
+    (before / "eski.txt").write_text("git 1 1 1\n")
+    (before / "benim.txt").write_text("git 2 2 2\n")
+    assert find(driver, "eski", None, own, before) == (str(before / "eski.txt"), "eski", True, "")
+    assert find(driver, "benim", None, own, before)[0] == str(own / "benim.txt")
+    assert find(driver, "yok", None, own, before)[3] == f"[yok] adında bir rota yok (depoda ve {own} içinde)"
 
 
 def test_a_full_path_is_that_file_unless_it_has_the_name_of_a_route_of_the_repository(driver, places, tmp_path):

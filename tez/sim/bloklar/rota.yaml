@@ -7,7 +7,7 @@ code_name: rota
 what: >-
   İnsanın ne yapacağını söyler: bir rota dosyasının satırları (git, dön, bekle) bölüm bölüm, ya da klavyeyle anlık
   komut. Rota yürürken başka bir rota ya da bölüm anında verilir; insan önce o bölümün başına koşar. Kartta o an
-  yürünen satır (numarası ve dosyada yazıldığı gibi). Kendi rota dosyan depo dışında, ~/auto_follow_rotalar/ içinde;
+  yürünen satır (numarası ve dosyada yazıldığı gibi). Kendi rota dosyan depo dışında, ~/auto-follow-rotalar/ içinde;
   sim_rota --denetle onu sim açmadan satır satır denetler.
 input:
   kind: command
@@ -64,7 +64,7 @@ options:
     owner: dosyayı yazan
     item: m06
     code: >-
-      ~/auto_follow_rotalar/<ad>.txt (depo dışı; sim_rota <ad>) ya da bir dosyanın yolu (sim_rota ~/.../<ad>.txt);
+      ~/auto-follow-rotalar/<ad>.txt (depo dışı; sim_rota <ad>) ya da bir dosyanın yolu (sim_rota ~/.../<ad>.txt);
       satır biçimi depodaki rota dosyalarının başında; önce sim_rota --denetle <ad>. Adı depodaki bir rotanınki
       olamaz (denemeler rotayı adıyla kaydeder). Autopilot tez/sim/rota.py, plugins/insan_hareket/RotaDosyasi.hpp
     only: sim

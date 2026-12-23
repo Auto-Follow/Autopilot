@@ -350,13 +350,13 @@ def test_the_height_of_the_person_comes_from_the_plugin_or_is_the_default():
 def test_the_recipe_of_the_vision_chain_fills_the_model_and_its_sha256():
     card = {"bloklar": {"vision_zinciri": {}}, "yazilim": {"vision": None}}
     recipe = {
-        "ad": "kusursuz",
+        "ad": "ground_truth",
         "algilayici": {"model": "~/modeller/v0.2.onnx", "sha256": "ab" * 32, "guven": 0.25},
         "vision_commit": "91cf65a",
     }
     kayit.merge_recipe(card, recipe)
     chain = card["bloklar"]["vision_zinciri"]
-    assert chain["tarif"] == "kusursuz"
+    assert chain["tarif"] == "ground_truth"
     assert chain["model"] == {"dosya": "~/modeller/v0.2.onnx", "sha256": "ab" * 32}
     assert chain["guven_esigi"] == 0.25
     assert card["yazilim"]["vision"] == {"commit": "91cf65a"}
@@ -403,14 +403,14 @@ def test_the_recipe_the_vision_chain_writes_gives_the_card_the_name_of_its_prese
 def test_the_ground_truth_preset_has_no_model_file():
     card = {"bloklar": {"vision_zinciri": {}}, "yazilim": {"vision": None}}
     settings = {
-        "ad": "kusursuz",
+        "ad": "ground_truth",
         "profil": "sim",
         "kip": "golge",
         "algilayici": {"tur": "kusursuz_kutu", "gorunen_esigi": 0.5},
     }
     kayit.merge_recipe(card, m12_recipe(settings, {"ad": "kusursuz_kutu"}))
     chain = card["bloklar"]["vision_zinciri"]
-    assert chain["tarif"] == "kusursuz"
+    assert chain["tarif"] == "ground_truth"
     assert chain["model"] == {"dosya": None, "sha256": None}
     assert chain["guven_esigi"] is None
 

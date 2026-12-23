@@ -78,7 +78,7 @@ CONDITIONS = {
     "ruzgar": Condition("ground truth, 9 m, rüzgâr", wind=True),
 }
 MODEL_PRESET = "coco_onnx_pi_esigi"  # the model and the confidence threshold of the program on the Pi
-MODEL_AGE_MS = 45  # [ms] of a direction when it is sent: the Pi's, as kusursuz_pi_zamanlamasi
+MODEL_AGE_MS = 45  # [ms] of a direction when it is sent: the Pi's, as ground_truth_pi_zamanlamasi
 MODEL_SPEED = 0.3  # sim seconds a real second: the laptop needs ~90 ms for a frame that comes every 33 ms
 WIND_SPEED = 5.0  # [m/s] mean
 GUST, GUST_S = 0.4, 10  # the wind goes up and down by this part of its mean, once in so many seconds
@@ -92,7 +92,7 @@ class Timing:
     rate: float
 
 
-TIMINGS = {"pi": Timing("kusursuz_pi_zamanlamasi", 30), "dizustu": Timing("kusursuz_gecikmeli", 10)}
+TIMINGS = {"pi": Timing("ground_truth_pi_zamanlamasi", 30), "dizustu": Timing("ground_truth_gecikmeli", 10)}
 
 # The measure of success and the rules of a run that counts: the spec's, written before the runs
 IN_VIEW = 95.0  # [%] of a section with at least half of the person in the picture

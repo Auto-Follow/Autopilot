@@ -9,7 +9,7 @@
     sim_rota --help                  the routes and their sections
 
 <rota> is the name of a route of the repository (tez/sim/models/insan/rotalar/<name>.txt), the name of an own route
-file in ~/auto_follow_rotalar/<name>.txt (outside the repository), or the path of a file. By name the repository
+file in ~/auto-follow-rotalar/<name>.txt (outside the repository), or the path of a file. By name the repository
 comes first, and an own file may not have the name of a route of the repository: trials are kept by the name of
 their route (/model/insan/bolum, the route column of the record), two routes of one name would be compared as one.
 The plugin of the person (InsanHareket, RotaDosyasi.hpp) finds the files in the same order.
@@ -41,7 +41,8 @@ import sim_ortak
 SIM = Path(__file__).resolve().parent
 REPO = SIM.parents[1]
 ROUTES = SIM / "models" / "insan" / "rotalar"  # the routes of the repository (<route_folder> of the world)
-OWN_FOLDER = "auto_follow_rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
+OWN_FOLDER = "auto-follow-rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
+OLD_FOLDER = "auto_follow_rotalar"  # its name until 23.12.2026: still read, after the new one (kOldRouteFolder)
 TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>" or "<route> <section>"
 SPEED_TOPIC = sim_ortak.person_topic("hiz")  # read by the plugin: the speed of the "git" lines [m/s], 0 = their own
 SEND_TRIES = 4  # a message of gz topic -p can get lost (22.12: 4 of 152): it is sent again
@@ -276,8 +277,10 @@ def check(file: Path, route: str, own: bool, speed: float | None = None) -> Chec
 # --- Finding the file -----------------------------------------------------------------------------------------------
 
 
-def own_folder(home: Path | None = None) -> Path:
-    return (home or Path.home()) / OWN_FOLDER
+def own_files(home: Path | None = None) -> dict[str, Path]:
+    """name -> file of the user's own routes: those of the folder of before, then the new folder's over them."""
+    base = home or Path.home()
+    return {file.stem: file for folder in (OLD_FOLDER, OWN_FOLDER) for file in sorted((base / folder).glob("*.txt"))}
 
 
 def route_name(asked: str) -> str:
@@ -305,8 +308,8 @@ def locate(asked: str, home: Path | None = None) -> tuple[Path, str, bool]:
         return path, name, not ours.is_file()
     if ours.is_file():
         return ours, name, False
-    own = own_folder(home) / f"{name}.txt"
-    if own.is_file():
+    own = own_files(home).get(name)
+    if own is not None and own.is_file():
         return sendable(own), name, True
     raise RouteError(f'"{name}" adında bir rota yok.')
 
@@ -331,7 +334,7 @@ def listing(home: Path | None = None) -> list[str]:
         return f"  {file.stem}: {' '.join(str(entry['name']) for entry in sections)}"
 
     out = ["Rotalar ve bölümleri:", *(line(file) for file in sorted(ROUTES.glob("*.txt")))]
-    own = sorted(own_folder(home).glob("*.txt")) if own_folder(home).is_dir() else []
+    own = [file for _, file in sorted(own_files(home).items())]
     if own:
         out.append(f"Kendi rotaların (~/{OWN_FOLDER}):")
         for file in own:
@@ -612,7 +615,7 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
     if speed is not None and not send_speed(speed, topics, say):
         return 1  # the route is not sent either: it would be walked at another speed than asked
     # The plugin finds a route of the repository by its name; an own file goes by its full path (the plugin looks in
-    # its own ~/auto_follow_rotalar too, but Gazebo may run with another HOME)
+    # its own ~/auto-follow-rotalar too, but Gazebo may run with another HOME)
     data = (str(file) if own else name) + (f" {section}" if section else "")
     if not send_route(data, topics, say):
         return 1
