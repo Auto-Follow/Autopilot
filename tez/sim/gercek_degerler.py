@@ -6,7 +6,7 @@ of the person is the one the plugin of the person tells (INSAN_BOYU); the record
 
 The vision code and the follow controller are judged against this file: it is what they should have found.
 
-    python3 gercek_degerler.py                      # writes ~/auto_follow_kayitlar/kayit_<date>_<time>.csv
+    python3 gercek_degerler.py                      # writes ~/auto-follow-kayitlar/kayit_<date>_<time>.csv
     python3 gercek_degerler.py --cikti deneme.csv   # writes deneme.csv
 
 Stop it with Ctrl+C. The columns are explained next to their names below.
@@ -272,7 +272,7 @@ class Recorder:
 
 def main() -> int | None:
     """Records until Ctrl+C (or until the simulation starts again); 1 if the file is there already."""
-    default = pathlib.Path.home() / "auto_follow_kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
+    default = pathlib.Path.home() / "auto-follow-kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
     parser = argparse.ArgumentParser(description="Simülasyonun ground truth'unu (insan, dron, kamera) kaydeder.")
     parser.add_argument("--cikti", default=str(default), help="yazılacak CSV dosyası")
     add_sim_arguments(parser)

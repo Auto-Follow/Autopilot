@@ -2,7 +2,7 @@
 file names in every folder, so that the tools that read it (ozet.py, karsilastir.py, the panel) can put any two
 trials side by side without being told what is where.
 
-    ~/auto_follow_kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/
+    ~/auto-follow-kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/
         deneme.yaml          the card: what was tried, with which code, blocks, parameters, route, person
         px4.ulg              PX4's own log of the trial (px4_2.ulg ... if PX4 was armed again)
         gercek_degerler.csv  the ground truth of the simulation, 50 lines a second (gercek_degerler.py)
@@ -35,8 +35,10 @@ from typing import Any, NamedTuple
 import yaml
 
 # --- Names ----------------------------------------------------------------------------------------------------------
-ROOT = Path.home() / "auto_follow_kayitlar" / "denemeler"  # where the trial folders are (outside every repository)
-COMPARISONS = Path.home() / "auto_follow_kayitlar" / "karsilastirmalar"  # where karsilastir.py writes
+ROOT = Path.home() / "auto-follow-kayitlar" / "denemeler"  # where the trial folders are (outside every repository)
+COMPARISONS = Path.home() / "auto-follow-kayitlar" / "karsilastirmalar"  # where karsilastir.py writes
+# Where the trials were until 23.12.2026: still read together with ROOT, never written into, never moved by a program
+OLD_ROOT = Path.home() / "auto_follow_kayitlar" / "denemeler"
 ACTIVE = "aktif"  # ROOT/aktif: a link to the folder being recorded, while a recording runs (for the Vision chain)
 CARD = "deneme.yaml"
 # The names of two blocks in the cards of the trials recorded before the short commands were renamed (Adım 47):
@@ -85,8 +87,8 @@ LOS_COLUMNS = [
 EVENT_COLUMNS = ["t_sim", "kaynak", "olay", "not"]
 EVENTS_HEADER = (
     "# olaylar.txt: denemede olanlar, sim saatiyle. Sütunlar sekmeyle ayrılır; satır ekleyen her program dosyayı\n"
-    "# ekleme kipinde açar, kilitler (flock) ve tek satır yazar.\n"
-    "#   t_sim   [s] sim saati (simde PX4'ün saati de budur: ULog, gercek_degerler.csv, kamera aynı eksende)\n"
+    "# sonuna ekler: kilitler (flock) ve tek satır yazar.\n"
+    "#   t_sim   [sn] sim saati (simde PX4'ün saati de budur: ULog, gercek_degerler.csv, kamera aynı eksende)\n"
     "#   kaynak  ulog = PX4'ün kaydı (kesin); kayit = kayıt komutu; gazebo = simdeki mesaj; vision = Vision zinciri;\n"
     "#           kopru = PX4 köprüsü (sim_px4_kopru)\n"
     "#   olay    ARM, DISARM, mod: <ad>, komut: <ad>, parametre: AD = değer, rota: ..., kayıt başladı / durdu\n"
@@ -159,6 +161,25 @@ def trial_name(folder: Path) -> str:
     return match.group(1) if match else folder.name
 
 
+def roots(root: Path) -> list[Path]:
+    """The folders to look for trials in: root and, if root is the default, the one of before (OLD_ROOT) when it is
+    there and not the same folder by a link."""
+    if root != ROOT or not OLD_ROOT.is_dir() or (root.is_dir() and OLD_ROOT.samefile(root)):
+        return [root]
+    return [root, OLD_ROOT]
+
+
+def move_note() -> str | None:
+    """Where the trials of before are and how to move them, for the recording that makes the new folder (so it is
+    said once); None if there are none or the new folder is there already."""
+    if ROOT.is_dir() or not trial_folders(OLD_ROOT):
+        return None
+    return (
+        f"Yeni denemeler artık {ROOT} içinde. {OLD_ROOT} içindekiler listede görünmeye ve açılmaya devam eder. "
+        f"Taşımak istersen, kayıt bitince:\n  mv -n {OLD_ROOT}/* {ROOT}/"
+    )
+
+
 def find_trial(text: str, root: Path = ROOT) -> Path:
     """The trial folder meant by text: a path to a folder, or the name of a folder in root, or the name of a trial as
     sim_kayit was given it ("koşu 1", the folder ends in kosu_1) or as its folder has it ("ft_1"); the newest if
@@ -166,8 +187,9 @@ def find_trial(text: str, root: Path = ROOT) -> Path:
     path = Path(text).expanduser()
     if path.is_dir():
         return path.resolve()
-    if (root / text).is_dir():
-        return (root / text).resolve()
+    for place in roots(root):
+        if (place / text).is_dir():
+            return (place / text).resolve()
     matches = [f for f in trial_folders(root) if trial_name(f) in (text, clean_name(text))]
     if not matches:
         raise FileNotFoundError(f"Deneme bulunamadı: {text} (ne bir klasör ne de {root} içinde böyle adlı bir deneme)")
@@ -175,8 +197,10 @@ def find_trial(text: str, root: Path = ROOT) -> Path:
 
 
 def trial_folders(root: Path) -> list[Path]:
-    """The trial folders of root by their names, which begin with the date and time: the oldest first."""
-    return sorted(f for f in root.glob("????-??-??_??-??-??_*") if f.is_dir()) if root.is_dir() else []
+    """The trial folders of root (and of the folder of before: roots) by their names, which begin with the date and
+    time: the oldest first."""
+    found = [f for place in roots(root) for f in place.glob("????-??-??_??-??-??_*") if f.is_dir()]
+    return sorted(found, key=lambda f: f.name)
 
 
 def latest_trials(root: Path = ROOT, count: int = 1) -> list[Path]:
@@ -203,13 +227,14 @@ def folder_size(path: Path) -> int:
 def storage_warning(root: Path = ROOT, limit: float = STORAGE_WARNING, gazebo: Path = GAZEBO_LOGS) -> str | None:
     """A Turkish warning if the trials in root and the Gazebo logs of the sessions take more than limit bytes
     together, else None. Nothing is deleted: deleting a trial is a person's choice."""
-    trials = folder_size(root) if root.is_dir() else 0
+    places = [place for place in roots(root) if place.is_dir()]
+    trials = sum(folder_size(place) for place in places)
     sessions = folder_size(gazebo) if gazebo.is_dir() else 0
     if trials + sessions <= limit:
         return None
     return (
         f"UYARI: kayıtlar {(trials + sessions) / 1e9:.1f} GB yer kaplıyor (sınır {limit / 1e9:.0f} GB): denemeler "
-        f"{trials / 1e9:.1f} GB ({root}), Gazebo oturum kayıtları {sessions / 1e9:.1f} GB ({gazebo}). Hiçbir şey "
+        f"{trials / 1e9:.1f} GB ({', '.join(map(str, places or [root]))}), Gazebo oturum kayıtları {sessions / 1e9:.1f} GB ({gazebo}). Hiçbir şey "
         "silinmedi: gereksizleri dosya gezgininden silebilirsin (bir denemenin gazebo/state.tlog'u oturum kaydının "
         "kendisidir; oturum klasörü silinse de denemede kalır)."
     )

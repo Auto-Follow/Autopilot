@@ -4,11 +4,11 @@ time axis (seconds since the route started), a one-page report (HTML, and PDF if
 videos side by side at the same moment of the route, and a layout that opens the same curves in PlotJuggler.
 Made from the k1 prototype (24.11.2026).
 
-    karsilastir                      # the two newest trials in ~/auto_follow_kayitlar/denemeler
+    karsilastir                      # the two newest trials in ~/auto-follow-kayitlar/denemeler
     karsilastir ft_yavas ft_hizli    # by name (the newest of that name), folder name or path
 
 The first trial is the reference: Δ = other − first. ozet.py is run on every trial first. Output (default
-~/auto_follow_kayitlar/karsilastirmalar/<folder1>__<folder2>/, the trial folders' names; what an earlier run wrote
+~/auto-follow-kayitlar/karsilastirmalar/<folder1>__<folder2>/, the trial folders' names; what an earlier run wrote
 there is written again or deleted): karsilastirma.txt, zaman.png, bolumler.png, rapor.html,
 rapor.pdf, karsilastirma.csv (every measurement side by side), plotjuggler_karsilastir.xml (opens both trials' tables
 in PlotJuggler: PlotJuggler-3.17.2-x86_64.AppImage -n -l plotjuggler_karsilastir.xml), yan_yana.mp4 and

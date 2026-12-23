@@ -56,10 +56,10 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 
   | Kısa komut | Ne yapar |
   |---|---|
-  | `sim_rota <rota> [bölüm]` | `rota.py` (Adım 54): rota depodan, `~/auto_follow_rotalar/<ad>.txt`'den ya da dosyanın yolundan; önce dosyayı denetler (HATA'da göndermez, uyarıları yazar), sonra simin açık olduğunu; `/model/insan/rota`'ya `"<rota> [bölüm]"` (kendi dosyası tam yoluyla). `sim_rota --denetle <rota> [--json]`: sim açmadan denetim (gereksinim 15) |
+  | `sim_rota <rota> [bölüm]` | `rota.py` (Adım 54): rota depodan, `~/auto-follow-rotalar/<ad>.txt`'den ya da dosyanın yolundan; önce dosyayı denetler (HATA'da göndermez, uyarıları yazar), sonra simin açık olduğunu; `/model/insan/rota`'ya `"<rota> [bölüm]"` (kendi dosyası tam yoluyla). `sim_rota --denetle <rota> [--json]`: sim açmadan denetim (gereksinim 15) |
   | `sim_dur` | `/model/insan/cmd_vel`'e sıfır hız: eklenti rotayı keser, insan adımını bitirip durur (`cmd_yon`'un sıfırı rotaya dokunmaz); önce simin açık olduğunu denetler |
   | `sim_kare`, `sim_konum_paylas`, `sim_yon_paylas` | `kamera_karesi.py` (`.venv-tez` ile), `konum_paylas.py`, `yon_paylas.py` |
-  | `sim_kayit [ad]` | `kayit.py`: açık simin bir denemesini `~/auto_follow_kayitlar/denemeler/<tarih>_<saat>_<ad>/` klasörüne kaydeder; Ctrl+C ile durur, özeti yazar (`.venv-tez` ile, `analiz_python.sh`) |
+  | `sim_kayit [ad]` | `kayit.py`: açık simin bir denemesini `~/auto-follow-kayitlar/denemeler/<tarih>_<saat>_<ad>/` klasörüne kaydeder; Ctrl+C ile durur, özeti yazar (`.venv-tez` ile, `analiz_python.sh`) |
   | `ozet [deneme]` | `ozet.py`: bir denemenin özeti (verilmezse en yenisi) |
   | `karsilastir [deneme] [deneme]` | `karsilastir.py`: iki (en çok üç) denemenin raporu, grafikleri, yan yana videosu, PlotJuggler düzeni (verilmezse en yeni iki) |
   | `sim_kutu_paylas` | `kutu_paylas.py`: insanın kameradaki gerçek kutusunu her karede `/model/insan/kutu`'da yayınlar (Vision zincirinin kusursuz kutusu, m12) |
@@ -159,7 +159,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 
 **8. Gerçek değerler kaydı ve kamera karesi**
 - `tez/sim/gercek_degerler.py`: sim açıkken her konum mesajında bir satır (~50 satır/sn) CSV yazar; varsayılan
-  `~/auto_follow_kayitlar/kayit_<tarih>_<saat>.csv` (kayıtlar repoya girmez). Ctrl+C ile durur, özet yazar. Kamera
+  `~/auto-follow-kayitlar/kayit_<tarih>_<saat>.csv` (kayıtlar repoya girmez). Ctrl+C ile durur, özet yazar. Kamera
   değerlerini ve kameranın yerini simden okur (`camera_info`, `pose/info`) (Adım 14, 17). `--cikti` var olan bir
   dosyayı silmez (hata ve 1); sim yeniden başlayınca uyarıp özet yazar ve kapanır (Adım 26).
 - 38 sütun: `t` (sim saati); insan `person_x/y/z` (ayak tabanı), `person_yaw`, `person_speed`, `person_height`
@@ -172,7 +172,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 - Kameranın insandan ne gördüğünü tek işlev hesaplar: `seen_by_camera` (`tez/sim/sim_ortak.py`);
   `gercek_degerler.py` ve `yon_paylas.py` onu kullanır (Adım 22, 27).
 - `tez/sim/kamera_karesi.py` (`.venv-tez` Python'u, OpenCV + NumPy): kameradan bir kare alır,
-  `~/auto_follow_kayitlar/kare_<sim saati>.png` yazar (aynı ad varsa `_2`, `_3`; kaydedemezse hata ve 1). Algılama
+  `~/auto-follow-kayitlar/kare_<sim saati>.png` yazar (aynı ad varsa `_2`, `_3`; kaydedemezse hata ve 1). Algılama
   yapmaz; görüntünün koda ulaştığının örneğidir (Adım 16, 26).
 - `tez/sim/kutu_paylas.py` (`sim_kutu_paylas`): insanın kamera karesindeki **gerçek** kutusu, hatasız bir algılayıcının
   bulacağı kutu (m12'nin "kusursuz kutu" algılayıcısı için; A1). Her kamera karesinde bir `gz.msgs.Float_V`, konu
@@ -232,7 +232,9 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   her parça ayrı konuşulup onaylanır.
 
 **11. Deneme kaydı ve karşılaştırma** (Adım 45; tasarım belgesi Bölüm 7, karar K5)
-- Her deneme repo dışında tek klasör: `~/auto_follow_kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/`
+- Klasör adları 23.12.2026'da tireli oldu; `~/auto_follow_kayitlar/denemeler` ve `~/auto_follow_rotalar` okunmaya devam
+  eder, oraya yazılmaz, hiçbir dosya kendiliğinden taşınmaz (`sim_kayit` yeni klasörü açarken taşıma komutunu söyler).
+- Her deneme repo dışında tek klasör: `~/auto-follow-kayitlar/denemeler/<YYYY-MM-DD>_<HH-MM-SS>_<ad>/`
   (`deneme_klasoru.py`). İçindeki adlar her denemede aynı: `deneme.yaml` (deneme kartı: commit'ler, bloklar,
   takipçinin PX4 parametreleri ve varsayılandan farklı olanlar, rota, insan boyu, kamera, Vision zincirinin modeli ve
   sha256'sı için yer), `px4.ulg`, `gercek_degerler.csv`, `kamera.mkv` + `kamera_kareler.csv`, `olaylar.txt`,
@@ -248,7 +250,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   bölüm, `cmd_vel`, `/model/insan/boy`) sim saatiyle `olaylar.txt`'ye yazar. Ctrl+C'de (`kill -TERM` ve terminal penceresi kapanınca da; ekrana yazamazsa yazdıklarını `terminal/sim_kayit.txt`'ye yazar ve kapanışı bitirir, Adım 53): kaydediciyi yeniden başlatır
   (ULog kapanır), ULog'u klasöre sabit bağlantıyla koyar, ULog'daki olayları (ARM, mod, komut, parametre, uyarı) ekler,
   oturumun Gazebo kaydına başvurur, kartı bitirir, `ozet`'i çalıştırır. Kayıt sürerken
-  `~/auto_follow_kayitlar/denemeler/aktif` o klasörü gösterir (Vision zincirinin `--kayit`'i için). Denemeler 20 GB'ı
+  `~/auto-follow-kayitlar/denemeler/aktif` o klasörü gösterir (Vision zincirinin `--kayit`'i için). Denemeler 20 GB'ı
   geçince uyarır; hiçbir şeyi kendiliğinden silmez.
 - `kamera_kaydi.py`, varsayılan `--video yayin`: PX4'ün GstCameraSystem'i kamerayı QGroundControl için zaten H.264'e
   kodluyor (tam boy 2304×1296, x264 quantizer 20, RTP/UDP 5600); kayıt bu yayını yeniden kodlamadan `kamera.mkv`'ye
@@ -283,7 +285,7 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
   53): her çıktı karesi 1/30 sim-sn; her denemeden o anda görüntüsü (`t_sim` − yayın gecikmesi) o andan geç olmayan
   en yeni kare gösterilir (aynı `t_sim`'li karelerden sonuncusu; 720p'nin kopyaları aynı resim); iki video rotalarının
   aynı anından başlar (en çok 5 s önce, videosu daha geç başlayanınki kadar); etiketteki `t_rota` ve
-  `yan_yana_kare`'nin anı aynı saatle. Çıktı `~/auto_follow_kayitlar/karsilastirmalar/<klasör1>__<klasör2>/`
+  `yan_yana_kare`'nin anı aynı saatle. Çıktı `~/auto-follow-kayitlar/karsilastirmalar/<klasör1>__<klasör2>/`
   (deneme klasörlerinin adları, tarih-saatiyle: aynı adlı iki deneme çifti aynı klasöre yazmaz); karşılaştırmanın
   kendi dosyaları her koşuda yeniden yazılır ya da silinir, rapor yalnız bu koşuda üretilen video karesini gösterir.
 
@@ -531,7 +533,7 @@ deneme kapısı `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor
 - **İstek kanalı:** UDP `127.0.0.1:5612` (`--istek-kapisi`): `{"request": "mode", "mode": "follow_target"}` →
   köprünün bağlantısından `MAV_CMD_DO_SET_MODE` (1, 4, 8); cevap isteği yollayan adrese, PX4'ün `COMMAND_ACK`'inden
   sonra (3 sn'de gelmezse `no_answer`). Yalnız Follow Target: AUTO FOLLOW ve Hold `px4-commander`'la kalır (m20 spec).
-- **Olaylar:** terminale ve kayıt sürüyorsa (`~/auto_follow_kayitlar/denemeler/aktif`) kaydın `olaylar.txt`'sine
+- **Olaylar:** terminale ve kayıt sürüyorsa (`~/auto-follow-kayitlar/denemeler/aktif`) kaydın `olaylar.txt`'sine
   (`deneme_klasoru.add_events`: ekleme kipi, `flock`, tek satır; kaynak `kopru`): akış başladı (sim saati = PX4'ün akışa
   yazdığı başlangıç; notunda dosya ULog'undaki deliğin aralığı), kesildi, istenemedi, yol C / yol B, durduruldu, Follow
   Target isteği ve cevabı.
@@ -589,16 +591,16 @@ kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı
     arayüz yeni bir konuya abone olmaz (gereksinim 13: "yeni bir SİM kutusu yeni konu istemez"). `bolum` saniyede bir
     kalır (kayıt onu yazar).
 - **Kendi rota dosyası.** Rota dosyası depodan (`tez/sim/models/insan/rotalar/`), kullanıcının klasöründen
-  (**`~/auto_follow_rotalar/<ad>.txt`**, depo dışı; A4'teki `~/auto_follow_bloklar/` gibi) ya da tam yoluyla
+  (**`~/auto-follow-rotalar/<ad>.txt`**, depo dışı; A4'teki `~/auto-follow-bloklar/` gibi) ya da tam yoluyla
   (`/.../<ad>.txt`, `~/...`) verilir. `sim_rota` ve eklenti aynı sırayla bulur: tam yol → o dosya; ad → önce depo,
-  sonra `~/auto_follow_rotalar/`.
+  sonra `~/auto-follow-rotalar/`.
   - Ad çakışması kararı: **depodaki önce gelir ve kendi dosyanın adı depodaki bir rotanın adı olamaz** (`sim_rota`
     ve eklenti reddeder, nedenini söyler: "yeniden adlandır"). Gerekçe: denemeler rotayı adıyla kaydeder (`bolum`,
     `gercek_degerler.csv`'nin `route`'u, `ozet`'in bölüm adları); aynı adlı başka bir dosya iki denemeyi aynı
     rotada sanıp yanlış karşılaştırırdı. Depodaki rotalar herkeste aynıdır (yerel ayar yok kuralı).
   - Rotanın adı (dosya adı, `.txt`'siz) ve yolu boşluk içermez (mesajlar boşlukla bölünür; HATA). Kendi dosyası
     eklentiye tam yoluyla gittiği için denetim yazılanı da, eklentiye gidecek tam yolu da sınar: göreli bir yol
-    boşluklu bir klasörün içindeyse de HATA, "dosyayı ~/auto_follow_rotalar/ altına koyup adıyla verin" (Adım 56,
+    boşluklu bir klasörün içindeyse de HATA, "dosyayı ~/auto-follow-rotalar/ altına koyup adıyla verin" (Adım 56,
     r2'nin D2'si).
   - `bolum`'da ve kayıtta rota adıyla (dosya adı) görünür; durum mesajında tam yolu ve `option: dosya`.
 - **Rota denetimi: `sim_rota --denetle <rota ya da dosya>`** (`tez/sim/rota.py`; sim gerekmez). Eklentinin okuma
@@ -671,7 +673,7 @@ kutular" (`kur.sh` ve "İnsanın hareketi, rota" satırları), §3 SİM satırı
 | Follow Target isteği (köprüden) | `DO_SET_MODE (1, 4, 8)`, 1–2 ms'de `accepted` (iki koşu) | Adım 52 |
 | Kurulum denetimi (`sim_kur --denetle`) | sahte HOME'la `kur.sh`'tan sonra 12 ✓, 2 uyarı (kısa komutlar worktree'yi gösteriyor: 27.11'in sorunu; `.venv-tez` yok); bozulmuş bağ + silinmiş kısa komutla 2 HATA, çıkış 1; `kur.sh`'tan sonra 0 HATA; testlerde denetimden önce ve sonra dosya ağacı aynı; gerçek kurulumda 0,37 sn | Adım 54 |
 | Rota slotunun mesajı (`/auto_follow/sim_durum`, `rota`) | dronsuz, penceresiz sim: 2,13 mesaj/sn (ortanca 500 ms arayla, satır değişince hemen), en büyük 1152 bayt; duraklatılmışken 1,87/sn, `t_sim` sabit; yürünen satırın metni 88 / 88 dosyadakiyle aynı, 66 mesaj çiftinde hareket satıra ters değil; `bolum` 97 / 97 eski biçimde | Adım 54 |
-| Kendi rota dosyası ve rota denetimi | `~/auto_follow_rotalar/` ve tam yol; depodakiyle aynı ad reddedildi; okunamayan satır numarasıyla, gönderilmeden; eklentiye gidince Rota slotu `warning` + nedeni; eklenti ve `sim_rota` 36 satırda aynı kabul/ret | Adım 54 |
+| Kendi rota dosyası ve rota denetimi | `~/auto-follow-rotalar/` ve tam yol; depodakiyle aynı ad reddedildi; okunamayan satır numarasıyla, gönderilmeden; eklentiye gidince Rota slotu `warning` + nedeni; eklenti ve `sim_rota` 36 satırda aynı kabul/ret | Adım 54 |
 | Gazebo oturum kaydı | dronsuz ~3,4 MB/sim-dk (uçuşta ~19); LogRecord çalışan dünyaya servisle eklenebiliyor, kaldırılamıyor | Adım 45, 54 |
 | `--gecikme 80` | gerçek zaman hızında da, %70 hızla giden simde de 80,0 ms; sim 5 sn duraklatılınca 300 ms'lik gecikme en çok 304 ms | Adım 26 |
 | m15 ile kare alırken | gecikme yüzünden reddedilen mesaj 0 (düzeltmeden önce 89–90) | Adım 26 |
@@ -930,7 +932,7 @@ kesinleşmiş değildir; ortak spec yazılınca bu spec ve betikler ona göre g�
   `AF_TGT_HGT` 0,86 kalır (varsayılan boyun yarısı): gerçek uçuşta da insanın boyu bilinmez; başka boyda `sim_yon_paylas`
   insanın gerçek ortasına nişan alır, Kurt'un modu 0,86 m'yi varsayar (1,85 m'de 0,065 m fark).
 - **Vision kayıtlarının dosya sözleşmesi** (m12 spec taslağının "Varsayımlar"ı ve gereksinim 10'u ile aynı; ortak
-  spec m05 kesinleştirir): zincir `--kayit <deneme klasörü>` (ya da `~/auto_follow_kayitlar/denemeler/aktif`) ile
+  spec m05 kesinleştirir): zincir `--kayit <deneme klasörü>` (ya da `~/auto-follow-kayitlar/denemeler/aktif`) ile
   başlatılırsa o klasöre yazar:
   `algilama.csv` (kare başına): `kare_no, t_kare, t_bitti, t_duvar_gelis, t_duvar_bitti, model_ms, atlanan,
   kutu_sayisi, secilen, guven, u_min, v_min, u_max, v_max, kutular, hata`;

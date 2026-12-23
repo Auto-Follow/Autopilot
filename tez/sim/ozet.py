@@ -4,7 +4,7 @@ section, the mode changes, with a PX4 ULog the follow mode's side (AUTO FOLLOW o
 check that the clocks agree, and, if they are in the folder, the camera video and the records of the Vision chain
 (algilama.csv, af_los.csv). Made from the k1 prototype (24.11.2026); its numbers are the same.
 
-    ozet                       # the newest trial in ~/auto_follow_kayitlar/denemeler
+    ozet                       # the newest trial in ~/auto-follow-kayitlar/denemeler
     ozet ft_hizli              # the newest trial of that name (or a folder name, or a path)
 
 Writes into the folder: ozet.json (every number, for karsilastir.py), ozet.txt (the same for a person; also printed)
@@ -1137,7 +1137,7 @@ def write_summary(folder: Path, kurt_script: Path = KURT_SCRIPT) -> dict[str, An
     trial = read_trial(folder)
     s = summarize(trial)
     has_af = bool(trial.ulog and "auto_follow_status" in trial.ulog)
-    s["kurt_analizi"] = run_kurt(trial.folder, kurt_script) if has_af else None
+    s["takip_analizi"] = run_kurt(trial.folder, kurt_script) if has_af else None
     s = clean(s)
     (trial.folder / dk.SUMMARY_JSON).write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     (trial.folder / dk.SUMMARY_TEXT).write_text(text_report(s), encoding="utf-8")
@@ -1168,7 +1168,7 @@ def main() -> int:
     print(text_report(s), end="")
     print(
         f"\nYazıldı: {folder}/{dk.SUMMARY_JSON}, {dk.SUMMARY_TEXT}, {table_name(s['deneme'])}"
-        + (", af_log_analiz.txt" if s.get("kurt_analizi") else "")
+        + (", af_log_analiz.txt" if s.get("takip_analizi") else "")
     )
     return 0
 

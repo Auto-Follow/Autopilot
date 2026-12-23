@@ -770,7 +770,7 @@ def modes_line(rows: list[dict[str, object]]) -> str:
 
 
 class Record:
-    """The trial sim_kayit records now (~/auto_follow_kayitlar/denemeler/aktif), for the events of the bridge.
+    """The trial sim_kayit records now (~/auto-follow-kayitlar/denemeler/aktif), for the events of the bridge.
     instance: the bridge's PX4. With two simulations open the trial may be of the other one's PX4 (its card tells
     which): it is none for this bridge, whose events would be among the other flight's."""
 

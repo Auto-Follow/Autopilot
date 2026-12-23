@@ -5,7 +5,7 @@ Nothing is detected here; this only shows how to connect to the camera.
 
 Run it while the simulation is running, with the Python of .venv-tez (OpenCV and NumPy are there):
 
-    ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python kamera_karesi.py   # writes ~/auto_follow_kayitlar/kare_<t>.png
+    ~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python kamera_karesi.py   # writes ~/auto-follow-kayitlar/kare_<t>.png
 """
 
 import argparse
@@ -51,7 +51,7 @@ def main() -> int:
     """Takes one frame and saves it; 0 if it was saved, 1 if not."""
     parser = argparse.ArgumentParser(description="Dronun kamerasından bir kare alır ve PNG olarak kaydeder.")
     parser.add_argument(
-        "--klasor", default=str(pathlib.Path.home() / "auto_follow_kayitlar"), help="karenin kaydedileceği klasör"
+        "--klasor", default=str(pathlib.Path.home() / "auto-follow-kayitlar"), help="karenin kaydedileceği klasör"
     )
     add_sim_arguments(parser, person=False)
     arguments = parser.parse_args()

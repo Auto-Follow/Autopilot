@@ -452,8 +452,13 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	const std::string name = RouteName(asked);
 	const std::string repo_file = name.empty() ? "" : gz::common::findFile(_route_folder + "/" + name + ".txt");
 	const char *home = std::getenv("HOME");
-	const std::string own_folder = home != nullptr && *home != '\0' ? std::string(home) + "/" + kOwnRouteFolder : "";
-	const RouteLocation where = FindRoute(asked, repo_file, own_folder);
+	std::vector<std::string> own_folders;
+
+	if (home != nullptr && *home != '\0') {
+		own_folders = {std::string(home) + "/" + kOwnRouteFolder, std::string(home) + "/" + kOldRouteFolder};
+	}
+
+	const RouteLocation where = FindRoute(asked, repo_file, own_folders);
 
 	if (!where.error.empty()) {
 		RefuseRoute(_msg.data(), where.error);
