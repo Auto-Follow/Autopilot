@@ -31,7 +31,8 @@ PYTHON_SCRIPTS = {
     "sim_yon_paylas": "yon_paylas.py",
 }
 # The commands that need the analysis packages (tez/sim/analiz_python.sh chooses their Python)
-ANALYSIS_SCRIPTS = {"karsilastir": "karsilastir.py", "ozet": "ozet.py", "sim_kayit": "kayit.py"}
+ANALYSIS_SCRIPTS = {"sim_karsilastir": "karsilastir.py", "sim_ozet": "ozet.py", "sim_kayit": "kayit.py"}
+OLD_NAMES = ["karsilastir", "ozet"]  # of sim_karsilastir and sim_ozet: linked, not told (test_eski_adlar.py)
 
 
 def run(
@@ -95,7 +96,7 @@ def command_of(repo: Path, name: str) -> Path:
 # --- All commands ---------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", [name for name in NAMES if name not in OLD_NAMES])
 def test_every_command_is_a_small_bash_script_that_says_what_it_does(name):
     path = COMMANDS / name
     lines = path.read_text().splitlines()
@@ -446,7 +447,11 @@ def test_kur_sh_links_the_short_commands_into_local_bin(repo_to_set_up, tmp_path
     assert result.returncode == 0, result.stdout + result.stderr
     bin_folder = tmp_path / "home" / ".local" / "bin"
     assert links(bin_folder) == {name: str(command_of(repo_to_set_up, name)) for name in NAMES}
-    assert f"kısa komutlar (her klasörden; ne yaptığı: <komut> --help): {' '.join(NAMES)}\n" in result.stdout
+    assert (
+        "kısa komutlar (her klasörden; ne yaptığı: <komut> --help): "
+        + " ".join(name for name in NAMES if name not in OLD_NAMES)
+        + "\n"
+    ) in result.stdout
     assert f"NOT: {bin_folder} PATH'te değil: kısa komutlar için oturumu kapatıp aç" in result.stdout
     assert result.stdout.endswith("bitti\n")
 
@@ -479,7 +484,8 @@ def test_kur_sh_leaves_a_file_or_a_link_of_the_same_name_alone(repo_to_set_up, t
     assert f"ATLANDI sim_test: {bin_folder}'de bu adla bir dosya var; dokunulmadı" in result.stdout
     assert "ATLANDI sim_dur: " in result.stdout
     installed = [name for name in NAMES if name not in before]
-    assert f"--help): {' '.join(installed)}\n" in result.stdout
+    told = [name for name in installed if name not in OLD_NAMES]
+    assert f"--help): {' '.join(told)}\n" in result.stdout
     assert all(after[name] == str(command_of(repo_to_set_up, name)) for name in installed)
 
 

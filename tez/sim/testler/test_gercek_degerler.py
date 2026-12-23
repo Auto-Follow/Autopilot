@@ -19,7 +19,7 @@ COLUMNS = list(gercek_degerler.COLUMNS)
 def recorder(path: Path, height: float | None = sim_ortak.MESH_HEIGHT) -> gercek_degerler.Recorder:
     """A recorder that knows the camera and, unless height is None, the height of the person (by default the person
     of the files, whose hip is at sim_ortak.HIP_HEIGHT: the hips of these tests)."""
-    names = argparse.Namespace(cikti=str(path), dron=sim_ortak.DRONE, insan=sim_ortak.PERSON)
+    names = argparse.Namespace(cikti_dosyasi=str(path), dron=sim_ortak.DRONE, insan=sim_ortak.PERSON)
     result = gercek_degerler.Recorder(names)
     result.on_camera(sahte.camera_info())
     if height is not None:
@@ -126,7 +126,7 @@ def test_main_stops_by_itself_when_the_simulation_starts_again(
 
     events = sahte.scenario(2.0, hip) + [(e[0] + 2.5, e[1], e[2]) for e in sahte.scenario(1.0, hip)]
     sim = SahteSim(monkeypatch, gercek_degerler, events)
-    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti", str(tmp_path / "kayit.csv")])
+    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti-dosyasi", str(tmp_path / "kayit.csv")])
     assert gercek_degerler.main() is None
     assert not sim.interrupted  # it ended before the Ctrl+C at the end of the scenario
     out = capsys.readouterr().out
@@ -139,7 +139,7 @@ def test_main_stops_by_itself_when_the_simulation_starts_again(
 def test_a_file_that_is_there_already_is_kept(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """f1 0024: --cikti never overwrites a file; the script says so and ends with 1, before Gazebo."""
+    """f1 0024: --cikti-dosyasi never overwrites a file; the script says so and ends with 1, before Gazebo."""
 
     def no_gazebo() -> None:
         raise AssertionError("Gazebo's Node was made")
@@ -147,10 +147,10 @@ def test_a_file_that_is_there_already_is_kept(
     old = tmp_path / "eski.csv"
     old.write_text("eski kayit\n")
     monkeypatch.setattr(gercek_degerler, "Node", no_gazebo)
-    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti", str(old)])
+    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti-dosyasi", str(old)])
     assert gercek_degerler.main() == 1
     assert old.read_text() == "eski kayit\n"
-    assert f"Bu dosya zaten var: {old}. Başka bir ad ver (--cikti)." in capsys.readouterr().out
+    assert f"Bu dosya zaten var: {old}. Başka bir ad ver (--cikti-dosyasi)." in capsys.readouterr().out
 
 
 def test_the_height_the_plugin_tells_is_in_the_record(tmp_path: Path) -> None:
@@ -196,7 +196,7 @@ def test_without_the_height_the_record_takes_the_default_and_says_so(
         return (13.0, 0.0, sim_ortak.DEFAULT_PERSON.hip)
 
     SahteSim(monkeypatch, gercek_degerler, sahte.scenario(5.0, hip, person_height=None))
-    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti", str(tmp_path / "kayit.csv")])
+    monkeypatch.setattr(sys, "argv", ["gercek_degerler.py", "--cikti-dosyasi", str(tmp_path / "kayit.csv")])
     assert gercek_degerler.main() is None
     lines = [dict(zip(COLUMNS, line, strict=True)) for line in rows(tmp_path / "kayit.csv")[1:]]
     assert sim_ortak.HEIGHT_WAIT - 0.1 <= float(lines[0]["t"]) <= sim_ortak.HEIGHT_WAIT + 0.3

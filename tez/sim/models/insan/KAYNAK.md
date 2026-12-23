@@ -12,9 +12,9 @@ kopyaların paylaşılmasına izin verir; yapılan değişiklikler aşağıda ya
 | Dosya | Ne | Kaynağa göre |
 |---|---|---|
 | `walk.dae` | İnsanın görünüşü (gövde, iskelet; yeşil üst, kot pantolon) | Değiştirilmedi |
-| `stand_tez.dae` | Durma hareketi | `stand.dae`'den üretildi: değişiklik 3 |
-| `walk_tez.dae` | Yürüme hareketi | `walk.dae`'den üretildi: değişiklik 1, 2, 3 |
-| `run_tez.dae` | Koşma hareketi | `run.dae`'den üretildi: değişiklik 1, 2, 3 |
+| `stand_adjusted.dae` | Durma hareketi | `stand.dae`'den üretildi: değişiklik 3 |
+| `walk_adjusted.dae` | Yürüme hareketi | `walk.dae`'den üretildi: değişiklik 1, 2, 3 |
+| `run_adjusted.dae` | Koşma hareketi | `run.dae`'den üretildi: değişiklik 1, 2, 3 |
 
 ## Yapılan değişiklikler
 
@@ -29,9 +29,17 @@ Hareketin kendisi (yürüme / koşma döngüsü) aynıdır; yalnız Gazebo'da do
    yana hareketini uygulamaz; dururken tabanlar 4–5 cm zemine giriyordu. Kopyalarda bu hareket kalçanın alt
    kemiklerine taşındı; insan 1.0 m kalça yüksekliğine konduğunda tabanlar zemindedir.
 
-Kopyalar 15.11.2026'da üretildi. Üreten araç bu dalda değildir; `arsiv/m06-hedef-hareketleri-yarim` dalındaki
-`tez/sim/araclar/animasyon.py`'dir (kaynak arşiv `actor.zip`, sha256
-`edd48c4e609c32e88ab63dc770c1fd0a6c7847d28340a3ce88b65f01ae04e5b4`).
+Kopyaları `tez/sim/araclar/animasyon.py` üretir; dosyalar depoda olduğu için sim'i kurarken çalıştırmak gerekmez.
+Yeniden üretmek için kaynak arşiv: https://fuel.gazebosim.org/1.0/Mingfei/models/actor/1/actor.zip (sha256
+`edd48c4e609c32e88ab63dc770c1fd0a6c7847d28340a3ce88b65f01ae04e5b4`). Arşivin `meshes/` klasöründe, çıkan dosya bu
+klasördekiyle birebir aynıdır (23.12.2026'da denendi):
+
+```bash
+ARAC=~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/araclar/animasyon.py
+python3 $ARAC stand.dae stand_adjusted.dae walk.dae 0 1 her_kare
+python3 $ARAC walk.dae walk_adjusted.dae walk.dae 0.37 0.91 her_kare
+python3 $ARAC run.dae run_adjusted.dae walk.dae 0.24 0.91 temas
+```
 
 ## Boy
 

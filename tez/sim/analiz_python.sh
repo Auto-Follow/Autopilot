@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the short commands that need the analysis packages (sim_kayit, ozet, karsilastir): sets PYTHON to the
+# Sourced by the short commands that need the analysis packages (sim_kayit, sim_ozet, sim_karsilastir): sets PYTHON to the
 # Python of tez/env/VERSIONS.md ("Laptop analiz/araç Python ortamı", .venv-tez) if it has them, else to python3 if
 # it has them, else says how to make the environment and ends the command. REPO and the name of the command (NAME)
 # are set by the command. The same environment as in tez/sim/testler/calistir.sh and sim_kare.

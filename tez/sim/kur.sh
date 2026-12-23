@@ -147,7 +147,10 @@ for command in "$OUR_COMMANDS"/*; do
         continue
     fi
     ln -sfn "$command" "$BIN/$name"
-    commands+=("$name")
+    case "$name" in
+    ozet | karsilastir) ;;  # sim_ozet and sim_karsilastir by their old names: linked, not told
+    *) commands+=("$name") ;;
+    esac
 done
 
 for plugin in "$OUR_PLUGINS"/*/; do

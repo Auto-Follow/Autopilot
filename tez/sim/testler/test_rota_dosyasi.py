@@ -46,11 +46,11 @@ int main(int argc, char **argv)
 
 	if (what == "read") {
 		std::ifstream in(argv[2], std::ios::binary);
-		const tez::RouteFile file = tez::ReadRoute(in, 90.0);
+		const auto_follow::RouteFile file = auto_follow::ReadRoute(in, 90.0);
 		std::cout << std::setprecision(10);
-		for (const tez::RouteLine &job : file.jobs) {
-			const bool go = job.kind == tez::RouteLine::Kind::Go;
-			const char *kind = go ? "git" : job.kind == tez::RouteLine::Kind::Turn ? "don" : "bekle";
+		for (const auto_follow::RouteLine &job : file.jobs) {
+			const bool go = job.kind == auto_follow::RouteLine::Kind::Go;
+			const char *kind = go ? "git" : job.kind == auto_follow::RouteLine::Kind::Turn ? "don" : "bekle";
 			std::cout << "job\t" << job.line << "\t" << kind << "\t" << job.x << "\t" << job.y << "\t";
 			std::cout << job.speed << "\t" << job.angle * 180.0 / M_PI << "\t" << job.rate * 180.0 / M_PI << "\t";
 			std::cout << job.duration << "\t" << job.section << "\t" << job.text << "\n";
@@ -63,11 +63,11 @@ int main(int argc, char **argv)
 	} else if (what == "find") {
 		const std::string repo = argv[3];
 		const std::vector<std::string> own(argv + 4, argv + argc);
-		const tez::RouteLocation where = tez::FindRoute(argv[2], repo == "-" ? "" : repo, own);
+		const auto_follow::RouteLocation where = auto_follow::FindRoute(argv[2], repo == "-" ? "" : repo, own);
 		std::cout << where.path << "\n" << where.name << "\n" << where.own << "\n" << where.error << "\n";
 
 	} else if (what == "status") {
-		tez::RouteStatus s;
+		auto_follow::RouteStatus s;
 		for (int i = 2; i < argc; ++i) {
 			const std::string pair = argv[i];
 			const std::string key = pair.substr(0, pair.find('='));
@@ -89,18 +89,18 @@ int main(int argc, char **argv)
 			else if (key == "request_result") s.request_result = value;
 			else if (key == "request_reason") s.request_reason = value;
 		}
-		std::cout << tez::StatusJson(s);
+		std::cout << auto_follow::StatusJson(s);
 
 	} else if (what == "refusal") {
-		tez::RouteStatus s;
+		auto_follow::RouteStatus s;
 		s.status = argv[2];
 		s.request_result = "error";
 		s.request_reason = "rota dosyası [x] yok";
-		tez::ShowRefusal(s, std::string(argv[3]) == "1", std::stod(argv[4]));
+		auto_follow::ShowRefusal(s, std::string(argv[3]) == "1", std::stod(argv[4]));
 		std::cout << s.status << "\t" << s.reason;
 
 	} else if (what == "clean") {
-		const std::string out = tez::CleanUtf8(unhex(argv[3]), std::stoul(argv[2]));
+		const std::string out = auto_follow::CleanUtf8(unhex(argv[3]), std::stoul(argv[2]));
 		for (const unsigned char c : out) {
 			std::cout << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(c);
 		}

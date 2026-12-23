@@ -42,7 +42,7 @@ Rota değişirse zemin yeniden üretilir (üretim yaklaşık 4 dakika sürer). K
 
 1. Simülasyonu kameralı dronla aç: `make px4_sitl gz_x500_kamera_35_duz_alan`. Dronu kaldırmak gerekmez. Kamerasız
    dronla (`gz_x500_duz_alan`) kayıt boş kalır: `gercek_degerler.py` dronun kamerasının bilgisi gelmeden satır yazmaz.
-2. İkinci bir terminalde kaydı başlat: `python3 tez/sim/gercek_degerler.py --cikti /tmp/yol.csv`
+2. İkinci bir terminalde kaydı başlat: `python3 tez/sim/gercek_degerler.py --cikti-dosyasi /tmp/yol.csv`
 3. Üçüncü bir terminalde rotayı başlat: `gz topic -t /model/insan/rota -m gz.msgs.StringMsg -p 'data: "takip_testi"'`.
    Bunu sim açıldıktan sonra, insan başka bir rota yürümeden ya da klavyeyle yönetilmeden yap: rota insanın
    durduğu yerden başlar.

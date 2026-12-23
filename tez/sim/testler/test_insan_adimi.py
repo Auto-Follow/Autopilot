@@ -25,13 +25,13 @@ int main(int argc, char **)
 {
 	std::cout << std::setprecision(12);
 	if (argc > 1) {
-		std::cout << tez::kMinLegSpeed << "\n";
+		std::cout << auto_follow::kMinLegSpeed << "\n";
 		return 0;
 	}
 	double speed, turn_rate;
 	int on_spot, stopping;
 	while (std::cin >> speed >> turn_rate >> on_spot >> stopping) {
-		std::cout << tez::LegSpeed(speed, turn_rate, on_spot != 0, stopping != 0) << "\n";
+		std::cout << auto_follow::LegSpeed(speed, turn_rate, on_spot != 0, stopping != 0) << "\n";
 	}
 	return 0;
 }

@@ -253,7 +253,7 @@ def test_long_names_and_paths_do_not_run_together_and_nothing_is_left_out(tmp_pa
     root = tmp_path / "denemeler"
     one = ornek_deneme.make(root, "uctan_A_follow_target", minute=1)
     two = ornek_deneme.make(root, "uctan_C_auto_follow_kff1", minute=2)
-    long_path = "/tmp/claude-1000/a/very/long/folder/of/a/copy/of/home/Desktop/Projects/Auto-Follow/Autopilot"
+    long_path = "/tmp/deneme/a/very/long/folder/of/a/copy/of/home/Desktop/Projects/Auto-Follow/Autopilot"
     for folder, program, extra in (
         (one, f"{long_path}/tez/sim/kutu_paylas.py", {}),
         (two, "/m15/kutu.py", {"AF_K_FF": 1.0}),

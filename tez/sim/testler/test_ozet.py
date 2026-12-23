@@ -238,7 +238,7 @@ def test_the_files_of_the_summary_are_written_into_the_folder(tmp_path):
 
 
 def test_the_table_of_a_trial_has_a_name_plotjuggler_does_not_cut():
-    assert ozet.table_name("kurt.hızlı 2") == "kurt_hizli_2.csv"
+    assert ozet.table_name("deneme.hızlı 2") == "deneme_hizli_2.csv"
 
 
 def test_the_command_finds_the_newest_trial_and_says_when_there_is_none(tmp_path, monkeypatch, capsys):

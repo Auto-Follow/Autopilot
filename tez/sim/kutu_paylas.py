@@ -266,7 +266,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
 
-    px4_gone = px4_watch(arguments.px4_gidince_dur)
+    px4_gone = px4_watch(arguments.px4_yoksa_dur)
     node = Node()
     publisher = node.advertise(BOX_TOPIC, Float_V)
     status_publisher = node.advertise(STATUS_TOPIC, StringMsg)
@@ -292,7 +292,7 @@ def main() -> None:
     try:
         while True:
             time.sleep(0.05)
-            px4_gone.interrupt(time.monotonic())  # as Ctrl+C, with --px4-gidince-dur
+            px4_gone.interrupt(time.monotonic())  # as Ctrl+C, with --px4-yoksa-dur
             if time.monotonic() - told >= STATUS_PERIOD:
                 told = time.monotonic()
                 tell(boxes.live_state(told))

@@ -24,7 +24,7 @@
 #include "InsanAdim.hpp"
 #include "InsanBoyu.hpp"
 
-using namespace tez;
+using namespace auto_follow;
 using namespace gz::sim;
 
 namespace
@@ -75,10 +75,10 @@ const double kDirTimeout = 0.5;     // [s] of real time without a new direction 
 // steps and begins where the feet pass each other; so do its two halves. A person of another height (SetHeight)
 // takes the same steps at the same pace, each as much longer as they are taller: their hip speeds are these times
 // their scale (InsanHareket::_walk_hip_speed, _run_hip_speed), their cycles the same.
-const double kWalkHipSpeed = 0.2194; // [m/s] hip travel of walk_tez.dae when it plays at its own pace
-const double kRunHipSpeed = 0.5330;  // [m/s] ... of run_tez.dae
-const double kWalkCycle = 5.792;     // [s] one cycle of walk_tez.dae at its own pace
-const double kRunCycle = 7.875;      // [s] ... of run_tez.dae
+const double kWalkHipSpeed = 0.2194; // [m/s] hip travel of walk_adjusted.dae when it plays at its own pace
+const double kRunHipSpeed = 0.5330;  // [m/s] ... of run_adjusted.dae
+const double kWalkCycle = 5.792;     // [s] one cycle of walk_adjusted.dae at its own pace
+const double kRunCycle = 7.875;      // [s] ... of run_adjusted.dae
 
 const double kHeightPeriod = 1.0; // [s] of real time: the height is told this often on /model/<name of the actor>/boy
 const double kStatusPeriod = 0.5; // [s] of real time: the box Rota is told this often (sim_ortak.STATUS_PERIOD)

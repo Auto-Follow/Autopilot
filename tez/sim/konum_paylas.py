@@ -8,9 +8,9 @@ Start it while the simulation runs, then choose the mode in QGroundControl (PX4 
     python3 konum_paylas.py              # the shared position is about 3 m off
     python3 konum_paylas.py --hata 0     # the shared position is exact
 
-The error model is the settings --hata (how far off, on average), --dolasma (how long the error takes to wander to
+The error model is the settings --hata (how far off, on average), --hata-suresi (how long the error takes to wander to
 another one), --guncelleme (how often the "phone" measures a new position), --hiz-gurultusu (how much the speed it
-reports is off) and --tohum (the same number gives the same errors); their defaults are the model of before they were
+reports is off) and --seed (the same number gives the same errors); their defaults are the model of before they were
 settings (Adım 51). Twice a second it tells its live state on /auto_follow/sim_durum (sim_ortak.STATUS_TOPIC, the box
 Konum kaynağı of the interface): the settings, the shared and the true position, and the position error of the last
 30 sim seconds.
@@ -46,6 +46,7 @@ from sim_ortak import (
     RateCounter,
     Window,
     add_px4_gone_argument,
+    add_renamed_option,
     add_sim_arguments,
     need_free_port,
     person_topic,
@@ -61,7 +62,7 @@ from sim_ortak import (
 
 SEND_PERIOD = 0.25  # [s] QGroundControl sends FOLLOW_TARGET this often
 ON_TIME = 1e-6  # [s] a pose this little before the planned time counts as on time (both are sums of decimals)
-# The defaults of the settings of the error model (--guncelleme, --dolasma, --hiz-gurultusu; --hata below)
+# The defaults of the settings of the error model (--guncelleme, --hata-suresi, --hiz-gurultusu; --hata below)
 FIX_PERIOD = 1.0  # [s] the GPS of a phone gives a new position this often
 DRIFT_TIME = 60.0  # [s] the error of a GPS wanders slowly: after about this long it is a different error
 SPEED_NOISE = 0.03  # [m/s per metre of position error] the speed a phone reports is much better than its position
@@ -189,10 +190,10 @@ def settings_of(arguments: argparse.Namespace) -> dict[str, float | int | None]:
     """The settings of the error model as the live state tells them (the names of the catalogue)."""
     return {
         "hata": arguments.hata,
-        "dolasma": arguments.dolasma,
+        "dolasma": arguments.hata_suresi,
         "guncelleme": arguments.guncelleme,
         "hiz_gurultusu": arguments.hiz_gurultusu,
-        "tohum": arguments.tohum,
+        "tohum": arguments.seed,
     }
 
 
@@ -206,7 +207,7 @@ def main() -> None:
         "--hata", type=float, default=POSITION_ERROR, help="paylaşılan konumun ortalama hatası [m]; 0 = hatasız"
     )
     parser.add_argument(
-        "--dolasma", type=float, default=DRIFT_TIME,
+        "--hata-suresi", type=float, default=DRIFT_TIME,
         help="hatanın değişme süresi [sn]: hata yavaşça değişir, yaklaşık bu kadar saniyede bir başka hataya döner",
     )  # fmt: skip
     parser.add_argument("--guncelleme", type=float, default=FIX_PERIOD, help="telefonun yeni konum ölçme aralığı [sn]")
@@ -214,7 +215,9 @@ def main() -> None:
         "--hiz-gurultusu", type=float, default=SPEED_NOISE,
         help="bildirilen hızın gürültüsü [m/s, konum hatasının metresi başına]",
     )  # fmt: skip
-    parser.add_argument("--tohum", type=int, help="tekrar numarası: aynı sayı her seferinde aynı hata dizisini verir")
+    parser.add_argument("--seed", type=int, help="tekrar numarası: aynı sayı her seferinde aynı hata dizisini verir")
+    for old, new in (("--tohum", "--seed"), ("--dolasma", "--hata-suresi")):
+        add_renamed_option(parser, old, new)
     add_sim_arguments(parser, drone=False)
     add_px4_gone_argument(parser)
     parser.add_argument(
@@ -228,7 +231,7 @@ def main() -> None:
     above, at_least = "sıfırdan büyük", "sıfır ya da daha büyük"
     for name, value, rule, wanted in (
         ("--hata", arguments.hata, arguments.hata >= 0, at_least),
-        ("--dolasma", arguments.dolasma, arguments.dolasma > 0, above),
+        ("--hata-suresi", arguments.hata_suresi, arguments.hata_suresi > 0, above),
         ("--guncelleme", arguments.guncelleme, arguments.guncelleme > 0, above),
         ("--hiz-gurultusu", arguments.hiz_gurultusu, arguments.hiz_gurultusu >= 0, at_least),
     ):
@@ -239,8 +242,8 @@ def main() -> None:
     # SIGINT), and kill (SIGTERM) stops it the same way.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    random.seed(arguments.tohum)
-    px4_gone = px4_watch(arguments.px4_gidince_dur)
+    random.seed(arguments.seed)
+    px4_gone = px4_watch(arguments.px4_yoksa_dur)
 
     origin = origin_of(arguments.dunya)
     person = Person(arguments.insan)
@@ -271,7 +274,7 @@ def main() -> None:
         return
     print(
         f"PX4 bulundu. İnsanın konumu saniyede {1 / SEND_PERIOD:.0f} kez paylaşılıyor "
-        f"(hata yaklaşık {arguments.hata:g} m, {arguments.dolasma:g} sn'de bir değişir, "
+        f"(hata yaklaşık {arguments.hata:g} m, {arguments.hata_suresi:g} sn'de bir değişir, "
         f"{arguments.guncelleme:g} sn'de bir yeni konum).\n"
         "Şimdi QGroundControl'den Follow Target moduna geçebilirsin. Durdurmak için Ctrl+C.",
         flush=True,
@@ -279,7 +282,7 @@ def main() -> None:
 
     # The error of the shared position: wanders slowly, on average as far off as --hata says.
     each_axis = arguments.hata / math.sqrt(2)
-    keep = math.exp(-arguments.guncelleme / arguments.dolasma)
+    keep = math.exp(-arguments.guncelleme / arguments.hata_suresi)
     error = [random.gauss(0, each_axis), random.gauss(0, each_axis)]  # east, north [m]
     fix = None  # the last position the "phone" measured: (t, east, north, height, speed east, speed north)
     truth = None  # where the person really was at that time: (t, east, north)
@@ -287,7 +290,7 @@ def main() -> None:
 
     try:
         while True:
-            px4_gone.interrupt(time.monotonic())  # as Ctrl+C, with --px4-gidince-dur
+            px4_gone.interrupt(time.monotonic())  # as Ctrl+C, with --px4-yoksa-dur
 
             while link.recv_match(blocking=False) is not None:
                 pass  # nothing is needed from PX4; reading keeps the connection alive

@@ -7,7 +7,13 @@ Her grup ayrı commit; önce düşen test, sonra değişiklik. Grup bitince test
   - Rapor: Follow `3_m06_Simulasyon/Deneme/2026-12-20-adlandirma-autopilot-yazilar/rapor.md`
 - [x] 2 Kayıtlı veri: `takip_analizi`, tireli klasörler; eski adları okuma — `deneme_klasoru.OLD_ROOT`, `rota.OLD_FOLDER`, eklentide `kOldRouteFolder`; tam pytest 939 geçti, 1 düştü (worktree'de boş submodule)
   - Bilgisayar adı yalnız arayüzün ölçüm dosyasında (`makine`) çıktı: işlemci adı Vision'daki eşinde (`m20`, görev 3)
-- [ ] 3 Komutlar, seçenekler, ortam değişkenleri; eski adların geçiş süresi
-- [ ] 4 İç adlar, test adları ve test verisi; animasyon aracı
+- [x] 3 Komutlar, seçenekler, ortam değişkenleri; eski adların geçiş süresi (`testler/test_eski_adlar.py`)
+  - Eskisi de çalışır ve yenisini söyler (bir sonraki etiketten sonra kalkar): `ozet`, `karsilastir`; `--tohum`, `--dolasma`, `--her`, `--cikti`, `--px4-gidince-dur`; `SIM_PX4_GIDINCE_DUR`
+  - Kimse kullanmadığı için doğrudan değişti: `--kurt-betigi`, `--kapi`, `--video-kapisi`, `--istek-kapisi`, `TEZ_AUTO_FOLLOW_YAML` → `AUTO_FOLLOW_MODULE_YAML`, `TEZ_AUTO_FOLLOW_MSG` → `AUTO_FOLLOW_STATUS_MSG`
+  - Kart ve durum mesajındaki alan adları (`dolasma`, `tohum`, `her`) değişmedi: zincir ve arayüz okuyor
+- [x] 4 İç adlar, test adları ve test verisi; animasyon aracı — 961 test geçti, 1 düştü (worktree'de boş submodule)
+  - `araclar/animasyon.py` arşiv dalından alındı; depodaki üç hareket dosyasını kaynağından birebir üretiyor (`testler/test_animasyon.py`, komutlar `models/insan/KAYNAK.md`)
+  - `*_tez.dae` → `*_adjusted.dae`, eklentilerin ad alanı `tez::` → `auto_follow::` (bir kez `kur.sh` ister: eklentiler yeniden derlenir)
+  - `insan_izle` modeli DEĞİŞMEDİ: arayüz insanın yerini bu adla okuyor (`arayuz/src/main.cpp`); değişseydi eski bir arayüz yeni simde insanı bulamazdı
 - [ ] 5 Yorumlar
 - [ ] Bağımsız inceleme, kısa başsız sim kaydı, "Kendin dene" adımları

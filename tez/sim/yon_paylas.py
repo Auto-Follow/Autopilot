@@ -20,7 +20,7 @@ Start it before or while the simulation runs (it waits for PX4):
 
     python3 yon_paylas.py                  # every frame, sent at once
     python3 yon_paylas.py --gecikme 80     # every message 80 ms late, as if the Pi needed that long for a frame
-    python3 yon_paylas.py --her 2          # every second frame only (15 a second)
+    python3 yon_paylas.py --kare-araligi 2          # every second frame only (15 a second)
 
 Stop it with Ctrl+C.
 """
@@ -50,6 +50,7 @@ from sim_ortak import (
     Link,
     Matrix,
     Vector,
+    add_renamed_option,
     add_sim_arguments,
     camera_of,
     camera_topic,
@@ -178,15 +179,18 @@ def main() -> None:
         default=0.0,
         help="her mesaj bu kadar geç gönderilir [ms]; Pi'nin bir kareyi işleme süresi yerine",
     )
-    parser.add_argument("--her", type=int, default=1, help="kaç karede bir mesaj: 1 = her kare (saniyede 30), 2 = 15")
+    parser.add_argument(
+        "--kare-araligi", type=int, default=1, help="kaç karede bir mesaj: 1 = her kare (saniyede 30), 2 = 15"
+    )
+    add_renamed_option(parser, "--her", "--kare-araligi")
     parser.add_argument(
         "--gorunen", type=float, default=0.5, help="insanın en az bu kadarı (0 ... 1) görüntüdeyse 'hedef var' denir"
     )
     add_sim_arguments(parser)
     parser.add_argument("--baglanti", default="udpin:127.0.0.1:14540", help="PX4'ün MAVLink bağlantısı")
     arguments = parser.parse_args()
-    if arguments.her < 1:
-        parser.error("--her en az 1 olmalı: 1 = her kare, 2 = iki karede bir")
+    if arguments.kare_araligi < 1:
+        parser.error("--kare-araligi en az 1 olmalı: 1 = her kare, 2 = iki karede bir")
     if not 0 <= arguments.gecikme < math.inf:  # also not NaN
         parser.error("--gecikme 0 ya da daha büyük bir sayı olmalı [ms]: 0 = hemen gönder")
     if not 0 <= arguments.gorunen <= 1:
@@ -220,7 +224,7 @@ def main() -> None:
         return
     simulation.new_frames()  # the frames taken while waiting are old by now: forget them
     print(
-        f"PX4 bulundu. İnsanın yönü AF_LOS adıyla paylaşılıyor ({arguments.her} karede bir, "
+        f"PX4 bulundu. İnsanın yönü AF_LOS adıyla paylaşılıyor ({arguments.kare_araligi} karede bir, "
         f"{arguments.gecikme:g} ms gecikmeyle). Durdurmak için Ctrl+C.",
         flush=True,
     )
@@ -244,7 +248,7 @@ def main() -> None:
                 frame += 1
                 if waiting and t < waiting[-1][1]:
                     waiting.clear()  # the simulation was started again
-                if frame % arguments.her == 0:
+                if frame % arguments.kare_araligi == 0:
                     seen = seen_by_camera(simulation.camera, simulation.links, *places, person)
                     waiting.append((t + arguments.gecikme / 1000, t, seen))
 

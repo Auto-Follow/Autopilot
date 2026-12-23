@@ -277,7 +277,38 @@ def add_sim_arguments(parser: argparse.ArgumentParser, drone: bool = True, perso
         parser.add_argument("--insan", default=PERSON, help="insanla birlikte taşınan modelin adı")
 
 
-# --- A helper that stops once its sim's PX4 is gone (--px4-gidince-dur) ----------------------------------------------
+# --- Options by their old names -------------------------------------------------------------------------------------
+
+
+class _RenamedOption(argparse.Action):
+    """The old name of an option: sets the option and says its new name."""
+
+    def __init__(self, option_strings: Sequence[str], dest: str, new: str = "", **settings: Any) -> None:
+        super().__init__(option_strings, dest, **settings)
+        self.new = new
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        print(f"Not: {option_string} seçeneğinin yeni adı {self.new}; eskisi bir süre daha çalışır.", file=sys.stderr)
+        setattr(namespace, self.dest, values)
+
+
+def add_renamed_option(parser: argparse.ArgumentParser, old: str, new: str) -> None:
+    """Lets parser go on taking an option by its old name (not in --help). The names of before 23.12.2026 go after the
+    next tag (tez-sitl-*): m06 spec "Adlandırma düzeni"."""
+    named = parser._option_string_actions[new]
+    parser.add_argument(
+        old, dest=named.dest, type=named.type, action=_RenamedOption, new=new, default=argparse.SUPPRESS,
+        help=argparse.SUPPRESS,
+    )  # fmt: skip
+
+
+# --- A helper that stops once its sim's PX4 is gone (--px4-yoksa-dur) ------------------------------------------------
 # The interface stops the helpers it started (sim_px4_kopru, sim_kutu_paylas, sim_konum_paylas) with Ctrl+C 5 s after
 # its sim's PX4 is gone, but only while it is open: closed before the sim, or within those 5 s, it left them running
 # for ever, and a bridge left behind joined later PX4s and cut 1.68 s holes in their ULogs (yardimci_0712). With the
@@ -285,8 +316,9 @@ def add_sim_arguments(parser: argparse.ArgumentParser, drone: bool = True, perso
 # been missing that long; without it, it waits for the next PX4 as before (the bridge's "PX4 yeniden başladı"). The
 # interface gives it as the variable, not as the option: a helper of an older Autopilot ignores a variable it does
 # not know, where an option it does not know would stop it at its start (argparse), and no helper would run.
-PX4_GONE_OPTION = "--px4-gidince-dur"
-PX4_GONE_VARIABLE = "SIM_PX4_GIDINCE_DUR"  # [s] the default of the option, set by the interface for its helpers
+PX4_GONE_OPTION = "--px4-yoksa-dur"
+PX4_GONE_VARIABLE = "AUTO_FOLLOW_PX4_YOKSA_DUR"  # [s] the default of the option, set by the interface for its helpers
+OLD_PX4_GONE_VARIABLE = "SIM_PX4_GIDINCE_DUR"  # what an interface of before 23.12.2026 sets
 PX4_LOOK_PERIOD = 1.0  # [s] of real time between two looks for PX4 (/proc), as the interface's process finder
 
 
@@ -378,7 +410,7 @@ def px4_watch(seconds: float | None, instance: int | None = None) -> Px4Gone:
 
 
 def px4_gone_seconds(text: str) -> float:
-    """--px4-gidince-dur's value: seconds, more than zero."""
+    """--px4-yoksa-dur's value: seconds, more than zero."""
     try:
         value = float(text)
     except ValueError:
@@ -389,13 +421,15 @@ def px4_gone_seconds(text: str) -> float:
 
 
 def add_px4_gone_argument(parser: argparse.ArgumentParser) -> None:
-    """--px4-gidince-dur SN; its default is SIM_PX4_GIDINCE_DUR (the interface's), else none."""
+    """--px4-yoksa-dur SN; its default is AUTO_FOLLOW_PX4_YOKSA_DUR (the interface's), else none."""
+    given = os.environ.get(PX4_GONE_VARIABLE) or os.environ.get(OLD_PX4_GONE_VARIABLE)
     parser.add_argument(
-        PX4_GONE_OPTION, type=px4_gone_seconds, default=os.environ.get(PX4_GONE_VARIABLE), metavar="SN",
+        PX4_GONE_OPTION, type=px4_gone_seconds, default=given, metavar="SN",
         help="PX4 bir kez görüldükten sonra SN saniye çalışmazsa Ctrl+C almış gibi durur (aynı GZ_PARTITION'daki "
         f"PX4); verilmezse {PX4_GONE_VARIABLE} ortam değişkeni (arayüz kendi başlattığına verir), o da yoksa durmaz: "
         "yeni PX4'ü bekler",
     )  # fmt: skip
+    add_renamed_option(parser, "--px4-gidince-dur", PX4_GONE_OPTION)
 
 
 # --- Messages of Gazebo ---------------------------------------------------------------------------------------------

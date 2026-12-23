@@ -7,7 +7,7 @@ of the person is the one the plugin of the person tells (INSAN_BOYU); the record
 The vision code and the follow controller are judged against this file: it is what they should have found.
 
     python3 gercek_degerler.py                      # writes ~/auto-follow-kayitlar/kayit_<date>_<time>.csv
-    python3 gercek_degerler.py --cikti deneme.csv   # writes deneme.csv
+    python3 gercek_degerler.py --cikti-dosyasi deneme.csv   # writes deneme.csv
 
 Stop it with Ctrl+C. The columns are explained next to their names below.
 """
@@ -36,6 +36,7 @@ from sim_ortak import (
     HeightListener,
     Link,
     Vector,
+    add_renamed_option,
     add_sim_arguments,
     angles_of,
     camera_of,
@@ -108,7 +109,7 @@ class Recorder:
         # second
         self.where = ("", "", "", "rota yok")
         self.height = HeightListener()  # the height of the person: told by the plugin too, once a second
-        self.file = open(arguments.cikti, "x", newline="")  # "x": a file that is already there is not overwritten
+        self.file = open(arguments.cikti_dosyasi, "x", newline="")  # "x": never over a file that is already there
         self.lock = threading.Lock()  # a line and the closing of the file never at the same time
         # csv puts a name with a comma in it (a route or a section) in quotes, so the columns do not shift
         self.writer = csv.writer(self.file, lineterminator="\n")
@@ -274,15 +275,16 @@ def main() -> int | None:
     """Records until Ctrl+C (or until the simulation starts again); 1 if the file is there already."""
     default = pathlib.Path.home() / "auto-follow-kayitlar" / f"kayit_{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}.csv"
     parser = argparse.ArgumentParser(description="Simülasyonun ground truth'unu (insan, dron, kamera) kaydeder.")
-    parser.add_argument("--cikti", default=str(default), help="yazılacak CSV dosyası")
+    parser.add_argument("--cikti-dosyasi", default=str(default), help="yazılacak CSV dosyası")
+    add_renamed_option(parser, "--cikti", "--cikti-dosyasi")
     add_sim_arguments(parser)
     arguments = parser.parse_args()
-    pathlib.Path(arguments.cikti).parent.mkdir(parents=True, exist_ok=True)
+    pathlib.Path(arguments.cikti_dosyasi).parent.mkdir(parents=True, exist_ok=True)
 
     try:
         recorder = Recorder(arguments)
     except FileExistsError:
-        print(f"Bu dosya zaten var: {arguments.cikti}. Başka bir ad ver (--cikti).")
+        print(f"Bu dosya zaten var: {arguments.cikti_dosyasi}. Başka bir ad ver (--cikti-dosyasi).")
         return 1
     node = Node()
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), recorder.on_camera)
@@ -290,7 +292,7 @@ def main() -> int | None:
     # always the actor insan of the world, whatever --insan says (that names the model carried along with it)
     node.subscribe(StringMsg, person_topic("bolum"), recorder.on_route_state)
     node.subscribe(Double, person_topic("boy"), recorder.height.on_height)
-    print(f"Kayıt: {arguments.cikti}\nDurdurmak için Ctrl+C.", flush=True)
+    print(f"Kayıt: {arguments.cikti_dosyasi}\nDurdurmak için Ctrl+C.", flush=True)
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(True))
     signal.signal(signal.SIGTERM, lambda *_: stop.append(True))

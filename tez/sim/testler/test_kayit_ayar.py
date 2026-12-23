@@ -197,7 +197,7 @@ def test_every_parameter_ozet_computes_with_is_named():
 
 def compare(tmp_path, monkeypatch, *names):
     out = tmp_path / "karsilastirma"
-    options = ["--kok", str(tmp_path / "denemeler"), "--cikti", str(out), "--pdf-yok", "--video-yok"]
+    options = ["--kok", str(tmp_path / "denemeler"), "--cikti-klasoru", str(out), "--pdf-yok", "--video-yok"]
     monkeypatch.setattr("sys.argv", ["karsilastir", *names, *options])
     return karsilastir.main(), out
 
@@ -265,7 +265,7 @@ DRIVER = r"""
 
 int main(int argc, char **argv)
 {
-	tez::RoutePercentShown shown;
+	auto_follow::RoutePercentShown shown;
 
 	for (int i = 1; i < argc; ++i) {
 		const std::string step = argv[i];

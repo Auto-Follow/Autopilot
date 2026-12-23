@@ -4,7 +4,7 @@ Target and the events. PX4 is played by FakePx4 (MAVLink frames packed by pymavl
 sahte.FakeUlog); no simulation, no Kurt's module.
 
 Kurt's msg file is read only by the test of the mapping: msg/AutoFollowStatus.msg when it is in this tree, else the
-file TEZ_AUTO_FOLLOW_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
+file AUTO_FOLLOW_STATUS_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
 """
 
 import json
@@ -25,8 +25,8 @@ from px4_kopru import Bridge, Live, StreamControl
 from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses, stamp
 
 REPO = Path(px4_kopru.__file__).resolve().parents[2]
-KURT_MSG = Path("msg/AutoFollowStatus.msg")
-KURT_ENV = "TEZ_AUTO_FOLLOW_MSG"
+STATUS_MSG = Path("msg/AutoFollowStatus.msg")
+STATUS_MSG_ENV = "AUTO_FOLLOW_STATUS_MSG"
 MODE_LIST_COMMANDS = (mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL)
 SLOT_KEYS = ["surum", "program", "t_sim", "slot", "option", "name", "status", "reason", "hz", "ms", "input", "output",
              "ayarlar", "metrikler", "gercek"]  # fmt: skip
@@ -351,7 +351,7 @@ def test_two_rejected_starts_go_to_path_c_and_the_boxes_say_no_live_stream():
     assert out["source"] == "px4_listener" and out["auto_follow"]["state_name"] == "STATE_KAYIP_BEKLE"
 
 
-def test_a_px4_without_kurts_module_is_a_warning_of_its_box():
+def test_a_px4_without_the_follow_module_is_a_warning_of_its_box():
     px4 = FakePx4()
     ulog = FakeUlog().topic("vehicle_attitude").header()
     ulog.data("vehicle_attitude", timestamp=29_000_000, q=[1.0, 0.0, 0.0, 0.0])
@@ -386,7 +386,7 @@ def restart_px4(px4: FakePx4, ulog: FakeUlog) -> None:
     px4.wait(0.5)
 
 
-def test_px4_started_again_without_kurts_module_shows_nothing_of_the_old_px4():
+def test_px4_started_again_without_the_follow_module_shows_nothing_of_the_old_px4():
     """r2's Y1 (c2): PX4 #1 flew AUTO FOLLOW with Kurt's module, armed, asked 1.5 m/s; PX4 #2 (a build without his
     module) is on the ground in Hold, disarmed, and its stream has only vehicle_attitude. Nothing of PX4 #1 may look
     like PX4 #2's: no Kurt's values, no speed asked, the mode of its HEARTBEAT, no parameters."""
@@ -477,7 +477,7 @@ def test_px4_started_again_of_the_same_build_has_no_speed_asked_before_it_asks_o
     assert drone["input"]["vel_sp"] is None and drone["output"]["speed_sp"] is None and drone["output"]["speed"] == 0.0
 
 
-def test_kurts_values_that_stopped_coming_are_not_shown_as_running():
+def test_follow_values_that_stopped_coming_are_not_shown_as_running():
     """The stream goes quiet (a logger starting again: ~5-7 s until the stream is asked again): after a second the
     box Takip modu says so, and shows none of the old values as if they were now."""
     px4 = FakePx4()
@@ -500,18 +500,18 @@ def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
     assert live.drone_entry(2.0, 0.0, "running", None)["input"]["vel_sp"] is None
 
 
-def kurts_status(t_us: int, los_timestamp: int, los_seq: int) -> dict[str, object]:
+def follow_status(t_us: int, los_timestamp: int, los_seq: int) -> dict[str, object]:
     """auto_follow_status as Kurt's module publishes it every cycle, in any mode (AutoFollow.hpp)."""
     return {"timestamp": t_us, "mode_nav_state": 23, "mode_active": False, "state": 0, "los_timestamp": los_timestamp,
             "los_seq": los_seq, "los_age": 0.0, "los_target": False}  # fmt: skip
 
 
-def test_kurts_status_with_no_af_los_ever_gives_the_follow_mode_no_input():
+def test_a_follow_status_with_no_af_los_ever_gives_the_follow_mode_no_input():
     """The live sim of 13.12 (giris2, k2): in shadow mode Vision sends no AF_LOS, but Kurt's module publishes its
     status every cycle (50/s) with los_timestamp 0. The input of Takip modu was "los_seq 0 · los_age 0 ms · geliyor",
     and the arrow "PX4'e gönder → Takip modu" green under the text "shadow: gitmez": it is null (no AF_LOS came)."""
     live = Live({})
-    live.sample("auto_follow_status", kurts_status(30_000_000, 0, 0), "ulog_akisi", 0)
+    live.sample("auto_follow_status", follow_status(30_000_000, 0, 0), "ulog_akisi", 0)
     follow = live.follow_entry(30.0, 0.0, "running", None)
     assert follow["output"]["auto_follow"] is not None  # the status itself is fresh: the mode's side is shown
     assert follow["input"] is None
@@ -521,9 +521,9 @@ def test_an_af_los_that_stopped_coming_is_not_the_follow_modes_input():
     """AUTO FOLLOW, then the chain stops (or goes back to shadow mode): Kurt's status keeps coming with the last
     AF_LOS's los_seq; a second later the input is null, as the other values of PX4 that no longer come."""
     live = Live({})
-    live.sample("auto_follow_status", kurts_status(30_000_000, 29_984_000, 393), "ulog_akisi", 0)
+    live.sample("auto_follow_status", follow_status(30_000_000, 29_984_000, 393), "ulog_akisi", 0)
     assert live.follow_entry(30.0, 0.0, "running", None)["input"]["los_seq"] == 393  # 16 ms old: it comes
-    live.sample("auto_follow_status", kurts_status(31_500_000, 29_984_000, 393), "ulog_akisi", 0)
+    live.sample("auto_follow_status", follow_status(31_500_000, 29_984_000, 393), "ulog_akisi", 0)
     assert live.follow_entry(31.5, 0.0, "running", None)["input"] is None  # 1.5 s without an AF_LOS
 
 
@@ -652,18 +652,18 @@ def test_without_px4_a_request_has_no_link():
 # --- The mapping and the metrics ------------------------------------------------------------------------------------
 
 
-def kurt_msg() -> Path:
-    here = REPO / KURT_MSG
+def status_msg() -> Path:
+    here = REPO / STATUS_MSG
     if here.is_file():
         return here
-    told = os.environ.get(KURT_ENV)
+    told = os.environ.get(STATUS_MSG_ENV)
     if told and Path(told).is_file():
         return Path(told)
-    pytest.skip(f"Takip modunun {KURT_MSG}'si bu ağaçta yok ve {KURT_ENV} bir dosya göstermiyor")
+    pytest.skip(f"Takip modunun {STATUS_MSG}'si bu ağaçta yok ve {STATUS_MSG_ENV} bir dosya göstermiyor")
 
 
-def test_the_steps_hold_every_field_of_kurts_message_once():
-    text = kurt_msg().read_text(encoding="utf-8")
+def test_the_steps_hold_every_field_of_the_status_message_once():
+    text = status_msg().read_text(encoding="utf-8")
     fields = re.findall(r"^\w+(?:\[\d+\])? (\w+)\s*(?:#|$)", text, re.MULTILINE)
     constants = re.findall(r"^uint8 ((?:STATE|CHECK)_\w+) = (\d+)", text, re.MULTILINE)
     placed = [name for names in px4_kopru.STEPS.values() for name in names]
@@ -677,12 +677,12 @@ def test_the_steps_hold_every_field_of_kurts_message_once():
     )
 
 
-def test_the_stand_in_of_kurts_topic_has_the_fields_of_the_steps():
+def test_the_stand_in_of_the_status_topic_has_the_fields_of_the_steps():
     names = {name for _, name in AUTO_FOLLOW_FIELDS if not name.startswith("_")} - {"timestamp"}
     assert names == {name for names in px4_kopru.STEPS.values() for name in names}
 
 
-def test_a_field_kurt_adds_is_shown_under_other():
+def test_a_field_the_mode_adds_is_shown_under_other():
     steps = px4_kopru.steps_of({"timestamp": 1, "state": 9, "check_result": 5, "new_field": 2.5, "accept_count": 3})
     assert steps["other"] == {"new_field": 2.5}
     assert steps["state_name"] is None and steps["check_name"] == "CHECK_AGE"
@@ -829,7 +829,7 @@ def test_the_cards_give_the_parameters_of_each_option():
     assert "MPC_XY_VEL_MAX" in cards["dron"]["px4"].names
 
 
-def test_the_card_gives_every_parameter_of_kurts_prefix_after_the_named_ones():
+def test_the_card_gives_every_parameter_of_the_modes_prefix_after_the_named_ones():
     """Kurt adds a parameter (AF_YENI) and AF_ENABLE is in PX4: the box's values give them without a line in the
     catalogue, after the catalogue's names (in its order), by name; another prefix's or a missing name is not given."""
     cards = px4_kopru.card_parameters()
@@ -1178,10 +1178,10 @@ def test_the_dron_message_with_every_mode_px4_can_have_stays_under_the_limit():
     assert len(modes["modes"]) == 31 and modes["modes"][0]["name"] == "W" * 34
 
 
-# --- --px4-gidince-dur ----------------------------------------------------------------------------------------------
+# --- --px4-yoksa-dur ----------------------------------------------------------------------------------------------
 
 
-def test_with_px4_gidince_dur_the_bridge_finishes_once_px4_is_gone():
+def test_with_px4_yoksa_dur_the_bridge_finishes_once_px4_is_gone():
     px4 = FakePx4()
     there = [True]
     px4.bridge.px4_gone = sim_ortak.Px4Gone(3.0, lambda: there[0])
@@ -1197,7 +1197,7 @@ def test_with_px4_gidince_dur_the_bridge_finishes_once_px4_is_gone():
         px4.clock.now += 0.1
         px4.bridge.tick()
     assert px4.bridge.finished  # main() then closes it as after Ctrl+C
-    assert sum("PX4 3 sn'dir çalışmıyor (--px4-gidince-dur 3)" in line for line in px4.said) == 1
+    assert sum("PX4 3 sn'dir çalışmıyor (--px4-yoksa-dur 3)" in line for line in px4.said) == 1
 
 
 def test_without_the_option_the_bridge_waits_for_the_next_px4():

@@ -26,7 +26,7 @@ output:
   link: "dosyalar, ~/auto-follow-kayitlar/denemeler/"
   text: "~/auto-follow-kayitlar/denemeler/<tarih>_<saat>_<ad>/ (px4.ulg, gercek_degerler.csv, kamera.mkv, olaylar.txt, deneme.yaml, ozet)"
   carrier: "dosyalar, deneme klasöründe; kart sim_kayit'ın /auto_follow/sim_durum'undan okur (saniyede 2)"
-  rule: "deneme_klasoru.py'nin adları; ozet ve karsilastir bu klasörü okur"
+  rule: "deneme_klasoru.py'nin adları; sim_ozet ve sim_karsilastir bu klasörü okur"
   live: output
   fields:
     - {name: recording, unit: "evet / hayır", what: "kayıt sürüyor mu", key: recording}

@@ -202,7 +202,7 @@ def test_a_frame_is_paired_with_the_newest_places_not_later_than_it() -> None:
     assert sim_ortak.places_of_frame([], 1.0) is None
 
 
-# --- --px4-gidince-dur: a helper the interface started stops itself once its sim's PX4 is gone ---------------------
+# --- --px4-yoksa-dur: a helper the interface started stops itself once its sim's PX4 is gone ---------------------
 
 
 def fake_proc(root: Path, processes: dict[int, tuple[list[str], str | None]]) -> Path:
@@ -221,15 +221,15 @@ def test_a_px4_of_the_helpers_partition_and_instance_is_found(tmp_path: Path) ->
     proc = fake_proc(tmp_path, {
         10: (["/build/bin/px4", "-i", "1", "-d"], None),
         11: (["/build/bin/px4-listener", "--instance", "0"], None),  # a client of PX4, not PX4
-        12: (["/build/bin/px4"], "claude_x"),  # another sim's PX4 (an agent's)
+        12: (["/build/bin/px4"], "baska_sim"),  # another sim's PX4
         13: (["python3", "px4_kopru.py", "--px4", "0"], None),
     })  # fmt: skip
     assert sim_ortak.px4_running(None, "", proc)
     assert sim_ortak.px4_running(1, "", proc)
     assert not sim_ortak.px4_running(0, "", proc)
-    assert sim_ortak.px4_running(0, "claude_x", proc)
-    assert not sim_ortak.px4_running(1, "claude_x", proc)
-    assert not sim_ortak.px4_running(None, "claude_y", proc)
+    assert sim_ortak.px4_running(0, "baska_sim", proc)
+    assert not sim_ortak.px4_running(1, "baska_sim", proc)
+    assert not sim_ortak.px4_running(None, "ucuncu_sim", proc)
 
 
 def test_px4_gone_is_told_once_it_was_seen_and_then_missing_the_seconds() -> None:
@@ -267,7 +267,7 @@ def test_px4_is_looked_for_once_a_second_and_not_at_all_without_the_option() -> 
     assert len(looks) == 3  # at 0.0, 1.0, 2.1
 
     def nobody() -> bool:
-        raise AssertionError("looked for PX4 without --px4-gidince-dur")
+        raise AssertionError("looked for PX4 without --px4-yoksa-dur")
 
     off = sim_ortak.Px4Gone(None, nobody)
     assert not any(off.gone(float(t)) for t in range(10))
@@ -277,17 +277,17 @@ def test_the_option_and_its_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     def parsed(*options: str) -> float | None:
         parser = argparse.ArgumentParser()
         sim_ortak.add_px4_gone_argument(parser)
-        return parser.parse_args(list(options)).px4_gidince_dur
+        return parser.parse_args(list(options)).px4_yoksa_dur
 
     monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
     assert parsed() is None  # not given: the helper waits for the next PX4, as before
-    assert parsed("--px4-gidince-dur", "10") == 10.0
+    assert parsed("--px4-yoksa-dur", "10") == 10.0
     monkeypatch.setenv(sim_ortak.PX4_GONE_VARIABLE, "7")  # what the interface gives
     assert parsed() == 7.0
-    assert parsed("--px4-gidince-dur", "2.5") == 2.5  # the option wins
+    assert parsed("--px4-yoksa-dur", "2.5") == 2.5  # the option wins
     for wrong in ("0", "-1", "nan", "inf", "on"):
         with pytest.raises(SystemExit):
-            parsed("--px4-gidince-dur", wrong)
+            parsed("--px4-yoksa-dur", wrong)
 
 
 # --- One sender at a port (real sockets) ----------------------------------------------------------------------------

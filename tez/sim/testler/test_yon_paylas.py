@@ -82,7 +82,7 @@ def test_af_los_round_trip(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captu
 
 def test_af_los_with_a_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     # 80 ms late, and the simulation slower than real time: the age is measured in the time of the simulation
-    _, messages = run(monkeypatch, "--gecikme", "80", "--her", "2", rtf=0.7)
+    _, messages = run(monkeypatch, "--gecikme", "80", "--kare-araligi", "2", rtf=0.7)
     times = [message.time_usec for message in messages]
     assert times == sorted(times) and len(set(times)) == len(times)
     for message in messages:
@@ -159,8 +159,8 @@ def test_clock_is_listened_to_only_while_the_world_runs(monkeypatch: pytest.Monk
 @pytest.mark.parametrize(
     ("option", "value", "message"),
     [
-        ("--her", "0", "--her en az 1 olmalı"),
-        ("--her", "-3", "--her en az 1 olmalı"),
+        ("--kare-araligi", "0", "--kare-araligi en az 1 olmalı"),
+        ("--kare-araligi", "-3", "--kare-araligi en az 1 olmalı"),
         ("--gecikme", "-1", "--gecikme 0 ya da daha büyük bir sayı olmalı"),
         ("--gecikme", "nan", "--gecikme 0 ya da daha büyük bir sayı olmalı"),
         ("--gecikme", "inf", "--gecikme 0 ya da daha büyük bir sayı olmalı"),

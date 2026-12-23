@@ -26,7 +26,7 @@
 
 #include "KameraBoyutu.hpp"
 
-namespace tez
+namespace auto_follow
 {
 class KameraBoyutu:
 	public gz::sim::System,
@@ -68,10 +68,10 @@ public:
 		});
 	}
 };
-} // namespace tez
+} // namespace auto_follow
 
 GZ_ADD_PLUGIN(
-	tez::KameraBoyutu,
+	auto_follow::KameraBoyutu,
 	gz::sim::System,
-	tez::KameraBoyutu::ISystemConfigure
+	auto_follow::KameraBoyutu::ISystemConfigure
 )

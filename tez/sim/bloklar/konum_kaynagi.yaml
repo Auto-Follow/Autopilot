@@ -40,8 +40,8 @@ options:
     owner: Ahmet Kazal
     item: m06
     code: >-
-      Autopilot tez/sim/konum_paylas.py (sim_konum_paylas); hata modeli dört ayarla (--hata, --dolasma, --guncelleme,
-      --hiz-gurultusu), gönderim 0,25 sn'de bir (QGroundControl'ün saniyede 4 mesajı); aynı tekrar numarası (--tohum) aynı hata dizisini
+      Autopilot tez/sim/konum_paylas.py (sim_konum_paylas); hata modeli dört ayarla (--hata, --hata-suresi, --guncelleme,
+      --hiz-gurultusu), gönderim 0,25 sn'de bir (QGroundControl'ün saniyede 4 mesajı); aynı tekrar numarası (--seed) aynı hata dizisini
       verir; canlı durumu /auto_follow/sim_durum'da (LiveState)
     only: sim
     ayarlar: [hata, dolasma, guncelleme, hiz_gurultusu]
@@ -72,7 +72,7 @@ ayarlar:
     unit: sn
     swap: restart
     what: >-
-      hata yavaşça değişir, yaklaşık bu kadar saniyede bir başka hataya döner (sim_konum_paylas --dolasma); kısa = hata hızlı
+      hata yavaşça değişir, yaklaşık bu kadar saniyede bir başka hataya döner (sim_konum_paylas --hata-suresi); kısa = hata hızlı
       oynar, uzun = hep aynı yöne kaymış konum. Betik sıfırdan büyük her değeri alır; sınırlar kartın önerisi
   guncelleme:
     name: Yeni konum aralığı
