@@ -325,9 +325,9 @@ def test_ozet_txt_tells_which_preset_of_the_vision_chain_ran(tmp_path):
     assert "Vision zinciri: v02_onnx   model: v0.2_384x640.onnx   güven eşiği: 0,25" in ozet.text_report(
         ozet.write_summary(folder)
     )
-    card["bloklar"]["vision_zinciri"] = {"tarif": {"ad": "kusursuz", "kip": "golge"}, "model": {"dosya": None}}
+    card["bloklar"]["vision_zinciri"] = {"tarif": {"ad": "ground_truth", "kip": "golge"}, "model": {"dosya": None}}
     dk.write_card(folder, card)
-    assert "Vision zinciri: kusursuz   model: –   güven eşiği: –" in ozet.text_report(ozet.write_summary(folder))
+    assert "Vision zinciri: ground_truth   model: –   güven eşiği: –" in ozet.text_report(ozet.write_summary(folder))
     plain = ornek_deneme.make(tmp_path / "duz", "duz")
     assert "Vision zinciri:" not in ozet.text_report(ozet.write_summary(plain))
 
