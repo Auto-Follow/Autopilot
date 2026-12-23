@@ -28,6 +28,7 @@ Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken ya
   - 22.12 22:27: depo dışında taslak deneme, "hedef yok" 0,3 sn sonra: dört koşulun dördünde bütün rota izlendi. İlk seferinde taslaktaki bir hata yüzünden zincir açılmadı, düzeltilip yinelendi.
 - [ ] 8 Sonuç raporu ve ilk uçuş sınırları (`sonuc.md`, tamam); "Kendin dene" adımları.
 - [ ] 9 D: gecikme ve kısa kaybolma sınırı (kapsam, değerler ve ölçüt spec'te).
-  - [ ] Önce düşen testler, sonra kod: `kutu_paylas.py`'ın `/model/insan/sakla`'sı; `takip_olcumu.py`'da D'nin zamanlamaları, kaybolmaları, sırası, geçerliliği ve tablosu; dünyadan oynatma kaydının çıkarılması.
-  - [ ] Canlı tek koşu: kaybolma PX4'e ulaşıyor mu, süresi doğru mu.
+  - [x] Önce düşen testler, sonra kod: `kutu_paylas.py`'ın `/model/insan/sakla`'sı; `takip_olcumu.py`'da D'nin zamanlamaları, kaybolmaları, sırası, geçerliliği ve tablosu; dünyadan oynatma kaydının çıkarılması.
+  - [x] Canlı tek koşu: kaybolma PX4'e ulaşıyor mu, süresi doğru mu.
+  - 23.12, üç koşu yan yana, üçü de geçerli: 0,5 sn istenince mod 0,52–0,54 sn hedefsiz bekliyor (19 kaybolmanın 19'u), 0,2 sn istenince 0,20–0,24 sn; 400 ms istenince modun ölçtüğü gecikme medyan 412 ms. Koşu başına yer 121 MB (oynatma kaydı olmadan, yarısı).
   - [ ] 42 koşu, tablo, `sonuc.md`'nin D bölümü ve ilk uçuş önerisine etkisi.

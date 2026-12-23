@@ -209,13 +209,16 @@ def test_instance_0_is_the_teams_own_sim():
         to.arguments(["kos", "1.4_pi_varsayilan_1", "--vision", "x", "--kok", "y", "--ornek", "0"])
 
 
-def test_the_world_of_a_run_is_the_teams_without_the_video_stream(tmp_path):
-    """The stream (x264, ~2 cores a simulation) goes to QGroundControl, which no run has; everything else stays."""
+def test_the_world_of_a_run_is_the_teams_without_the_video_stream_and_the_playback_record(tmp_path):
+    """The stream (x264, ~2 cores a simulation) goes to QGroundControl, which no run has, and nobody plays a run again
+    (half of its disk space); everything else stays."""
     own = to.world_without_stream(tmp_path).read_text(encoding="utf-8")
     teams = (to.SIM / "worlds/duz_alan.sdf").read_text(encoding="utf-8")
     assert "GstCameraSystem" in teams
     assert "GstCameraSystem" not in own
-    assert own.count("<plugin") == teams.count("<plugin") - 1
+    assert "gz::sim::systems::LogRecord" in teams
+    assert "gz::sim::systems::LogRecord" not in own
+    assert own.count("<plugin") == teams.count("<plugin") - 2
     assert own.count("</plugin>") == teams.count("</plugin>") - 1
     assert "gz-sim-sensors-system" in own
     ElementTree.fromstring(own)
@@ -378,3 +381,69 @@ def test_the_table_of_part_c_names_the_condition(tmp_path):
     row = next(r for r in text.splitlines() if r.startswith("| gerçek model, 9 m | varsayılan | 1.4"))
     assert row.count("izliyor") == len(to.SECTIONS)
     assert "72" not in text.splitlines()[0]
+
+
+# --- part D: how late a direction may be and how long the person may be hidden ---------------------------------------
+
+
+def hidden_case(speed=1.4, setting="varsayilan", repeat=1, condition="sakla0.5"):
+    return to.Case(speed, "pi", setting, repeat, condition)
+
+
+def test_part_d_has_42_runs_and_every_value_once_before_any_is_repeated():
+    plan = to.plan_d()
+    assert len(plan) == len(set(plan)) == 42
+    assert [c.repeat for c in plan] == [1] * 14 + [2] * 14 + [3] * 14
+    assert all(to.Case.read(c.name) == c for c in plan)
+    assert {c.setting for c in plan if c.speed == 1.4} == {"varsayilan"}
+    assert {c.setting for c in plan if c.speed == 2.5} == {"hizsiniri"}
+    assert not {c.name for c in plan} & {c.name for c in [*to.plan(), *to.plan_c(to.CONDITIONS)]}
+
+
+def test_the_delay_and_the_rate_of_part_d_are_changed_one_at_a_time():
+    changed = {name: (t.age_ms, t.rate) for name, t in to.TIMINGS_D.items()}
+    assert changed.pop("seyrek") == (45, 10)  # the Pi's delay, the laptop's rate
+    assert {rate for _, rate in changed.values()} == {30}
+    assert sorted(age for age, _ in changed.values()) == [90, 130, 200, 300, 400]
+
+
+def test_the_disturber_of_the_preset_gets_the_delay_and_the_rate(tmp_path):
+    vision = vision_with(tmp_path, "ad: p\nprofil: sim\n")
+    told = yaml.safe_load(to.chain_preset(vision, to.MODEL_PRESET, 1, tmp_path, 45, 3).read_text(encoding="utf-8"))
+    assert told["bozucu"] == {"gecikme_ms": 45, "her": 3}
+
+
+def test_a_faster_speed_of_part_d_does_not_wait_for_the_slower_one(tmp_path):
+    for repeat in (1, 2, 3):
+        write_run(tmp_path, to.Case(1.4, "g130", "varsayilan", repeat), 1, summary(messages=99999, drop=("duz", LOST)))
+    left = to.remaining(tmp_path, to.plan_d())
+    assert len(left) == 39
+    assert to.Case(2.5, "g130", "hizsiniri", 1) in left
+
+
+def test_the_person_is_hidden_at_other_places_of_the_route_in_every_repeat():
+    first = [to.hide_times(hidden_case(repeat=r), 60) for r in (1, 2, 3)]
+    assert first == [[10, 25, 40, 55], [15, 30, 45, 60], [20, 35, 50]]
+    assert to.hide_times(to.Case(1.4, "g200", "varsayilan", 1), 60) == []
+
+
+@pytest.mark.parametrize(("sent", "waits", "counts"), [(6, 6, True), (6, 5, True), (6, 4, False), (0, 0, False)])
+def test_a_run_whose_hiding_did_not_reach_the_mode_does_not_count(sent, waits, counts):
+    made = summary() | {"hareket": {"saklama": sent}}
+    made["px4"]["genel"]["kayip_bekle_girisi"] = waits
+    reasons = to.invalid_reasons(made, hidden_case())
+    assert (not reasons) == counts
+    if not counts:
+        assert "kaybol" in reasons[0]
+
+
+def test_the_table_of_part_d_has_part_a_to_compare_with(tmp_path):
+    write_run(tmp_path, to.Case(1.4, "pi", "varsayilan", 1), 1, summary(messages=99999))
+    for case in to.plan_d():
+        if case.timing == "g200":
+            write_run(tmp_path, case, 1, summary(messages=99999))
+    lines = to.table_d(tmp_path).splitlines()
+    rows = [r for r in lines if r.startswith("| 45 ms, 30 yön/sn | varsayılan | 1.4")]
+    assert "izliyor 1/3" in rows[0]
+    row = next(r for r in lines if r.startswith("| 200 ms, 30 yön/sn | varsayılan | 1.4"))
+    assert row.count("izliyor") == len(to.SECTIONS)
