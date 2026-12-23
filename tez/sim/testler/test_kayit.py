@@ -459,7 +459,7 @@ def write(path: Path, size: int) -> Path:
 
 
 def arguments(video: str = "yayin") -> argparse.Namespace:
-    return argparse.Namespace(video=video, video_kapisi=5600, dunya="duz_alan", dron="x500_kamera_35_0", amac=None)
+    return argparse.Namespace(video=video, video_portu=5600, dunya="duz_alan", dron="x500_kamera_35_0", amac=None)
 
 
 def test_the_files_of_the_trial_and_their_sizes(tmp_path):

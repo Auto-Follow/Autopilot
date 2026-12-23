@@ -10,7 +10,7 @@ the status message of the chain): ayarlar (settings, of a card and of an option)
 repositories do not depend on each other (rule 7); the small checker below holds the same rules.
 
 Kurt's module is not on the m06 branch: its parameters are read from src/modules/auto_follow/module.yaml when it is
-in this tree, else from the file TEZ_AUTO_FOLLOW_YAML names (e.g. a merged trial tree); without either the test is
+in this tree, else from the file AUTO_FOLLOW_MODULE_YAML names (e.g. a merged trial tree); without either the test is
 skipped and says why.
 """
 
@@ -34,7 +34,7 @@ SIM = Path(__file__).resolve().parent.parent
 REPO = SIM.parent.parent
 FOLDER = SIM / "bloklar"
 KURT = Path("src/modules/auto_follow")
-KURT_ENV = "TEZ_AUTO_FOLLOW_YAML"
+KURT_ENV = "AUTO_FOLLOW_MODULE_YAML"
 
 SLOTS = {  # slot: (order, row)
     "takip_modu": (7, "pipeline"),
@@ -244,7 +244,7 @@ def options(slot: str | None = None) -> list[dict[str, Any]]:
 
 
 def kurt_module() -> Path:
-    """Kurt's module.yaml: in this tree, or the one TEZ_AUTO_FOLLOW_YAML names; else the test is skipped."""
+    """Kurt's module.yaml: in this tree, or the one AUTO_FOLLOW_MODULE_YAML names; else the test is skipped."""
     here = REPO / KURT / "module.yaml"
     if here.is_file():
         return here
@@ -329,15 +329,15 @@ def test_the_paths_of_the_code_are_there() -> None:
 
 
 def test_the_short_commands_are_there() -> None:
-    """Every short command a card names (sim_..., ozet, karsilastir) is one of tez/sim/komutlar/."""
+    """Every short command a card names (sim_...) is one of tez/sim/komutlar/."""
     commands = {path.name for path in (SIM / "komutlar").iterdir()}
     texts = [option["code"] for option in options()]
     texts += [setting["what"] for card in cards().values() for setting in card["ayarlar"].values()]
     named = set()
     for text in texts:
-        named |= set(re.findall(r"(?<![\w/.])(sim_[a-z_]+|ozet|karsilastir)(?![\w.])", text))
+        named |= set(re.findall(r"(?<![\w/.])(sim_[a-z0-9_]+|ozet|karsilastir)(?![\w.])", text))
     assert named >= {"sim_kutu_paylas", "sim_konum_paylas", "sim_kayit", "sim_rota"}
-    assert named <= commands, named - commands
+    assert named <= commands - {"ozet", "karsilastir"}, named - commands  # the old names
 
 
 def test_the_px4_parameters_are_there() -> None:
@@ -397,10 +397,10 @@ def test_the_settings_are_those_of_the_code() -> None:
     }
     assert set(position) == set(defaults)
     for name, setting in position.items():
-        option = "--" + name.replace("_", "-")
+        option = {"dolasma": "--hata-suresi"}.get(name, "--" + name.replace("_", "-"))
         assert re.search(rf'"{option}", type=float, default=[A-Z_]+', script), option
         assert setting["default"] == defaults[name] and option in setting["what"], name
-    arguments = argparse.Namespace(**defaults, tohum=None)
+    arguments = argparse.Namespace(**defaults, hata_suresi=60.0, seed=None)
     assert set(konum_paylas.settings_of(arguments)) == set(position) | {"tohum"}
     assert position["hata"]["min"] == 0.0
 

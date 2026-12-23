@@ -851,7 +851,7 @@ class Bridge:
         self.late_done = False  # the logger was started again for Follow Target's late topics (LateTopics), this boot
         self.mode_list = ModeList()  # PX4's mode list (Adım 62)
         self.modes_said: str | None = None  # the last line said of it
-        self.px4_gone: Px4Gone | None = None  # --px4-gidince-dur: finish once PX4 is gone that long (None: never)
+        self.px4_gone: Px4Gone | None = None  # --px4-yoksa-dur: finish once PX4 is gone that long (None: never)
         self.finished = False  # ... it was: main() closes the bridge as after Ctrl+C
 
     def ready(self) -> bool:
@@ -1300,7 +1300,7 @@ def main() -> int:
     parser.add_argument("--px4", type=int, default=0, help="PX4 örneği (instance; varsayılan 0)")
     parser.add_argument("--arayuz", type=address, default=INTERFACE,
                         help=f"mesajların gideceği adres (varsayılan {INTERFACE[0]}:{INTERFACE[1]})")  # fmt: skip
-    parser.add_argument("--istek-kapisi", type=int, default=REQUEST_PORT,
+    parser.add_argument("--istek-portu", type=int, default=REQUEST_PORT,
                         help=f"isteklerin UDP portu (varsayılan {REQUEST_PORT}; 0: istek alma)")  # fmt: skip
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
     add_sim_arguments(parser)
@@ -1320,13 +1320,13 @@ def main() -> int:
         return 1
     link.setblocking(False)
     requests = None
-    if arguments.istek_kapisi:
+    if arguments.istek_portu:
         requests = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
-            requests.bind(("127.0.0.1", arguments.istek_kapisi))
+            requests.bind(("127.0.0.1", arguments.istek_portu))
             requests.setblocking(False)
         except OSError as error:
-            say(f"NOT: istek portu {arguments.istek_kapisi} kullanımda ({error}); Follow Target isteği alınmaz")
+            say(f"NOT: istek portu {arguments.istek_portu} kullanımda ({error}); Follow Target isteği alınmaz")
             requests.close()
             requests = None
     out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1345,8 +1345,8 @@ def main() -> int:
             pass  # nobody listens: the message is lost, as it should be
 
     bridge = Bridge(send_px4, send_interface, say, Record(arguments.kok, arguments.px4))
-    if arguments.px4_gidince_dur is not None:
-        bridge.px4_gone = px4_watch(arguments.px4_gidince_dur, arguments.px4)  # only the PX4 of its instance
+    if arguments.px4_yoksa_dur is not None:
+        bridge.px4_gone = px4_watch(arguments.px4_yoksa_dur, arguments.px4)  # only the PX4 of its instance
     stop = threading.Event()
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: stop.set())
@@ -1368,7 +1368,7 @@ def main() -> int:
         say(f"NOT: Gazebo'nun Python modülleri yok ({error}): ground truth'lu metrikler boş kalır")
     say(f"PX4 köprüsü: PX4 örnek {arguments.px4} (UDP {BRIDGE_PORT + arguments.px4} ← PX4 "
         f"{PX4_PORT + arguments.px4}), arayüze {arguments.arayuz[0]}:{arguments.arayuz[1]}, istekler "
-        f"{arguments.istek_kapisi if requests else 'yok'}. Durdurmak için Ctrl+C.")  # fmt: skip
+        f"{arguments.istek_portu if requests else 'yok'}. Durdurmak için Ctrl+C.")  # fmt: skip
     if bridge.px4_gone is not None:
         say(bridge.px4_gone.start_text())
     sockets = [s for s in (link, requests) if s is not None]

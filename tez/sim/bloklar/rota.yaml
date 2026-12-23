@@ -69,6 +69,6 @@ options:
       olamaz (denemeler rotayı adıyla kaydeder). Autopilot tez/sim/rota.py, plugins/insan_hareket/RotaDosyasi.hpp
     only: sim
 ayarlar: {}
-# Metrik yok: Rota bir komut kaynağıdır, ground truth'a göre ölçülen bir şey üretmez; rotanın nasıl yüründüğü ozet'in
+# Metrik yok: Rota bir komut kaynağıdır, ground truth'a göre ölçülen bir şey üretmez; rotanın nasıl yüründüğü sim_ozet'in
 # bölüm ölçümlerinde.
 metrikler: {}

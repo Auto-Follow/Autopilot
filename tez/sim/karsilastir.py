@@ -36,6 +36,7 @@ import pandas as pd
 
 import deneme_klasoru as dk
 import ozet
+from sim_ortak import add_renamed_option
 
 # Categorical slots 1-3 of the dataviz reference palette (validated all-pairs for three series)
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a"]
@@ -1133,15 +1134,16 @@ def find_folders(names: list[str], root: Path) -> list[Path]:
 
 
 def main() -> int:
-    """karsilastir [deneme ...]: 0 when the comparison is written, 1 if a trial cannot be found or read."""
+    """sim_karsilastir [deneme ...]: 0 when the comparison is written, 1 if a trial cannot be found or read."""
     parser = argparse.ArgumentParser(
-        description="İki ya da üç denemeyi karşılaştırır (rapor, grafikler, yan yana video)"
+        prog="sim_karsilastir", description="İki ya da üç denemeyi karşılaştırır (rapor, grafikler, yan yana video)"
     )
     parser.add_argument(
         "denemeler", nargs="*", help="deneme adları, klasör adları ya da yolları (verilmezse en yeni iki)"
     )
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
-    parser.add_argument("--cikti", type=Path, help=f"çıktı klasörü (varsayılan {dk.COMPARISONS}/<klasör1>__<klasör2>)")
+    parser.add_argument("--cikti-klasoru", type=Path, help=f"varsayılan {dk.COMPARISONS}/<klasör1>__<klasör2>")
+    add_renamed_option(parser, "--cikti", "--cikti-klasoru")
     parser.add_argument("--pdf-yok", action="store_true", help="PDF üretme (yalnız HTML)")
     parser.add_argument("--video-yok", action="store_true", help="yan yana video üretme")
     arguments = parser.parse_args()
@@ -1161,7 +1163,7 @@ def main() -> int:
         return 1
     trials = [ozet.read_trial(f, with_ulog=True) for f in folders]
     tables = [ozet.merged_table(t) for t in trials]
-    out = arguments.cikti or dk.COMPARISONS / output_name(folders)
+    out = arguments.cikti_klasoru or dk.COMPARISONS / output_name(folders)
     out.mkdir(parents=True, exist_ok=True)
     for name in OUTPUTS:  # what an earlier comparison into this folder made: never shown as this one's
         (out / name).unlink(missing_ok=True)

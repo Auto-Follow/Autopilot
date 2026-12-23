@@ -396,7 +396,7 @@ def check_python(repo: Repo, home: Path) -> list[Check]:
     ]
     if not os.access(python, os.X_OK):
         return [Check("python", "venv_tez", "warning", f".venv-tez yok ({tilde(venv, home)}): testler, sim_kare, "
-                      "sim_kayit, ozet ve karsilastir sistemin python3'üyle çalışmaya çalışır.", make,
+                      "sim_kayit, sim_ozet ve sim_karsilastir sistemin python3'üyle çalışmaya çalışır.", make,
                       {"venv": str(venv)})]  # fmt: skip
     wanted = pins(repo)
     done = subprocess.run([str(python), "-B", "-c", VERSIONS, json.dumps(sorted(wanted))], capture_output=True,

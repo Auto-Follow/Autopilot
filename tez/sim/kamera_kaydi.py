@@ -373,7 +373,7 @@ def main() -> int:
         "--boyut", default=STREAM, type=parse_size,
         help="yayin (varsayılan: QGroundControl'ün aldığı yayın, yeniden kodlanmadan), 720p, 1080p, tam, <en>x<boy>",
     )  # fmt: skip
-    parser.add_argument("--kapi", default=STREAM_PORT, type=int, help=f"yayının UDP portu (varsayılan {STREAM_PORT})")
+    parser.add_argument("--port", default=STREAM_PORT, type=int, help=f"yayının UDP portu (varsayılan {STREAM_PORT})")
     add_sim_arguments(parser, person=False)
     arguments = parser.parse_args()
     stream = arguments.boyut == STREAM
@@ -382,7 +382,7 @@ def main() -> int:
         return 1
     try:
         recorder = (
-            StreamRecorder(arguments.klasor, arguments.kapi) if stream else Recorder(arguments.klasor, arguments.boyut)
+            StreamRecorder(arguments.klasor, arguments.port) if stream else Recorder(arguments.klasor, arguments.boyut)
         )
     except FileExistsError as error:
         print(f"HATA: bu klasörde zaten bir video kaydı var ({error.filename}).")
@@ -392,7 +392,7 @@ def main() -> int:
         return 1
     node = Node()
     if isinstance(recorder, StreamRecorder):
-        topic = f"UDP {arguments.kapi}, GstCameraSystem"
+        topic = f"UDP {arguments.port}, GstCameraSystem"
         node.subscribe(Clock, clock_topic(arguments.dunya), recorder.on_clock)
         recorder.start()
     else:

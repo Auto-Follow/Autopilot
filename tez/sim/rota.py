@@ -424,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
         say("--hiz <hız>: rotaların bütün git satırlarının hızı yerine bu hız (m/s, 0,3–6; yuruyus = 1,4, kosu = 3,5;")
         say("rota = rotadaki gibi). Hemen geçerli, yürünen rotada da; don ve bekle değişmez. Başka hız gelene dek")
         say("sürer, sim yeniden açılınca rotadaki gibi. Yalnız: sim_rota --hiz kosu; rotayla: sim_rota takip_testi")
-        say("--hiz 1,4. Kayıt hızın ne zaman değiştiğini yazar; karsilastir farklı hızlı denemelere karar vermez.")
+        say("--hiz 1,4. Kayıt hızın ne zaman değiştiğini yazar; sim_karsilastir farklı hızlı denemelere karar vermez.")
         say("\n".join(listing()))
         return 0
     if arguments[:1] == ["--denetle"]:

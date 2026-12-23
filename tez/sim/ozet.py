@@ -1146,11 +1146,13 @@ def write_summary(folder: Path, kurt_script: Path = KURT_SCRIPT) -> dict[str, An
 
 
 def main() -> int:
-    """ozet [deneme]: 0 when the summary is written, 1 if the trial cannot be found or read."""
-    parser = argparse.ArgumentParser(description="Bir deneme klasörünün özeti: ozet.json, ozet.txt, <deneme adı>.csv")
+    """sim_ozet [deneme]: 0 when the summary is written, 1 if the trial cannot be found or read."""
+    parser = argparse.ArgumentParser(
+        prog="sim_ozet", description="Bir deneme klasörünün özeti: ozet.json, ozet.txt, <deneme adı>.csv"
+    )
     parser.add_argument("deneme", nargs="?", help="deneme adı, klasör adı ya da yolu (verilmezse en yeni deneme)")
     parser.add_argument("--kok", type=Path, default=dk.ROOT, help=f"deneme klasörlerinin yeri (varsayılan {dk.ROOT})")
-    parser.add_argument("--kurt-betigi", type=Path, default=KURT_SCRIPT, help="m15'in af_log_analiz.py'si")
+    parser.add_argument("--takip-analizi", type=Path, default=KURT_SCRIPT, help="m15'in af_log_analiz.py'si")
     arguments = parser.parse_args()
     try:
         if arguments.deneme:
@@ -1161,7 +1163,7 @@ def main() -> int:
                 print(f"HATA: {arguments.kok} içinde deneme yok. Önce sim_kayit ile bir deneme kaydet.")
                 return 1
             folder = latest[0]
-        s = write_summary(folder, arguments.kurt_betigi)
+        s = write_summary(folder, arguments.takip_analizi)
     except (FileNotFoundError, ValueError) as error:
         print(f"HATA: {error}")
         return 1

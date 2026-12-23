@@ -1,5 +1,5 @@
 """konum_paylas.py: the FOLLOW_TARGET messages it sends (packed by pymavlink, read back by its parser), how often it
-sends them, and the error of the shared position, which --tohum makes the same in every run."""
+sends them, and the error of the shared position, which --seed makes the same in every run."""
 
 import json
 import math
@@ -73,7 +73,7 @@ def east_north(latitude: float, longitude: float) -> tuple[float, float]:
 
 
 def test_follow_target_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
-    messages = run(monkeypatch, "--hata", "0", "--tohum", "1")
+    messages = run(monkeypatch, "--hata", "0", "--seed", "1")
     times = times_of(messages)
     on_plan(times)
     for message, t in zip(messages, times, strict=True):
@@ -113,7 +113,7 @@ def test_after_a_gap_or_a_restart_the_plan_starts_again(monkeypatch: pytest.Monk
 
 def test_the_same_seed_gives_the_same_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def positions(seed: str) -> list[tuple[int, int, int]]:
-        return [(m.lat, m.lon, m.timestamp) for m in run(monkeypatch, "--hata", "3", "--tohum", seed)]
+        return [(m.lat, m.lon, m.timestamp) for m in run(monkeypatch, "--hata", "3", "--seed", seed)]
 
     first, again, other = positions("7"), positions("7"), positions("8")
     assert first == again
@@ -152,8 +152,8 @@ def run_with_status(
 
 def test_the_defaults_are_the_named_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """The error model of before Adım 51 is the default of the settings: naming them changes nothing."""
-    default = [(m.lat, m.lon, tuple(m.vel)) for m in run(monkeypatch, "--tohum", "5")]
-    named = run(monkeypatch, "--tohum", "5", "--dolasma", "60", "--guncelleme", "1", "--hiz-gurultusu", "0.03")
+    default = [(m.lat, m.lon, tuple(m.vel)) for m in run(monkeypatch, "--seed", "5")]
+    named = run(monkeypatch, "--seed", "5", "--hata-suresi", "60", "--guncelleme", "1", "--hiz-gurultusu", "0.03")
     assert default == [(m.lat, m.lon, tuple(m.vel)) for m in named]
     assert (konum_paylas.DRIFT_TIME, konum_paylas.FIX_PERIOD, konum_paylas.SPEED_NOISE) == (60.0, 1.0, 0.03)
 
@@ -168,8 +168,10 @@ def test_the_update_interval_is_a_setting(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_the_wander_time_and_the_speed_noise_are_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A very long --dolasma keeps the error as it is; --hiz-gurultusu 0 reports the true speed."""
-    _, status = run_with_status(monkeypatch, "--hata", "3", "--tohum", "2", "--dolasma", "1e9", "--hiz-gurultusu", "0")
+    """A very long --hata-suresi keeps the error as it is; --hiz-gurultusu 0 reports the true speed."""
+    _, status = run_with_status(
+        monkeypatch, "--hata", "3", "--seed", "2", "--hata-suresi", "1e9", "--hiz-gurultusu", "0"
+    )
     errors = [s["output"]["model_error_m"] for s in status if s["status"] == "running"]
     assert max(errors) - min(errors) < 0.01  # the same error at every fix (it moves by ~1e-4 m)
     speeds = [s["output"]["speed"] for s in status if s["status"] == "running" and s["output"]["speed"] != [0, 0]]
@@ -177,7 +179,7 @@ def test_the_wander_time_and_the_speed_noise_are_settings(monkeypatch: pytest.Mo
 
 
 @pytest.mark.parametrize(
-    "option", [("--hata", "-1"), ("--dolasma", "0"), ("--guncelleme", "0"), ("--hiz-gurultusu", "-0.1")]
+    "option", [("--hata", "-1"), ("--hata-suresi", "0"), ("--guncelleme", "0"), ("--hiz-gurultusu", "-0.1")]
 )
 def test_a_wrong_setting_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, option) -> None:
     SahteSim(monkeypatch, konum_paylas, [])
@@ -190,7 +192,7 @@ def test_a_wrong_setting_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pyt
 def test_the_live_state(monkeypatch: pytest.MonkeyPatch) -> None:
     """Twice a second on /auto_follow/sim_durum, with the keys of a slot of the Vision chain: first PX4 is waited
     for (no_data), then the shared and the true position, the settings and the metrics; off when it stops."""
-    messages, status = run_with_status(monkeypatch, "--hata", "3", "--tohum", "4")
+    messages, status = run_with_status(monkeypatch, "--hata", "3", "--seed", "4")
     assert status[0]["status"] == "no_data" and status[0]["reason"] == "PX4 bekleniyor"
     assert status[-1]["status"] == "off"
     running = [s for s in status if s["status"] == "running"]
@@ -221,7 +223,7 @@ def test_the_position_error_metric(monkeypatch: pytest.MonkeyPatch) -> None:
     assert walked[1] - 1e-3 <= metrics["pos_err_median_m"] <= walked[2] + 1e-3  # the middle of the four
     assert walked[2] < metrics["pos_err_p95_m"] <= walked[3] + 1e-3
 
-    _, status = run_with_status(monkeypatch, "--hata", "3", "--tohum", "9", "--dolasma", "1e9")
+    _, status = run_with_status(monkeypatch, "--hata", "3", "--seed", "9", "--hata-suresi", "1e9")
     last = [s for s in status if s["status"] == "running"][-1]
     error = last["output"]["model_error_m"]
     assert last["metrikler"]["model_err_median_m"] == pytest.approx(error, abs=1e-3)
@@ -240,14 +242,14 @@ def run_px4_gone(
     return sim, sim.links[0].messages(), capsys.readouterr().out
 
 
-def test_with_px4_gidince_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
+def test_with_px4_yoksa_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    sim, messages, out = run_px4_gone(monkeypatch, capsys, "--px4-gidince-dur", "3")
+    sim, messages, out = run_px4_gone(monkeypatch, capsys, "--px4-yoksa-dur", "3")
     assert not sim.interrupted  # it stopped by itself, before the Ctrl+C at the end of the scenario
     assert 4.4 <= sim.now <= 6.0  # first missed within a second after 1.5 s (a look a second), gone 3 s later
     assert max(times_of(messages)) <= 6.0
-    assert "PX4 3 sn'dir çalışmıyor (--px4-gidince-dur 3)" in out
+    assert "PX4 3 sn'dir çalışmıyor (--px4-yoksa-dur 3)" in out
     assert out.rstrip().endswith("Konum paylaşımı durdu.")  # the same last line as after Ctrl+C
 
 
@@ -272,12 +274,12 @@ def test_without_the_option_it_waits_for_the_next_px4(
 def test_a_ctrl_c_while_it_stops_by_itself_does_not_cut_the_ending_short(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    """The interface's Ctrl+C may come while the script stops by itself (--px4-gidince-dur): its stop is already on,
+    """The interface's Ctrl+C may come while the script stops by itself (--px4-yoksa-dur): its stop is already on,
     the second one must not raise out of main() (run_script would exit with 130 and a traceback)."""
     monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
     sim = SahteSim(monkeypatch, konum_paylas, sahte.scenario(20.0, hip))
     monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
-    monkeypatch.setattr(sys, "argv", ["konum_paylas.py", "--px4-gidince-dur", "3"])
+    monkeypatch.setattr(sys, "argv", ["konum_paylas.py", "--px4-yoksa-dur", "3"])
 
     def print_with_a_ctrl_c(*values: object, **options: object) -> None:
         if any("durdu" in str(v) for v in values):  # the last line: the stop is under way

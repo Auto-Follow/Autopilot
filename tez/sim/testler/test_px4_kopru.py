@@ -1178,10 +1178,10 @@ def test_the_dron_message_with_every_mode_px4_can_have_stays_under_the_limit():
     assert len(modes["modes"]) == 31 and modes["modes"][0]["name"] == "W" * 34
 
 
-# --- --px4-gidince-dur ----------------------------------------------------------------------------------------------
+# --- --px4-yoksa-dur ----------------------------------------------------------------------------------------------
 
 
-def test_with_px4_gidince_dur_the_bridge_finishes_once_px4_is_gone():
+def test_with_px4_yoksa_dur_the_bridge_finishes_once_px4_is_gone():
     px4 = FakePx4()
     there = [True]
     px4.bridge.px4_gone = sim_ortak.Px4Gone(3.0, lambda: there[0])
@@ -1197,7 +1197,7 @@ def test_with_px4_gidince_dur_the_bridge_finishes_once_px4_is_gone():
         px4.clock.now += 0.1
         px4.bridge.tick()
     assert px4.bridge.finished  # main() then closes it as after Ctrl+C
-    assert sum("PX4 3 sn'dir çalışmıyor (--px4-gidince-dur 3)" in line for line in px4.said) == 1
+    assert sum("PX4 3 sn'dir çalışmıyor (--px4-yoksa-dur 3)" in line for line in px4.said) == 1
 
 
 def test_without_the_option_the_bridge_waits_for_the_next_px4():

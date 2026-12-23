@@ -39,7 +39,7 @@ FORBIDDEN = {
     r"(?i)\bkonu(su|sunu|sundan|suna|sunda|lar|ları|larını|ların)?\b": "topic",
     r"(?i)\bkalp atış": "heartbeat",
     r"(?i)\bkusursuz": "ground truth",
-    r"(?i)(?<!-)\btohum": "tekrar numarası (seçenek --tohum görev 3'te --seed olur)",
+    r"(?i)(?<!-)\btohum": "tekrar numarası (seçenek: --seed)",
     r"(?i)\bkapı(sı|sını|sına|sından|ya|yı|dan|lar)?\b": "port",
     r"(?i)\bkısayol": "bağlantı (symlink)",
     r"\bSİM\b": "Sim",

@@ -7,7 +7,10 @@ Her grup ayrı commit; önce düşen test, sonra değişiklik. Grup bitince test
   - Rapor: Follow `3_m06_Simulasyon/Deneme/2026-12-20-adlandirma-autopilot-yazilar/rapor.md`
 - [x] 2 Kayıtlı veri: `takip_analizi`, tireli klasörler; eski adları okuma — `deneme_klasoru.OLD_ROOT`, `rota.OLD_FOLDER`, eklentide `kOldRouteFolder`; tam pytest 939 geçti, 1 düştü (worktree'de boş submodule)
   - Bilgisayar adı yalnız arayüzün ölçüm dosyasında (`makine`) çıktı: işlemci adı Vision'daki eşinde (`m20`, görev 3)
-- [ ] 3 Komutlar, seçenekler, ortam değişkenleri; eski adların geçiş süresi
+- [x] 3 Komutlar, seçenekler, ortam değişkenleri; eski adların geçiş süresi (`testler/test_eski_adlar.py`)
+  - Eskisi de çalışır ve yenisini söyler (bir sonraki etiketten sonra kalkar): `ozet`, `karsilastir`; `--tohum`, `--dolasma`, `--her`, `--cikti`, `--px4-gidince-dur`; `SIM_PX4_GIDINCE_DUR`
+  - Kimse kullanmadığı için doğrudan değişti: `--kurt-betigi`, `--kapi`, `--video-kapisi`, `--istek-kapisi`, `TEZ_AUTO_FOLLOW_YAML` → `AUTO_FOLLOW_MODULE_YAML`
+  - Kart ve durum mesajındaki alan adları (`dolasma`, `tohum`, `her`) değişmedi: zincir ve arayüz okuyor
 - [ ] 4 İç adlar, test adları ve test verisi; animasyon aracı
 - [ ] 5 Yorumlar
 - [ ] Bağımsız inceleme, kısa başsız sim kaydı, "Kendin dene" adımları

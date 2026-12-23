@@ -809,7 +809,7 @@ class RecordState:
         if (quiet := self.stalled(dk.TRUTH, recording.folder / dk.TRUTH, now)) is not None:
             said.append(f"ground truth (gercek_degerler.csv) {quiet:.0f} sn'dir yazılmıyor")
         if video != "yok" and (quiet := self.stalled(dk.FRAMES, recording.folder / dk.FRAMES, now)) is not None:
-            where = f"GstCameraSystem UDP {recording.arguments.video_kapisi}'e yolluyor mu?" if video == "yayin" else (
+            where = f"GstCameraSystem UDP {recording.arguments.video_portu}'e yolluyor mu?" if video == "yayin" else (
                 "Gazebo'nun kamera topic'i geliyor mu?"
             )  # fmt: skip
             said.append(f"video yayını gelmiyor: {quiet:.0f} sn'dir yeni kare yok ({where})")
@@ -1161,7 +1161,7 @@ def summarize(folder: Path, say: Callable[[str], None]) -> None:
     say(done.stdout.rstrip())
     if done.returncode != 0:
         say(f"UYARI: özet yazılamadı:\n{done.stderr.strip()[-2000:]}")
-        say(f"Kayıtlar yerinde; özeti sonra yeniden yazmak için: ozet {folder.name}")
+        say(f"Kayıtlar yerinde; özeti sonra yeniden yazmak için: sim_ozet {folder.name}")
 
 
 def close_recording(
@@ -1282,7 +1282,7 @@ def main() -> int:
         "720p, 1080p, tam (Gazebo'nun her karesi yeniden kodlanır; sim yavaşlar), yok",
     )  # fmt: skip
     parser.add_argument(
-        "--video-kapisi", type=int, default=5600, help="yayin: GstCameraSystem'in UDP portu (varsayılan 5600)"
+        "--video-portu", type=int, default=5600, help="yayin: GstCameraSystem'in UDP portu (varsayılan 5600)"
     )
     parser.add_argument(
         "--vision-durum", type=int, default=VISION_STATUS_PORT,
@@ -1377,12 +1377,12 @@ def main() -> int:
     sim_options = ["--dunya", arguments.dunya, "--dron", arguments.dron]
     recording.start_child(
         "gercek_degerler",
-        [sys.executable, str(SIM / "gercek_degerler.py"), "--cikti", str(folder / dk.TRUTH), *sim_options,
+        [sys.executable, str(SIM / "gercek_degerler.py"), "--cikti-dosyasi", str(folder / dk.TRUTH), *sim_options,
          "--insan", arguments.insan],
     )  # fmt: skip
     if arguments.video != "yok":
         video = [sys.executable, str(SIM / "kamera_kaydi.py"), "--klasor", str(folder), "--boyut", arguments.video,
-                 "--kapi", str(arguments.video_kapisi)]  # fmt: skip
+                 "--port", str(arguments.video_portu)]  # fmt: skip
         recording.start_child("kamera", [*video, *sim_options])
     say(f"Kayıt: {folder}\nDurdurmak için Ctrl+C.")
     if moved:
@@ -1446,7 +1446,7 @@ def main() -> int:
     warning = dk.storage_warning(arguments.kok)
     if warning:
         say(warning)
-    say(f"\nKlasör: {folder}\nİki denemeyi karşılaştırmak için: karsilastir {dk.trial_name(folder)} <öbür deneme>")
+    say(f"\nKlasör: {folder}\nİki denemeyi karşılaştırmak için: sim_karsilastir {dk.trial_name(folder)} <öbür deneme>")
     screen.close()
     return 0 if failure is None else 1
 

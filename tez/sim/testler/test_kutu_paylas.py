@@ -246,7 +246,7 @@ def test_the_direction_is_that_of_sim_yon_paylas_and_of_the_record(
     # sim_yon_paylas sends from the frames after it has found PX4 (sahte: after 1 s) and gz-transport (2 s)
     af_los = {m.time_usec: m.data[0:3] for m in link.messages() if m.data[5] == 1.0}
 
-    names = argparse.Namespace(cikti=str(tmp_path / "kayit.csv"), dron=sim_ortak.DRONE, insan=sim_ortak.PERSON)
+    names = argparse.Namespace(cikti_dosyasi=str(tmp_path / "kayit.csv"), dron=sim_ortak.DRONE, insan=sim_ortak.PERSON)
     record = gercek_degerler.Recorder(names)
     record.on_camera(sahte.camera_info())
     record.height.on_height(sahte.height(sim_ortak.MESH_HEIGHT))
@@ -400,19 +400,19 @@ def test_the_message_rate_counts_the_time_of_the_messages_only() -> None:
     assert metrics["msg_hz"] == pytest.approx(30.0)
 
 
-def test_with_px4_gidince_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
+def test_with_px4_yoksa_dur_it_stops_as_after_ctrl_c_once_px4_is_gone(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
     events = sahte.scenario(20.0, lambda t: AHEAD)
     sim = SahteSim(monkeypatch, kutu_paylas, events)
     monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
-    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--px4-gidince-dur", "3"])
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--px4-yoksa-dur", "3"])
     kutu_paylas.main()
     out = capsys.readouterr().out
     assert not sim.interrupted  # it stopped by itself, before the Ctrl+C at the end of the scenario
     assert 4.4 <= sim.now <= 6.0  # first missed within a second after 1.5 s, gone 3 s later
-    assert "PX4 3 sn'dir çalışmıyor (--px4-gidince-dur 3)" in out
+    assert "PX4 3 sn'dir çalışmıyor (--px4-yoksa-dur 3)" in out
     assert re.search(r"Kutu yayını durdu: \d+ mesaj yayınlandı\.\s*$", out)  # the same last line as after Ctrl+C
 
 
@@ -433,7 +433,7 @@ def test_a_ctrl_c_while_it_stops_by_itself_does_not_cut_the_ending_short(
     monkeypatch.delenv(sim_ortak.PX4_GONE_VARIABLE, raising=False)
     sim = SahteSim(monkeypatch, kutu_paylas, sahte.scenario(20.0, lambda t: AHEAD))
     monkeypatch.setattr(sim_ortak, "px4_running", lambda instance=None, partition="": sim.now < 1.5)
-    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--px4-gidince-dur", "3"])
+    monkeypatch.setattr(sys, "argv", ["kutu_paylas.py", "--px4-yoksa-dur", "3"])
 
     def print_with_a_ctrl_c(*values: object, **options: object) -> None:
         if any("durdu" in str(v) for v in values):  # the last line: the stop is under way
