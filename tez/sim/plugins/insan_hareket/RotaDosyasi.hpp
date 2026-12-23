@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace tez
+namespace auto_follow
 {
 // The folder of the user's own route files, in the home folder (outside the repository, as ~/auto-follow-bloklar of
 // the blocks; tasarım A4). sim_rota looks there too (tez/sim/rota.py, OWN_FOLDER).
@@ -651,4 +651,4 @@ inline std::string StatusJson(const RouteStatus &_s)
 	       + ", \"job\": " + JsonStringOrNull(_s.job) + ", \"request\": " + request
 	       + "}, \"ayarlar\": {\"secilen_hiz_m_s\": " + speed + "}, \"metrikler\": {\"window_s\": 30}, \"gercek\": false}";
 }
-} // namespace tez
+} // namespace auto_follow

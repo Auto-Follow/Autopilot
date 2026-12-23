@@ -11,7 +11,7 @@
 #include <system_error>
 #include <vector>
 
-namespace tez
+namespace auto_follow
 {
 // [m] from the soles to the top of the head. The person of the files (tez/sim/models/insan/meshes) as they are,
 // measured in the simulation (tez/sim/models/insan/KAYNAK.md), and the height they get without INSAN_BOYU:
@@ -127,4 +127,4 @@ inline std::string CopyFolderName(double _height, const std::vector<std::string>
 	std::snprintf(text, sizeof(text), "%ld_%016llx", std::lround(_height * 1000), static_cast<unsigned long long>(hash));
 	return text;
 }
-} // namespace tez
+} // namespace auto_follow

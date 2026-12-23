@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace tez
+namespace auto_follow
 {
 // [m/s] the legs step at least as if walking this fast where they cannot go with the way covered: turning on the
 // spot, the last step of a stop, and a slow person turning sharply
@@ -35,4 +35,4 @@ inline double LegSpeed(double _speed, double _turn_rate, bool _turning_on_spot, 
 	const double turning = std::min(std::abs(_turn_rate) / kStepTurnRate, 1.0);
 	return std::max(_speed, kMinLegSpeed * turning);
 }
-} // namespace tez
+} // namespace auto_follow

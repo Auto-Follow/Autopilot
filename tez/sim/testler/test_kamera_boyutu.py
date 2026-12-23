@@ -40,7 +40,7 @@ def test_the_camera_of_the_model_is_1920_x_1080_by_default() -> None:
 
 def test_the_model_asks_the_plugin_that_reads_kamera_boyutu() -> None:
     plugins = model().findall("model/plugin")
-    assert [(p.get("filename"), p.get("name")) for p in plugins] == [("KameraBoyutu", "tez::KameraBoyutu")]
+    assert [(p.get("filename"), p.get("name")) for p in plugins] == [("KameraBoyutu", "auto_follow::KameraBoyutu")]
     # kur.sh builds every folder of plugins/ and links its lib<project>.so where Gazebo looks for "KameraBoyutu"
     assert re.search(r"^project\(KameraBoyutu\)$", (PLUGIN / "CMakeLists.txt").read_text(), re.MULTILINE)
 
@@ -64,7 +64,7 @@ DRIVER = r"""
 
 int main(int argc, char **argv)
 {
-	const tez::SizeChoice choice = tez::ChooseSize(argc > 1 ? argv[1] : nullptr);
+	const auto_follow::SizeChoice choice = auto_follow::ChooseSize(argc > 1 ? argv[1] : nullptr);
 	std::cout << choice.width << "\n" << choice.height << "\n" << choice.warning << "\n";
 	return 0;
 }

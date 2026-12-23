@@ -221,15 +221,15 @@ def test_a_px4_of_the_helpers_partition_and_instance_is_found(tmp_path: Path) ->
     proc = fake_proc(tmp_path, {
         10: (["/build/bin/px4", "-i", "1", "-d"], None),
         11: (["/build/bin/px4-listener", "--instance", "0"], None),  # a client of PX4, not PX4
-        12: (["/build/bin/px4"], "claude_x"),  # another sim's PX4 (an agent's)
+        12: (["/build/bin/px4"], "baska_sim"),  # another sim's PX4
         13: (["python3", "px4_kopru.py", "--px4", "0"], None),
     })  # fmt: skip
     assert sim_ortak.px4_running(None, "", proc)
     assert sim_ortak.px4_running(1, "", proc)
     assert not sim_ortak.px4_running(0, "", proc)
-    assert sim_ortak.px4_running(0, "claude_x", proc)
-    assert not sim_ortak.px4_running(1, "claude_x", proc)
-    assert not sim_ortak.px4_running(None, "claude_y", proc)
+    assert sim_ortak.px4_running(0, "baska_sim", proc)
+    assert not sim_ortak.px4_running(1, "baska_sim", proc)
+    assert not sim_ortak.px4_running(None, "ucuncu_sim", proc)
 
 
 def test_px4_gone_is_told_once_it_was_seen_and_then_missing_the_seconds() -> None:

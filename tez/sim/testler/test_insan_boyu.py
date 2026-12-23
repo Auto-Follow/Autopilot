@@ -32,22 +32,23 @@ int main(int argc, char **argv)
 	const std::string what = argv[1];
 
 	if (what == "choose") {
-		const tez::HeightChoice choice = tez::ChooseHeight(argc > 2 ? argv[2] : nullptr);
+		const auto_follow::HeightChoice choice = auto_follow::ChooseHeight(argc > 2 ? argv[2] : nullptr);
 		std::cout << choice.height << "\n" << choice.warning << "\n";
 
 	} else if (what == "scale") {
 		std::ifstream in(argv[3], std::ios::binary);
 		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-		if (!tez::ScaleUnit(text, std::stod(argv[2]))) {
+		if (!auto_follow::ScaleUnit(text, std::stod(argv[2]))) {
 			return 1;
 		}
 		std::ofstream(argv[4], std::ios::binary) << text;
 
 	} else if (what == "folder") {
-		std::cout << tez::CopyFolderName(std::stod(argv[2]), std::vector<std::string>(argv + 3, argv + argc)) << "\n";
+		const std::vector<std::string> files(argv + 3, argv + argc);
+		std::cout << auto_follow::CopyFolderName(std::stod(argv[2]), files) << "\n";
 
 	} else if (what == "metres") {
-		std::cout << tez::Metres(std::stod(argv[2])) << "\n";
+		std::cout << auto_follow::Metres(std::stod(argv[2])) << "\n";
 	}
 
 	return 0;
@@ -136,7 +137,7 @@ def test_heights_are_written_with_a_decimal_comma(driver: Path, height: float, t
 # --- The scaled copies (the plugin) --------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["walk.dae", "stand_tez.dae", "walk_tez.dae", "run_tez.dae"])
+@pytest.mark.parametrize("name", ["walk.dae", "stand_adjusted.dae", "walk_adjusted.dae", "run_adjusted.dae"])
 def test_a_copy_differs_from_its_file_only_in_the_unit(driver: Path, tmp_path: Path, name: str) -> None:
     """The four files of the actor: the scale is the height over that of the files, and nothing else changes."""
     scale = 1.85 / sim_ortak.MESH_HEIGHT
@@ -165,7 +166,7 @@ def test_each_height_and_each_clone_has_a_folder_of_its_own(driver: Path, tmp_pa
     def folder(height: str, *sources: str) -> str:
         return run(driver, "folder", height, *sources).stdout.strip()
 
-    names = ("walk.dae", "stand_tez.dae", "walk_tez.dae", "run_tez.dae")
+    names = ("walk.dae", "stand_adjusted.dae", "walk_adjusted.dae", "run_adjusted.dae")
     here = [str(MESHES / name) for name in names]
     # another clone: its files at another path, whatever this clone's folder is called (rv's D6: a path without
     # "/Autopilot" in it made the two the same)

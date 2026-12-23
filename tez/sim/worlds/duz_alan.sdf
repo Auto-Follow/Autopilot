@@ -107,15 +107,15 @@
         <scale>1.0</scale>
       </skin>
       <animation name="stand">
-        <filename>model://insan/meshes/stand_tez.dae</filename>
+        <filename>model://insan/meshes/stand_adjusted.dae</filename>
       </animation>
       <animation name="walk">
-        <filename>model://insan/meshes/walk_tez.dae</filename>
+        <filename>model://insan/meshes/walk_adjusted.dae</filename>
       </animation>
       <animation name="run">
-        <filename>model://insan/meshes/run_tez.dae</filename>
+        <filename>model://insan/meshes/run_adjusted.dae</filename>
       </animation>
-      <plugin filename="InsanHareket" name="tez::InsanHareket">
+      <plugin filename="InsanHareket" name="auto_follow::InsanHareket">
         <follow_model>insan_izle</follow_model>
         <route_folder>model://insan/rotalar</route_folder>
       </plugin>

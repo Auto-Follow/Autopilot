@@ -6,7 +6,7 @@
 #include <array>
 #include <string>
 
-namespace tez
+namespace auto_follow
 {
 // [px] the sizes the camera may have. The first is the default, the one in model.sdf: the real camera (Raspberry Pi
 // Camera Module 3 Standard at 1920 x 1080, 30 FPS, the whole field of view, 05.12.2026). The second is the camera of
@@ -62,4 +62,4 @@ inline SizeChoice ChooseSize(const char *_text)
 			 + kSizes[1].text + " yaz. Kamera varsayılan boyla (" + kSizes[0].text + ") açıldı.";
 	return choice;
 }
-} // namespace tez
+} // namespace auto_follow

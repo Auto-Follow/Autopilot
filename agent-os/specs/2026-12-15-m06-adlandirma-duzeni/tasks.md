@@ -11,6 +11,9 @@ Her grup ayrı commit; önce düşen test, sonra değişiklik. Grup bitince test
   - Eskisi de çalışır ve yenisini söyler (bir sonraki etiketten sonra kalkar): `ozet`, `karsilastir`; `--tohum`, `--dolasma`, `--her`, `--cikti`, `--px4-gidince-dur`; `SIM_PX4_GIDINCE_DUR`
   - Kimse kullanmadığı için doğrudan değişti: `--kurt-betigi`, `--kapi`, `--video-kapisi`, `--istek-kapisi`, `TEZ_AUTO_FOLLOW_YAML` → `AUTO_FOLLOW_MODULE_YAML`, `TEZ_AUTO_FOLLOW_MSG` → `AUTO_FOLLOW_STATUS_MSG`
   - Kart ve durum mesajındaki alan adları (`dolasma`, `tohum`, `her`) değişmedi: zincir ve arayüz okuyor
-- [ ] 4 İç adlar, test adları ve test verisi; animasyon aracı
+- [x] 4 İç adlar, test adları ve test verisi; animasyon aracı — 961 test geçti, 1 düştü (worktree'de boş submodule)
+  - `araclar/animasyon.py` arşiv dalından alındı; depodaki üç hareket dosyasını kaynağından birebir üretiyor (`testler/test_animasyon.py`, komutlar `models/insan/KAYNAK.md`)
+  - `*_tez.dae` → `*_adjusted.dae`, eklentilerin ad alanı `tez::` → `auto_follow::` (bir kez `kur.sh` ister: eklentiler yeniden derlenir)
+  - `insan_izle` modeli DEĞİŞMEDİ: arayüz insanın yerini bu adla okuyor (`arayuz/src/main.cpp`); değişseydi eski bir arayüz yeni simde insanı bulamazdı
 - [ ] 5 Yorumlar
 - [ ] Bağımsız inceleme, kısa başsız sim kaydı, "Kendin dene" adımları

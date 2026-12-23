@@ -265,7 +265,7 @@ DRIVER = r"""
 
 int main(int argc, char **argv)
 {
-	tez::RoutePercentShown shown;
+	auto_follow::RoutePercentShown shown;
 
 	for (int i = 1; i < argc; ++i) {
 		const std::string step = argv[i];

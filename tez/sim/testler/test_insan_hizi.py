@@ -46,16 +46,16 @@ int main(int, char **argv)
 	const std::string what = argv[1];
 
 	if (what == "choose") {
-		const tez::SpeedChoice c = tez::ChooseSpeed(std::stod(argv[2]));
+		const auto_follow::SpeedChoice c = auto_follow::ChooseSpeed(std::stod(argv[2]));
 		std::cout << c.ok << "\n" << c.speed << "\n" << c.error << "\n";
 
 	} else if (what == "job") {
-		std::cout << tez::JobSpeed(std::stod(argv[2]), std::stod(argv[3]), std::string(argv[4]) == "1") << "\n";
+		std::cout << auto_follow::JobSpeed(std::stod(argv[2]), std::stod(argv[3]), std::string(argv[4]) == "1") << "\n";
 
 	} else if (what == "status") {
-		tez::RouteStatus s;
+		auto_follow::RouteStatus s;
 		s.chosen_speed = std::stod(argv[2]);
-		std::cout << tez::StatusJson(s);
+		std::cout << auto_follow::StatusJson(s);
 	}
 
 	return 0;

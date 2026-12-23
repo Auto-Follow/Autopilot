@@ -64,6 +64,6 @@
     </joint>
     <!-- The size of the camera when the simulation starts: KAMERA_BOYUTU (1920x1080 or 2304x1296); without it the
          size above. -->
-    <plugin filename="KameraBoyutu" name="tez::KameraBoyutu"/>
+    <plugin filename="KameraBoyutu" name="auto_follow::KameraBoyutu"/>
   </model>
 </sdf>

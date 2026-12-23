@@ -96,8 +96,8 @@ gerçek değerlerle karşılaştırarak deneyebilsin.
 
 **4. İnsan** (`tez/sim/models/insan/`, dünyada `<actor name="insan">`)
 - Sahnede **tek bir insan**; kendi başına hareket etmez, yalnız komutları uygular (requirements.md).
-- Eski simdeki insanın aynısı: Gazebo Fuel "actor" (Mingfei, CC BY 4.0), düzeltilmiş hareketler `stand_tez.dae`,
-  `walk_tez.dae`, `run_tez.dae` (ayak kayması ve zemine gömülme giderildi). Dosyalardaki insan 1,716 m'dir; boy sim
+- Eski simdeki insanın aynısı: Gazebo Fuel "actor" (Mingfei, CC BY 4.0), düzeltilmiş hareketler `stand_adjusted.dae`,
+  `walk_adjusted.dae`, `run_adjusted.dae` (ayak kayması ve zemine gömülme giderildi). Dosyalardaki insan 1,716 m'dir; boy sim
   açılırken seçilir: `INSAN_BOYU=1.85 make px4_sitl gz_x500_kamera_35_duz_alan` (1,50–2,00 m, nokta ya da virgül;
   yazılmazsa 1,72 m, herkeste aynı; geçersiz değerde simin terminalinde Türkçe uyarı ve 1,72 m). Gazebo insanın
   yerini kalçasından bildirir; kalça ayak tabanından 1,0 m × (boy / 1,716) yukarıdadır. Kaynak ve değişiklikler

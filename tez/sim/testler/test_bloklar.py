@@ -33,8 +33,8 @@ import sim_ortak
 SIM = Path(__file__).resolve().parent.parent
 REPO = SIM.parent.parent
 FOLDER = SIM / "bloklar"
-KURT = Path("src/modules/auto_follow")
-KURT_ENV = "AUTO_FOLLOW_MODULE_YAML"
+FOLLOW_MODULE = Path("src/modules/auto_follow")
+FOLLOW_MODULE_ENV = "AUTO_FOLLOW_MODULE_YAML"
 
 SLOTS = {  # slot: (order, row)
     "takip_modu": (7, "pipeline"),
@@ -243,22 +243,22 @@ def options(slot: str | None = None) -> list[dict[str, Any]]:
     return [option for name, card in cards().items() if slot in (None, name) for option in card["options"]]
 
 
-def kurt_module() -> Path:
+def follow_module() -> Path:
     """Kurt's module.yaml: in this tree, or the one AUTO_FOLLOW_MODULE_YAML names; else the test is skipped."""
-    here = REPO / KURT / "module.yaml"
+    here = REPO / FOLLOW_MODULE / "module.yaml"
     if here.is_file():
         return here
-    named = os.environ.get(KURT_ENV)
+    named = os.environ.get(FOLLOW_MODULE_ENV)
     if named and Path(named).is_file():
         return Path(named)
     pytest.skip(
-        f"Takip modülü ({KURT}) bu dalda yok (m15 ayrı dalda) ve {KURT_ENV} bir dosya göstermiyor: AF_* adları "
-        f"denetlenemedi. Birleşik bir ağacın module.yaml'ı ile: {KURT_ENV}=<yol> sim_test"
+        f"Takip modülü ({FOLLOW_MODULE}) bu dalda yok (m15 ayrı dalda) ve {FOLLOW_MODULE_ENV} bir dosya göstermiyor: "
+        f"AF_* adları denetlenemedi. Birleşik bir ağacın module.yaml'ı ile: {FOLLOW_MODULE_ENV}=<yol> sim_test"
     )
 
 
-def kurt_params() -> dict[str, dict[str, Any]]:
-    data = yaml.safe_load(kurt_module().read_text(encoding="utf-8"))
+def follow_params() -> dict[str, dict[str, Any]]:
+    data = yaml.safe_load(follow_module().read_text(encoding="utf-8"))
     return {name: p for group in data["parameters"] for name, p in group["definitions"].items()}
 
 
@@ -321,8 +321,8 @@ def test_the_paths_of_the_code_are_there() -> None:
     for option in options():
         for path in re.findall(r"(?<![\w/])((?:tez|src)/[\w./-]+)", option["code"]):
             path = path.rstrip(".")
-            if Path(path).is_relative_to(KURT) and not (REPO / KURT).is_dir():
-                continue  # m15's own branch (test_every_parameter_of_kurts_module_is_on_the_card)
+            if Path(path).is_relative_to(FOLLOW_MODULE) and not (REPO / FOLLOW_MODULE).is_dir():
+                continue  # m15's own branch (test_every_parameter_of_the_follow_module_is_on_the_card)
             assert (REPO / path).exists(), f"{option['option']}: {path}"
             checked += 1
     assert checked >= 20
@@ -352,19 +352,19 @@ def test_the_px4_parameters_are_there() -> None:
         assert names <= known, names - known
 
 
-def test_the_files_of_kurts_mode_are_his() -> None:
+def test_the_files_of_the_follow_mode_are_its_authors() -> None:
     """His folder holds the files the card names."""
-    folder = kurt_module().parent
+    folder = follow_module().parent
     (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
     for file in re.findall(r"\b(\w+\.(?:cpp|hpp))\b", auto_follow["code"]):
         assert (folder / file).is_file(), file
 
 
-def test_every_parameter_of_kurts_module_is_on_the_card() -> None:
+def test_every_parameter_of_the_follow_module_is_on_the_card() -> None:
     """Every AF_* of Kurt's module.yaml is on the card without a line for it (AF_ENABLE, and one he adds tomorrow):
     the card names a prefix; the names it gives a Turkish line are his (none left behind by a rename)."""
     (auto_follow,) = [option for option in options("takip_modu") if option["option"] == "auto_follow"]
-    his = set(kurt_params())
+    his = set(follow_params())
     prefix = auto_follow.get("param_prefix", "")
     assert prefix and all(name.startswith(prefix) for name in his)
     assert set(auto_follow.get("params", {})) <= his, set(auto_follow.get("params", {})) - his

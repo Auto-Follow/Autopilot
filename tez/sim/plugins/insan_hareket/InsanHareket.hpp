@@ -15,7 +15,7 @@
 
 #include "RotaDosyasi.hpp"
 
-namespace tez
+namespace auto_follow
 {
 // Moves the actor it is attached to as commanded: forward speed and turn rate (a gz.msgs.Twist message, the usual
 // "cmd_vel" of Gazebo). Without a command the person stands. The person moves like a person: speeds up and slows
@@ -247,4 +247,4 @@ private:
 	gz::transport::Node::Publisher _height_publisher;      // /model/<name of the actor>/boy
 	std::chrono::steady_clock::time_point _height_told_at; // when it was told last (real time)
 };
-} // namespace tez
+} // namespace auto_follow

@@ -223,7 +223,7 @@ def test_the_follow_mode_and_the_drone_fit_the_bridges_real_messages() -> None:
     assert drone["input"]["vel_sp"][2] is None  # an axis without a request: null, which the format allows
 
 
-def test_without_kurts_mode_the_follow_card_says_empty() -> None:
+def test_without_the_follow_mode_the_follow_card_says_empty() -> None:
     px4 = FakePx4()
     px4.wait(0.2)
     follow = px4.last("takip_modu")
