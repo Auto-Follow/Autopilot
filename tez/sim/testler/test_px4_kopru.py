@@ -4,7 +4,7 @@ Target and the events. PX4 is played by FakePx4 (MAVLink frames packed by pymavl
 sahte.FakeUlog); no simulation, no Kurt's module.
 
 Kurt's msg file is read only by the test of the mapping: msg/AutoFollowStatus.msg when it is in this tree, else the
-file TEZ_AUTO_FOLLOW_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
+file AUTO_FOLLOW_STATUS_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
 """
 
 import json
@@ -26,7 +26,7 @@ from sahte import AUTO_FOLLOW_FIELDS, FakeUlog, chunk_frame, poses, stamp
 
 REPO = Path(px4_kopru.__file__).resolve().parents[2]
 KURT_MSG = Path("msg/AutoFollowStatus.msg")
-KURT_ENV = "TEZ_AUTO_FOLLOW_MSG"
+KURT_ENV = "AUTO_FOLLOW_STATUS_MSG"
 MODE_LIST_COMMANDS = (mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE, mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL)
 SLOT_KEYS = ["surum", "program", "t_sim", "slot", "option", "name", "status", "reason", "hz", "ms", "input", "output",
              "ayarlar", "metrikler", "gercek"]  # fmt: skip

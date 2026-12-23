@@ -9,7 +9,7 @@ Her grup ayrı commit; önce düşen test, sonra değişiklik. Grup bitince test
   - Bilgisayar adı yalnız arayüzün ölçüm dosyasında (`makine`) çıktı: işlemci adı Vision'daki eşinde (`m20`, görev 3)
 - [x] 3 Komutlar, seçenekler, ortam değişkenleri; eski adların geçiş süresi (`testler/test_eski_adlar.py`)
   - Eskisi de çalışır ve yenisini söyler (bir sonraki etiketten sonra kalkar): `ozet`, `karsilastir`; `--tohum`, `--dolasma`, `--her`, `--cikti`, `--px4-gidince-dur`; `SIM_PX4_GIDINCE_DUR`
-  - Kimse kullanmadığı için doğrudan değişti: `--kurt-betigi`, `--kapi`, `--video-kapisi`, `--istek-kapisi`, `TEZ_AUTO_FOLLOW_YAML` → `AUTO_FOLLOW_MODULE_YAML`
+  - Kimse kullanmadığı için doğrudan değişti: `--kurt-betigi`, `--kapi`, `--video-kapisi`, `--istek-kapisi`, `TEZ_AUTO_FOLLOW_YAML` → `AUTO_FOLLOW_MODULE_YAML`, `TEZ_AUTO_FOLLOW_MSG` → `AUTO_FOLLOW_STATUS_MSG`
   - Kart ve durum mesajındaki alan adları (`dolasma`, `tohum`, `her`) değişmedi: zincir ve arayüz okuyor
 - [ ] 4 İç adlar, test adları ve test verisi; animasyon aracı
 - [ ] 5 Yorumlar
