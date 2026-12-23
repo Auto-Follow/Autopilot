@@ -27,3 +27,7 @@ Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken ya
   - 22.12 21:41: ground truth karşılıkları (6 m, 15 m, rüzgâr), 18 koşu: 1,4 m/s hepsinde 3/3 izlendi; 2,5 m/s 6 m'de ve rüzgârda "geri" bölümünde 3/3 kaybedildi.
   - 22.12 22:27: depo dışında taslak deneme, "hedef yok" 0,3 sn sonra: dört koşulun dördünde bütün rota izlendi. İlk seferinde taslaktaki bir hata yüzünden zincir açılmadı, düzeltilip yinelendi.
 - [ ] 8 Sonuç raporu ve ilk uçuş sınırları (`sonuc.md`, tamam); "Kendin dene" adımları.
+- [ ] 9 D: gecikme ve kısa kaybolma sınırı (kapsam, değerler ve ölçüt spec'te).
+  - [ ] Önce düşen testler, sonra kod: `kutu_paylas.py`'ın `/model/insan/sakla`'sı; `takip_olcumu.py`'da D'nin zamanlamaları, kaybolmaları, sırası, geçerliliği ve tablosu; dünyadan oynatma kaydının çıkarılması.
+  - [ ] Canlı tek koşu: kaybolma PX4'e ulaşıyor mu, süresi doğru mu.
+  - [ ] 42 koşu, tablo, `sonuc.md`'nin D bölümü ve ilk uçuş önerisine etkisi.

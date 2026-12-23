@@ -61,6 +61,29 @@ Soru: A ve A2'de izlenen iki hız (1,4 m/s varsayılan ayarla, 2,5 m/s `AF_VEL_M
 - **Sonradan eklenen deneme (22.12):** gerçek model izlenmeyince nedeni sınamak için, "hedef yok"u 0,3 sn bekleten bir taslakla her koşul birer kez koşuldu; geçerli koşulara sayılmaz (`sonuc.md`).
 - Ek ölçüler (eşiksiz, bilgi): modelin insanı yakalama oranı, insansız geçen en uzun süre, verilen yönün gerçek yönden farkı; hepsi yalnız mod açıkken.
 
+### D. Gecikme ve kısa kaybolma sınırı (42 koşu, 23.12'de eklendi)
+
+A ve C'de ölçülmeyen iki sınır:
+
+1. **Gecikme:** yön en çok ne kadar geç gelebilir? A iki zamanlamayı ölçtü (Pi 45 ms, 30 yön/sn; dizüstü 130 ms, 10 yön/sn). İkisi birlikte değiştiği için 2,5 m/s'deki kaybın gecikmeden mi, seyrek yönden mi geldiği de bilinmiyor. Pi → Pixhawk hattı (yol haritası 12) bu sınırın altında kalmalıdır.
+2. **Kısa kaybolma:** insan takip sırasında bir ağacın ya da direğin arkasından geçince (görüntü var, insan bulunamıyor) kaç saniyeye kadar takip sürüyor?
+
+| Deney | İnsan ve ayar | Değerler |
+|---|---|---|
+| D1 gecikme, 30 yön/sn | 1,4 m/s, varsayılan | 130 · 200 · 300 · 400 ms |
+| D1 gecikme, 30 yön/sn | 2,5 m/s, `AF_VEL_MAX` 5 | 90 · 130 ms |
+| D1 seyrek yön | 2,5 m/s, `AF_VEL_MAX` 5 | 45 ms, 10 yön/sn |
+| D2 kaybolma | 1,4 m/s, varsayılan, Pi zamanlaması | 0,2 · 0,5 · 0,8 · 1,5 sn |
+| D2 kaybolma | 2,5 m/s, `AF_VEL_MAX` 5, Pi zamanlaması | 0,2 · 0,5 · 0,8 sn |
+
+- 3 tekrar, 9 m, ground truth, rüzgârsız. Karşılaştırma satırları A'nın Pi zamanlamalı koşularıdır (45 ms, kaybolma yok); yeniden koşulmaz.
+- **Kaybolma nasıl yapılır:** `kutu_paylas.py`, `/model/insan/sakla` topic'ine gelen süre boyunca (sim saniyesi) kutuyu "insanın %0'ı görüntüde" diye yayınlar; Vision zinciri bugünkü kuralıyla her karede "hedef yok" gönderir. İnsan yürümeyi sürdürür, kamera görüntüsü değişmez.
+- **Sıklık:** 15 sn'de bir; ilki rotanın 10., 15. ve 20. sn'sinde (1., 2., 3. tekrar). Böylece üç tekrar rotanın üç ayrı yerini dener.
+- **Başarı ölçütü değişmez** (aşağıdaki tablo). Sınır: kendisi ve daha küçük bütün değerleri "izliyor" olan en büyük **ölçülmüş** değer. Arası tahmin edilmez.
+- **Koddan beklenen, bulgu diye yazılmaz:** m15 "hedef yok" gelince beklemeden durur, 1 sn sonra (`AF_LOST_T`) Hold'a geçer ve kendiliğinden dönmez; 1,5 sn'lik kaybolma bu yüzden her koşuda Hold'dur. 0,5 sn'den (`AF_DATA_TOUT`) yaşlı yön reddedilir. Ölçülen, bu sınırların altında takibin sürüp sürmediğidir.
+- **Geçerlilik:** aşağıdaki kurallara ek olarak, kaybolmalı koşuda modun hedefsiz bekleyiş sayısı gönderilen kaybolma sayısından en çok 1 eksik olabilir (mesaj ulaşmış olmalı).
+- Gazebo'nun oynatma kaydı (`state.tlog`) ölçüm koşularında artık yazılmaz: yerin yarısını tutuyordu, sonuçta kullanılmıyor.
+
 ## Başarı ölçütü (koşulardan önce yazıldı, 22.12.2026)
 
 Her rota bölümü (yerinde, duz, dur_kalk, donus, slalom, daire, geri) ayrı değerlendirilir:
