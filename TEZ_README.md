@@ -91,6 +91,10 @@ make px4_sitl && make px4_fmu-v6c_default
 
 Simülatör **Gazebo Harmonic**'tir (`gz_*` hedefleri). `gazebo-classic_*` hedefleri Ubuntu 24.04'te desteklenmez, kullanma.
 
+## Geliştirme yöntemi
+
+Simülasyon (`tez/sim/`), yapay zekâ destekli kodlama aracı Claude Code (Anthropic) ile geliştirildi: kodun büyük kısmını, ölçüm denemelerinin çoğunu ve belge taslaklarını bu araç hazırladı. Gereksinimler, tasarım kararları, kabul ve görsel değerlendirme Ahmet Kazal'a aittir.
+
 ## Agent OS v2.1.1 (Claude Code ile spec odaklı geliştirme)
 Repoda kurulu: `agent-os/` (standartlar, bu repoya ait spec'ler) ve `.claude/` (komutlar + alt ajanlar).
 Sürüm **v2.1.1**'de sabittir; v3'e geçilmeyecek. Komutlar Claude Code'da `/agent-os:` önekiyle görünür.
