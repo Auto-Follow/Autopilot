@@ -18,4 +18,5 @@ Her grup ayrı commit; önce düşen test, sonra değişiklik. Grup bitince test
 - [x] 5 Yorumlar: kişi adları, ajan takma adları, sohbet alıntıları ve kişisel yollar çıktı; spec'lerdeki yerel yollar "çalışma arşivi: <konu>" oldu
   - Yalnız yorum ve docstring değişti: her dosyada kodun geri kalanı betikle karşılaştırıldı, birebir aynı; 961 test geçti, 1 düştü (worktree'de boş submodule)
   - Takip ölçümü bir kez baştan sona koşuldu (1,4 m/s, 7 bölümün hepsi "izliyor", açık süreç kalmadı; 23.12)
-- [ ] Bağımsız inceleme, kısa başsız sim kaydı, "Kendin dene" adımları
+- [x] İnceleme ve başsız sim kaydı: 23.12'de ana kopyada bir tam uçuş (1,4 m/s) kaydedildi, 7 bölümün hepsi izlendi
+- [ ] "Kendin dene": Vision'daki eş spec'in sonunda (iki repo birlikte denenir)
