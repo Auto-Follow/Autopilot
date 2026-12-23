@@ -228,6 +228,7 @@ def test_the_files_of_the_summary_are_written_into_the_folder(tmp_path):
     ozet.write_summary(folder)
     data = json.loads((folder / dk.SUMMARY_JSON).read_text(encoding="utf-8"))
     assert data["deneme"] == "ft hızlı"
+    assert "takip_analizi" in data and not [key for key in data if "kurt" in key]  # no person's name in the record
     text = (folder / dk.SUMMARY_TEXT).read_text(encoding="utf-8")
     assert "Follow Target'a giriş   t_rota −1,0 s" in text
     assert "Hold'a düşüş   t_rota 7,0 s" in text

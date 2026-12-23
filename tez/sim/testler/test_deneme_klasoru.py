@@ -49,6 +49,64 @@ def test_a_trial_is_found_by_the_name_sim_kayit_was_given(tmp_path, name):
     assert dk.find_trial(name, tmp_path) == dk.find_trial(dk.trial_name(folder), tmp_path) == folder
 
 
+# --- The folder the records were in before (until 23.12.2026) ---------------------------------------------------------
+
+
+@pytest.fixture
+def two_roots(tmp_path, monkeypatch):
+    """~/auto-follow-kayitlar and the ~/auto_follow_kayitlar of before, in a home of the test's own."""
+    new, old = tmp_path / "auto-follow-kayitlar", tmp_path / "auto_follow_kayitlar"
+    monkeypatch.setattr(dk, "ROOT", new / "denemeler")
+    monkeypatch.setattr(dk, "OLD_ROOT", old / "denemeler")
+    return new / "denemeler", old / "denemeler"
+
+
+def test_the_records_go_into_the_folder_with_hyphens():
+    assert dk.ROOT == dk.Path.home() / "auto-follow-kayitlar" / "denemeler"
+    assert dk.COMPARISONS == dk.Path.home() / "auto-follow-kayitlar" / "karsilastirmalar"
+
+
+def test_the_trials_in_the_folder_of_before_are_still_found(two_roots, tmp_path):
+    root, before = two_roots
+    old = dk.new_folder(before, "ft", NOW)
+    assert dk.latest_trials(root, 1) == [old]  # no new one yet: the new folder is not even there
+    new = dk.new_folder(root, "ft", NOW + datetime.timedelta(minutes=5))
+    last = dk.new_folder(before, "af", NOW + datetime.timedelta(minutes=9))
+    assert dk.latest_trials(root, 3) == [old, new, last]  # by their time, not by their folder
+    assert dk.find_trial("ft", root) == new
+    assert dk.find_trial(old.name, root) == old
+    assert dk.find_trial("af", root) == last
+    elsewhere = dk.new_folder(tmp_path / "baska", "x", NOW)
+    assert dk.latest_trials(tmp_path / "baska", 5) == [elsewhere]  # --kok: only that folder
+
+
+def test_a_link_between_the_two_folders_does_not_show_a_trial_twice(two_roots):
+    root, before = two_roots
+    trial = dk.new_folder(root, "ft", NOW)
+    before.parent.symlink_to(root.parent)
+    assert dk.latest_trials(root, 5) == [trial]
+    assert dk.move_note() is None
+
+
+def test_where_the_old_trials_are_and_how_to_move_them_is_said_once(two_roots):
+    root, before = two_roots
+    assert dk.move_note() is None  # nothing from before
+    dk.new_folder(before, "ft", NOW)
+    note = dk.move_note()
+    assert str(before) in note and "listede görünmeye" in note
+    assert f"mv -n {before}/* {root}/" in note
+    dk.new_folder(root, "ft", NOW)  # the first trial in the new folder: said then
+    assert dk.move_note() is None
+
+
+def test_the_trials_of_both_folders_count_for_the_storage(two_roots, tmp_path):
+    root, before = two_roots
+    for folder in (dk.new_folder(root, "a", NOW), dk.new_folder(before, "b", NOW)):
+        (folder / "px4.ulg").write_bytes(b"x" * 1000)
+    assert dk.storage_warning(root, limit=1500, gazebo=tmp_path / "yok").startswith("UYARI")
+    assert dk.storage_warning(root, limit=2500, gazebo=tmp_path / "yok") is None
+
+
 def test_the_card_is_written_whole_and_read_back(tmp_path):
     card = {"deneme": {"ad": "ft", "amac": "hız 5 m/s"}, "sim": {"insan_boyu_m": 1.72}}
     dk.write_card(tmp_path, card)

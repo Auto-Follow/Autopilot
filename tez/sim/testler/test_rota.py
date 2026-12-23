@@ -1,5 +1,5 @@
 """sim_rota's own route files and its check (tez/sim/rota.py; m06 spec requirement 15): where a route is found (the
-repository, ~/auto_follow_rotalar, a full path; the names of the repository first), what the check finds (with line
+repository, ~/auto-follow-rotalar, a full path; the names of the repository first), what the check finds (with line
 numbers), its JSON, and that sim_rota checks before it sends. The plugin reads the files by the same rules:
 test_rota_dosyasi.py gives both the same lines. HOME is a temporary folder in every run of the command."""
 
@@ -35,7 +35,8 @@ def problems(found: list[rota.Problem]) -> list[tuple[int | None, str]]:
 def test_the_numbers_are_those_of_the_plugin_and_of_the_ground():
     assert float(re.search(r"const double kMaxSpeed = ([\d.]+);", PLUGIN).group(1)) == rota.MAX_SPEED
     assert float(re.search(r"const double kRouteDefaultTurn = ([\d.]+);", PLUGIN).group(1)) == rota.DEFAULT_TURN
-    assert re.search(r'kOwnRouteFolder = "([^"]+)"', HEADER).group(1) == rota.OWN_FOLDER
+    assert re.search(r'kOwnRouteFolder = "([^"]+)"', HEADER).group(1) == rota.OWN_FOLDER == "auto-follow-rotalar"
+    assert re.search(r'kOldRouteFolder = "([^"]+)"', HEADER).group(1) == rota.OLD_FOLDER == "auto_follow_rotalar"
     ground = (SIM / "zemin_uret.py").read_text()
 
     def constant(name: str) -> str:
@@ -152,6 +153,17 @@ def test_by_name_the_repository_comes_first_then_the_own_folder(home):
         rota.locate("yok", home)
 
 
+def test_a_route_in_the_folder_of_before_is_found_after_the_new_one(home):
+    before = home / rota.OLD_FOLDER
+    before.mkdir()
+    (before / "eski.txt").write_text("git 13 0 1.6\n")
+    (before / "benim.txt").write_text("git 99 0 1.6\n")
+    assert rota.locate("eski", home) == (before / "eski.txt", "eski", True)
+    assert rota.locate("benim", home)[0] == home / rota.OWN_FOLDER / "benim.txt"
+    text = "\n".join(rota.listing(home))
+    assert text.count("  benim:") == 1 and "  eski:" in text
+
+
 def test_a_path_is_that_file_but_not_one_with_the_name_of_a_route_of_the_repository(home, tmp_path):
     other = tmp_path / "x" / "kosu.txt"
     other.parent.mkdir()
@@ -175,7 +187,7 @@ def test_an_own_file_whose_full_path_has_a_space_is_refused(home, tmp_path, monk
     folder.mkdir()
     (folder / "x.txt").write_text("git 13 0 1.6\n")
     monkeypatch.chdir(folder)
-    with pytest.raises(rota.RouteError, match=r"tam yolunda .*Yeni Klasör/x.txt.* ~/auto_follow_rotalar/ altına"):
+    with pytest.raises(rota.RouteError, match=r"tam yolunda .*Yeni Klasör/x.txt.* ~/auto-follow-rotalar/ altına"):
         rota.locate("./x.txt", home)
     assert rota.main(["--denetle", "./x.txt"]) == 1
     spaced = tmp_path / "ev 2"
@@ -230,7 +242,7 @@ def test_a_route_with_an_error_is_not_sent_and_warnings_are_told_after_sending(r
     result = sim_rota(repo, home, tmp_path, "bozuk")
     assert result.returncode == 1
     assert result.stdout.splitlines()[:2] == [
-        "HATA: bozuk rotası yürütülemez (~/auto_follow_rotalar/bozuk.txt):",
+        "HATA: bozuk rotası yürütülemez (~/auto-follow-rotalar/bozuk.txt):",
         "  HATA satır 2: okunamadı: git 1 2 (beklenen: git <x> <y> <hız>: üç sayı, hız 0'dan büyük [m/s])",
     ]
     assert calls(tmp_path / "gz.log") == []
@@ -248,7 +260,7 @@ def test_the_check_needs_no_simulation_and_says_it_by_line(repo, home, tmp_path)
     result = run(command_of(repo, "sim_rota"), "--denetle", "bozuk", home=home, stubs=tmp_path / "nothing")
     assert result.returncode == 1
     assert result.stdout.splitlines() == [
-        "Rota denetimi: bozuk (~/auto_follow_rotalar/bozuk.txt; kendi dosyan)",
+        "Rota denetimi: bozuk (~/auto-follow-rotalar/bozuk.txt; kendi dosyan)",
         "  HATA satır 3: okunamadı: bekle -1 (beklenen: bekle <saniye>: bir sayı, 0 ya da büyük)",
         "Özet: 1 HATA, 0 uyarı",
     ]
@@ -279,10 +291,10 @@ def test_the_help_lists_the_own_routes_too(repo, home, tmp_path):
     (home / rota.OWN_FOLDER / "kare.txt").write_text("git 1 1 1\n")  # the name of a route of this repository
     result = run(command_of(repo, "sim_rota"), "--help", home=home, stubs=tmp_path / "x")
     assert result.stdout.endswith(
-        "Rotalar ve bölümleri:\n  kare: ilk\nKendi rotaların (~/auto_follow_rotalar):\n  benim: ilk\n"
+        "Rotalar ve bölümleri:\n  kare: ilk\nKendi rotaların (~/auto-follow-rotalar):\n  benim: ilk\n"
         "  kare: (depodaki bir rotanın adı: kullanılmaz, adını değiştir)\n  takip_testi: x\n"
     )
-    assert "~/auto_follow_rotalar/<ad>.txt" in result.stdout
+    assert "~/auto-follow-rotalar/<ad>.txt" in result.stdout
 
 
 def test_the_listing_reads_a_file_as_the_check_and_the_plugin_do(home):
