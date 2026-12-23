@@ -67,6 +67,6 @@ Aynen (benim yazdığım):
 Ayrıca (24.11): her işte Claude sözlerime bağlı kalmadan en iyi yöntemi kendisi seçsin, önceki simin yöntemlerini de
 karşılaştırsın.
 
-Araştırma, kararlar ve tasarım: `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/` (a1–a4 raporları,
-`kararlar.md`) ve `~/Desktop/Follow/m06_Bloklar_ve_Arayuz_Tasarimi.pdf`. Hangi kısmın hangi yol haritası maddesine ve
+Araştırma, kararlar ve tasarım: çalışma arşivi: `Bloklar_Arastirmasi` (a1–a4 raporları,
+`kararlar.md`) ve çalışma arşivi: `m06_Bloklar_ve_Arayuz_Tasarimi.pdf`. Hangi kısmın hangi yol haritası maddesine ve
 repoya gireceği Hüseyin'e soruluyor (kilitli PX4 dosyaları, Vision'a yazılacak kod, arayüzün yeri).

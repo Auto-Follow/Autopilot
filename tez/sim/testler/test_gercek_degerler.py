@@ -64,7 +64,7 @@ def test_no_picture_leaves_its_columns_empty(tmp_path: Path) -> None:
 
 
 def test_going_to_where_a_section_begins_is_in_no_section(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """K10: the person runs to where the route or the section begins; that is on the route but not part of it, so
+    """The person runs to where the route or the section begins; that is on the route but not part of it, so
     the record puts it in no section and gives it no percent. Then the section begins as before."""
     record = recorder(tmp_path / "kayit.csv")
     record.on_route_state(sahte.text("takip_testi donus %45"))

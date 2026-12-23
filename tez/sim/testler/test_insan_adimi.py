@@ -1,7 +1,7 @@
 """How fast the legs of the person step (plugins/insan_hareket/InsanAdim.hpp, built here with g++ and tried through a
 small driver). The plugin plays the walk and run animations at this speed over their hip speed: when it is the speed
 the person moves at, the foot on the ground stays where it is; faster, it slides back over the ground. The foot
-slide was measured in a side camera (Follow: Deneme/ayak_0712): at 0.3 m/s the foot on the ground slid back at
+slide was measured in a side camera: at 0.3 m/s the foot on the ground slid back at
 0.3 m/s when the legs stepped at least as at 0.6 m/s."""
 
 import shutil

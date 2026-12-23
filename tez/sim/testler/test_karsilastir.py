@@ -94,7 +94,7 @@ def test_the_plotjuggler_layout_loads_both_tables_with_their_names_as_prefixes(t
     assert root.find("use_relative_time_offset").get("enabled") == "0"
 
 
-# --- The videos side by side on the sim clock (Adım 53, rv's Y1) ------------------------------------------------------
+# --- The videos side by side on the sim clock (Adım 53) ------------------------------------------------------
 # A test video whose every frame shows its own number: BITS stripes in its lower half, white for a 1, black for a 0
 SMALL = (320, 180)
 BITS = 12
@@ -281,7 +281,7 @@ def test_long_names_and_paths_do_not_run_together_and_nothing_is_left_out(tmp_pa
 
 
 def test_two_pairs_of_trials_of_one_name_get_two_folders_and_no_old_picture(tmp_path, monkeypatch):
-    """rv's O4 (b5): sim_kayit names every trial "deneme" unless told; the output folder was <ad1>__<ad2>, so a second
+    """sim_kayit names every trial "deneme" unless told; the output folder was <ad1>__<ad2>, so a second
     pair wrote over the first, and rapor.html showed the frame of the videos of the first pair."""
     root = tmp_path / "denemeler"
     a, b, c, d = (ornek_deneme.make(root, "deneme", minute=m) for m in (1, 2, 3, 4))

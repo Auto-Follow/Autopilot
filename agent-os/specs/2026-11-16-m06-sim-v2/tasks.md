@@ -492,7 +492,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   çalışır (OpenCV 5.0.0.93, NumPy). Algılama yapmaz; m06 şartındaki "kamera görüntüsü laptop'taki kod tarafından okunur"
   sözünün kanıtıdır.
 - Ekip için belge: "m06 Simülasyonu: Kamera ve Gerçek Değerler Kaydı" (PDF, 11 sayfa;
-  `~/Desktop/Follow/m06_Kamera_ve_Gercek_Degerler_Kaydi.pdf`; 23.11'den beri `~/Desktop/Follow/9_Arsiv/m06_eski_belgeler/`
+  çalışma arşivi: `m06_Kamera_ve_Gercek_Degerler_Kaydi.pdf`; 23.11'den beri çalışma arşivi: `9_Arsiv`
   altında, yerini `m06_Simulasyon_Kilavuzu.pdf` aldı). Belge şunları anlatır:
   - simi çalıştırma adımları,
   - kameranın gördüğü alan (yandan ve üstten çizim),
@@ -552,7 +552,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   - Bölümler beklenen sürelerle geldi: `yaklas` 28 sn, `capraz` 16 sn, `gecisler` 21 sn, `sinirlar` 65 sn; toplam
     130 sn.
   - Duyurulan yüzde, gerçek geçen süreden en çok 4.9 yüzde puanı saptı. `gecisler` başında 35'ten 39'a sıçradı, çünkü
-    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: `Follow/3_m06_Simulasyon/Deneme/m06_bolum_yuzde_deneme.png`.
+    köşe kavisle kesilince kalan yol bir anda bitti sayılıyor. Grafik: çalışma arşivinde `m06_bolum_yuzde_deneme.png`.
   - `sinirlar`'dan başlatınca yüzde %54'ten başladı; klavye komutuyla duyuru `rota yok`'a döndü.
 - Kendi simimde Topic Echo'da önce `rota yok` göründü. Rota başlayınca `model_testi yaklas %0, %1, %2…` geldi, bölüm
   geçişinde `capraz %22`. Değiştirilmiş kayıt betiği simime bağlanınca 37 sütun yazdı; bölüm geçişi kayıtta da aynı anda
@@ -577,7 +577,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
   giderir.
 - Follow Target modu, kendi takip kodumuzla karşılaştırma ölçütü olarak denendi. Bunun için insanın konumunu PX4'e
   telefon gibi paylaşan bir betik yazıldı (`konum_paylas.py`). Betik henüz proje dışında
-  (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/follow_me/`); projeye eklenmedi.
+  (çalışma arşivi: `follow_me`); projeye eklenmedi.
 
 **Benim tespitlerim ve kararlar**
 - İnsan bize konum paylaşıyormuş gibi bir takip istedim; konum telefon gibi paylaşılsın dedim (seyrek ve hatalı).
@@ -746,7 +746,7 @@ yukarı); değiştirmek için pencerenin eklenti menüsünden "Camera Tracking C
 - Projedeki derlemeyle rotalar eski kodla aynı yürüdü: `model_testi` 131,0 sn (dün 131,0), `takip_testi` 163,4 sn
   (dün 163,5); ikisi de aynı yerde bitti (en çok 1 cm fark).
 - `tez/pin/verify_pin.sh --worktree`: KILIT SAĞLAM.
-- Araştırma raporu, ölçüm tablosu ve yolların resmi: `~/Desktop/Follow/3_m06_Simulasyon/Klavye_Arastirmasi/m06_Klavye_Kontrolu.pdf` (depoda değil).
+- Araştırma raporu, ölçüm tablosu ve yolların resmi: çalışma arşivinde `m06_Klavye_Kontrolu.pdf` (depoda değil).
 
 **Bilinen sınırlar**
 - Bu komutu klavyeden gönderecek program (panel) henüz yok; komut yalnız deneme betiğiyle gönderildi. Kendi simimde
@@ -1705,7 +1705,7 @@ ve PX4 açılmadı)
 ## Adım 37 — Hüseyin'e anlatım için hazırlık: kılavuz temiz klonda denendi, prova (23.11.2026)
 
 **Ne yapıldı**
-- Ekip belgeleri (depo dışında, `Follow/`): kılavuz bugünkü dala göre yenilendi (22 sayfa: hızlı başlangıç, kısa
+- Ekip belgeleri (depo dışında, çalışma arşivi): kılavuz bugünkü dala göre yenilendi (22 sayfa: hızlı başlangıç, kısa
   komutlar, iki terminal, QGC'li ve QGC'siz Follow Target, sorun giderme); Hüseyin'e özet (10 sayfa); sistem
   mimarisi akış şemaları (6 sayfa).
 - `spec.md`: "Bilinen sınırlar"da Adım 28'de düzelmiş iki madde (aynı anda alınan kareler, konumun saniyede 3,85
@@ -1786,7 +1786,7 @@ ve PX4 açılmadı)
   5–8 MB); gerçekçilik aşamasında sınıra doğal ayraç (tarla sınırı, ağaç sırası).
 
 **Ne görüldü**
-- Önce/sonra kareleri `Follow/3_m06_Simulasyon/Deneme/zemin_kenari/02_…`–`10_…`: dron kamerasında (beş yön) ve 25 m,
+- Önce/sonra kareleri çalışma arşivi: `zemin_kenari`–`10_…`: dron kamerasında (beş yön) ve 25 m,
   40 m eğik bakışta çizgi yok; 200 m tepeden keskin kenar yok, ayrıntılı alan biraz koyu bir bölge olarak seçiliyor.
 - Değişmemiş üretici 54 dosyanın hepsini bayt bayt aynı üretti; yenisi ikinci çalıştırmada da aynı.
 - Sim hızı (kamera izlenirken, RX 6600M): önce 1,000, sonra 1,000; kamera saniyede 30 kare.
@@ -1853,7 +1853,7 @@ ve PX4 açılmadı)
   ayrı çalışma klasörü `~/Desktop/Projects/Autopilot-m15-deneme` (git worktree; alt modüller asıl klasörün
   kopyalarından, PX4 kendi derlemesi). `kur.sh` orada da çalıştı.
 - Yalıtılmış, penceresiz iki koşu (`takip_testi`, yön kaynağı sim-yon; PX4 instance 1, ayrı Gazebo bölümü). Betikler
-  ve kayıtlar repo dışında: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/m15_birlesik/`.
+  ve kayıtlar repo dışında: çalışma arşivinde `m15_birlesik`.
 
 **Ne görüldü**
 - Açılışta `mode 'AUTO FOLLOW' registered: nav_state 23`; Adım 41'in iki değeri okundu (`AF_TRK_ANG` 35,
@@ -1873,7 +1873,7 @@ ve PX4 açılmadı)
 **Kararlar ve sınırlar**
 - Kalıcı birleşme Hüseyin'in kararı: Kurt'un dalı kilitli 5 PX4 dosyasını değiştiriyor ve 2 yeni yol ekliyor;
   seçenekler (izin listesi / `EXTERNAL_MODULES_LOCATION` / ayrı kart dosyası) tasarım belgesinde.
-- Ahmet'in QGC ile deneme adımları: `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/bolum6_kurt.md`.
+- Ahmet'in QGC ile deneme adımları: çalışma arşivinde `bolum6_kurt.md`.
 
 ## Adım 43 — `.pt` → `.onnx` için `onnx` 1.17.0 sabitlendi (24.11.2026)
 
@@ -2016,7 +2016,7 @@ ve PX4 açılmadı)
 
 **Ne görüldü**
 - İki Follow Target denemesi (`ft_yavas` FLW_TGT_MAX_VEL 2, `ft_hizli` 5) kaydedildi ve karşılaştırıldı; rapor,
-  PlotJuggler düzeni, yan yana video `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kayit/`.
+  PlotJuggler düzeni, yan yana video çalışma arşivi: `kayit`.
 - k1'in iki koşusunda özet sayıları k1'inkiyle aynı (190 + 360 sayı, tablolar hücre hücre).
 - 210 test geçer; `ruff check`, `ruff format --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz.
 
@@ -2062,7 +2062,7 @@ ve PX4 açılmadı)
   yük ortalaması 0,12 / 0,31 / 0,41 / 0,38. `sim_kutu_paylas` simi yavaşlatmıyor.
 - Boş kutu: insan dronun ~6 m arkasına koşunca `data` boş geldi (607 karenin 423'ü; `sim_yon_paylas` da aynı 423 karede
   "arkada"). Kenardan çıkarken kutu görüntüyü
-  aşar, görünen pay doğru azalır (resimler `~/Desktop/Follow/3_m06_Simulasyon/Deneme/sim_kutu/01…05_*.jpg`).
+  aşar, görünen pay doğru azalır (resimler çalışma arşivi: `sim_kutu`).
 
 **Kararlar ve sınırlar**
 - Kutu ayakta duran insanın ölçülerinden (boy, omuz 0,5 m, kalça 1,0 m) hesaplanan kutudur; bir algılama modelinin
@@ -2124,7 +2124,7 @@ ve PX4 açılmadı)
   yeni adlı dosyaya uygulanır; yeni eklenen komut (`sim-kutu`) cherry-pick'ten sonra `git mv` ile `sim_kutu_paylas`
   olur. Metinlerdeki eski adlar (betik mesajları, testler, TEZ_README, tasks.md'nin 44–46. adımları) aynı
   commit'lerde yeni adlarla yazılır; `test_eski_adlar.py` kalanı dosya ve satır numarasıyla gösterir.
-- Ayrıntılı liste (dal dal, dosya ve satır): `~/Desktop/Follow/3_m06_Simulasyon/Deneme/komut_adlari/rapor.md`.
+- Ayrıntılı liste (dal dal, dosya ve satır): çalışma arşivinde `komut_adlari`.
 
 ## Adım 48 — Deney dallarının birleşimi: insan boyu, kusursuz kutu, deneme kaydı (28.11.2026)
 
@@ -2177,7 +2177,7 @@ commit mesajları olduğu gibi)
 
 ## Adım 49 — Açık bloklar, m06'nın payı: ground truth yönü ve blok kataloğu (28.11.2026)
 
-**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §1.1 c, §3, §5.3, §6, §7.1)
+**Neden** (kararlar.md K12; tasarım çalışma arşivi: `m06_Acik_Bloklar_Tasarimi.pdf` §1.1 c, §3, §5.3, §6, §7.1)
 - Ahmet 28.11'de açık bloklar tasarımını onayladı: takip zincirinin her parçası görünen, değiştirilebilir bir kutu.
   `sim_yon_paylas`'ın beş işi beş kutuya dağılıyor; "yönü gerçek geometriden hesapla" işi için zincirin (m12) bir
   "ground truth yönü" seçeneği olacak ve yönü `sim_kutu_paylas`'tan okuyacak. Kartların sabit metinleri katalog
@@ -2225,7 +2225,7 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
   kapalı evrede de var: `sim_kutu_paylas` simi yavaşlatmıyor (Adım 46'nın 1,000'leri gibi); yük başka işlerden.
 - Testler: 308 (Adım 48: 286; 49b +2, 49c +20; Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format
   --check`, `shellcheck`, `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar:
-  `~/Desktop/Follow/3_m06_Simulasyon/Deneme/acik_bloklar_m06/`.
+  çalışma arşivi: `acik_bloklar_m06`.
 
 **Açık**
 - PX4 köprüsü (tasarım §5.6) ve onun canlı verdiği Takip modu / Dron metrikleri: deneme kapısından sonra.
@@ -2236,7 +2236,7 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
 ## Adım 50 — Dört alan adı Türkçe (Ahmet, 28.11.2026)
 
 **Ne yapıldı** (yerel dal `deney/m06-alan-adlari`, `bb5e1304af`'nin üstünde)
-- Ahmet'in kararı (28.11 ~03:08; `~/Desktop/Follow/3_m06_Simulasyon/Bloklar_Arastirmasi/terimler_2811.md` "Kod ve
+- Ahmet'in kararı (28.11 ~03:08; çalışma arşivi: `terimler_2811.md` "Kod ve
   veri adları"): katalog dosyalarında ve durum mesajında dört alan adı Türkçe: `slots` → `yuvalar`, `metrics` →
   `metrikler`, `ground_truth` → `gercek`, `settings` → `ayarlar`. Öbür alanlar (`slot`, `option`, `name`, `what`,
   `swap`, `row`, `params`, metrik adları ...) İngilizce kalır.
@@ -2253,7 +2253,7 @@ Follow Target'la; `sim_yon_paylas` PX4 yerine AF_LOS'u kaydeden küçük bir al�
 
 ## Adım 51 — SİM satırının kutuları canlı: durum mesajı (28.11.2026)
 
-**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §3, §4.2, §6, §7.1)
+**Neden** (kararlar.md K12; tasarım çalışma arşivi: `m06_Acik_Bloklar_Tasarimi.pdf` §3, §4.2, §6, §7.1)
 - Açık bloklar tasarımında SİM satırının kutuları (Dünya ve insan, Rota, Ground truth, Kayıt) ve konum hattındaki
   Konum kaynağı da açık kutu: ayarları, canlı durumu ve metrikleri arayüzde görünmeli. Bugün `sim_konum_paylas`,
   `sim_kutu_paylas` ve `sim_kayit` yalnız terminale yazıyor; konum hatasının modeli (~3 m, 60 sn'de dolaşan, saniyede
@@ -2340,7 +2340,7 @@ zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 
 - Testler: 343 (Adım 50: 309; 51b +8, 51c +9 (`test_bloklar` güncellendi), 51d +6, 51e +13 (−2 sayım farkı birleşik
   parametrelerden); Kurt'un modülü yokken 1'i atlanır); `ruff check`, `ruff format --check`, `shellcheck`,
   `test_eski_adlar.py`, `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar:
-  `~/Desktop/Follow/3_m06_Simulasyon/Deneme/sim_kutulari/`.
+  çalışma arşivi: `sim_kutulari`.
 
 **Açık**
 - Vision'ın profiline `127.0.0.1:5614` eklenmeden kartın Vision slotları "yok" (Vision'ın işi; bu dalda yapılmadı).
@@ -2349,10 +2349,10 @@ zinciri yerine sahte bir durum göndericisi `--vision-durum`'un portuna sürüm 
 
 ## Adım 52 — PX4 köprüsü: Takip modu ve Dron kutularının içi canlı (28.11.2026)
 
-**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §4.9, §5.6, §5.7)
+**Neden** (kararlar.md K12; tasarım çalışma arşivi: `m06_Acik_Bloklar_Tasarimi.pdf` §4.9, §5.6, §5.7)
 - Pipeline'ın 7. ve 8. kutusu (Takip modu, Dron) PX4'ün içinde: Kurt'un modunun (m15) içini bugün yalnız uçuştan sonra
   ULog'dan görüyoruz. Tasarım simde ULog'un MAVLink üstünden canlı akışını (yol B) seçti, önce yarım günlük bir deneme
-  kapısıyla. kp'nin kapısı (28.11, `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru_kapisi/rapor.md`): B çalışıyor
+  kapısıyla. kp'nin kapısı (28.11, çalışma arşivi: `px4_kopru_kapisi`): B çalışıyor
   (`auto_follow_status` saniyede 50, dosya ULog'uyla birebir; RTF farkı yok; kopan parça < %0,01; hızlı okumayla köprü
   işlemcisi %5,4), dört koşulla: STOP → ACCEPTED → START sırası ve geri çekilme, akış kalkıştan önce ve her başlangıç
   olay olarak, soketten `struct` ile okuma, iki denemede tutmazsa tek mesajlık `px4-listener` (yol C).
@@ -2440,7 +2440,7 @@ deneme 3 00:27–00:31 (52h: `sim_kayit`, AUTO FOLLOW `takip_testi`, Follow Targ
 - Follow Target isteği köprüden: deneme 1'de 2 ms, deneme 3'te 1 ms `accepted`; `olaylar.txt`'de `istek: Follow Target`.
 - Testler: 406 (Adım 51: 345; Adım 52 +61: `px4_kopru` 40, `ulog_akisi` 15, kısa komut ve `.post` 4, `ozet` 2;
   Kurt'un dosyaları (`TEZ_AUTO_FOLLOW_MSG`, `TEZ_AUTO_FOLLOW_YAML`) yokken 2'si atlanır); `ruff check`, `ruff format --check`, `shellcheck`, `test_eski_adlar.py`,
-  `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/px4_kopru/`.
+  `verify_pin.sh --worktree`: temiz. Betikler ve ham sonuçlar: çalışma arşivinde `px4_kopru`.
 
 **Açık**
 - Yol C simde denenmedi (B hep tuttu); testlerde ve kp'nin C2 ölçümünde.
@@ -2451,8 +2451,7 @@ deneme 3 00:27–00:31 (52h: `sim_kayit`, AUTO FOLLOW `takip_testi`, Follow Targ
 
 ## Adım 53 — rv'nin bağımsız incelemesinin bulguları (29.11.2026)
 
-**Neden.** rv ajanı Adım 44–51'in kodunu bağımsız inceledi (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/
-rapor.md`, kanıt betikleri `betikler/b1–b6`): 1 yüksek, 5 orta, 8 düşük kesin bulgu, 1 şüphe. Bu adım onları düzeltir
+**Neden.** rv ajanı Adım 44–51'in kodunu bağımsız inceledi (çalışma arşivi: `inceleme_2811`, kanıt betikleri `betikler/b1–b6`): 1 yüksek, 5 orta, 8 düşük kesin bulgu, 1 şüphe. Bu adım onları düzeltir
 (O5 hariç: Gazebo oturum kaydı, Adım 54'te k6'nın). Açık bloklar tasarımı §6'nın "Kamera yayını" satırı (yalnız bilgi)
 da burada, çünkü Y1 ile aynı yer (yayın videosu).
 
@@ -2482,7 +2481,7 @@ kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu d
 00:51; `tasks.md` çakıştı: Adım 52'nin sonu ve bu adım ikisi de kaldı).
 
 **Ne yapıldı** (her harf bir commit; her bulgunun testi önce yazıldı ve eski kodda kaldı, çıktıları
-`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/kanit_rd/ciktilar/*_eski_kod.txt`)
+çalışma arşivi: `inceleme_2811`)
 - 53a: bu plan, spec'te değişen metinler.
 - 53b **Y1**: `karsilastir` yan yana videoyu sim saatiyle kurar (`picture_times`, `side_by_side_plan`): her çıktı karesi
   1/30 sim-sn, her denemeden görüntüsü (`t_sim` − kartın yayın gecikmesi) o andan geç olmayan en yeni kare; iki video
@@ -2554,7 +2553,7 @@ kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu d
 - O4'te klasör adı "aynı ad varsa _2" yerine klasör adlarından: aynı iki deneme her zaman aynı klasöre gider (yeniden
   karşılaştırma eskisinin yerine yazar), farklı iki çift asla.
 
-**Ne görüldü** (kanıtlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2811/kanit_rd/`; rapor
+**Ne görüldü** (kanıtlar çalışma arşivi: `inceleme_2811`; rapor
 `inceleme_2811/duzeltme_rapor.md`)
 - rv'nin betikleri yeni kodla: b1 uyarı yok, MB 0,0051 → 0,0901; b2 (rv'nin modeli RTF 0,9) etiket farkı −20 sn → −0,02
   sn; b3 yön farkı 1,2° → 0°; b4 en uzun adla durum 1966 bayt (sınır 2048); b5 iki klasör, eski kare yok; b6 `Screen`'le
@@ -2585,7 +2584,7 @@ kb (Adım 52) bitince onun `6864572954`'ten sonraki iki commit'i (52i, 52j) bu d
 
 ## Adım 54 — Öbür kapalı kutular: Kurulum denetimi ve Rota (29.11.2026)
 
-**Neden** (kararlar.md K12; tasarım `~/Desktop/Follow/m06_Acik_Bloklar_Tasarimi.pdf` §6, §3, A4; rv'nin O5'i)
+**Neden** (kararlar.md K12; tasarım çalışma arşivi: `m06_Acik_Bloklar_Tasarimi.pdf` §6, §3, A4; rv'nin O5'i)
 - Tasarım §6'nın m06'da kalan iki kapalı kutusu: `kur.sh` (neyi bağladığı, kısa komutların hangi klasörü gösterdiği;
   27.11'de kısa komutlar bir worktree'yi gösteriyordu) ve rota (yürünen satır görünmüyor; kendi rota dosyası yalnız
   depoya konarak kullanılabiliyor). rv'nin O5'i: dünyadaki `LogRecord` her simde `~/.gz/sim/log`'a sınırsız yazıyor
@@ -2625,7 +2624,7 @@ testler önce; Kamera yayını ve rv'nin öbür bulguları Adım 53'te, ayrı da
   düzeltme önce; Gazebo oturumlarından kaç tanesinde gerçekten kayıt (`state.tlog`) olduğu sayılıyor.
 
 **Ne görüldü** (29.11, 01:23–01:27; yalıtılmış, penceresiz, dronsuz sim: `GZ_PARTITION=claude_k6`, sahte HOME; PX4
-gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapali_kutular_m06/sp_yedek_2911/`)
+gerekmedi; betik ve ham sonuçlar çalışma arşivi: `kapali_kutular_m06`)
 - Sahte HOME'la `kur.sh` (çıkış 0, eklenti bu dalın koduyla derlendi, uyarısız) → `sim_kur --denetle`: 12 ✓, 2 uyarı.
   Uyarılardan biri tam 27.11'in sorunu: kısa komutlar worktree'yi (`Autopilot-birlesim`) gösteriyor, asıl klon
   `~/Desktop/Projects/Auto-Follow/Autopilot`; öbürü sahte HOME'da `.venv-tez` yok. Bilerek bozulmuş bağ (dünyanın
@@ -2714,7 +2713,7 @@ gerekmedi; betik ve ham sonuçlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/kapa
   kırpık; gerçek eğim 47,0° (0,29 sn, tutum denetleyicisinin aşması).
 
 **Ne görüldü** (29.11 17:35 – 30.11 01:38; yalıtılmış, penceresiz sim, PX4 örneği 25, `GZ_PARTITION=claude_fh`; her
-koşu taze sim, RTF 0,998–1,000; betikler, ham sonuçlar ve rapor `~/Desktop/Follow/3_m06_Simulasyon/Deneme/hiz_siniri/`)
+koşu taze sim, RTF 0,998–1,000; betikler, ham sonuçlar ve rapor çalışma arşivi: `hiz_siniri`)
 - A/B (ayar başına 2 koşu): Follow Target 17 m'den girişte PX4 varsayılanıyla en çok 10,2 m/s, 8,5 m/s², 43,6°,
   152°/s; 5 m/s + 30° ile 5,4 m/s, 5,4 m/s², 28,9°, 103°/s; insanın en az yarısı görüntüde %72,8 → %74,7, insana en
   yakın 3,5 → 4,6 m. `MPC_ACC_HOR`/`_MAX`/`MPC_JERK_AUTO` değişince uçuş aynı (kaynak bulgusu ölçümle doğrulandı).
@@ -2746,7 +2745,7 @@ koşu taze sim, RTF 0,998–1,000; betikler, ham sonuçlar ve rapor `~/Desktop/F
 ## Adım 56 — r2'nin bağımsız incelemesinin bulguları (29.11.2026)
 
 **Neden.** r2 ajanı asıl daldaki Adım 52–54 kodunu (PX4 köprüsü, rv'nin bulgularının düzeltmeleri, kapalı kutular)
-bağımsız inceledi (`~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/rapor.md`, kanıt betikleri
+bağımsız inceledi (çalışma arşivi: `inceleme_2911`, kanıt betikleri
 `betikler/c1–c6b`): 1 yüksek, 1 orta, 7 düşük kesin bulgu. Bu adım onları düzeltir. (Adım 55 fh'nin, ayrı dalda:
 `deney/m06-hiz-siniri`, yalnız airframe parametreleri.)
 
@@ -2768,7 +2767,7 @@ test, sonra düzeltme; birbirine bağlı olmayanlar ayrı commit; arayüzün oku
 
 Kanıt: r2'nin betikleri (c1–c6b) düzeltilmiş kodla yeniden; kısa headless sim: köprü açıkken PX4 kapatılıp açılır
 (kutular "veri yok"a düşer, yeni PX4'ün değerleriyle döner) ve Follow Target → Hold (`follow_target` `null`).
-Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md`.
+Rapor: çalışma arşivinde `inceleme_2911`.
 
 **Yapılanlar** (her bulgu: önce test, test eski kodda kaldı, sonra düzeltme; eski kodun çıktıları
 `inceleme_2911/kanit_rf/ciktilar/*_eski_kod.txt`)
@@ -2800,7 +2799,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - D5'te klavye de "insanı yürüten" sayıldı (kutu klavyede de `running`); süre 10 sn (gerçek zaman).
 - D7'de "örnek < 20" sınırı yerine çakışmayan taban (15560): sınır unutulur.
 
-**Ne görüldü** (kanıtlar `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/kanit_rf/`)
+**Ne görüldü** (kanıtlar çalışma arşivi: `inceleme_2911`)
 - r2'nin betikleri, eski kod (`57f0b318b4`) → yeni kod: c2 PX4 #2'de `running` AUTO FOLLOW armed `speed_sp 1.5` →
   `warning` "Kurt'un modu yok", Hold, disarmed, `speed_sp None`; c2b `speed_sp 1.5` → `None`; c3 11 / 16 FARKLI →
   1 (c3b: 0); c4 "HATA yok", eklenti başka dosya arar → HATA, gönderilmez; c6b pencere 65 → 1 / 67 → 68; c6c yukarıda;
@@ -2898,7 +2897,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 
   Çöken iki denemenin son satırları gerçek simdekiyle aynı ("… durdu." + "terminate called without an active
   exception"). Son `status: off` iletisi yayıncının günlüğünde her `kutu` / `konum` denemesinde var (eski ve yeni).
-  Ayrıntı ve koşu dosyaları: `Follow/3_m06_Simulasyon/Deneme/kapanis_cokmesi/`.
+  Ayrıntı ve koşu dosyaları: çalışma arşivinde `kapanis_cokmesi`.
 - **Tarama:** `tez/sim`'de gz düğümü açan 8 betik var; 8'i de artık `os._exit` ile çıkıyor. Vision zinciri
   (`ana.py`) zaten `os._exit` kullanıyor (yalnız okundu).
 - Testler 598 geçti (586 + 12), 2 atlandı; `ruff check`, `ruff format --check` temiz; `verify_pin.sh --worktree`:
@@ -2928,7 +2927,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   bir tabloda (kısa adlar), programların tam yolları ve komut satırları ayrı küçük bir listede (eksiksiz). 2 yeni test.
 - **Gerçek kayıtlarla (kopyalar, birer koşu):** A–C artık A (ilk 100,1 sn'de C koptu, A kopmadı), A–B A, B–C C, A–B–C C (ortak
   kısım ilk 50,3 sn; ayrıca "karsilastir A C" önerisi, o da A). Eski ↔ yeni ilk sayfalar:
-  `Follow/3_m06_Simulasyon/Deneme/karsilastirma_karari/{1..4}_ilk_sayfa_eski_yeni_*.jpg`.
+  çalışma arşivi: `karsilastirma_karari`.
 - **Not:** kr'nin denemesinde `TMPDIR` uzun bir yola verilince Chrome'un soket yolu 108 karakteri aştı ve Chrome SIGABRT ile
   çöktü (Ubuntu'nun hata penceresi çıktı); `karsilastir`'ın kodundan değil, normal ortamda `TMPDIR` kısa.
 
@@ -2961,7 +2960,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   `output.available_modes`'una koyar (spec gereksinim 14). Var olan alanlar ve iletiler aynı. 10 yeni test eski kodda kaldı.
   Arayüz tarafı Vision `a33d4c8` (QGC'nin listesi yoksa köprününkini kullanır; yalnız sim).
 - **Gerçek sim (PX4 37, penceresiz, tek koşu):** eski köprüyle QGC'den sonra açılan arayüzde mod sayısı 0; yeni köprüyle 26 mod,
-  AUTO FOLLOW menüden seçildi, 789 ms'de PX4 `nav_state` 23, arayüzde adı AUTO FOLLOW. Rapor: `Follow/3_m06_Simulasyon/Deneme/kopru_modlar/`.
+  AUTO FOLLOW menüden seçildi, 789 ms'de PX4 `nav_state` 23, arayüzde adı AUTO FOLLOW. Rapor: çalışma arşivinde `kopru_modlar`.
 - **Sınır:** gerçek uçuşta köprü yok; QGC'den sonra açılan arayüze liste yine gelmez, çare QGC'yi kapatıp açmak (arayüzün notu).
 
 - **Asıl dalda (01.12 ~22:05):** Ahmet'in onayıyla ("Al") cherry-pick; asıl klasörde 619 test geçti, 2 atlandı (609 + 10); ruff temiz;
@@ -2977,7 +2976,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   yalnız [0, T]'ye bakar (`followed()`); `155da64497` O3: `plot_time`, `part_text`, "en zayıf bölüm"; `d64f1b620e` D1: bir satır
   (`ROW_S`, var olan sabit); `b0ddbd4a32` sr kosu2: test ve "(bölüm dışında)". 5 yeni test, beşi de eski kodda kaldı.
 - Karar kuralı ve `ozet` ölçümleri aynı; yeni eşik yok. Gerçek kayıtlar: A–C, A–B, B–C ve A–B–C'nin `karsilastirma.txt`'si Adım
-  60'takiyle bayt bayt aynı (A, A, C, C). Rapor: `Follow/3_m06_Simulasyon/Deneme/karsilastir_duzeltme/`.
+  60'takiyle bayt bayt aynı (A, A, C, C). Rapor: çalışma arşivinde `karsilastir_duzeltme`.
 - Bilgi: rota yürütülmeden kaydedilen denemenin özeti yazılmaz (tasarım gereği: `ozet` "rota yok … sim_rota ile rota yürütün" der).
 
 - **Asıl dalda (01.12 ~22:46):** Ahmet'in onayıyla ("Al") beş commit cherry-pick edildi (`cb458d087a`'nın üstüne); asıl klasörde 624 test
@@ -3004,7 +3003,7 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
   görünür); sim kayıt
   sürerken kapanırsa `olaylar.txt`'ye giren "kayıt klasörü değişti" satırının saati `nan`.
 - **Denenmedi:** 1000 ms gecikmeli kayıt.
-  Rapor: `Follow/3_m06_Simulasyon/Deneme/ozet_kayit_sonu_0412/`; inceleme r13: girebilir.
+  Rapor: çalışma arşivinde `ozet_kayit_sonu_0412`; inceleme r13: girebilir.
 
 ## Adım 61b (04.12) — `karsilastir` tek satırlık bölümde durmuyor (04.12.2026; prv'nin ORTA 2'si, kar)
 
@@ -3024,19 +3023,19 @@ Rapor: `~/Desktop/Follow/3_m06_Simulasyon/Deneme/inceleme_2911/duzeltme_rapor.md
 - **Açık:** kayıt eski rotanın sonunda başladıysa "Daha iyi" kararı yanıltabilir (kar ORTA 1); r13'ün "gecikme + her N" maddesi (yapılmadı).
   Küçük (r16): üç denemede sonuç, biri ölçülemezse denemelerin sırasına bağlı olabilir.
   **Denenmedi:** tek satırlık bölümü olan yeni kayıt gerçek simde, o kayıtla yan yana video, 1000 ms gecikmeli gerçek kayıt. Rapor:
-  `Follow/3_m06_Simulasyon/Deneme/karsilastir_tek_ornek_0412/`; inceleme r16: beş commit de girebilir (ENGEL yok; r16 `b8b7101d5a`'yı
+  çalışma arşivi: `karsilastir_tek_ornek_0412`; inceleme r16: beş commit de girebilir (ENGEL yok; r16 `b8b7101d5a`'yı
   görmedi, o yalnız yorum).
 
 ### 06.12.2026 — Takip modu kartı bütün AF_ parametrelerini kendiliğinden gösterir
 - [x] Takip modu kartı Kurt'un BÜTÜN AF_ parametrelerini kendiliğinden gösterir: `tez/sim/bloklar/takip_modu.yaml`'da auto_follow seçeneğine `param_prefix: AF_`; köprü (`px4_kopru.CardParameters`, `Live.settings`) önce yaml'daki adları kendi sırasıyla, sonra PX4'ün ULog'unda bu önekle başlayan öbürlerini adına göre verir (AF_ENABLE ve Kurt'un ekleyeceği yeni parametre satırsız gelir); `params` satırları isteğe bağlı Türkçe ek; şema testi param_prefix'i denetler, AF_ENABLE istisnası kalktı. (kartaf, 06.12; commit'ler d6664aca00, 56aa61486d; tez/sim pytest 687 geçti, 1 ilgisiz kaldı: submodule yok)
 
 ### 06.12.2026 — gz-transport kuyruk sınırı (hwm, ram_0612'nin kalıcı düzeltmesi)
-- [x] gz-transport'un kuyrukları (`GZ_TRANSPORT_SNDHWM`, `GZ_TRANSPORT_RCVHWM`) kullanıcı kendisi koymadıysa 50 ileti: `sim_ortak` içe aktarılınca (bütün `tez/sim` betikleri ilk `Node()`'dan önce onu içe aktarır) ve airframe `22001_gz_x500_kamera_35` (PX4'ün rcS'i onu `gz sim`'den önce aynı sh'de okur: arayüzsüz `make px4_sitl gz_x500_kamera_35_duz_alan` yolunda da gz sunucusu ve penceresi alır; PX4 dosyasına dokunulmaz). Neden: varsayılan 1000 ileti × 6,2 MB'lık 1080p kare; yetişemeyen tek abone belleği ~1 dk'da 13 GiB'e çıkardı (`Follow/3_m06_Simulasyon/Deneme/ram_0612/rapor.md`). (hwm, 06.12; ölçüm: `Follow/3_m06_Simulasyon/Deneme/hwm_0612/rapor.md`: arayüzün açtığı gibi açılan 11 dk'lık başsız oturumda PX4 ve gz sunucusu 50/50, bellek düz (gz sunucusu 841→842 MB), PX4'te uçuş boyunca EKF/zaman aşımı/lockstep/gz_bridge uyarısı yok, takip eski oturumla aynı; yavaş abone: bizim betik 339 MB + gz sunucusu ~980 MB (önce 5 GB + 4,8 GB), makine en çok 4,97 GiB; commit'ler 6d915ab8c8, 3a428dd96f; tez/sim pytest 693 geçti)
+- [x] gz-transport'un kuyrukları (`GZ_TRANSPORT_SNDHWM`, `GZ_TRANSPORT_RCVHWM`) kullanıcı kendisi koymadıysa 50 ileti: `sim_ortak` içe aktarılınca (bütün `tez/sim` betikleri ilk `Node()`'dan önce onu içe aktarır) ve airframe `22001_gz_x500_kamera_35` (PX4'ün rcS'i onu `gz sim`'den önce aynı sh'de okur: arayüzsüz `make px4_sitl gz_x500_kamera_35_duz_alan` yolunda da gz sunucusu ve penceresi alır; PX4 dosyasına dokunulmaz). Neden: varsayılan 1000 ileti × 6,2 MB'lık 1080p kare; yetişemeyen tek abone belleği ~1 dk'da 13 GiB'e çıkardı (çalışma arşivi: `ram_0612`). (hwm, 06.12; ölçüm: çalışma arşivinde `hwm_0612`: arayüzün açtığı gibi açılan 11 dk'lık başsız oturumda PX4 ve gz sunucusu 50/50, bellek düz (gz sunucusu 841→842 MB), PX4'te uçuş boyunca EKF/zaman aşımı/lockstep/gz_bridge uyarısı yok, takip eski oturumla aynı; yavaş abone: bizim betik 339 MB + gz sunucusu ~980 MB (önce 5 GB + 4,8 GB), makine en çok 4,97 GiB; commit'ler 6d915ab8c8, 3a428dd96f; tez/sim pytest 693 geçti)
 
 ### 06.12.2026 — Kayıt sırasında değişen PX4 ayarı ve geri gitmeyen rota yüzdesi (kayit_ayar_0612)
 - [x] Kayıt sırasında değişen PX4 ayarı `deneme.yaml`'a girer: `bloklar.takipci.parametre_degisimleri: [{t_sim, ad, eski, yeni}]` (bütün ULog'lardan, sırasıyla; SITL'in kendi koyduğu ayarlar hariç; ULog okunamazsa `null`). `px4_parametreleri` ve `varsayilandan_farkli` eskisi gibi rota başındaki değerler. `ozet`: `ozet.json` → `rota.px4_ayari: {etiket, degisti, degisimler: [{t_rota_s, ad, eski, yeni}]}` (yalnız rota sırasındakiler; bu özellikten önceki kartlarda `olaylar.txt`'nin "parametre: AD = değer" olaylarından), `ozet.txt`'de "PX4 ayarı (rotada): …" ve özetin AF_/FLW_ değeriyle yaptığı hesaplar rota başındaki değeri kullandığı notu. `karsilastir`: rota sırasında ayarı değişen deneme → "Karar yok: PX4 ayarı rota sırasında değişti (ad: AF_X 0,5 → 1)"; ayar tablosunda "PX4 ayarı (rotada)" satırı (insanın hızı değişen denemeyle aynı yol: o deneme tek bir ayarın sınavı değil).
 - [x] Rotanın yüzdesi geri gitmez ve hız değişince sıçramaz (InsanHareket, `RotaDosyasi.hpp` `RoutePercentShown`): hız değiştiği anda gösterilen yüzde tutulur, yalnız rotanın kalanı yeni hızla yeniden tartılır (gösterilen = o anki + (100 − o anki) × kalanın biten payı); gösterilen yüzde hiç azalmaz; yeni rota baştan başlar.
-- Bitti (07.12, kayit_ayar_0612; commit'ler c5a8fed034 önce testler, 198d69c88f kart/ozet/karsilastir, 936d3b4c2b eklenti yüzdesi): pytest 706 geçti (1 ilgisiz: worktree'de server.config yok), ruff temiz, eklenti 0 uyarı. Başsız sim koşusu: kart `parametre_degisimleri`'ni yazdı, ozet "PX4 ayarı (rotada): değişti: AF_K_DIST 0,5 → 1" dedi, karsilastir "Karar yok" dedi; eski kartta değişikliği `olaylar.txt`'ten buldu. Rota yüzdesi hız değişince geri gitmedi (taban: 17→16, 51→46; dal: 17→17, 51→51). Rapor `Follow/3_m06_Simulasyon/Deneme/kayit_ayar_0612/rapor.md`.
+- Bitti (07.12, kayit_ayar_0612; commit'ler c5a8fed034 önce testler, 198d69c88f kart/ozet/karsilastir, 936d3b4c2b eklenti yüzdesi): pytest 706 geçti (1 ilgisiz: worktree'de server.config yok), ruff temiz, eklenti 0 uyarı. Başsız sim koşusu: kart `parametre_degisimleri`'ni yazdı, ozet "PX4 ayarı (rotada): değişti: AF_K_DIST 0,5 → 1" dedi, karsilastir "Karar yok" dedi; eski kartta değişikliği `olaylar.txt`'ten buldu. Rota yüzdesi hız değişince geri gitmedi (taban: 17→16, 51→46; dal: 17→17, 51→51). Rapor çalışma arşivi: `kayit_ayar_0612`.
 
 ### 07.12.2026 — karsilastir'ın iki küçük kusuru (kucuk_0712)
 - [x] Hız ve PX4 ayarı rotada birlikte değişince "Karar yok" cümlesi ikisini de söyler: "rota sırasında insanın hızı değişti (…) ve PX4 ayarı değişti (…)". Biri değişince cümleler eskisi gibi.

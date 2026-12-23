@@ -289,7 +289,7 @@ def route_name(asked: str) -> str:
 
 def locate(asked: str, home: Path | None = None) -> tuple[Path, str, bool]:
     """(file, name, own) of a route asked for by name or path, found as the plugin finds it (FindRoute). An own file
-    goes to the plugin by its full path, so that path may not have what BAD_CHARACTERS names either (r2's D2: a
+    goes to the plugin by its full path, so that path may not have what BAD_CHARACTERS names either (a
     relative path from a folder with a space passed and the plugin looked for another file)."""
     name = route_name(asked)
     if BAD_CHARACTERS.search(asked):

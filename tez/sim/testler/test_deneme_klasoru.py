@@ -311,7 +311,7 @@ def test_a_card_of_before_adim_51_is_read_on(tmp_path):
 
 
 def test_the_list_of_files_does_not_read_a_folder_it_is_told_to_leave(tmp_path, monkeypatch):
-    """rv's D8: the card's list of files read the whole Gazebo log of the session (gazebo/state.tlog, ~1.1 GB an
+    """The card's list of files read the whole Gazebo log of the session (gazebo/state.tlog, ~1.1 GB an
     hour of flying) for its sha256, then left it out."""
     (tmp_path / "gazebo").mkdir()
     (tmp_path / "gazebo" / "state.tlog").write_bytes(b"x" * 100)
@@ -331,10 +331,10 @@ def test_the_list_of_files_does_not_read_a_folder_it_is_told_to_leave(tmp_path, 
     ],
 )
 def test_only_the_commands_from_before_the_start_of_the_ulog_are_left_out(times, kept, monkeypatch, tmp_path):
-    """rv's D9: the first vehicle_command row of a ULog was left out if it was in its first second. A new logger
+    """The first vehicle_command row of a ULog was left out if it was in its first second. A new logger
     writes the topic's last value(s) from before it started, with their own stamps (7 real ULogs, 29.11: the first
-    row 0.3-40 s before the start, unchanged; bi's px4_2 begins with px4's DO_SET_MODE of 75.904 s); a real first
-    command in the first second is of the trial."""
+    row 0.3-40 s before the start, unchanged; px4_2 of one trial begins with px4's DO_SET_MODE of 75.904 s); a real
+    first command in the first second is of the trial."""
 
     class CommandsULog(FakeULog):
         def __init__(self, path, topics=None, parse_header_only=False):

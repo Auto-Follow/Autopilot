@@ -3,8 +3,7 @@
 Yol haritası maddesi: **m06**. Durum: **tasarım onaylı, kod yok** (22.11.2026). Bu dosya panelin ne olacağını
 anlatır; yapım `tasks.md`'de adım adım ilerler ve her parça ayrı onaylanır.
 
-Tasarımın çalışan örneği depoda değildir (tarayıcıda açılan tek sayfa, örnek veriyle): `~/Desktop/Follow/
-3_m06_Simulasyon/Arayuz_Arastirmasi/tasarim/v10/panel.html`. Bu dosya ile örnek ayrışırsa bu dosya geçerlidir.
+Tasarımın çalışan örneği depoda değildir (tarayıcıda açılan tek sayfa, örnek veriyle): çalışma arşivinde `tasarim/v10/panel.html`. Bu dosya ile örnek ayrışırsa bu dosya geçerlidir.
 
 ## Neden
 
@@ -103,7 +102,7 @@ kamera zaten sürekli çizildiği için bu olmaz.
 | Tuşa basıştan insanın harekete başlamasına | < 100 ms | ölçülmedi |
 | Panel açıkken simin hızı | ≥ 0,99 | **0,97: tutmuyor** (kamerasız panel 0,99) |
 
-Ölçümlerin ayrıntısı: `~/Desktop/Follow/3_m06_Simulasyon/Arayuz_Arastirmasi/m06_Arayuz_Olcum_ve_Hawkeye.pdf` (depoda değil).
+Ölçümlerin ayrıntısı: çalışma arşivinde `m06_Arayuz_Olcum_ve_Hawkeye.pdf` (depoda değil).
 
 ### Panel çökerse iş sürer (23.11.2026)
 

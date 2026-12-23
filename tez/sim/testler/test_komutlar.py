@@ -546,7 +546,7 @@ def test_kur_sh_links_a_post_file_only_into_the_build(repo_to_set_up, tmp_path):
 
 
 def test_the_post_file_starts_one_extra_link_for_the_px4_bridge():
-    """kp's line (28.11): the one extra MAVLink link, only the bridge talks on it; nothing forwarded (-f), no FTP (-x),
+    """The one extra MAVLink link, only the bridge talks on it; nothing forwarded (-f), no FTP (-x),
     at least 5000 B/s (LOGGING_START asks for it), mode minimal; the ports of px4_kopru.py."""
     lines = [
         line
@@ -562,7 +562,7 @@ def test_the_post_file_starts_one_extra_link_for_the_px4_bridge():
 
 
 def test_the_ports_of_the_post_file_are_none_of_px4s_own_for_100_instances():
-    """r2's D7: 14560 + instance was the offboard port of instance - 20 (px4-rc.mavlink: 14580 + instance), so a PX4
+    """14560 + instance was the offboard port of instance - 20 (px4-rc.mavlink: 14580 + instance), so a PX4
     of instance 20 or more could not open its link while one of instance - 20 ran. Every port PX4 binds or sends to
     in px4-rc.mavlink (its formulas read from the file), for instances 0-99, and QGC's 14550 are not the bridge's."""
     import px4_kopru

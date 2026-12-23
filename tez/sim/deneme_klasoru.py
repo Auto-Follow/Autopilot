@@ -104,7 +104,7 @@ NAV_STATES = {
 }  # fmt: skip
 FOLLOW_MODES = ("AUTO FOLLOW", "Follow Target")  # the modes that follow the person
 # The PX4 bridge (px4_kopru.py) writes these: the start of its stream leaves a hole of ~1.7 s in PX4's ULog file (the
-# logger waits for the acknowledgements of the header), its stop one of ~0.2 s (kp's gate, 28.11); ozet names them
+# logger waits for the acknowledgements of the header), its stop one of ~0.2 s (measured 28.11); ozet names them
 BRIDGE = "kopru"
 BRIDGE_STARTED = "ULog akışı başladı"
 BRIDGE_STOPPED = "ULog akışı durduruldu"
@@ -295,8 +295,9 @@ def read_card(folder: Path) -> dict[str, Any]:
 
 
 # How late the sim time written for a frame of the video is, against the moment of the picture (the card's
-# saat.yayin_gecikmesi_ms; playback takes it off, design §5.5, H28). yayin: GstCameraSystem stamps its stream with the
-# wall clock after encoding, and the recording writes the sim time at arrival; the other sizes write Gazebo's stamp.
+# saat.yayin_gecikmesi_ms; playback takes it off, open blocks design §5.5). yayin: GstCameraSystem stamps its stream
+# with the wall clock after encoding, and the recording writes the sim time at arrival; the other sizes write Gazebo's
+# stamp.
 STREAM_DELAY_MS = 60.0
 STREAM_DELAY_SOURCE = (
     "27.11.2026 ölçümü (aynı yayın yolu): 412 yayın karesi en benzer Gazebo karesiyle eşlendi, medyan 60 ms, "
@@ -388,8 +389,8 @@ def add_events(folder: Path, events: Iterable[Event]) -> None:
 
 def read_events(path: Path) -> list[Event]:
     """olaylar.txt -> events in the order of their sim time; [] without the file. Lines that are not events (a note
-    by hand, a broken line) are left out. The columns are found by the header line, so the file of the k1 prototype
-    (t_sim, t_pilot, kaynak, olay, not) is read as well."""
+    by hand, a broken line) are left out. The columns are found by the header line, so the file of the first version of
+    sim_kayit (t_sim, t_pilot, kaynak, olay, not) is read as well."""
     if not path.is_file():
         return []
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]

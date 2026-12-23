@@ -1,10 +1,10 @@
-"""px4_kopru.py, the PX4 bridge (sim_px4_kopru; m06 spec requirement 14): kp's four conditions, the mapping of Kurt's
-auto_follow_status to the steps of his mode, the metrics, the messages to the interface, the request for Follow
-Target and the events. PX4 is played by FakePx4 (MAVLink frames packed by pymavlink, made-up ULog streams of
-sahte.FakeUlog); no simulation, no Kurt's module.
+"""px4_kopru.py, the PX4 bridge (sim_px4_kopru; m06 spec requirement 14): the four conditions of the stream, the mapping
+of the follow mode's auto_follow_status to the steps of his mode, the metrics, the messages to the interface, the
+request for Follow Target and the events. PX4 is played by FakePx4 (MAVLink frames packed by pymavlink, made-up ULog
+streams of sahte.FakeUlog); no simulation, no follow module.
 
-Kurt's msg file is read only by the test of the mapping: msg/AutoFollowStatus.msg when it is in this tree, else the
-file AUTO_FOLLOW_STATUS_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
+The follow mode's msg file is read only by the test of the mapping: msg/AutoFollowStatus.msg when it is in this tree,
+else the file AUTO_FOLLOW_STATUS_MSG names (e.g. a merged trial tree); without either that test is skipped and says why.
 """
 
 import json
@@ -298,7 +298,7 @@ def test_no_event_goes_anywhere_without_a_recording(tmp_path):
 
 
 def test_start_waits_for_the_accepted_of_stop_and_the_old_streams_chunks_are_acknowledged():
-    """kp's F1: a START sent before STOP is ACCEPTED is lost and the logger waits 2.5 s per chunk."""
+    """A START sent before STOP is ACCEPTED is lost and the logger waits 2.5 s per chunk."""
     px4 = FakePx4()
     px4.wait(0.2)
     px4.send(px4.ack(px4_kopru.LOGGING_STOP, px4_kopru.IN_PROGRESS))
@@ -373,7 +373,7 @@ def test_px4_started_again_is_asked_from_the_beginning():
 
 
 def restart_px4(px4: FakePx4, ulog: FakeUlog) -> None:
-    """PX4 starts again (its clock from 2 s, r2's c2): the bridge sees it in ATTITUDE, asks from the beginning
+    """PX4 starts again (its clock from 2 s): the bridge sees it in ATTITUDE, asks from the beginning
     (STOP, its ACCEPTED, START) and the new stream comes."""
     px4.t = 2.0
     px4.wait(0.2)
@@ -387,9 +387,9 @@ def restart_px4(px4: FakePx4, ulog: FakeUlog) -> None:
 
 
 def test_px4_started_again_without_the_follow_module_shows_nothing_of_the_old_px4():
-    """r2's Y1 (c2): PX4 #1 flew AUTO FOLLOW with Kurt's module, armed, asked 1.5 m/s; PX4 #2 (a build without his
+    """PX4 #1 flew AUTO FOLLOW with the follow module, armed, asked 1.5 m/s; PX4 #2 (a build without the
     module) is on the ground in Hold, disarmed, and its stream has only vehicle_attitude. Nothing of PX4 #1 may look
-    like PX4 #2's: no Kurt's values, no speed asked, the mode of its HEARTBEAT, no parameters."""
+    like PX4 #2's: none of the follow mode's values, no speed asked, the mode of its HEARTBEAT, no parameters."""
     px4 = FakePx4()
     px4.start_stream(flight())
     px4.clock.now += 0.2
@@ -410,11 +410,11 @@ def test_px4_started_again_without_the_follow_module_shows_nothing_of_the_old_px
     assert follow["status"] == "warning" and "auto_follow_status yok" in follow["reason"]
     assert follow["option"] == "hold" and follow["output"]["auto_follow"] is None
     assert (drone["status"], drone["output"]["speed_sp"], drone["output"]["armed"]) == ("running", None, False)
-    assert px4.commands().count(px4_kopru.LOGGING_START) == 2  # kp's order again: STOP, its ACCEPTED, START
+    assert px4.commands().count(px4_kopru.LOGGING_START) == 2  # the same order again: STOP, its ACCEPTED, START
 
 
 def test_the_new_px4s_first_heartbeat_does_not_make_the_old_values_live():
-    """Seen in rf's trial (29.11): PX4 #2's first message was a HEARTBEAT, 0.2 s before its first ATTITUDE (the clock by
+    """Seen in a trial (29.11): PX4 #2's first message was a HEARTBEAT, 0.2 s before its first ATTITUDE (the clock by
     which the bridge sees the restart); for that message the boxes were warning / running with PX4 #1's values. PX4 is
     alive only once its clock comes again."""
     px4 = FakePx4()
@@ -434,8 +434,8 @@ def test_the_new_px4s_first_heartbeat_does_not_make_the_old_values_live():
 
 
 def test_a_px4_without_its_clock_has_no_values_in_its_boxes_until_the_clock_tells_whose_they_are():
-    """rf's second trial (30.11): PX4 #2's HEARTBEAT came 3.8 s before its first ATTITUDE; the boxes were no_data, but
-    their output had PX4 #1's values (armed, the speed asked), which the interface shows greyed. Until PX4's clock
+    """Seen in another trial (30.11): PX4 #2's HEARTBEAT came 3.8 s before its first ATTITUDE; the boxes were no_data,
+    but their output had PX4 #1's values (armed, the speed asked), which the interface shows greyed. Until PX4's clock
     comes the bridge does not know whose they are: no values. A paused simulation (stopped) keeps its last values;
     the same PX4 going on (its clock goes on) has them again."""
     px4 = FakePx4()
@@ -458,7 +458,7 @@ def test_a_px4_without_its_clock_has_no_values_in_its_boxes_until_the_clock_tell
 
 
 def test_px4_started_again_of_the_same_build_has_no_speed_asked_before_it_asks_one():
-    """r2's Y1 (c2b): the new PX4 has Kurt's module, is in Hold, disarmed, and publishes no trajectory_setpoint yet."""
+    """The new PX4 has the follow module, is in Hold, disarmed, and publishes no trajectory_setpoint yet."""
     px4 = FakePx4()
     px4.start_stream(flight())
     ulog = FakeUlog(start_us=2_100_000)
@@ -501,13 +501,13 @@ def test_a_value_a_little_newer_than_the_clock_of_mavlink_is_fresh():
 
 
 def follow_status(t_us: int, los_timestamp: int, los_seq: int) -> dict[str, object]:
-    """auto_follow_status as Kurt's module publishes it every cycle, in any mode (AutoFollow.hpp)."""
+    """auto_follow_status as the follow module publishes it every cycle, in any mode (AutoFollow.hpp)."""
     return {"timestamp": t_us, "mode_nav_state": 23, "mode_active": False, "state": 0, "los_timestamp": los_timestamp,
             "los_seq": los_seq, "los_age": 0.0, "los_target": False}  # fmt: skip
 
 
 def test_a_follow_status_with_no_af_los_ever_gives_the_follow_mode_no_input():
-    """The live sim of 13.12 (giris2, k2): in shadow mode Vision sends no AF_LOS, but Kurt's module publishes its
+    """In the live sim of 13.12, in shadow mode Vision sends no AF_LOS, but the follow module publishes its
     status every cycle (50/s) with los_timestamp 0. The input of Takip modu was "los_seq 0 · los_age 0 ms · geliyor",
     and the arrow "PX4'e gönder → Takip modu" green under the text "shadow: gitmez": it is null (no AF_LOS came)."""
     live = Live({})
@@ -518,8 +518,8 @@ def test_a_follow_status_with_no_af_los_ever_gives_the_follow_mode_no_input():
 
 
 def test_an_af_los_that_stopped_coming_is_not_the_follow_modes_input():
-    """AUTO FOLLOW, then the chain stops (or goes back to shadow mode): Kurt's status keeps coming with the last
-    AF_LOS's los_seq; a second later the input is null, as the other values of PX4 that no longer come."""
+    """AUTO FOLLOW, then the chain stops (or goes back to shadow mode): the follow mode's status keeps coming with the
+    last AF_LOS's los_seq; a second later the input is null, as the other values of PX4 that no longer come."""
     live = Live({})
     live.sample("auto_follow_status", follow_status(30_000_000, 29_984_000, 393), "ulog_akisi", 0)
     assert live.follow_entry(30.0, 0.0, "running", None)["input"]["los_seq"] == 393  # 16 ms old: it comes
@@ -528,7 +528,7 @@ def test_an_af_los_that_stopped_coming_is_not_the_follow_modes_input():
 
 
 def test_a_mode_of_the_stream_older_than_the_heartbeats_keeps_the_window():
-    """r2's D3 (c6b): 2 s without vehicle_status in the stream (a logger starting again), the HEARTBEAT's mode is
+    """2 s without vehicle_status in the stream (a logger starting again), the HEARTBEAT's mode is
     added at the bridge's clock; the stream's next vehicle_status is a little older. The window of the modes (by which
     in_view_share counts the frames) is kept, in time order; it was forgotten."""
     px4 = FakePx4()
@@ -551,7 +551,7 @@ ESTIMATOR = [("uint64_t", "timestamp"), ("bool", "valid"), ("bool", "stale"), ("
 
 
 def test_follow_targets_values_are_shown_while_they_come_and_null_after_the_mode():
-    """r2's O1 (c6): Follow Target's estimator starts and stops with its mode (FlightTaskAutoFollowTarget.cpp:57, 63);
+    """Follow Target's estimator starts and stops with its mode (FlightTaskAutoFollowTarget.cpp:57, 63);
     its last sample says valid. 1 s of Follow Target, then Hold: two seconds later output.follow_target is null, not
     an estimator that looks alive."""
     px4 = FakePx4()
@@ -746,7 +746,7 @@ def test_the_share_in_view_counts_only_while_a_follow_mode_is_on():
 
 
 def test_a_frame_with_the_person_partly_behind_the_camera_counts_as_not_in_view():
-    """r2's D4: sim_kutu_paylas sends an empty box when a part of the person is behind the camera (kutu_paylas.box_of);
+    """sim_kutu_paylas sends an empty box when a part of the person is behind the camera (kutu_paylas.box_of);
     those frames were left out of in_view_share, which ozet counts from gercek_degerler.csv's visible (in 41 real runs
     all 4185 such rows had visible < 0.5). They count as not in view."""
     from gz.msgs10.float_v_pb2 import Float_V
@@ -830,7 +830,7 @@ def test_the_cards_give_the_parameters_of_each_option():
 
 
 def test_the_card_gives_every_parameter_of_the_modes_prefix_after_the_named_ones():
-    """Kurt adds a parameter (AF_YENI) and AF_ENABLE is in PX4: the box's values give them without a line in the
+    """The module gets a parameter (AF_YENI) and AF_ENABLE is in PX4: the box's values give them without a line in the
     catalogue, after the catalogue's names (in its order), by name; another prefix's or a missing name is not given."""
     cards = px4_kopru.card_parameters()
     named = list(yaml.safe_load((px4_kopru.CATALOGUE / "takip_modu.yaml").read_text())["options"][0]["params"])
@@ -845,7 +845,7 @@ def test_the_card_gives_every_parameter_of_the_modes_prefix_after_the_named_ones
 
 
 def test_the_message_of_a_full_box_stays_under_its_limit():
-    """The worst case: every field of Kurt's topic, Follow Target's three topics, a full series."""
+    """The worst case: every field of the follow mode's topic, Follow Target's three topics, a full series."""
     live = Live(px4_kopru.card_parameters())
     values = {name: (12345.678901 if "[" not in kind else [12345.678901] * int(kind[kind.index("[") + 1 : -1]))
               for kind, name in AUTO_FOLLOW_FIELDS if not name.startswith("_")}  # fmt: skip
@@ -853,7 +853,7 @@ def test_the_message_of_a_full_box_stays_under_its_limit():
         live.sample("auto_follow_status", values | {"timestamp": 1_000_000 + 20_000 * i}, "ulog_akisi", 0)
     for topic in px4_kopru.FOLLOW_TARGET_TOPICS:
         live.sample(topic, {"timestamp": 1_000_000, **{f"field_{k}": [123.456789] * 3 for k in range(8)}}, "u", 0)
-    # every AF_ of PX4 is on the card (its param_prefix): twice as many as Kurt's 19 of 06.12
+    # every AF_ of PX4 is on the card (its param_prefix): twice as many as the module's 19 of 06.12
     live.parameters = {f"AF_PARAM_{k}": 12345.678901 for k in range(40)} | {"AF_VEL_MAX": 5.0}
     live.count_metrics(0.0)
     text = px4_kopru.status_text(live.follow_entry(1.0, 0.0, "running", None), px4_kopru.MESSAGE_LIMIT)
@@ -883,7 +883,8 @@ def test_a_stream_px4_begins_again_by_itself_is_followed_and_told(tmp_path):
 def test_after_the_logger_starts_again_the_drone_box_has_the_speed_of_the_new_stream():
     """ar2's finding in the trial of 28.11 (52d's bridge): after sim_kayit started the logger again, the speed asked
     of the drone stayed at Hold's last 0 all through AUTO FOLLOW. The new logger numbers its topics anew; the bridge
-    must take the new numbers (52f), and trajectory_setpoint's velocity is Kurt's vel_cmd (z NaN: altitude held)."""
+    must take the new numbers, and trajectory_setpoint's velocity is the follow mode's vel_cmd (z NaN: altitude
+    held)."""
     px4 = FakePx4()
     px4.start_stream(flight(n=10))
     again = FakeUlog(start_us=30_500_000)
@@ -923,7 +924,8 @@ def test_a_speed_asked_more_than_a_second_ago_is_not_shown():
 
 def test_ten_poses_a_second_are_enough_for_the_range_error():
     """Gazebo's pose/info (every link of the world) is taken ten times a second (POSES_PER_S; its Python callback was
-    the bridge's second costliest work, 29.11): each sample of Kurt's topic still finds a ground truth MATCH_S near."""
+    the bridge's second costliest work, 29.11): each sample of the follow mode's topic still finds a ground truth
+    MATCH_S near."""
     assert 0.5 / px4_kopru.POSES_PER_S <= px4_kopru.MATCH_S
     live = Live({})
     for i in range(50):
@@ -1004,7 +1006,7 @@ def test_outside_follow_target_the_logger_is_left_alone(tmp_path):
 
 # --- PX4's mode list (m06 Adım 62, mk 01.12) ------------------------------------------------------------------------
 # PX4 v1.17 sends AVAILABLE_MODES only when asked, on the link that asked (mavlink_receiver.cpp:762,
-# AVAILABLE_MODES.hpp); QGC asks when it connects, so an interface opened after QGC never got the list (ENGEL 1, ua
+# AVAILABLE_MODES.hpp); QGC asks when it connects, so an interface opened after QGC never got the list (seen
 # 01.12). The bridge asks on its own link and puts the list into its Dron message.
 
 REQUEST_MESSAGE = mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE
@@ -1130,7 +1132,7 @@ def test_px4_started_again_forgets_its_list_and_is_asked_from_the_beginning():
     px4.bridge.tick()
     px4.send(*px4.modes(LIST))
     assert listed(px4) is not None
-    px4.t = 2.0  # PX4 opened again: a build without Kurt's mode may come
+    px4.t = 2.0  # PX4 opened again: a build without the follow mode may come
     px4.wait(0.2)
     assert listed(px4) is None
     assert px4.mode_asks()[-2:] == [(SET_MESSAGE_INTERVAL, 435, 1_000_000), (REQUEST_MESSAGE, 435, 0)]

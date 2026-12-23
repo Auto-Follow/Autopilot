@@ -68,7 +68,7 @@ def test_the_window_keeps_the_last_30_sim_seconds() -> None:
 
 
 def test_a_window_of_two_clocks_puts_an_earlier_time_in_its_place() -> None:
-    """The PX4 bridge (r2's D3): the samples of the stream and MAVLink's time write into one window; an earlier time
+    """The PX4 bridge: the samples of the stream and MAVLink's time write into one window; an earlier time
     is put in its place instead of forgetting the window (the bridge forgets it itself when PX4 starts again)."""
     window = Window(30.0, in_order=True)
     for t in (10.0, 10.5, 11.0, 12.0):

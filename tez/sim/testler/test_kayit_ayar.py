@@ -1,4 +1,4 @@
-"""A PX4 setting changed while a trial is recorded (06.12, kayit_ayar_0612): the card keeps the values at the start of
+"""A PX4 setting changed while a trial is recorded: the card keeps the values at the start of
 the route (px4_parametreleri, varsayilandan_farkli) and every change of the recording with its sim time
 (bloklar.takipci.parametre_degisimleri); ozet tells those on the route, karsilastir gives no verdict on a trial whose
 setting changed on the route (as on one whose person's speed did). And the percent of the route the plugin of the

@@ -2,7 +2,7 @@
 """The summary of one trial folder (deneme_klasoru.py): the measurements of the route as a whole and section by
 section, the mode changes, with a PX4 ULog the follow mode's side (AUTO FOLLOW of m15 or PX4's Follow Target) and the
 check that the clocks agree, and, if they are in the folder, the camera video and the records of the Vision chain
-(algilama.csv, af_los.csv). Made from the k1 prototype (24.11.2026); its numbers are the same.
+(algilama.csv, af_los.csv). Made from the first version of sim_kayit (24.11.2026); its numbers are the same.
 
     ozet                       # the newest trial in ~/auto-follow-kayitlar/denemeler
     ozet ft_hizli              # the newest trial of that name (or a folder name, or a path)
@@ -39,7 +39,7 @@ SECTION_NAMES = {
 }  # fmt: skip
 HALF = 0.5  # share of the person in the picture that counts as "at least half" (sim_yon_paylas's "target present")
 FULL = 0.999  # ... as "all of them"
-LOSS_MIN_S = 0.3  # [s] a stretch below HALF shorter than this is not counted as a loss (K4's tolerance)
+LOSS_MIN_S = 0.3  # [s] a stretch below HALF shorter than this is not counted as a loss (noise)
 IOU_MIN = 0.3  # a box of the Vision chain that overlaps the true box at least this much has found the person
 FRAME_MATCH_S = 0.02  # [s] a frame is paired with the newest line of the ground truth not later than it, if that is
 # at most this much before it: one pose period (50 lines a second); a frame further from its line is not paired
@@ -229,7 +229,7 @@ def q(x: Any, p: float) -> float:
 
 
 def desired_distance(trial: Trial, part: pd.DataFrame) -> np.ndarray:
-    """The horizontal distance the follow mode wants. AUTO FOLLOW (Kurt's law): height difference / tan(AF_TRK_ANG),
+    """The horizontal distance the follow mode wants. AUTO FOLLOW (its law): height difference / tan(AF_TRK_ANG),
     the height difference from the drone to the point looked at (AF_TGT_HGT above the person's soles). Follow
     Target: FLW_TGT_DST."""
     if trial.follow_mode == "Follow Target":
@@ -449,10 +449,10 @@ def run_at(trial: Trial, t: float) -> int | None:
 
 
 def drop_reason(trial: Trial, event: dk.Event) -> str:
-    """Why the drone left a follow mode at this event: the note of the event if it has one (the k1 prototype wrote
-    them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route (and in no other run
-    of it); else "kayip" (the follow mode gave up by itself: m15's Hold request after losing the person). The first
-    word is read by karsilastir and by the records page of the interface."""
+    """Why the drone left a follow mode at this event: the note of the event if it has one (the first version of
+    sim_kayit wrote them); "elle" if a ground station asked for a mode just before; "rota_sonu" after the route (and in
+    no other run of it); else "kayip" (the follow mode gave up by itself: m15's Hold request after losing the person).
+    The first word is read by karsilastir and by the records page of the interface."""
     if event.not_:
         return event.not_
     if any(

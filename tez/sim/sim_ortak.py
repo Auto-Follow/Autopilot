@@ -32,7 +32,7 @@ from typing import Any, NamedTuple, NoReturn, Protocol, TypedDict
 # --- gz-transport's queues ------------------------------------------------------------------------------------------
 # gz-transport (ZeroMQ) keeps up to 1000 messages a connection by default, at the sender (GZ_TRANSPORT_SNDHWM) and at
 # the receiver (GZ_TRANSPORT_RCVHWM). A 1920x1080 frame of the camera is 6.2 MB, so one subscriber that fell behind took
-# 13 GiB in about a minute (Follow/3_m06_Simulasyon/Deneme/ram_0612). 50 messages are 1.7 s of the 30 Hz camera, at
+# 13 GiB in about a minute. 50 messages are 1.7 s of the 30 Hz camera, at
 # most ~310 MB a connection; a subscriber further behind loses its oldest messages, the others go on. gz-transport
 # reads the variables when the first Node() of the process is made, so they are set when this module is imported: every
 # script of tez/sim imports it at its top (test_gz_kuyruklari.py). The airframe gives the same to the gz server.
@@ -311,7 +311,7 @@ def add_renamed_option(parser: argparse.ArgumentParser, old: str, new: str) -> N
 # --- A helper that stops once its sim's PX4 is gone (--px4-yoksa-dur) ------------------------------------------------
 # The interface stops the helpers it started (sim_px4_kopru, sim_kutu_paylas, sim_konum_paylas) with Ctrl+C 5 s after
 # its sim's PX4 is gone, but only while it is open: closed before the sim, or within those 5 s, it left them running
-# for ever, and a bridge left behind joined later PX4s and cut 1.68 s holes in their ULogs (yardimci_0712). With the
+# for ever, and a bridge left behind joined later PX4s and cut 1.68 s holes in their ULogs. With the
 # option a helper stops by itself, as after Ctrl+C, once a PX4 of its own GZ_PARTITION (and instance) was seen and has
 # been missing that long; without it, it waits for the next PX4 as before (the bridge's "PX4 yeniden başladı"). The
 # interface gives it as the variable, not as the option: a helper of an older Autopilot ignores a variable it does
@@ -452,7 +452,7 @@ def place_index(entries: Sequence, t: float, key: Callable[[Any], float] | None 
     4 ms after a frame was seen to come before it (15 of 1818 frames). With the stamp, not the order of arrival,
     sim_yon_paylas and sim_kutu_paylas pair every frame with the same places, in any process and run after run, and
     ozet pairs it with the same line of gercek_degerler.csv (one line a pose message): the ground truth preset of the
-    Vision chain then has no error at all (Adım 53, rv's O2)."""
+    Vision chain then has no error at all (Adım 53)."""
     return bisect.bisect_right(entries, t + FRAME_TOLERANCE, key=key) - 1
 
 

@@ -1,5 +1,5 @@
 """ulog_akisi.py: PX4's live ULog over MAVLink, from the bytes of the UDP datagrams to the values of a topic (the
-PX4 bridge, m06 spec requirement 14). The streams are made up (sahte.FakeUlog); no PX4, no Kurt's module."""
+PX4 bridge, m06 spec requirement 14). The streams are made up (sahte.FakeUlog); no PX4, no follow module."""
 
 import math
 import struct
@@ -215,7 +215,7 @@ def test_a_topic_faster_than_needed_is_decoded_every_interval_only():
 def test_a_message_without_its_padding_at_the_end_is_decoded():
     """PX4's logger writes a topic without the padding at its end (logger.cpp:761, o_size_no_padding), though its
     format names it (vehicle_status: uint8_t _padding0[6] "required for logger"): a message shorter than the format by
-    that padding is whole (rd's trial sim 29.11: vehicle_status, vehicle_attitude and Follow Target's three topics were
+    that padding is whole (a trial sim of 29.11: vehicle_status, vehicle_attitude and Follow Target's three topics were
     never decoded from the stream). Shorter than the last field it needs, it is not."""
     _, fields = ulog_akisi.parse_format("vehicle_status:uint64_t timestamp;uint8_t nav_state;uint8_t _padding0[7]")
     decoder = ulog_akisi.Decoder(fields, lambda name: None)

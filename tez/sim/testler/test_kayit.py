@@ -377,7 +377,7 @@ def m12_recipe(settings: dict, detector_block: dict) -> dict:
 
 
 def test_the_recipe_the_vision_chain_writes_gives_the_card_the_name_of_its_preset():
-    """ua, 01.12: with the chain's own tarif.yaml the card got the whole "tarif" mapping where the name of the preset
+    """With the chain's own tarif.yaml the card got the whole "tarif" mapping where the name of the preset
     belongs, so the interface's Kayıtlar showed "—" and replaying from the record did not find the preset."""
     card = {"bloklar": {"vision_zinciri": {}}, "yazilim": {"vision": None}}
     settings = {
@@ -613,11 +613,11 @@ def test_a_port_already_taken_is_said_not_stolen():
         vision.close()
 
 
-# --- The ending of a recording when its terminal is gone (Adım 53, rv's O3) -----------------------------------------
+# --- The ending of a recording when its terminal is gone (Adım 53) -----------------------------------------
 
 
 class GoneTerminal:
-    """print() to a terminal whose window was closed: OSError 5 (rv's b6 showed it on a pseudo terminal)."""
+    """print() to a terminal whose window was closed: OSError 5 (shown with a pseudo terminal)."""
 
     def __init__(self) -> None:
         self.tried = 0
@@ -699,7 +699,7 @@ def test_a_step_of_the_ending_that_fails_does_not_stop_the_others(tmp_path):
 
 
 def test_after_the_late_restart_of_the_logger_the_live_state_follows_the_new_ulog(tmp_path):
-    """rv's O1 (b1): Follow Target's topics come late, the logger is started again and writes a second ULog; the
+    """Follow Target's topics come late, the logger is started again and writes a second ULog; the
     live state went on watching the first, closed one: "PX4 ULog'u N sn'dir büyümüyor" until the end, and its MB."""
     (tmp_path / dk.TERMINAL).mkdir()
     logs = tmp_path / "log"
@@ -744,7 +744,7 @@ def test_after_the_late_restart_of_the_logger_the_live_state_follows_the_new_ulo
 
 @pytest.mark.parametrize("video", ["720", "yayın", "640x480"])
 def test_a_video_option_that_is_not_one_is_refused_before_anything_starts(video, tmp_path, monkeypatch, capsys):
-    """rv's D1: --video 720 started the recording; kamera_kaydi.py died at once and the card said 720."""
+    """--video 720 started the recording; kamera_kaydi.py died at once and the card said 720."""
     monkeypatch.setattr(kayit.Px4, "running", staticmethod(lambda proc=None: []))  # never a real PX4
     monkeypatch.setattr("sys.argv", ["sim_kayit", "--video", video, "--kok", str(tmp_path / "denemeler")])
     with pytest.raises(SystemExit) as stopped:
@@ -754,7 +754,7 @@ def test_a_video_option_that_is_not_one_is_refused_before_anything_starts(video,
 
 
 def test_a_ctrl_c_while_the_logger_restarts_still_starts_it_again(tmp_path):
-    """rv's D2: a Ctrl+C between `logger stop` and `logger start` left PX4 without its logger."""
+    """A Ctrl+C between `logger stop` and `logger start` left PX4 without its logger."""
     px4 = kayit.Px4(1, 4, tmp_path, tmp_path)
     calls = []
 
@@ -773,7 +773,7 @@ def test_a_ctrl_c_while_the_logger_restarts_still_starts_it_again(tmp_path):
 
 
 def test_ctrl_c_before_the_recording_runs_is_heard_not_raised(tmp_path, monkeypatch, capsys):
-    """rv's D2: Ctrl+C in the first second or two (finding PX4, waiting for the clock, restarting the logger) came as
+    """Ctrl+C in the first second or two (finding PX4, waiting for the clock, restarting the logger) came as
     KeyboardInterrupt, before sim_kayit listened for it: the logger could stay off, the folder half made."""
     saved = {n: signal.getsignal(n) for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
 
@@ -793,7 +793,7 @@ def test_ctrl_c_before_the_recording_runs_is_heard_not_raised(tmp_path, monkeypa
 
 
 def test_the_card_tells_the_blocks_that_ran_during_the_trial_not_only_at_its_end(tmp_path):
-    """rv's D3: the blocks were read once, at the end: sim_yon_paylas stopped before the end was not on the card, a
+    """The blocks were read once, at the end: sim_yon_paylas stopped before the end was not on the card, a
     program started in the middle looked as if it had run from the start, and a slot whose last message was "off"
     was "acik"."""
     proc = tmp_path / "proc"
@@ -830,7 +830,7 @@ def test_the_card_tells_the_blocks_that_ran_during_the_trial_not_only_at_its_end
 
 
 def test_the_live_state_tells_the_stream_its_delay_and_the_frames_gazebo_made(tmp_path):
-    """yayin: the delay of its sim times (60 ms, k2's measurement, not measured again), how many frames the video has,
+    """yayin: the delay of its sim times (60 ms, measured once), how many frames the video has,
     how many Gazebo made in the same span (camera_info: one a frame): the frames missing are their difference. No
     copies are counted: the stream has none (GstCameraSystem repeats no frame), so not 0 but null."""
     px4 = kayit.Px4(1, 0, tmp_path, tmp_path)

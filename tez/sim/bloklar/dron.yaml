@@ -1,4 +1,4 @@
-# Blok kartı: 8 · Dron (dron). Açık bloklar tasarımı (K12) §3, §6; m06 spec gereksinim 12. PX4'ün kendisi (kilitli):
+# Blok kartı: 8 · Dron (dron). Açık bloklar tasarımı §3, §6; m06 spec gereksinim 12. PX4'ün kendisi (kilitli):
 # yalnız izlenir. Parametrelerin açıklaması ve sınırları derlemenin parameters.json'undan.
 slot: dron
 order: 8

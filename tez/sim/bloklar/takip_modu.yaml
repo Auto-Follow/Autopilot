@@ -1,10 +1,10 @@
-# Blok kartı: 7 · Takip modu (takip_modu). Açık bloklar tasarımı (K12) §3, §4.9; m06 spec gereksinim 12.
-# Yusuf Kurt'un AUTO FOLLOW'unun kartı burada (onun dosyalarına satır eklenmez; kart metni ona okutulur, H26).
+# Blok kartı: 7 · Takip modu (takip_modu). Açık bloklar tasarımı §3, §4.9; m06 spec gereksinim 12.
+# AUTO FOLLOW'un (m15) kartı burada; takip modunun kendi dosyalarına satır eklenmez.
 # PX4 parametrelerinin açıklaması, birimi ve sınırları derlemenin parameters.json'undan okunur (params: yalnız ad ve
 # bir satırlık Türkçe açıklama).
 # param_prefix: bu önekle başlayan, PX4'te (ya da derlemenin parameters.json'unda) olan HER parametre kartta görünür;
-# Kurt yeni bir AF_ parametresi eklerse buraya satır yazmak gerekmez. params'taki satırlar isteğe bağlı Türkçe ektir:
-# önce onlar bu sırayla, sonra öbürleri adlarına göre, Kurt'un kendi açıklamasıyla (parameters.json'un shortDesc'i).
+# Takip moduna yeni bir AF_ parametresi eklenirse buraya satır yazmak gerekmez. params'taki satırlar isteğe bağlı Türkçe ektir:
+# önce onlar bu sırayla, sonra öbürleri adlarına göre, modülün kendi açıklamasıyla (parameters.json'un shortDesc'i).
 slot: takip_modu
 order: 7
 row: pipeline
@@ -15,7 +15,7 @@ what: >-
   ve burun yönünü üretir. Mod uçarken anında değişir, parametreler canlı değişir; modun kodunun başka bir sürümü PX4'ü
   yeniden derlemek demektir.
 # input / output (blok_io, 12.12): the format of an arrow is written on the output of the block that makes it; an input
-# names where it comes from (from) and has fields of its own when it tells what it got itself (Kurt's mode reports the
+# names where it comes from (from) and has fields of its own when it tells what it got itself (the follow mode reports the
 # last AF_LOS it took). testler/test_blok_bicimi.py checks every live path and field against the bridge's real message.
 input:
   kind: message

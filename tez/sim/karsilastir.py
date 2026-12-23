@@ -2,7 +2,7 @@
 """Puts two (or three) trials side by side: one table with Turkish headings, the sections one by one, plots on one
 time axis (seconds since the route started), a one-page report (HTML, and PDF if Chrome is there), the two camera
 videos side by side at the same moment of the route, and a layout that opens the same curves in PlotJuggler.
-Made from the k1 prototype (24.11.2026).
+Made from the first version of sim_kayit (24.11.2026).
 
     karsilastir                      # the two newest trials in ~/auto-follow-kayitlar/denemeler
     karsilastir ft_yavas ft_hizli    # by name (the newest of that name), folder name or path

@@ -56,8 +56,7 @@ hareketin kendisi aynı kalır; eklenti kalça hızlarını ve kalça yüksekli�
   oynatıyordu; 0,3–0,6 m/s'de basan ayak yerde geriye kayıyordu (sabit yan kamerayla ölçüldü: 0,3 m/s'de 0,29 m/s,
   0,1 saniyede 8 piksel ≈ 2,7 cm; 0,45 m/s'de 0,14 m/s). Artık yürüyen insanın bacakları katedilen yol kadar
   oynar (`plugins/insan_hareket/InsanAdim.hpp`, testi `testler/test_insan_adimi.py`); alt tempo yalnız yerinde
-  dönüşte, duruşun son adımında ve yavaşken keskin dönüşte kalır. Ölçüm, video ve betikler Follow'da:
-  `3_m06_Simulasyon/Deneme/ayak_0712/`.
+  dönüşte, duruşun son adımında ve yavaşken keskin dönüşte kalır.
 - Animasyonun adım boyu sabittir (yürüyüşte bir adım 0,64 m; Gazebo bir animasyonun genliğini değiştiremez). Bu
   yüzden çok yavaş yürüyüşte adım uzun ve tempo düşüktür: 0,3 m/s'de bir adım 2,1 sn sürer (dakikada ~28 adım;
   gerçek bir insan bu hızda daha kısa ve daha sık adım atar). Kayan ayaktan daha az göze batar, ama "ağır çekim"

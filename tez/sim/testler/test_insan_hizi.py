@@ -1,4 +1,4 @@
-"""The person's speed chosen live (05.12, Ahmet: "yürüyüş ve koşu için"): /model/insan/hiz (gz.msgs.Double; 0 = the
+"""The person's speed chosen live (walking and running): /model/insan/hiz (gz.msgs.Double; 0 = the
 route's own speeds) replaces the speed of every "git" line of a route, at once, also while it is walked; "don" and
 "bekle" stay. The plugin (InsanHareket, RotaDosyasi.hpp) tells the speed in force in the message of the box Rota
 (ayarlar.secilen_hiz_m_s), sim_rota sends it (--hiz), the record writes when it changed (olaylar.txt, deneme.yaml
