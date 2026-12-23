@@ -326,7 +326,7 @@ def test_the_record_notes_every_change_of_the_speed_in_force(tmp_path):
 
 def test_the_card_and_the_events_tell_the_speed(tmp_path):
     px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
-    arguments = argparse.Namespace(video="yok", video_kapisi=5600, dunya="duz_alan", dron="x500_kamera_35_0", amac=None)
+    arguments = argparse.Namespace(video="yok", video_portu=5600, dunya="duz_alan", dron="x500_kamera_35_0", amac=None)
     recording = kayit.Recording(tmp_path, arguments, px4, print)
     recording.on_clock(sahte.clock(12.0))
     recording.sim_states.on_message(rota_status(3.5))

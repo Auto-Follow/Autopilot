@@ -531,7 +531,11 @@ def other_simulation() -> str | None:
     for pid in processes():
         line = command_line(pid)
         program = os.path.basename(line.split(" ")[0])
-        if program in ("px4", "af_arayuz") or program.startswith("QGroundControl") or line.startswith("gz sim"):
+        if (
+            program in ("px4", "auto-follow-arayuz", "af_arayuz")
+            or program.startswith("QGroundControl")
+            or line.startswith("gz sim")
+        ):
             if not environment(pid).get("GZ_PARTITION", "").startswith(PARTITION):
                 return f"{program} (süreç {pid})"
     return None
