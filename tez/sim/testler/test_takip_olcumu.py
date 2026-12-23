@@ -6,11 +6,11 @@ from xml.etree import ElementTree
 
 import numpy as np
 import pytest
-import takip_olcumu as to
 import yaml
 
 import ornek_deneme
 import ozet
+import takip_olcumu as to
 
 
 def summary(percent=100.0, drop=None, speed=1.0, messages=3000, holes=(), sections=to.SECTIONS, last=100.0, walked=1.4):

@@ -62,7 +62,8 @@ int main(int argc, char **argv)
 
 	} else if (what == "find") {
 		const std::string repo = argv[3];
-		const tez::RouteLocation where = tez::FindRoute(argv[2], repo == "-" ? "" : repo, std::vector<std::string>(argv + 4, argv + argc));
+		const std::vector<std::string> own(argv + 4, argv + argc);
+		const tez::RouteLocation where = tez::FindRoute(argv[2], repo == "-" ? "" : repo, own);
 		std::cout << where.path << "\n" << where.name << "\n" << where.own << "\n" << where.error << "\n";
 
 	} else if (what == "status") {

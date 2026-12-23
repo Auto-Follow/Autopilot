@@ -473,7 +473,8 @@ def check_gazebo_log(home: Path, limit_mb: float) -> list[Check]:
         out.append(Check("gazebo_kaydi", "disk", "warning", f"diskte {usage.free / 1e9:.1f} GB boş yer kaldı "
                          f"({FREE_LIMIT / 1e9:.0f} GB'tan az): sim, kayıtlar ve PX4'ün ULog'ları yazamayabilir.",
                          ["Yer aç: büyük klasörler için Disk Kullanım Çözümleyicisi (baobab); denemeler "
-                          "~/auto-follow-kayitlar (eskiler ~/auto_follow_kayitlar), Gazebo oturumları ~/.gz/sim/log."], disk))  # fmt: skip
+                          "~/auto-follow-kayitlar (eskiler ~/auto_follow_kayitlar), Gazebo oturumları "
+                          "~/.gz/sim/log."], disk))  # fmt: skip
     else:
         out.append(Check("gazebo_kaydi", "disk", "ok", f"diskte {usage.free / 1e9:.1f} GB boş yer", details=disk))
     return out

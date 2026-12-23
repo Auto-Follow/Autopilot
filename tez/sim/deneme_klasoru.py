@@ -232,9 +232,10 @@ def storage_warning(root: Path = ROOT, limit: float = STORAGE_WARNING, gazebo: P
     sessions = folder_size(gazebo) if gazebo.is_dir() else 0
     if trials + sessions <= limit:
         return None
+    where = ", ".join(map(str, places or [root]))
     return (
         f"UYARI: kayıtlar {(trials + sessions) / 1e9:.1f} GB yer kaplıyor (sınır {limit / 1e9:.0f} GB): denemeler "
-        f"{trials / 1e9:.1f} GB ({', '.join(map(str, places or [root]))}), Gazebo oturum kayıtları {sessions / 1e9:.1f} GB ({gazebo}). Hiçbir şey "
+        f"{trials / 1e9:.1f} GB ({where}), Gazebo oturum kayıtları {sessions / 1e9:.1f} GB ({gazebo}). Hiçbir şey "
         "silinmedi: gereksizleri dosya gezgininden silebilirsin (bir denemenin gazebo/state.tlog'u oturum kaydının "
         "kendisidir; oturum klasörü silinse de denemede kalır)."
     )
