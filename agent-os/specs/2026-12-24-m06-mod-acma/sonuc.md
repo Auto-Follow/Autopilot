@@ -30,15 +30,15 @@ Dron 9 m'de asılı, varsayılan ayar, yön ground truth'tan; 54 koşunun 54'ü 
 "Yerine oturma": uzaklığın, istenenin (11,9 m) yanında kaldığı an; duran insanda 1 m, yürüyende 3,5 m sınırla. 0,0, açılışta zaten sınırın içinde demektir.
 
 - **7–16 m arasında ölçülen her hücrede mod insanı tuttu:** duran, kenarda duran, uzaklaşan, yaklaşan ve yana yürüyen insanda 3/3.
-- **20 m'de insanın yaptığına bağlı.** Duran, yaklaşan ve yana yürüyen insan tutuldu; uzaklaşan insan 3/3 bırakıldı (~18. sn'de Hold).
+- **20 m'de insanın yaptığına bağlı.** Duran, yaklaşan ve yana yürüyen insan tutuldu; uzaklaşan insan 3/3 bırakıldı (18–19. sn'de Hold).
 - **25 m'de** duran insan bırakılmadı ama 9 kez gözden kaçtı; yerine 12 sn'de oturdu.
 - İnsanın 30° kenarda olması sonucu değiştirmedi.
 
-**Uzakta neden kopuyor** (kayıttan, `uzaklasan_20_1`):
+**Uzakta neden kopuyor** (kayıttan; üç tekrarda da aynı):
 
-1. Mod açılınca dron insana yaklaşmak için hızlanıyor, burnu 8° eğiliyor. Kamera gövdeye sabit olduğundan aşağı bakıyor; uzaktaki insan görüntünün üst kenarından çıkıyor (görünen pay 0,5 sn'de %100'den %33'e).
-2. Zincir "hedef yok" diyor, mod fren yapıyor, burun kalkıyor, insan yeniden görünüyor. ~0,8 sn'de bir yineleniyor.
-3. Dron bu yüzden 2 m/s yerine ortalama 0,7 m/s ile gidiyor. İnsan 1,4 m/s ile uzaklaşınca ara açılıyor ve ~18. sn'de mod Hold'a geçiyor. Duran insanda ara yavaş da olsa kapanıyor ve takip kurtuluyor.
+1. Mod açılınca dron insana yaklaşmak için hızlanıyor, burnu 9–10° eğiliyor. Kamera gövdeye sabit olduğundan aşağı bakıyor; uzaktaki insan görüntünün üst kenarından çıkıyor (ilk saniyede tamamı).
+2. Zincir "hedef yok" diyor, mod fren yapıyor, burun kalkıyor, insan yeniden görünüyor. 0,7 sn'de bir yineleniyor.
+3. Dron bu yüzden 2 m/s yerine ortalama 0,7 m/s ile gidiyor. İnsan 1,4 m/s ile uzaklaşınca ara açılıyor ve 18–19. sn'de mod Hold'a geçiyor. Duran insanda ara yavaş da olsa kapanıyor ve takip kurtuluyor.
 
-16 m'de insan üst kenardan aynı biçimde yalnız bir kez, 0,16 sn çıkıyor; dron hızlanıp arayı kapatabiliyor.
+16 m'de insan üst kenardan yalnız bir kez taşıyor (görünen pay en az %24, mod 0,16 sn bekliyor); dron hızlanıp arayı kapatabiliyor.
 
