@@ -222,8 +222,8 @@ def test_the_table_has_a_row_for_every_place_with_the_worst_of_the_repeats():
         ma.Case("duran", 25, 1): run("bıraktı", 60.0, None, 3),
     }
     _, _, *rows = ma.table(runs).splitlines()
-    assert rows[0] == "| duran | 12 | tuttu 2/2 | 100 | 4,0 | 0 | 7 | 10,5 | 13,0 |"
-    assert rows[1] == "| duran | 25 | bıraktı 1/1 | 60 | – | 3 | 5 | 11,0 | 13,0 |"
+    assert rows[0] == "| duran | 12 | tuttu 2/2 | 100,0 | 4,0 | 0 | 7 | 10,5 | 13,0 |"
+    assert rows[1] == "| duran | 25 | bıraktı 1/1 | 60,0 | – | 3 | 5 | 11,0 | 13,0 |"
 
 
 def test_the_repeats_that_differ_are_all_told():

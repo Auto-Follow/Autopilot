@@ -372,7 +372,7 @@ def table(runs: dict[Case, dict[str, Any]]) -> str:
                 WORDS.get(motion, motion),
                 str(distance),
                 ", ".join(f"{s} {said.count(s)}/{len(said)}" for s in (TOOK, STRUGGLED, GAVE_UP) if s in said),
-                number(min(m["goruntude_yuzde"] for m in own), 0),
+                number(min(m["goruntude_yuzde"] for m in own), 1),
                 number(None if None in times else max(times), 1),
                 str(max(m["hedefsiz_bekleyis"] for m in own)),
                 number(max(m["egim_en_cok_derece"] for m in own), 0),

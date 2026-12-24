@@ -1,0 +1,44 @@
+# Sonuç: mod nerede açılmalı, mesaj kesilirse ne oluyor, yön ne kadar doğru
+
+24.12.2026, hepsi simde. Ölçüt ve geçerlilik kuralları koşulardan önce yazıldı (`spec.md`).
+
+## 1. Modu açma
+
+Dron 9 m'de asılı, varsayılan ayar, yön ground truth'tan; 54 koşunun 54'ü geçerli. Sayılar üç tekrarın en kötüsüdür.
+
+| İnsan | Açılışta uzaklık (m) | Sonuç | Görüntüde (%) | Yerine oturma (sn) | Hedefsiz bekleyiş | En büyük eğim (°) | En yakın (m) | En uzak (m) |
+|---|---|---|---|---|---|---|---|---|
+| duran | 7 | tuttu 3/3 | 98,7 | 4,2 | 2 | 9 | 7,1 | 12,1 |
+| duran | 9 | tuttu 3/3 | 100,0 | 2,5 | 0 | 10 | 8,8 | 12,1 |
+| duran | 12 | tuttu 3/3 | 100,0 | 0,0 | 0 | 1 | 11,7 | 12,1 |
+| duran | 16 | tuttu 3/3 | 100,0 | 3,0 | 0 | 11 | 11,8 | 16,2 |
+| duran | 20 | tuttu 3/3 | 98,9 | 5,6 | 2 | 10 | 11,8 | 19,8 |
+| duran | 25 | zorlandı 3/3 | 94,6 | 11,7 | 9 | 9 | 11,9 | 24,8 |
+| kenar | 9 | tuttu 3/3 | 100,0 | 2,5 | 0 | 9 | 9,1 | 12,1 |
+| kenar | 12 | tuttu 3/3 | 100,0 | 0,0 | 0 | 1 | 11,8 | 12,1 |
+| kenar | 20 | tuttu 3/3 | 98,9 | 5,8 | 2 | 11 | 11,9 | 19,9 |
+| uzaklaşan | 9 | tuttu 3/3 | 100,0 | 0,0 | 0 | 7 | 9,1 | 15,0 |
+| uzaklaşan | 12 | tuttu 3/3 | 100,0 | 0,0 | 0 | 4 | 12,1 | 14,9 |
+| uzaklaşan | 16 | tuttu 3/3 | 99,5 | 5,9 | 1 | 12 | 14,7 | 17,6 |
+| uzaklaşan | 20 | bıraktı 3/3 | 64,4 | – | 25 | 10 | 20,1 | 36,3 |
+| yaklaşan | 12 | tuttu 3/3 | 100,0 | 0,0 | 0 | 4 | 9,1 | 11,9 |
+| yaklaşan | 16 | tuttu 3/3 | 100,0 | 0,4 | 0 | 9 | 9,0 | 15,9 |
+| yaklaşan | 20 | tuttu 3/3 | 99,4 | 2,2 | 1 | 11 | 9,0 | 19,9 |
+| yana | 12 | tuttu 3/3 | 100,0 | 0,0 | 0 | 1 | 12,0 | 14,9 |
+| yana | 20 | tuttu 3/3 | 98,5 | 5,5 | 3 | 10 | 13,4 | 20,1 |
+
+"Yerine oturma": uzaklığın, istenenin (11,9 m) yanında kaldığı an; duran insanda 1 m, yürüyende 3,5 m sınırla. 0,0, açılışta zaten sınırın içinde demektir.
+
+- **7–16 m arasında ölçülen her hücrede mod insanı tuttu:** duran, kenarda duran, uzaklaşan, yaklaşan ve yana yürüyen insanda 3/3.
+- **20 m'de insanın yaptığına bağlı.** Duran, yaklaşan ve yana yürüyen insan tutuldu; uzaklaşan insan 3/3 bırakıldı (~18. sn'de Hold).
+- **25 m'de** duran insan bırakılmadı ama 9 kez gözden kaçtı; yerine 12 sn'de oturdu.
+- İnsanın 30° kenarda olması sonucu değiştirmedi.
+
+**Uzakta neden kopuyor** (kayıttan, `uzaklasan_20_1`):
+
+1. Mod açılınca dron insana yaklaşmak için hızlanıyor, burnu 8° eğiliyor. Kamera gövdeye sabit olduğundan aşağı bakıyor; uzaktaki insan görüntünün üst kenarından çıkıyor (görünen pay 0,5 sn'de %100'den %33'e).
+2. Zincir "hedef yok" diyor, mod fren yapıyor, burun kalkıyor, insan yeniden görünüyor. ~0,8 sn'de bir yineleniyor.
+3. Dron bu yüzden 2 m/s yerine ortalama 0,7 m/s ile gidiyor. İnsan 1,4 m/s ile uzaklaşınca ara açılıyor ve ~18. sn'de mod Hold'a geçiyor. Duran insanda ara yavaş da olsa kapanıyor ve takip kurtuluyor.
+
+16 m'de insan üst kenardan aynı biçimde yalnız bir kez, 0,16 sn çıkıyor; dron hızlanıp arayı kapatabiliyor.
+

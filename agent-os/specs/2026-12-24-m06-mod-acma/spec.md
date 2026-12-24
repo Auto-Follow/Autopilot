@@ -48,7 +48,7 @@ Dron 9 m'de Hold'da asılı, burnu doğuda. İnsan yerine gider, mod açılır, 
 
 - Uzaklıklar kameradan gelir: dron düz dururken 9 m'den insanın tamamı ~6,3–27 m arasında görünür. Modun tutmak istediği uzaklık 11,6 m'dir.
 - 18 hücre × 3 = 54 koşu, yön ground truth'tan: ölçülen modun kendisidir.
-- **Gerçek modelle:** her grubun tutan en yakın ve en uzak hücresi, 3 tekrar (en çok 27 koşu; sim 0,3 hızda, gerekçe takip ölçümünün C bölümünde). Tutmayan hücre modelle koşulmaz: ground truth üst sınırdır.
+- **Gerçek modelle:** her grubun tutan en yakın ve en uzak hücresi, 3 tekrar (en çok 30 koşu; sim 0,3 hızda, gerekçe takip ölçümünün C bölümünde). Tutmayan hücre modelle koşulmaz: ground truth üst sınırdır.
 
 ### Ölçü (koşulardan önce yazıldı, 24.12.2026)
 
