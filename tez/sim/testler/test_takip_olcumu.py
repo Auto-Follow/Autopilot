@@ -447,3 +447,17 @@ def test_the_table_of_part_d_has_part_a_to_compare_with(tmp_path):
     assert "izliyor 1/3" in rows[0]
     row = next(r for r in lines if r.startswith("| 200 ms, 30 yön/sn | varsayılan | 1.4"))
     assert row.count("izliyor") == len(to.SECTIONS)
+
+
+def test_part_d3_changes_only_the_acceleration_of_the_runs_that_lost_the_person(tmp_path):
+    plan = to.plan_d3()
+    assert len(plan) == len(set(plan)) == 18
+    assert [c.repeat for c in plan] == [1] * 6 + [2] * 6 + [3] * 6
+    assert all(to.Case.read(c.name) == c for c in plan)
+    assert {(c.speed, c.timing) for c in plan} == {(2.5, "pi")}
+    changed = [to.parameters(c) for c in plan]
+    assert {p.pop("AF_ACC_MAX") for p in changed} == {1, 1.5}
+    assert all(p == to.SETTINGS["hizsiniri"] for p in changed)
+    write_run(tmp_path, plan[0], 1, summary(messages=99999))
+    row = next(r for r in to.table_d3(tmp_path).splitlines() if "AF_ACC_MAX 1.5" in r)
+    assert row.startswith("| 45 ms, 30 yön/sn | AF_VEL_MAX 5, AF_ACC_MAX 1.5 | 2.5")

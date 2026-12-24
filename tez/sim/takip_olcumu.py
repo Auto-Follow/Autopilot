@@ -118,7 +118,14 @@ CONDITIONS_D = {
     )
     for s in sorted({v for d in HIDDEN.values() for v in d})
 }
+# D3: does a softer acceleration keep the person in the picture after they were hidden? Only the speed that lost them
+SETTINGS_D3 = {
+    "ivme1.5": {"AF_VEL_MAX": 5, "AF_ACC_MAX": 1.5},
+    "ivme1": {"AF_VEL_MAX": 5, "AF_ACC_MAX": 1},
+}
+CONDITIONS_D3 = ("", "sakla0.2", "sakla0.5")
 ALL_TIMINGS, ALL_CONDITIONS = TIMINGS | TIMINGS_D, CONDITIONS | CONDITIONS_D
+ALL_SETTINGS = SETTINGS | SETTINGS_D3
 HIDE_EVERY = 15  # [s] of the route between two times the person is hidden
 HIDE_FIRST = (10, 15, 20)  # [s] of the route: the first time, by the repeat, so that every repeat tries other places
 
@@ -167,7 +174,7 @@ class Case:
     def read(cls, name: str) -> "Case":
         speed, timing, setting, repeat, *condition = name.split("_")
         case = cls(float(speed), timing, setting, int(repeat), *condition)
-        if timing not in ALL_TIMINGS or setting not in SETTINGS or case.condition not in ALL_CONDITIONS:
+        if timing not in ALL_TIMINGS or setting not in ALL_SETTINGS or case.condition not in ALL_CONDITIONS:
             raise ValueError(name)
         return case
 
@@ -214,6 +221,16 @@ def plan_d() -> list[Case]:
     return [replace(case, repeat=repeat) for repeat in range(1, REPEATS + 1) for case in rows_d()]
 
 
+def rows_d3() -> list[Case]:
+    """The first repeat of every value of part D3."""
+    return [Case(2.5, "pi", setting, 1, condition) for setting in SETTINGS_D3 for condition in CONDITIONS_D3]
+
+
+def plan_d3() -> list[Case]:
+    """The runs of part D3: every value once, then again."""
+    return [replace(case, repeat=repeat) for repeat in range(1, REPEATS + 1) for case in rows_d3()]
+
+
 def hide_times(case: Case, seconds: float) -> list[float]:
     """[s] of the route: when the person is hidden, up to `seconds`."""
     if not ALL_CONDITIONS[case.condition].hidden_s:
@@ -224,7 +241,7 @@ def hide_times(case: Case, seconds: float) -> list[float]:
 def parameters(case: Case) -> dict[str, Any]:
     """The parameters of PX4 the run sets."""
     height = ALL_CONDITIONS[case.condition].height
-    return SETTINGS[case.setting] | ({"MIS_TAKEOFF_ALT": height} if height != HEIGHT else {})
+    return ALL_SETTINGS[case.setting] | ({"MIS_TAKEOFF_ALT": height} if height != HEIGHT else {})
 
 
 # --- what a run says -------------------------------------------------------------------------------------------------
@@ -440,7 +457,7 @@ def next_folder(root: Path, case: Case) -> Path:
 
 def setting_text(setting: str) -> str:
     """A setting as the table names it: its parameters."""
-    return ", ".join(f"{name} {value}" for name, value in SETTINGS[setting].items()) or "varsayılan"
+    return ", ".join(f"{name} {value}" for name, value in ALL_SETTINGS[setting].items()) or "varsayılan"
 
 
 def worst(repeats: list[dict[str, Any]], *keys: str) -> float | None:
@@ -539,11 +556,18 @@ def table_c(root: Path) -> str:
 def table_d(root: Path) -> str:
     """Part D as Markdown: a row for every value; the first one of a speed is part A's, to compare with."""
     rows = [Case(speed, "pi", setting, 1) for speed, setting in C_RUNS] + rows_d()
+    return comparison(root, [(value_text(case), case) for case in sorted(rows, key=lambda c: c.speed)])
 
-    def text(case: Case) -> str:
-        return ALL_CONDITIONS[case.condition].text if case.condition else ALL_TIMINGS[case.timing].text
 
-    return comparison(root, [(text(case), case) for case in sorted(rows, key=lambda c: c.speed)])
+def table_d3(root: Path) -> str:
+    """Part D3 as Markdown: a row for every value; the first ones have m15's own acceleration, to compare with."""
+    rows = [Case(2.5, "pi", "hizsiniri", 1, condition) for condition in CONDITIONS_D3] + rows_d3()
+    return comparison(root, [(value_text(case), case) for case in rows])
+
+
+def value_text(case: Case) -> str:
+    """What a run of part D changes against part A."""
+    return ALL_CONDITIONS[case.condition].text if case.condition else ALL_TIMINGS[case.timing].text
 
 
 def comparison(root: Path, rows: list[tuple[str, Case]]) -> str:
@@ -571,7 +595,12 @@ def comparison(root: Path, rows: list[tuple[str, Case]]) -> str:
         moved.append("| " + " | ".join([*row, *numbers, *motion_cells(own)]) + " |")
     lines = [f"Geçerli koşu: {len(summary_of)}. Hücre: {REPEATS} tekrarın en kötü sonucu.", "", *results]
     lines += ["", "Hareket (eşiksiz, bilgi; tekrarların en kötüsü, mod insanı bıraktıysa o ana kadar):", "", *moved]
-    return "\n".join([*lines, *not_counted(root, [c for c in cases if c.condition or c.timing in TIMINGS_D])])
+    return "\n".join(
+        [
+            *lines,
+            *not_counted(root, [c for c in cases if c.condition or c.timing in TIMINGS_D or c.setting in SETTINGS_D3]),
+        ]
+    )
 
 
 # --- one run ---------------------------------------------------------------------------------------------------------
@@ -1020,7 +1049,9 @@ def arguments(words: list[str] | None = None) -> argparse.Namespace:
     for command in (one, every, commands.add_parser("tablo", help="sonuç tablosu (Markdown)")):
         command.add_argument("--kok", type=Path, required=True, help="koşuların klasörü (deponun dışında)")
     for command in (every, commands.choices["tablo"]):
-        command.add_argument("--bolum", choices=("a", "c", "d"), default="a", help="spec'in bölümü (varsayılan a)")
+        command.add_argument(
+            "--bolum", choices=("a", "c", "d", "d3"), default="a", help="spec'in bölümü (varsayılan a)"
+        )
     names = [name for name in CONDITIONS if name]
     every.add_argument("--kosul", nargs="+", choices=names, default=names, help="C'nin koşulları (varsayılan hepsi)")
     return parser.parse_args(words)
@@ -1030,11 +1061,11 @@ def main() -> int:
     a = arguments()
     root = a.kok.expanduser().resolve()
     if a.komut == "tablo":
-        print({"a": table, "c": table_c, "d": table_d}[a.bolum](root))
+        print({"a": table, "c": table_c, "d": table_d, "d3": table_d3}[a.bolum](root))
         return 0
     vision, build = a.vision.expanduser().resolve(), a.derleme.expanduser().resolve()
     if a.komut == "hepsi":
-        cases = {"a": plan, "c": lambda: plan_c(a.kosul), "d": plan_d}[a.bolum]()
+        cases = {"a": plan, "c": lambda: plan_c(a.kosul), "d": plan_d, "d3": plan_d3}[a.bolum]()
         return run_all(root, vision, build, a.yan_yana, cases)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that close() runs
     return run_case(a.kosu, root, vision, build, a.ornek)
