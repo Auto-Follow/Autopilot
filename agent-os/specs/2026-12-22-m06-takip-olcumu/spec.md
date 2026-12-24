@@ -84,6 +84,21 @@ A ve C'de ölçülmeyen iki sınır:
 - **Geçerlilik:** aşağıdaki kurallara ek olarak, kaybolmalı koşuda modun hedefsiz bekleyiş sayısı gönderilen kaybolma sayısından en çok 1 eksik olabilir (mesaj ulaşmış olmalı).
 - Gazebo'nun oynatma kaydı (`state.tlog`) ölçüm koşularında artık yazılmaz: yerin yarısını tutuyordu, sonuçta kullanılmıyor.
 
+#### D3. Yumuşak hızlanma kaybolmayı kurtarıyor mu? (18 koşu, 24.12'de D bitmeden eklendi)
+
+D'nin ilk koşularında 2,5 m/s'de 0,2 sn'lik tek bir kaybolma takibi kopardı. Kayıttaki sıra: "hedef yok" → mod hız isteğini sıfırlar (`AutoFollow.cpp` `publish_setpoint`), dron ~1 m/s'ye düşer → insan bulunur, istek sıfırdan `AF_ACC_MAX` (3 m/s²) ile büyür → burun 8–11° eğilir, insan görüntünün üst kenarından çıkar → yeniden "hedef yok". Her turda uzaklık açılır.
+
+Soru: yalnız ayarla, hızlanma yumuşatılınca bu döngü kırılıyor mu?
+
+| İnsan ve ayar | `AF_ACC_MAX` | Kaybolma |
+|---|---|---|
+| 2,5 m/s, `AF_VEL_MAX` 5, Pi zamanlaması | 1,5 · 1,0 m/s² | yok · 0,2 · 0,5 sn |
+
+- 3 tekrar; sıklık, ölçüt ve geçerlilik D2'deki gibidir. Karşılaştırma satırları `AF_ACC_MAX` 3'lü D2 ve A koşularıdır.
+- Kaybolmasız satır şunun içindir: yavaş hızlanan dron, duran ve kalkan insanı kaybolma olmadan da kaçırabilir.
+- Yalnız D2'de 2,5 m/s, 0,2 sn üç tekrarın en az ikisinde "izliyor" değilse koşulur; öyle değilse soru düşer.
+- Ayar işe yararsa öneridir; m15'in varsayılanını değiştirmek o maddenin sahibinin kararıdır.
+
 ## Başarı ölçütü (koşulardan önce yazıldı, 22.12.2026)
 
 Her rota bölümü (yerinde, duz, dur_kalk, donus, slalom, daire, geri) ayrı değerlendirilir:
