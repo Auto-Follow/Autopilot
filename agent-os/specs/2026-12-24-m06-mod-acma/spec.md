@@ -44,7 +44,7 @@ Dron 9 m'de Hold'da asılı, burnu doğuda. İnsan yerine gider, mod açılır, 
 | kenar | dronun 30° sağında duruyor | 9 · 12 · 20 |
 | uzaklaşan | 1,4 m/s ile dronun önünde ileri yürüyor | 9 · 12 · 16 · 20 |
 | yaklaşan | 1,4 m/s ile drona doğru yürüyor | 12 · 16 · 20 |
-| yana | 1,4 m/s ile soldan sağa geçiyor, tam öndeyken açılıyor | 12 · 20 |
+| yana | 1,4 m/s ile sağdan sola geçiyor, tam öndeyken açılıyor | 12 · 20 |
 
 - Uzaklıklar kameradan gelir: dron düz dururken 9 m'den insanın tamamı ~6,3–27 m arasında görünür. Modun tutmak istediği uzaklık 11,6 m'dir.
 - 18 hücre × 3 = 54 koşu, yön ground truth'tan: ölçülen modun kendisidir.
