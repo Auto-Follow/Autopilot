@@ -708,6 +708,28 @@ def iou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.divide(inter, union, out=np.zeros_like(inter), where=union > 0)
 
 
+def camera_size(trial: Trial) -> tuple[int, int]:
+    """Width and height [px] of the camera's picture."""
+    camera = (trial.card.get("sim") or {}).get("kamera") or {}
+    return camera.get("genislik", CAMERA_SIZE[0]), camera.get("yukseklik", CAMERA_SIZE[1])
+
+
+def match_boxes(trial: Trial, d: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
+    """For every row of algilama.csv (d): the line of the ground truth of its frame and whether there is one
+    (paired_truth), the IoU of the chosen box and the part of the true box in the picture, and whether the person
+    was found (IOU_MIN)."""
+    tr, near = paired_truth(trial, d.t_kare.to_numpy(dtype=float))
+    width, height = camera_size(trial)
+    true_box = np.column_stack([
+        np.clip(tr.box_u_min, 0, width), np.clip(tr.box_v_min, 0, height),
+        np.clip(tr.box_u_max, 0, width), np.clip(tr.box_v_max, 0, height),
+    ])  # fmt: skip
+    box = d[["u_min", "v_min", "u_max", "v_max"]].to_numpy(dtype=float)
+    both = np.isfinite(box).all(axis=1) & np.isfinite(true_box).all(axis=1)
+    overlap = np.where(both, iou(np.nan_to_num(box), np.nan_to_num(true_box)), 0.0)
+    return tr, near, overlap, both & (overlap >= IOU_MIN)
+
+
 def detection_metrics(trial: Trial) -> dict[str, Any] | None:
     """algilama.csv of the Vision chain against the ground truth: found (the chosen box overlaps the true box by
     IOU_MIN) while at least half of the person is in the picture, false alarms while none of them is, IoU, model
@@ -716,17 +738,7 @@ def detection_metrics(trial: Trial) -> dict[str, Any] | None:
     d = trial.detections
     if d is None:
         return None
-    tr, near = paired_truth(trial, d.t_kare.to_numpy(dtype=float))
-    camera = (trial.card.get("sim") or {}).get("kamera") or {}
-    width, height = camera.get("genislik", CAMERA_SIZE[0]), camera.get("yukseklik", CAMERA_SIZE[1])
-    true_box = np.column_stack([
-        np.clip(tr.box_u_min, 0, width), np.clip(tr.box_v_min, 0, height),
-        np.clip(tr.box_u_max, 0, width), np.clip(tr.box_v_max, 0, height),
-    ])  # fmt: skip
-    box = d[["u_min", "v_min", "u_max", "v_max"]].to_numpy(dtype=float)
-    both = np.isfinite(box).all(axis=1) & np.isfinite(true_box).all(axis=1)
-    overlap = np.where(both, iou(np.nan_to_num(box), np.nan_to_num(true_box)), 0.0)
-    found = both & (overlap >= IOU_MIN)
+    tr, near, overlap, found = match_boxes(trial, d)
     visible = tr.visible.to_numpy()
     return {
         "kare": len(d),

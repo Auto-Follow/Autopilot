@@ -176,7 +176,7 @@ def test_a_finished_run_is_not_run_again_and_an_invalid_one_is_until_the_limit(t
     assert first not in waiting
     assert second not in waiting  # reported, not tried for ever
     assert waiting[0] == third
-    assert to.next_folder(tmp_path, third) == tmp_path / third.name / "2"
+    assert to.next_folder(tmp_path, third.name) == tmp_path / third.name / "2"
 
 
 def test_the_table_reads_the_valid_attempt(tmp_path):
