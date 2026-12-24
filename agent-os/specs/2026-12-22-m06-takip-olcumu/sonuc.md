@@ -150,6 +150,16 @@ Gecikme, yönün gönderildiği andaki yaşıdır; modun ölçtüğü değer ~12
 
 1,4 m/s ölçülmüş bir hızdır; 1,4 ile 2,5 arası ölçülmedi, tahmin de edilmez.
 
+## Aynı koşu yinelenince sonuç aynı mı?
+
+Büyük ölçüde evet (24.12'de eldeki kayıtlardan hesaplandı, yeni koşu yok). Üçer kez koşulan 43 ayarın 37'sinde yedi bölümün yedisi de üç tekrarda aynı sonucu verdi. Kaybolmalı 11 ayar bu hesaba girmez: onlarda tekrarlar bilerek rotanın başka yerlerini dener.
+
+- **Takip sürerken** tekrarların arası küçük: uzaklık hatasının %95 sınırı 21 ayarın 20'sinde en çok 0,17 m oynuyor (ortanca 0,03 m).
+- **İnsan bırakılırken** de öyle: üç tekrarı da aynı bölümde bırakan 18 ayarda bırakma anları birbirine ortanca 0,4 sn yakın (en çok 6,2 sn, gerçek modelle).
+- **Değişen 6 ayarın hepsi sınırda:** `AF_K_FF` 1 ile 1,4 m/s (iki zamanlama), dizüstü zamanlaması ve varsayılan ayarla 2,5 m/s, 300 ve 400 ms gecikme, gerçek modelle rüzgâr.
+
+Sonuç: tek koşu, sınırdan uzak bir ayarda güvenilir; sınıra yakın ayarda değil. Üç tekrar kuralı bu yüzden kalır.
+
 ## Bu sonucun kapsamadıkları
 
 - **Gerçek modelin sayıları simin görüntüsündendir.** Kaçırma oranı gerçek kamerada, gerçek insanda ve Hailo'nun INT8 modelinde başka olur; ilk uçuş kaydından ölçülmeli. Mekanizma (tek kare kaçınca dron duruyor) modele bağlı değildir.
