@@ -42,3 +42,40 @@ Dron 9 m'de asılı, varsayılan ayar, yön ground truth'tan; 54 koşunun 54'ü 
 
 16 m'de insan üst kenardan yalnız bir kez taşıyor (görünen pay en az %24, mod 0,16 sn bekliyor); dron hızlanıp arayı kapatabiliyor.
 
+MODEL_BOLUMU
+
+## 2. Mesaj kesintisi
+
+Vision zinciri 15 sn'de bir donduruldu; 15 koşunun 15'i geçerli. "Hedef yok" sütunu karşılaştırma içindir (`2026-12-22-m06-takip-olcumu`, D2).
+
+| İnsan ve ayar | Süre | Hiç mesaj gelmiyor | Aynı sürede "hedef yok" geliyor |
+|---|---|---|---|
+| 1,4 m/s, varsayılan | 0,4 sn (D2: 0,5) | izliyor 3/3, hiç duraksamadan | izliyor 3/3, her seferinde fren |
+| 1,4 m/s, varsayılan | 0,8 sn | izliyor 3/3, her seferinde fren | izliyor 3/3, her seferinde fren |
+| 2,5 m/s, `AF_VEL_MAX` 5 | 0,2 sn | **izliyor 3/3**, hiç duraksamadan | **kaybetti 3/3** (28–38. sn) |
+| 2,5 m/s, `AF_VEL_MAX` 5 | 0,4 sn (D2: 0,5) | **izliyor 3/3**, hiç duraksamadan | **kaybetti 3/3** (27–37. sn) |
+| 2,5 m/s, `AF_VEL_MAX` 5 | 0,8 sn | kaybetti 3/3 (25–33. sn) | kaybetti 3/3 (24–32. sn) |
+
+PX4'ün kaydındaki gerçek sessizlik istenenden biraz uzundur: 0,2 → en çok 0,29; 0,4 → en çok 0,50; 0,8 → en çok 0,92 sn.
+
+- **Yarım saniyeye kadar sessizlik takibi hiç etkilemiyor.** Mod kendi kestirimiyle sürdürüyor (`AF_DATA_TOUT` 0,5 sn): bekleme yok, uzaklık hatası ve eğim kesintisiz koşuyla aynı (2,5 m/s'de %95 sınırı 5,1 m, en büyük eğim 9°).
+- **Zararı veren kısa boşluk değil, boşlukta gönderilen "hedef yok" mesajı.** Aynı 2,5 m/s'de 0,2 sn'lik "hedef yok" üç kez de koparıyor.
+- **0,5 sn'den uzun sessizlik "hedef yok" gibidir:** mod fren yapıyor; yürüyüşte toparlıyor, 2,5 m/s'de koparıyor.
+- Dondurulan program uyanınca biriken eski kareler takibi bozmadı.
+
+Gönderen tarafın "hedef yok"u 0,3 sn bekletmesi önerisi (takip ölçümü, sonuç) böylece ground truth ile 2,5 m/s'de de destekleniyor: 0,4 sn'lik boşluk zararsız. Öneri 1,4 m/s'de gerçek modelle birer koşu denenmişti; gerçek modelle 2,5 m/s'de hâlâ denenmedi. Karar, modu ve göndericiyi yazanlarındır.
+
+## 3. Yönün doğruluğu
+
+YON_BOLUMU
+
+## İlk uçuş için
+
+UCUS_BOLUMU
+
+## Bu sonucun kapsamadıkları
+
+- Dron açılışta hep asılıydı ve 9 m'deydi; hareket ederken ya da başka yükseklikte açma denenmedi.
+- "Hedef yok" sınırı (insanın yarısı) simin kuralıdır; ground truth'lu koşularda uzaktaki insanın ne zaman kaybolduğunu bu belirliyor.
+- Kesinti, süreci dondurarak yapıldı. Kabloda ya da telemetride tek tek düşen mesajlar denenmedi.
+- Gerçek kamera, ışık, başka insanlar ve Hailo'nun INT8 modeli yok.
