@@ -449,10 +449,10 @@ def remaining(root: Path, cases: list[Case]) -> list[Case]:
     return [c for c in cases if c not in done and len(summaries(root, c)) < ATTEMPTS and open_(c)]
 
 
-def next_folder(root: Path, case: Case) -> Path:
-    """The folder of the next attempt."""
-    earlier = [int(p.name) for p in (root / case.name).glob("*") if p.name.isdigit()]
-    return root / case.name / str(max(earlier, default=0) + 1)
+def next_folder(root: Path, name: str) -> Path:
+    """The folder of the next attempt of the run with this name."""
+    earlier = [int(p.name) for p in (root / name).glob("*") if p.name.isdigit()]
+    return root / name / str(max(earlier, default=0) + 1)
 
 
 def setting_text(setting: str) -> str:
@@ -857,9 +857,11 @@ class Run:
         self.say(f"kapandı; açık kalan süreç: {', '.join(left) or 'yok'}")
 
 
-def fly(run: Run, vision: Path, case: Case) -> None:
-    """The whole run, until the route or the following ends. RunError if it cannot be one that counts."""
-    condition, speed, timing = ALL_CONDITIONS[case.condition], case.speed, ALL_TIMINGS[case.timing]
+def prepare(
+    run: Run, vision: Path, condition: Condition, timing: Timing, values: dict[str, Any], purpose: str
+) -> "subprocess.Popen[bytes]":
+    """Opens the simulation with these parameters of PX4, takes off, starts the Vision chain and the record: the
+    drone hovers and directions arrive. The process of the record. RunError if something does not come up."""
     n, work = run.instance, run.folder / "px4"
     work.mkdir()
     shutil.copytree(run.build / "etc", run.folder / "etc")
@@ -881,7 +883,7 @@ def fly(run: Run, vision: Path, case: Case) -> None:
     )
     run.say("sim açılıyor")
     run.wait("PX4'ün açılışı", lambda: "Startup script returned successfully" in run.screen("px4"), 180)
-    for name, value in parameters(case).items():
+    for name, value in values.items():
         run.px4("param", "set", name, str(value))
     threading.Thread(target=run.heartbeats, daemon=True).start()
     run.start("kutu", [sys.executable, SIM / "kutu_paylas.py", "--dron", f"{DRONE}_{n}"])
@@ -896,25 +898,38 @@ def fly(run: Run, vision: Path, case: Case) -> None:
     run.wait(f"{height:g} m'ye çıkış", lambda: run.field("vehicle_local_position", "z") < 0.3 - height, 60)
     chosen = (MODEL_PRESET, MODEL_AGE_MS, 1) if condition.model else (timing.preset, timing.age_ms, timing.every)
     preset = chain_preset(vision, chosen[0], n, run.folder, *chosen[1:])
-    hides = hide_times(case, LONGEST_S)
-    hide = run.hider() if hides else None
     run.start("zincir", [vision / ".venv/bin/vision_zinciri", preset, "--etkin"])
     run.wait("ilk yönler", lambda: run.field("auto_follow_status", "accept_count") > 20, 40)
     options = ["--kok", run.folder, "--px4", n, "--video", "yok", "--vision-durum", status_port(n)]
-    options += ["--amac", f"takip ölçümü: {case.name}"]
+    options += ["--amac", purpose]
     record = run.start("kayit", [sys.executable, SIM / "kayit.py", "takip_olcumu", *options])
     run.wait("kaydın başlaması", lambda: "Durdurmak için" in run.screen("kayit"), 60)
     time.sleep(2)
+    return record
+
+
+def route_ended(run: Run) -> bool:
+    """Whether the record says that the route began and is over."""
+    events = next(run.folder.glob("20*/")) / "olaylar.txt"
+    told = events.read_text(encoding="utf-8") if events.exists() else ""
+    return "rota: bitti ya da yok" in told.partition(", bölüm ")[2]
+
+
+def fly(run: Run, vision: Path, case: Case) -> None:
+    """The whole run, until the route or the following ends. RunError if it cannot be one that counts."""
+    condition, speed, timing = ALL_CONDITIONS[case.condition], case.speed, ALL_TIMINGS[case.timing]
+    record = prepare(run, vision, condition, timing, parameters(case), f"takip ölçümü: {case.name}")
+    hides = hide_times(case, LONGEST_S)
+    hide = run.hider() if hides else None
     run.px4("commander", "mode", "ext1")
     run.wait("AUTO FOLLOW", lambda: run.field("auto_follow_status", "state") == FOLLOWING, 10)
     # the drone comes to its own distance before the person walks: from 13 m to ~12 at 9 m height, to 7 or 20 at others
-    run.rest(5 if height == HEIGHT else 12)
+    run.rest(5 if condition.height == HEIGHT else 12)
     route = run.start("rota", [sys.executable, "-B", SIM / "rota.py", ROUTE, "--hiz", speed])
     if route.wait(30) != 0:
         raise RunError(f"rota başlamadı: {run.screen('rota')[-300:]}")
     run.say(f"rota başladı: {ROUTE}, {speed:g} m/s")
     begun = time.monotonic()
-    events = next(run.folder.glob("20*/")) / "olaylar.txt"
     while time.monotonic() - begun < LONGEST_S / run.sim_speed:
         time.sleep(1)
         if other := other_simulation():
@@ -924,8 +939,7 @@ def fly(run: Run, vision: Path, case: Case) -> None:
         if hide and hides and (time.monotonic() - begun) * run.sim_speed >= hides[0]:
             hide(condition.hidden_s)
             run.say(f"insan {condition.hidden_s:g} sn saklandı, rotanın {hides.pop(0):g}. sn'si")
-        told = events.read_text(encoding="utf-8") if events.exists() else ""
-        if "rota: bitti ya da yok" in told.partition(", bölüm ")[2]:
+        if route_ended(run):
             run.say("rota bitti")
             break
         state = run.field("vehicle_status", "nav_state")
@@ -940,12 +954,25 @@ def fly(run: Run, vision: Path, case: Case) -> None:
     run.rest(3)
 
 
+def summarize(run: Run, trial: Path, with_chain: bool) -> dict[str, Any] | None:
+    """ozet.json of the trial of a run, None if there is none; with_chain: with the tables of the Vision chain."""
+    if with_chain:  # what the chain found and sent
+        for name in (ozet.dk.DETECTIONS, ozet.dk.LOS):
+            shutil.copy2(next(run.folder.glob(f"vision/20*/{name}")), trial / name)
+    with (run.folder / "ozet.txt").open("w", encoding="utf-8") as screen:
+        subprocess.run([sys.executable, str(SIM / "ozet.py"), str(trial)], stdout=screen, stderr=subprocess.STDOUT)
+    if not (trial / "ozet.json").exists():
+        run.say("HATA: özet çıkmadı (ozet.txt)")
+        return None
+    return json.loads((trial / "ozet.json").read_text(encoding="utf-8"))
+
+
 def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -> int:
     """One run, its summary and what came out of it; the exit code."""
     if other := other_simulation():
         print(f"Açık bir sim var: {other}. Koşu başlatılmadı.")
         return STOPPED
-    run = Run(next_folder(root, case), instance, build, case.sim_speed)
+    run = Run(next_folder(root, case.name), instance, build, case.sim_speed)
     code = 0
     try:
         fly(run, vision, case)
@@ -958,15 +985,9 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
     if code:  # the record stays, without a summary: it is not counted
         return code
     trial = next(run.folder.glob("20*/"))
-    if ALL_CONDITIONS[case.condition].model:  # what the chain found and sent, for the summary
-        for name in (ozet.dk.DETECTIONS, ozet.dk.LOS):
-            shutil.copy2(next(run.folder.glob(f"vision/20*/{name}")), trial / name)
-    with (run.folder / "ozet.txt").open("w", encoding="utf-8") as screen:
-        subprocess.run([sys.executable, str(SIM / "ozet.py"), str(trial)], stdout=screen, stderr=subprocess.STDOUT)
-    if not (trial / "ozet.json").exists():
-        run.say("HATA: özet çıkmadı (ozet.txt)")
+    summary = summarize(run, trial, ALL_CONDITIONS[case.condition].model)
+    if summary is None:
         return 1
-    summary = json.loads((trial / "ozet.json").read_text(encoding="utf-8"))
     if summary["px4"] and spans(summary):
         summary["hareket"] = write_motion(trial, summary, run.hidden)
     results = ", ".join(f"{s} {r}" for s, r in section_results(summary).items())

@@ -43,6 +43,7 @@ Bütün süreler sim saniyesidir ve kameranın kare saatinden hesaplanır (kare 
 | Yarısı görününce | İnsanın en az yarısının göründüğü ilk kareden, bulunduğu ilk kareye; eksi değer, yarısı görünmeden bulundu demektir |
 | Kesintisiz bulma süresi | Dönüşten, sonrasındaki 1 sn boyunca her karede bulunduğu ilk kareye |
 | Bulunduğu anda görünen pay | İlk bulma karesinde insanın görüntüdeki yüzdesi |
+| Kesintisiz bulunduğu anda görünen pay | Kesintisiz bulmanın başladığı karede aynı yüzde (ilk koşudan sonra eklendi: ilk bulma tek karelik bir yakalama olabiliyor) |
 
 - Dönüş, insan yeniden tamamen çıkana kadar sürer; o ana kadar bulunmazsa "bulunamadı" yazılır.
 - Kenar, dönüş karesinde gerçek kutunun görüntüden en çok taştığı taraftır.
