@@ -27,8 +27,10 @@ Her grup ayrı commit. Ağır işler (koşular, derleme) başka sim açıkken ya
   - 22.12 21:41: ground truth karşılıkları (6 m, 15 m, rüzgâr), 18 koşu: 1,4 m/s hepsinde 3/3 izlendi; 2,5 m/s 6 m'de ve rüzgârda "geri" bölümünde 3/3 kaybedildi.
   - 22.12 22:27: depo dışında taslak deneme, "hedef yok" 0,3 sn sonra: dört koşulun dördünde bütün rota izlendi. İlk seferinde taslaktaki bir hata yüzünden zincir açılmadı, düzeltilip yinelendi.
 - [ ] 8 Sonuç raporu ve ilk uçuş sınırları (`sonuc.md`, tamam); "Kendin dene" adımları.
-- [ ] 9 D: gecikme ve kısa kaybolma sınırı (kapsam, değerler ve ölçüt spec'te).
+- [x] 9 D: gecikme ve kısa kaybolma sınırı (kapsam, değerler ve ölçüt spec'te).
   - [x] Önce düşen testler, sonra kod: `kutu_paylas.py`'ın `/model/insan/sakla`'sı; `takip_olcumu.py`'da D'nin zamanlamaları, kaybolmaları, sırası, geçerliliği ve tablosu; dünyadan oynatma kaydının çıkarılması.
   - [x] Canlı tek koşu: kaybolma PX4'e ulaşıyor mu, süresi doğru mu.
   - 23.12, üç koşu yan yana, üçü de geçerli: 0,5 sn istenince mod 0,52–0,54 sn hedefsiz bekliyor (19 kaybolmanın 19'u), 0,2 sn istenince 0,20–0,24 sn; 400 ms istenince modun ölçtüğü gecikme medyan 412 ms. Koşu başına yer 121 MB (oynatma kaydı olmadan, yarısı).
-  - [ ] 42 koşu, tablo, `sonuc.md`'nin D bölümü ve ilk uçuş önerisine etkisi.
+  - [x] 42 koşu, tablo, `sonuc.md`'nin D bölümü ve ilk uçuş önerisine etkisi.
+  - 24.12 19:41: 42 geçerli koşu. Bilgisayar kapanırken yarıda kesilen 3 koşu sayılmadı, yinelendi.
+  - [x] D3 (18 koşu): D2'de 2,5 m/s, 0,2 sn 3/3 koptuğu için koşuldu. 24.12 19:57: yumuşak hızlanma kopuşu önlemiyor.
