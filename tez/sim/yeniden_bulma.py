@@ -291,7 +291,7 @@ def report(root: Path) -> str:
             else:
                 good.setdefault(case, measured)
     empty, alarms = (sum(m[key] for m in good.values()) for key in ("bos_kare", "yanlis_alarm"))
-    lines = [f"Geçerli koşu: {len(good)}/{len(plan())}. Hücre: tekrarların ortancası (en kötüsü).", ""]
+    lines = [f"Geçerli koşu: {len(good)}/{len(plan())}. Hücre: tekrarların medyanı (en kötüsü).", ""]
     lines += [table({case: m["donusler"] for case, m in good.items()}), ""]
     lines.append(f"Kadraj boşken {empty} karenin {alarms}'inde model kutu verdi.")
     return "\n".join([*lines, *(["", "Sayılmayan koşular:", "", *bad] if bad else [])])

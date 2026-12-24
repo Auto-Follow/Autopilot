@@ -154,8 +154,8 @@ Gecikme, yönün gönderildiği andaki yaşıdır; modun ölçtüğü değer ~12
 
 Büyük ölçüde evet (24.12'de eldeki kayıtlardan hesaplandı, yeni koşu yok). Üçer kez koşulan 43 ayarın 37'sinde yedi bölümün yedisi de üç tekrarda aynı sonucu verdi. Kaybolmalı 11 ayar bu hesaba girmez: onlarda tekrarlar bilerek rotanın başka yerlerini dener.
 
-- **Takip sürerken** tekrarların arası küçük: uzaklık hatasının %95 sınırı 21 ayarın 20'sinde en çok 0,17 m oynuyor (ortanca 0,03 m).
-- **İnsan bırakılırken** de öyle: üç tekrarı da aynı bölümde bırakan 18 ayarda bırakma anları birbirine ortanca 0,4 sn yakın (en çok 6,2 sn, gerçek modelle).
+- **Takip sürerken** tekrarların arası küçük: uzaklık hatasının %95 sınırı 21 ayarın 20'sinde en çok 0,17 m oynuyor (medyan 0,03 m).
+- **İnsan bırakılırken** de öyle: üç tekrarı da aynı bölümde bırakan 18 ayarda bırakma anları birbirine medyan 0,4 sn yakın (en çok 6,2 sn, gerçek modelle).
 - **Değişen 6 ayarın hepsi sınırda:** `AF_K_FF` 1 ile 1,4 m/s (iki zamanlama), dizüstü zamanlaması ve varsayılan ayarla 2,5 m/s, 300 ve 400 ms gecikme, gerçek modelle rüzgâr.
 
 Sonuç: tek koşu, sınırdan uzak bir ayarda güvenilir; sınıra yakın ayarda değil. Üç tekrar kuralı bu yüzden kalır.
@@ -168,7 +168,7 @@ Sonuç: tek koşu, sınırdan uzak bir ayarda güvenilir; sınıra yakın ayarda
 - Tek kamera açısı (35°), düz alan, tek insan.
 - Pi'nin 45 ms'si Pi'deki tespit programının ölçümünden alındı; Pixhawk'a seri hatla gönderim henüz yok.
 
-- D'de kaybolma yapaydır: kutu belli bir süre "görünmüyor" yayınlandı, görüntüde engel yok. Kaybolmadan sonra insan hep aynı hızla yürüyordu ve hemen bulundu; gerçek modelin yeniden bulması daha uzun sürebilir.
+- D'de kaybolma yapaydır: kutu belli bir süre "görünmüyor" yayınlandı, görüntüde engel yok. Kaybolmadan sonra insan hep aynı hızla yürüyordu ve hemen bulundu; gerçek modelin yeniden bulması ayrıca ölçüldü: yürüyerek giren insanda ~0,3 sn, kenarda yarım duranda 2,4–3,2 sn, 30 m'nin ötesinde 6 sn'ye kadar (`../2026-12-24-m06-yeniden-bulma/sonuc.md`).
 
 ## Ölçümde bulunan ve düzeltilen hata
 
