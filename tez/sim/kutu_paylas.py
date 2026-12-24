@@ -29,6 +29,11 @@ taking it slows the simulation down.
 The places are those of the newest pose message (50 a second) not later than the frame (places_of_frame in
 sim_ortak.py, as sim_yon_paylas pairs them).
 
+To try a short loss of the person (behind a tree), hide them for some seconds of the simulation: in the frames of that
+time the share is 0, the box and the direction stay, the camera picture does not change. For 0.8 s:
+
+    gz topic -t /model/insan/sakla -m gz.msgs.Double -p 'data: 0.8'
+
 Twice a second it tells its live state on /auto_follow/sim_durum (sim_ortak.STATUS_TOPIC; the box Ground truth of
 the interface, m06 spec requirement 13): the rule of "target" (at least --gorunen of the person in the picture, as
 sim_yon_paylas decides; the threshold changes no message on /model/insan/kutu, only the verdict shown), the last box,
@@ -89,6 +94,7 @@ from sim_ortak import (
 )
 
 BOX_TOPIC = person_topic("kutu")  # /model/insan/kutu: the box of the actor insan of the world
+HIDE_TOPIC = person_topic("sakla")  # /model/insan/sakla: hide the person for so many seconds of the simulation
 # The places at one moment: time of the simulation [s], place and rotation of the drone model, hip of the person.
 Places = tuple[float, Vector, Matrix, Vector]
 HISTORY = 50  # pose messages kept (1 s of them): a frame is at most one of their intervals (20 ms) newer
@@ -146,6 +152,13 @@ class Boxes:
         self.window: Window = Window()
         self.rate = RateCounter()  # messages published, on the real clock
         self.frame_wall: float | None = None  # [s] of real time of the last frame of the camera
+        self.hide: float | None = None  # [s] asked for on HIDE_TOPIC, from the next frame on
+        self.hidden = (0.0, 0.0)  # sim time from ... until: the person is not seen in these frames
+
+    def on_hide(self, message: Double) -> None:
+        """Hides the person for so many sim seconds, from the next frame on."""
+        with self.lock:
+            self.hide = message.data
 
     def on_poses(self, message: Pose_V) -> None:
         """Keeps where the drone and the person are (Gazebo calls this 50 times a second)."""
@@ -180,6 +193,12 @@ class Boxes:
                 self.window.add(t, (False, False, False))
                 return  # the height of the person, or where they are, is not known yet
             seen = seen_by_camera(camera_of(message), self.links, *places[1:], person)
+            if self.hide is not None:
+                self.hidden, self.hide = (t, t + self.hide), None
+                length = f"{self.hidden[1] - t:.1f}".replace(".", ",")
+                print(f"t = {t:7.1f} sn   insan {length} sn saklanıyor", flush=True)
+            if self.hidden[0] <= t < self.hidden[1]:
+                seen["visible"] = 0.0
             box = Float_V()
             # the stamp of the frame, to the nanosecond; field by field: CopyFrom() refused the gz.msgs.Time of
             # camera_info as "not the same class" in the tests
@@ -279,6 +298,7 @@ def main() -> None:
     boxes = Boxes(arguments.dron, arguments.insan, publisher.publish, HeightListener(), arguments.gorunen)
     node.subscribe(Pose_V, pose_topic(arguments.dunya), boxes.on_poses)
     node.subscribe(Double, person_topic("boy"), boxes.height.on_height)  # always the actor insan of the world
+    node.subscribe(Double, HIDE_TOPIC, boxes.on_hide)
     node.subscribe(CameraInfo, camera_topic(arguments.dunya, arguments.dron, "camera_info"), boxes.on_camera)
     print(
         f"Kamera kareleri bekleniyor (simülasyon açık olmalı). Kutu ve yön {BOX_TOPIC} topic'inde yayınlanacak. "

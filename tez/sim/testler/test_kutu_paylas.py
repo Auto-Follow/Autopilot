@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
+from gz.msgs10.double_pb2 import Double
 from gz.msgs10.float_v_pb2 import Float_V
 
 import gercek_degerler
@@ -270,6 +271,29 @@ def test_the_direction_is_that_of_sim_yon_paylas_and_of_the_record(
             assert angle_deg(los, af_los[round(t * 1e6)]) < 1e-5  # both float32
             matched += 1
     assert matched == len(af_los) >= 10
+
+
+def test_a_hidden_person_is_not_in_the_picture_for_that_long_only(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """/model/insan/sakla: 0.2 sim seconds behind a tree. The frames of that time say 0 % of the person; the box and
+    the direction in them, and every other frame, are those of a person who is not hidden."""
+    events = sahte.scenario(1.0, lambda t: AHEAD)
+    _, plain = run(monkeypatch, events)
+    hide = Double()
+    hide.data = 0.2
+    middle = len(events) // 2
+    at = events[middle][0]
+    hidden = [*events[:middle], (at, kutu_paylas.HIDE_TOPIC, hide), *events[middle:]]
+    _, boxes = run(monkeypatch, hidden)
+    assert "0,2 sn saklanıyor" in capsys.readouterr().out
+    assert [b.header.stamp for b in boxes] == [b.header.stamp for b in plain]
+    times = [sim_ortak.seconds(b.header.stamp) for b, was in zip(boxes, plain, strict=True) if b.data != was.data]
+    assert len(times) in (6, 7)  # 30 frames a second
+    assert times[-1] - times[0] < 0.2
+    for box, was in zip(boxes, plain, strict=True):
+        assert [*box.data[:4], *box.data[5:]] == [*was.data[:4], *was.data[5:]]
+        assert box.data[4] == (0 if sim_ortak.seconds(box.header.stamp) in times else was.data[4])
 
 
 def test_the_box_is_that_of_a_person_of_the_height_the_plugin_tells(
