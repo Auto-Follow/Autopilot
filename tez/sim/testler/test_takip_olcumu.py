@@ -2,6 +2,7 @@
 section and the table. No simulation: the summaries are the parts of ozet.json the measurement reads."""
 
 import json
+import time
 from xml.etree import ElementTree
 
 import numpy as np
@@ -509,12 +510,20 @@ def test_a_run_whose_silences_are_not_in_the_log_does_not_count(sent, gaps, coun
 def test_a_frozen_chain_goes_on_after_the_time(tmp_path):
     run = to.Run(tmp_path, 1, tmp_path)
     child = run.start("zincir", ["sleep", "30"])
+
+    def becomes(stopped):
+        """Whether the process gets there: on a busy computer a signal takes a moment."""
+        end = time.monotonic() + 5
+        while (to.process_state(child.pid) == "T") != stopped and time.monotonic() < end:
+            time.sleep(0.01)
+        return (to.process_state(child.pid) == "T") == stopped
+
     try:
-        states = []
-        run.rest = lambda seconds: states.append((seconds, to.process_state(child.pid)))
+        waited = []
+        run.rest = lambda seconds: waited.append((seconds, becomes(stopped=True)))
         run.freeze(0.4)
-        assert states == [(0.4, "T")]  # stopped
-        assert to.process_state(child.pid) != "T"
+        assert waited == [(0.4, True)]
+        assert becomes(stopped=False)
         assert run.disturbed == 1
     finally:
         child.kill()
