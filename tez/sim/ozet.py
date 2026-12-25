@@ -822,7 +822,9 @@ def summarize(trial: Trial) -> dict[str, Any]:
         if len(p):
             out["bolumler"][s] = truth_metrics(trial, p) | {"basi_t_rota_s": round(float(p.t_rota.iloc[0]), 2)}
     if trial.ulog:
-        af = ulog_frame(trial)
+        # m15 publishes auto_follow_status in every mode: a flight of Follow Target has it too
+        own = trial.follow_mode == "Follow Target" and "follow_target_estimator" in trial.ulog
+        af = None if own else ulog_frame(trial)
         if af is not None:
             source, part = "auto_follow_status (AUTO FOLLOW, m15)", lambda a, b: ulog_metrics(trial, af, a, b)
         elif "follow_target_estimator" in trial.ulog:
