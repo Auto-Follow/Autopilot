@@ -2,6 +2,7 @@
 section and the table. No simulation: the summaries are the parts of ozet.json the measurement reads."""
 
 import json
+import time
 from xml.etree import ElementTree
 
 import numpy as np
@@ -461,3 +462,80 @@ def test_part_d3_changes_only_the_acceleration_of_the_runs_that_lost_the_person(
     write_run(tmp_path, plan[0], 1, summary(messages=99999))
     row = next(r for r in to.table_d3(tmp_path).splitlines() if "AF_ACC_MAX 1.5" in r)
     assert row.startswith("| 45 ms, 30 yön/sn | AF_VEL_MAX 5, AF_ACC_MAX 1.5 | 2.5")
+
+
+# --- part E: no direction at all for a moment ------------------------------------------------------------------------
+
+
+def silent_case(condition="sus0.4", repeat=1):
+    return to.Case(1.4, "pi", "varsayilan", repeat, condition)
+
+
+def test_part_e_has_15_runs_with_the_settings_of_part_d():
+    plan = to.plan_e()
+    assert len(plan) == len(set(plan)) == 15
+    assert [c.repeat for c in plan] == [1] * 5 + [2] * 5 + [3] * 5
+    assert all(to.Case.read(c.name) == c for c in plan)
+    assert {(c.speed, c.timing, c.setting) for c in plan} == {(1.4, "pi", "varsayilan"), (2.5, "pi", "hizsiniri")}
+    assert not {c.name for c in plan} & {c.name for c in [*to.plan(), *to.plan_d(), *to.plan_d3()]}
+
+
+def test_the_directions_stop_where_the_person_was_hidden_in_part_d():
+    for repeat in (1, 2, 3):
+        assert to.hide_times(silent_case(repeat=repeat), 60) == to.hide_times(hidden_case(repeat=repeat), 60)
+
+
+def test_the_silences_are_the_gaps_between_the_directions_px4_got():
+    """The log has the last arrival 50 times a second: the same one again is no new direction."""
+    t = np.arange(0, 10, 1 / 50)
+    arrived = np.floor(t * 30) / 30
+    stopped = np.where((t >= 4) & (t < 4.4), arrived[np.searchsorted(t, 4)], arrived)
+    during = [(1.0, 9.0)]
+    assert to.silences(arrived * 1e6, during, 0.4) == []
+    (one,) = to.silences(stopped * 1e6, during, 0.4)
+    assert one == pytest.approx(0.4, abs=0.05)
+    assert to.silences(stopped * 1e6, during, 0.8) == []
+    assert to.silences(stopped * 1e6, [(5.0, 9.0)], 0.4) == []
+
+
+@pytest.mark.parametrize(("sent", "gaps", "counts"), [(6, 6, True), (6, 5, True), (6, 4, False), (0, 0, False)])
+def test_a_run_whose_silences_are_not_in_the_log_does_not_count(sent, gaps, counts):
+    made = summary() | {"hareket": {"kesinti": sent, "sessizlik": gaps}}
+    reasons = to.invalid_reasons(made, silent_case())
+    assert (not reasons) == counts
+    if not counts:
+        assert "kesildi" in reasons[0]
+
+
+def test_a_frozen_chain_goes_on_after_the_time(tmp_path):
+    run = to.Run(tmp_path, 1, tmp_path)
+    child = run.start("zincir", ["sleep", "30"])
+
+    def becomes(stopped):
+        """Whether the process gets there: on a busy computer a signal takes a moment."""
+        end = time.monotonic() + 5
+        while (to.process_state(child.pid) == "T") != stopped and time.monotonic() < end:
+            time.sleep(0.01)
+        return (to.process_state(child.pid) == "T") == stopped
+
+    try:
+        waited = []
+        run.rest = lambda seconds: waited.append((seconds, becomes(stopped=True)))
+        run.freeze(0.4)
+        assert waited == [(0.4, True)]
+        assert becomes(stopped=False)
+        assert run.disturbed == 1
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_the_table_of_part_e_has_the_hidden_person_of_part_d_beside_the_silence(tmp_path):
+    for condition, key in (("sakla0.5", "saklama"), ("sus0.4", "kesinti")):
+        made = summary(messages=99999)
+        made["px4"]["genel"]["kayip_bekle_girisi"] = 1
+        write_run(tmp_path, silent_case(condition), 1, made)
+        (moved,) = tmp_path.glob(f"*_{condition}/1/*/ozet.json")
+        moved.with_name(to.MOTION).write_text(json.dumps({key: 1, "sessizlik": 1}), encoding="utf-8")
+    names = [r.split(" | ")[0] for r in to.table_e(tmp_path).splitlines() if r.startswith("| ") and "1.4" in r]
+    assert names[:2] == ["| insan 15 sn'de bir 0,5 sn kayboluyor", "| mesaj 15 sn'de bir 0,4 sn kesiliyor"]

@@ -2,7 +2,8 @@
 follow, and with how late a direction. Every run is a simulation of its own without windows: PX4 and Gazebo, the
 perfect box (kutu_paylas.py), the Vision chain with a preset, the recording (kayit.py), take-off, AUTO FOLLOW, the
 route takip_testi at one speed; its summary is ozet.py's. m15's code and the Vision repository are only run. Part D
-looks for two limits: how late a direction may be, and how long the person may be hidden.
+looks for two limits: how late a direction may be, and how long the person may be hidden; part E (spec
+2026-12-24-m06-mod-acma) stops the directions themselves for a moment.
 
     P=~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python       # the analysis environment (tez/env/VERSIONS.md)
     $P tez/sim/takip_olcumu.py kos 1.4_pi_varsayilan_1 --kok <folder> --vision <Vision repository>    # one run
@@ -65,6 +66,7 @@ class Condition:
     height: float = HEIGHT  # [m] of the drone
     wind: bool = False
     hidden_s: float = 0  # part D: the person is not seen for so many sim seconds, every HIDE_EVERY
+    silent_s: float = 0  # part E: no direction is sent for so many
 
 
 # Part C: only the speeds that are followed in A, with the setting that follows them; the slower one first
@@ -124,9 +126,16 @@ SETTINGS_D3 = {
     "ivme1": {"AF_VEL_MAX": 5, "AF_ACC_MAX": 1},
 }
 CONDITIONS_D3 = ("", "sakla0.2", "sakla0.5")
-ALL_TIMINGS, ALL_CONDITIONS = TIMINGS | TIMINGS_D, CONDITIONS | CONDITIONS_D
+# Part E: no message at all instead of "no target" (the chain hangs), at the same times of the route as in part D
+SILENT = {1.4: (0.4, 0.8), 2.5: (0.2, 0.4, 0.8)}  # [s]
+CONDITIONS_E = {
+    f"sus{s:g}": Condition(f"mesaj 15 sn'de bir {s:g} sn kesiliyor".replace("0.", "0,"), silent_s=s)
+    for s in sorted({v for d in SILENT.values() for v in d})
+}
+SILENCE_SEEN = 0.8  # of the asked silence: so long a gap in PX4's log is one
+ALL_TIMINGS, ALL_CONDITIONS = TIMINGS | TIMINGS_D, CONDITIONS | CONDITIONS_D | CONDITIONS_E
 ALL_SETTINGS = SETTINGS | SETTINGS_D3
-HIDE_EVERY = 15  # [s] of the route between two times the person is hidden
+HIDE_EVERY = 15  # [s] of the route between two times the person is hidden (or the directions stop)
 HIDE_FIRST = (10, 15, 20)  # [s] of the route: the first time, by the repeat, so that every repeat tries other places
 
 # The measure of success and the rules of a run that counts: the spec's, written before the runs
@@ -231,9 +240,20 @@ def plan_d3() -> list[Case]:
     return [replace(case, repeat=repeat) for repeat in range(1, REPEATS + 1) for case in rows_d3()]
 
 
+def rows_e() -> list[Case]:
+    """The first repeat of every value of part E."""
+    return [Case(speed, "pi", setting, 1, f"sus{s:g}") for speed, setting in C_RUNS for s in SILENT[speed]]
+
+
+def plan_e() -> list[Case]:
+    """The runs of part E: every value once, then again."""
+    return [replace(case, repeat=repeat) for repeat in range(1, REPEATS + 1) for case in rows_e()]
+
+
 def hide_times(case: Case, seconds: float) -> list[float]:
-    """[s] of the route: when the person is hidden, up to `seconds`."""
-    if not ALL_CONDITIONS[case.condition].hidden_s:
+    """[s] of the route: when the person is hidden or the directions stop, up to `seconds`."""
+    condition = ALL_CONDITIONS[case.condition]
+    if not condition.hidden_s and not condition.silent_s:
         return []
     return list(np.arange(HIDE_FIRST[case.repeat - 1], seconds + 1e-6, HIDE_EVERY))
 
@@ -299,6 +319,10 @@ def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
         sent, waits = summary.get("hareket", {}).get("saklama", 0), px4["genel"]["kayip_bekle_girisi"]
         if not sent or waits < sent - 1:
             reasons.append(f"insan {sent} kez kayboldu, mod {waits} kez bekledi")
+    if ALL_CONDITIONS[case.condition].silent_s:
+        sent, gaps = (summary.get("hareket", {}).get(key, 0) for key in ("kesinti", "sessizlik"))
+        if not sent or gaps < sent - 1:
+            reasons.append(f"mesaj {sent} kez kesildi, PX4'ün kaydında {gaps} sessizlik var")
     rate = ALL_TIMINGS[case.timing].rate
     got = (px4["genel"]["kabul_edilen_mesaj"] + px4["genel"]["hedef_yok_mesaji"]) / max(seconds, 1e-3)
     if on and got < RATE_MIN * rate:
@@ -329,6 +353,17 @@ def motion(attitude: dict[str, Any], rates: dict[str, Any], during: list[tuple[f
     tilt = np.degrees(np.arccos(np.clip(upright, -1, 1)))[inside(attitude["timestamp"])]
     turn = np.degrees(np.abs(rates["xyz[2]"]))[inside(rates["timestamp"])]
     return {"egim_en_cok_derece": round(float(tilt.max()), 1), "donus_en_cok_derece_s": round(float(turn.max()), 1)}
+
+
+def silences(arrived: Any, during: list[tuple[float, float]], asked: float) -> list[float]:
+    """[s] of every gap between two directions PX4 got, of at least SILENCE_SEEN of the asked silence; arrived: the
+    arrival [us] of the last direction, as PX4 logs it again and again."""
+    t = np.unique(np.asarray(arrived, dtype=float)) / 1e6
+    out = []
+    for a, b in during:
+        gaps = np.diff(t[(t >= a) & (t <= b)])
+        out += [float(gap) for gap in gaps if gap >= SILENCE_SEEN * asked]
+    return out
 
 
 def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
@@ -362,20 +397,25 @@ def model_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[
     }
 
 
-def write_motion(trial: Path, summary: dict[str, Any], hidden: int = 0) -> dict[str, float]:
-    """hareket.json of a trial, from its ULog, its ground truth and the tables of the Vision chain; hidden: how many
-    times the person was hidden."""
+def write_motion(
+    trial: Path, summary: dict[str, Any], condition: Condition = CONDITIONS[""], disturbed: int = 0
+) -> dict[str, float]:
+    """hareket.json of a trial, from its ULog, its ground truth and the tables of the Vision chain; disturbed: how many
+    times the person was hidden or the directions were stopped."""
     from pyulog import ULog
 
-    topics = ["vehicle_attitude", "vehicle_angular_velocity"]
+    topics = ["vehicle_attitude", "vehicle_angular_velocity", "auto_follow_status"]
     data = {d.name: d.data for d in ULog(str(trial / "px4.ulg"), topics).data_list}
     found = motion(data[topics[0]], data[topics[1]], spans(summary))
     read = ozet.read_trial(trial, with_ulog=False)
     found |= followed_metrics(read, spans(summary))
     if read.detections is not None and read.los is not None:
         found |= model_metrics(read, spans(summary))
-    if hidden:
-        found["saklama"] = hidden
+    if condition.silent_s:
+        gaps = silences(data[topics[2]]["los_timestamp"], spans(summary), condition.silent_s)
+        found |= {"kesinti": disturbed, "sessizlik": len(gaps), "en_uzun_sessizlik_s": round(max(gaps, default=0), 2)}
+    elif disturbed:
+        found["saklama"] = disturbed
     (trial / MOTION).write_text(json.dumps(found), encoding="utf-8")
     return found
 
@@ -565,6 +605,15 @@ def table_d3(root: Path) -> str:
     return comparison(root, [(value_text(case), case) for case in rows])
 
 
+def table_e(root: Path) -> str:
+    """Part E as Markdown: a row for every silence, after part A's and part D's hidden person of the same speed."""
+    rows = []
+    for speed, setting in C_RUNS:
+        names = ["", *(f"sakla{s:g}" for s in HIDDEN[speed])]
+        rows += [Case(speed, "pi", setting, 1, name) for name in names] + [c for c in rows_e() if c.speed == speed]
+    return comparison(root, [(value_text(case), case) for case in rows])
+
+
 def value_text(case: Case) -> str:
     """What a run of part D changes against part A."""
     return ALL_CONDITIONS[case.condition].text if case.condition else ALL_TIMINGS[case.timing].text
@@ -628,6 +677,11 @@ def command_line(pid: int) -> str:
         return Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").replace("\0", " ").strip()
     except OSError:
         return ""
+
+
+def process_state(pid: int) -> str:
+    """The letter of its state in /proc: T is stopped."""
+    return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rpartition(") ")[2][0]
 
 
 def processes() -> list[int]:
@@ -731,7 +785,7 @@ class Run:
         self.partition = f"{PARTITION}{instance}"
         self.children: dict[str, subprocess.Popen[bytes]] = {}
         self.ended = threading.Event()
-        self.hidden = 0  # times the person was hidden
+        self.disturbed = 0  # times the person was hidden or the directions were stopped
         home = folder / "home"  # Gazebo and the chain write into the home folder: not into the user's
         home.mkdir(parents=True)
         kept = {k: v for k, v in os.environ.items() if not k.startswith(("GZ_", "PX4_"))}
@@ -823,9 +877,19 @@ class Run:
             message = Double()
             message.data = seconds
             publisher.publish(message)
-            self.hidden += 1
+            self.disturbed += 1
 
         return hide
+
+    def freeze(self, seconds: float) -> None:
+        """The Vision chain hangs for so many sim seconds: nothing is sent. What piled up comes when it goes on."""
+        group = self.children["zincir"].pid
+        os.killpg(group, signal.SIGSTOP)
+        try:
+            self.rest(seconds)
+        finally:
+            os.killpg(group, signal.SIGCONT)
+        self.disturbed += 1
 
     def left(self) -> list[int]:
         """The processes of the run that still live."""
@@ -920,7 +984,8 @@ def fly(run: Run, vision: Path, case: Case) -> None:
     condition, speed, timing = ALL_CONDITIONS[case.condition], case.speed, ALL_TIMINGS[case.timing]
     record = prepare(run, vision, condition, timing, parameters(case), f"takip ölçümü: {case.name}")
     hides = hide_times(case, LONGEST_S)
-    hide = run.hider() if hides else None
+    hide = run.hider() if condition.hidden_s else run.freeze
+    wait, what = (condition.hidden_s, "insan saklandı") if condition.hidden_s else (condition.silent_s, "mesaj kesildi")
     run.px4("commander", "mode", "ext1")
     run.wait("AUTO FOLLOW", lambda: run.field("auto_follow_status", "state") == FOLLOWING, 10)
     # the drone comes to its own distance before the person walks: from 13 m to ~12 at 9 m height, to 7 or 20 at others
@@ -936,9 +1001,9 @@ def fly(run: Run, vision: Path, case: Case) -> None:
             raise OtherSimulationError(f"başka bir sim açıldı: {other}")
         if record.poll() is not None:
             raise RunError("kayıt koşu bitmeden durdu")
-        if hide and hides and (time.monotonic() - begun) * run.sim_speed >= hides[0]:
-            hide(condition.hidden_s)
-            run.say(f"insan {condition.hidden_s:g} sn saklandı, rotanın {hides.pop(0):g}. sn'si")
+        if hides and (time.monotonic() - begun) * run.sim_speed >= hides[0]:
+            hide(wait)
+            run.say(f"{what}: {wait:g} sn, rotanın {hides.pop(0):g}. sn'si")
         if route_ended(run):
             run.say("rota bitti")
             break
@@ -989,7 +1054,7 @@ def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -
     if summary is None:
         return 1
     if summary["px4"] and spans(summary):
-        summary["hareket"] = write_motion(trial, summary, run.hidden)
+        summary["hareket"] = write_motion(trial, summary, ALL_CONDITIONS[case.condition], run.disturbed)
     results = ", ".join(f"{s} {r}" for s, r in section_results(summary).items())
     reasons = invalid_reasons(summary, case)
     run.say(f"{case.name}: {results}" + (f"  SAYILMAZ: {'; '.join(reasons)}" if reasons else ""))
@@ -1071,7 +1136,7 @@ def arguments(words: list[str] | None = None) -> argparse.Namespace:
         command.add_argument("--kok", type=Path, required=True, help="koşuların klasörü (deponun dışında)")
     for command in (every, commands.choices["tablo"]):
         command.add_argument(
-            "--bolum", choices=("a", "c", "d", "d3"), default="a", help="spec'in bölümü (varsayılan a)"
+            "--bolum", choices=("a", "c", "d", "d3", "e"), default="a", help="spec'in bölümü (varsayılan a)"
         )
     names = [name for name in CONDITIONS if name]
     every.add_argument("--kosul", nargs="+", choices=names, default=names, help="C'nin koşulları (varsayılan hepsi)")
@@ -1082,11 +1147,11 @@ def main() -> int:
     a = arguments()
     root = a.kok.expanduser().resolve()
     if a.komut == "tablo":
-        print({"a": table, "c": table_c, "d": table_d, "d3": table_d3}[a.bolum](root))
+        print({"a": table, "c": table_c, "d": table_d, "d3": table_d3, "e": table_e}[a.bolum](root))
         return 0
     vision, build = a.vision.expanduser().resolve(), a.derleme.expanduser().resolve()
     if a.komut == "hepsi":
-        cases = {"a": plan, "c": lambda: plan_c(a.kosul), "d": plan_d, "d3": plan_d3}[a.bolum]()
+        cases = {"a": plan, "c": lambda: plan_c(a.kosul), "d": plan_d, "d3": plan_d3, "e": plan_e}[a.bolum]()
         return run_all(root, vision, build, a.yan_yana, cases)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that close() runs
     return run_case(a.kosu, root, vision, build, a.ornek)
