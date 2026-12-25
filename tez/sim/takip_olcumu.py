@@ -159,7 +159,7 @@ CONDITIONS_G = {
 }
 G_RUNS = ((1.4, "varsayilan"), (2.5, "hizsiniri"), (3.5, "hizsiniri"))
 G_BESIDE = {  # the runs of AUTO FOLLOW beside them: parts A, C and F
-    "": "AUTO FOLLOW, kusursuz yön",
+    "": "AUTO FOLLOW, ground truth yönü",
     "model": "AUTO FOLLOW, gerçek model",
     "modelbekle": 'AUTO FOLLOW, gerçek model, "hedef yok" 0,3 sn bekletiliyor',
 }
