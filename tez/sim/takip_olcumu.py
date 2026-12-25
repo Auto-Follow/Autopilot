@@ -724,7 +724,9 @@ def table_g(root: Path) -> str:
     ]
     head = "| İnsan (m/s) | Mod | "
     results = [head + " | ".join([*SECTIONS, "Bıraktığı an (rota sn)"]) + " |", "|" + "---|" * (len(SECTIONS) + 3)]
-    kept = [head + " | ".join(["Görüntüde (%)", "Uzaklık, medyan (m)", "En yakın (m)", *(c[0] for c in columns)]) + " |"]
+    kept = [
+        head + " | ".join(["Görüntüde (%)", "Uzaklık, medyan (m)", "En yakın (m)", *(c[0] for c in columns)]) + " |"
+    ]
     kept.append("|" + "---|" * (len(columns) + 5))
     for name, case in rows:
         own = [s for c, s in summary_of.items() if replace(c, repeat=1) == case]
