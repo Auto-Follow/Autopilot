@@ -176,6 +176,7 @@ class Boxes:
                 return
             if self.history and t < self.history[-1][0]:  # the simulation was started again
                 self.history.clear()
+                self.hide, self.hidden = None, (0.0, 0.0)  # asked for in the time before
             # plain numbers: Gazebo's message itself must not be kept after this function returns
             drone, person = found[self.drone_name], found[self.person_name]
             self.history.append((t, position_of(drone), rotation_of(drone.orientation), position_of(person)))

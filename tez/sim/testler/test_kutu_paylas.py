@@ -296,6 +296,21 @@ def test_a_hidden_person_is_not_in_the_picture_for_that_long_only(
         assert box.data[4] == (0 if sim_ortak.seconds(box.header.stamp) in times else was.data[4])
 
 
+def test_a_person_hidden_before_the_simulation_started_again_is_seen_in_the_new_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The time they were hidden in is of the old simulation: the new one comes to the same time again."""
+    events = sahte.scenario(1.0, lambda t: AHEAD)
+    hide = Double()
+    hide.data = 0.2
+    middle = len(events) // 2
+    first = [*events[:middle], (events[middle][0], kutu_paylas.HIDE_TOPIC, hide), *events[middle:]]
+    _, plain = run(monkeypatch, events)
+    again = [(real + 1.1, topic, message) for real, topic, message in events]
+    _, boxes = run(monkeypatch, [*first, *again])
+    assert [list(b.data) for b in boxes[-len(plain) :]] == [list(b.data) for b in plain]
+
+
 def test_the_box_is_that_of_a_person_of_the_height_the_plugin_tells(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
