@@ -594,7 +594,7 @@ def test_with_the_wait_the_frames_count_not_the_messages():
 def test_with_the_wait_the_chain_tells_that_the_person_was_hidden(sent, gaps, counts):
     made = summary(messages=1000) | {"hareket": {"kare": 3000, "saklama": sent, "bulunamama": gaps}}
     reasons = to.invalid_reasons(made, to.Case(2.5, "pi", "hizsiniri", 1, "sakla0.2bekle"))
-    assert any("kez zincir insanı bulamadı" in r for r in reasons) != counts
+    assert any("kez bulamadı" in r for r in reasons) != counts
 
 
 def test_the_table_of_part_f_has_the_same_run_without_the_wait_before_it(tmp_path):

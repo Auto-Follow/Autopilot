@@ -340,9 +340,9 @@ def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
     if condition.hidden_s:
         # with the chain's wait the mode may never see that the person was gone: the chain's own frames tell it
         waits = moved.get("bulunamama", 0) if condition.hold_s else px4["genel"]["kayip_bekle_girisi"]
-        sent, who = moved.get("saklama", 0), "zincir insanı bulamadı" if condition.hold_s else "mod bekledi"
+        sent, what = moved.get("saklama", 0), "zincir {} kez bulamadı" if condition.hold_s else "mod {} kez bekledi"
         if not sent or waits < sent - 1:
-            reasons.append(f"insan {sent} kez kayboldu, {waits} kez {who}")
+            reasons.append(f"insan {sent} kez kayboldu, {what.format(waits)}")
     if condition.silent_s:
         sent, gaps = (moved.get(key, 0) for key in ("kesinti", "sessizlik"))
         if not sent or gaps < sent - 1:
