@@ -458,15 +458,25 @@ def model_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[
     }
 
 
+def logged(trial: Path, topics: list[str]) -> dict[str, dict[str, np.ndarray]]:
+    """The topics of a trial's ULogs as one: the record starts PX4's logger again when a topic appears late (those of
+    Follow Target come with the mode)."""
+    from pyulog import ULog
+
+    parts: dict[str, list[dict[str, np.ndarray]]] = {}
+    for path in ozet.dk.ulog_files(trial):
+        for told in ULog(str(path), topics).data_list:
+            parts.setdefault(told.name, []).append(told.data)
+    return {name: {key: np.concatenate([p[key] for p in own]) for key in own[0]} for name, own in parts.items()}
+
+
 def write_motion(
     trial: Path, summary: dict[str, Any], condition: Condition = CONDITIONS[""], disturbed: int = 0
 ) -> dict[str, float]:
     """hareket.json of a trial, from its ULog, its ground truth and the tables of the Vision chain; disturbed: how many
     times the person was hidden or the directions were stopped."""
-    from pyulog import ULog
-
     topics = ["vehicle_attitude", "vehicle_angular_velocity", "auto_follow_status"]
-    data = {d.name: d.data for d in ULog(str(trial / "px4.ulg"), topics).data_list}
+    data = logged(trial, topics)
     found = motion(data[topics[0]], data[topics[1]], spans(summary))
     read = ozet.read_trial(trial, with_ulog=False)
     found |= followed_metrics(read, spans(summary))
@@ -1022,7 +1032,8 @@ class Run:
         if self.field("vehicle_status", "nav_state") == FOLLOW_TARGET:
             return True
         # custom mode (1), main mode AUTO (4), sub mode FOLLOW_TARGET (8): px4_custom_mode.h
-        self.station.mav.command_long_send(1, 1, mavutil.mavlink.MAV_CMD_DO_SET_MODE, 0, 1, 4, 8, 0, 0, 0, 0)
+        vehicle = self.instance + 1  # MAV_SYS_ID, by the instance (rcS)
+        self.station.mav.command_long_send(vehicle, 1, mavutil.mavlink.MAV_CMD_DO_SET_MODE, 0, 1, 4, 8, 0, 0, 0, 0)
         return False
 
     def hider(self) -> Callable[[float], None]:

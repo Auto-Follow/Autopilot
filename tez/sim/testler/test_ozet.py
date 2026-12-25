@@ -602,3 +602,16 @@ def test_a_mode_changed_by_hand_in_a_run_that_is_not_measured_stays_by_hand(tmp_
 def test_a_loss_between_two_runs_is_after_the_route(tmp_path):
     (left,) = ozet.write_summary(ornek_deneme.two_runs(tmp_path, "arada", 15.5, 1))["modlar"]["takipten_dusus"]
     assert (left["not"], left["bolum"], left["kosu"]) == ("rota_sonu: rota bittikten sonra", "rota sonrası", None)
+
+
+def test_a_flight_of_follow_target_is_measured_by_its_own_topics_although_m15_publishes_too(tmp_path):
+    """m15 publishes auto_follow_status in every mode: a ULog of Follow Target has it too (25.12.2026)."""
+    trial = trial_with_a_ulog(tmp_path, [], [])
+    t = trial.ulog["vehicle_local_position"].t
+    estimate = {"t": t, "valid": 1, "stale": 0, "pos_est[0]": 0.0, "pos_est[1]": 0.0}
+    trial.ulog["follow_target_estimator"] = pd.DataFrame(estimate)
+    trial.ulog["follow_target"] = pd.DataFrame({"t": t[::25]})
+    trial.ulog["auto_follow_status"] = pd.DataFrame({"t": t})
+    px4 = ozet.summarize(trial)["px4"]
+    assert "Follow Target" in px4["kaynak"]
+    assert px4["genel"]["konum_mesaji_hizi_hz"] == pytest.approx(2.0, abs=0.1)

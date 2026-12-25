@@ -670,3 +670,23 @@ def test_the_table_of_part_g_has_auto_follow_at_the_same_speed_before_follow_tar
     rows = [r for r in to.table_g(tmp_path).splitlines() if r.startswith("| 2,5")]
     assert [r.split(" | ")[1].split(",")[0] for r in rows] == ["AUTO FOLLOW", "Follow Target"] * 2
     assert "11,0" in rows[-1]
+
+
+def test_the_ulogs_of_a_trial_are_read_as_one(tmp_path, monkeypatch):
+    """Follow Target's topics appear with the mode: the record starts PX4's logger again, the route is in px4_2.ulg."""
+
+    class Log:
+        def __init__(self, path, _topics):
+            first = path.endswith("px4.ulg")
+            self.data_list = [ornek_data("a", {"timestamp": np.array([1, 2] if first else [3])})]
+            self.data_list += [] if first else [ornek_data("b", {"timestamp": np.array([4])})]
+
+    def ornek_data(name, values):
+        return type("Data", (), {"name": name, "data": values})
+
+    monkeypatch.setattr("pyulog.ULog", Log)
+    for name in ("px4.ulg", "px4_2.ulg"):
+        (tmp_path / name).touch()
+    logged = to.logged(tmp_path, ["a", "b"])
+    assert logged["a"]["timestamp"].tolist() == [1, 2, 3]
+    assert logged["b"]["timestamp"].tolist() == [4]
