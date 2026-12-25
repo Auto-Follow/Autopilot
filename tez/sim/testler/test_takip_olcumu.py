@@ -3,6 +3,7 @@ section and the table. No simulation: the summaries are the parts of ozet.json t
 
 import json
 import time
+from dataclasses import replace
 from xml.etree import ElementTree
 
 import numpy as np
@@ -539,3 +540,68 @@ def test_the_table_of_part_e_has_the_hidden_person_of_part_d_beside_the_silence(
         moved.with_name(to.MOTION).write_text(json.dumps({key: 1, "sessizlik": 1}), encoding="utf-8")
     names = [r.split(" | ")[0] for r in to.table_e(tmp_path).splitlines() if r.startswith("| ") and "1.4" in r]
     assert names[:2] == ["| insan 15 sn'de bir 0,5 sn kayboluyor", "| mesaj 15 sn'de bir 0,4 sn kesiliyor"]
+
+
+# --- part F: the chain waits before it says "no target" --------------------------------------------------------------
+
+
+def test_part_f_has_15_runs_that_no_other_part_has_but_for_the_faster_model():
+    plan = to.plan_f()
+    assert len(plan) == len(set(plan)) == 15
+    assert [c.repeat for c in plan] == [1] * 5 + [2] * 5 + [3] * 5
+    assert all(to.Case.read(c.name) == c for c in plan)
+    others = {c.name for c in [*to.plan(), *to.plan_c(to.CONDITIONS), *to.plan_d(), *to.plan_d3(), *to.plan_e()]}
+    assert {c.name for c in plan} & others == {f"2.5_pi_hizsiniri_{r}_model" for r in (1, 2, 3)}
+
+
+def test_a_run_of_part_f_changes_only_the_wait():
+    for name, condition in to.CONDITIONS_F.items():
+        without = to.ALL_CONDITIONS[name.removesuffix("bekle")]
+        assert (condition.hold_s, without.hold_s) == (0.3, 0)
+        assert (condition.model, condition.hidden_s, condition.height) == (
+            without.model,
+            without.hidden_s,
+            without.height,
+        )
+        assert condition.text.startswith(without.text)
+
+
+def test_the_wait_is_written_into_the_preset_only_when_asked(tmp_path):
+    vision = vision_with(tmp_path, "ad: p\nprofil: sim\ngonderici: {en_eski_s: 0.4}\n")
+    waits = to.chain_preset(vision, to.MODEL_PRESET, 1, tmp_path, 45, hold_s=0.3).read_text(encoding="utf-8")
+    assert yaml.safe_load(waits)["gonderici"] == {"en_eski_s": 0.4, "yok_bekletme_s": 0.3}
+    plain = to.chain_preset(vision, to.MODEL_PRESET, 1, tmp_path, 45).read_text(encoding="utf-8")
+    assert yaml.safe_load(plain)["gonderici"] == {"en_eski_s": 0.4}
+
+
+def test_part_f_runs_the_faster_model_although_the_slower_one_was_lost(tmp_path):
+    for repeat in (1, 2, 3):
+        write_run(tmp_path, model_case(repeat=repeat), 1, summary(messages=99999, drop=("duz", LOST)))
+    fast = to.Case(2.5, "pi", "hizsiniri", 1, "model")
+    assert fast in to.remaining(tmp_path, to.plan_f())
+    assert fast not in to.remaining(tmp_path, to.plan_c(["model"]))
+
+
+def test_with_the_wait_the_frames_count_not_the_messages():
+    waits = to.Case(1.4, "pi", "varsayilan", 1, "modelbekle")
+    made = summary(messages=1000, speed=0.3)
+    assert to.invalid_reasons(made | {"hareket": {"kare": 3000}}, waits) == []
+    assert "yön" in to.invalid_reasons(made | {"hareket": {"kare": 2000}}, waits)[0]
+    assert "yön" in to.invalid_reasons(made | {"hareket": {"kare": 3000}}, replace(waits, condition="model"))[0]
+
+
+@pytest.mark.parametrize(("sent", "gaps", "counts"), [(6, 6, True), (6, 5, True), (6, 4, False), (0, 0, False)])
+def test_with_the_wait_the_chain_tells_that_the_person_was_hidden(sent, gaps, counts):
+    made = summary(messages=1000) | {"hareket": {"kare": 3000, "saklama": sent, "bulunamama": gaps}}
+    reasons = to.invalid_reasons(made, to.Case(2.5, "pi", "hizsiniri", 1, "sakla0.2bekle"))
+    assert any("kez bulamadı" in r for r in reasons) != counts
+
+
+def test_the_table_of_part_f_has_the_same_run_without_the_wait_before_it(tmp_path):
+    for condition in ("model", "modelbekle"):
+        case = to.Case(1.4, "pi", "varsayilan", 1, condition)
+        write_run(tmp_path, case, 1, summary(messages=99999))
+        (moved,) = tmp_path.glob(f"{case.name}/1/*/ozet.json")
+        moved.with_name(to.MOTION).write_text(json.dumps({"kare": 99999}), encoding="utf-8")
+    names = [r.split(" | ")[0] for r in to.table_f(tmp_path).splitlines() if r.startswith("| ") and "1.4" in r]
+    assert names[:2] == ["| gerçek model, 9 m", '| gerçek model, 9 m; "hedef yok" 0,3 sn bekletiliyor']

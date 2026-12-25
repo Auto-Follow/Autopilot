@@ -45,6 +45,7 @@ WALK = 1.4  # [m/s]
 RUN_UP_M = 4.0  # walked before the mode is opened, so that the person already walks evenly
 REPEATS = 3
 WINDOW_S = 30.0  # [s] measured, from the moment the mode is AUTO FOLLOW
+TREND_S = 5.0  # [s] at the end of the window: does the distance still grow?
 TIMING = to.TIMINGS["pi"]
 MEASURED = "mod_acma.json"  # next to ozet.json: what measure() finds
 
@@ -69,16 +70,18 @@ class Case:
     distance: int
     repeat: int
     model: bool = False
+    hold: bool = False  # with the model: the chain waits before it says "no target" (takip_olcumu.py, part F)
 
     @property
     def name(self) -> str:
-        return f"{self.motion}_{self.distance}_{self.repeat}" + ("_model" if self.model else "")
+        found_by = ("_modelbekle" if self.hold else "_model") if self.model else ""
+        return f"{self.motion}_{self.distance}_{self.repeat}{found_by}"
 
     @classmethod
     def read(cls, name: str) -> "Case":
         motion, distance, repeat, *model = name.split("_")
-        case = cls(motion, int(distance), int(repeat), bool(model))
-        if case.name != name or case not in plan(case.model):
+        case = cls(motion, int(distance), int(repeat), bool(model), model == ["modelbekle"])
+        if case.name != name or case not in plan(case.model, case.hold):
             raise ValueError(name)
         return case
 
@@ -98,7 +101,7 @@ class Case:
 
     @property
     def condition(self) -> to.Condition:
-        return to.CONDITIONS["model" if self.model else ""]
+        return to.ALL_CONDITIONS[("modelbekle" if self.hold else "model") if self.model else ""]
 
     @property
     def sim_speed(self) -> float:
@@ -106,10 +109,10 @@ class Case:
         return to.MODEL_SPEED if self.model else 1.0
 
 
-def plan(model: bool = False) -> list[Case]:
+def plan(model: bool = False, hold: bool = False) -> list[Case]:
     """Every place once, then again. With the real model only some of them are run (the spec)."""
     return [
-        Case(motion, distance, repeat, model)
+        Case(motion, distance, repeat, model, hold)
         for repeat in range(1, REPEATS + 1)
         for motion, distances in DISTANCES.items()
         for distance in distances
@@ -212,6 +215,8 @@ def measure(trial: Path, band: float) -> dict[str, Any]:
     status = status[(status.t >= begin) & (status.t <= end)]
     told = (status.accept_count + status.no_target_count).to_numpy()
     distance = rows.ground_distance
+    last = rows[rows.t >= t[-1] - TREND_S]
+    frames = read.detections
     return {
         "sonuc": result(given_up, in_view),
         "sure_s": round(float(t[-1] - t[0]), 2),
@@ -221,7 +226,11 @@ def measure(trial: Path, band: float) -> dict[str, Any]:
         "egim_en_cok_derece": round(float(tilt(rows.drone_roll.to_numpy(), rows.drone_pitch.to_numpy()).max()), 1),
         "en_yakin_m": round(float(distance.min()), 2),
         "en_uzak_m": round(float(distance.max()), 2),
+        "uzaklik_egilimi_m_s": round(float(np.polyfit(last.t, last.ground_distance, 1)[0]), 2),
         "yon_hizi": round(float((told[-1] - told[0]) / max(status.t.iloc[-1] - status.t.iloc[0], 1e-3)), 1),
+        "kare_hizi": None
+        if frames is None
+        else round(float(((frames.t_kare >= begin) & (frames.t_kare <= end)).sum() / (t[-1] - t[0])), 1),
         "acilis_uzaklik_m": round(float(first.ground_distance), 2),
         "acilis_yon_derece": round(math.degrees(math.remainder(ahead, math.tau)), 1),
         "acilis_gorunen_yuzde": round(100 * float(first.visible), 1),
@@ -236,8 +245,10 @@ def invalid_reasons(summary: dict[str, Any], measured: dict[str, Any], case: Cas
     speed, least = summary["kart"]["sim"].get("sim_hizi_ortalama"), to.SPEED_MIN * case.sim_speed
     if speed is None or speed < least:
         reasons.append(f"sim hızı {speed} (en az {least:.3g})")
-    if measured["yon_hizi"] < to.RATE_MIN * TIMING.rate:
-        reasons.append(f"saniyede {measured['yon_hizi']} yön geldi (beklenen {TIMING.rate:g})")
+    # with the chain's wait the frames without a message are not a slow chain: its own frames count
+    rate = measured["kare_hizi"] if case.hold else measured["yon_hizi"]
+    if rate < to.RATE_MIN * TIMING.rate:
+        reasons.append(f"saniyede {rate} yön geldi (beklenen {TIMING.rate:g})")
     if measured["sonuc"] != GAVE_UP and measured["sure_s"] < WINDOW_S - 0.5:
         reasons.append(f"yalnız {measured['sure_s']} sn ölçüldü (istenen {WINDOW_S:g})")
     if abs(measured["acilis_uzaklik_m"] - case.distance) > DISTANCE_OFF:
@@ -355,6 +366,7 @@ COLUMNS = (
     "En büyük eğim (°)",
     "En yakın (m)",
     "En uzak (m)",
+    "Son 5 sn'de uzaklık (m/s)",
 )
 
 
@@ -378,6 +390,7 @@ def table(runs: dict[Case, dict[str, Any]]) -> str:
                 number(max(m["egim_en_cok_derece"] for m in own), 0),
                 number(min(m["en_yakin_m"] for m in own), 1),
                 number(max(m["en_uzak_m"] for m in own), 1),
+                number(max((m["uzaklik_egilimi_m_s"] for m in own if "uzaklik_egilimi_m_s" in m), default=None), 1),
             ]
             lines.append("| " + " | ".join(row) + " |")
     return "\n".join(lines)
@@ -393,9 +406,10 @@ def attempts(root: Path, case: Case) -> Iterable[tuple[str, dict[str, Any], dict
 def report(root: Path) -> str:
     """The tables of the runs that count, the runs that are left and those that do not count."""
     lines, bad = [], []
-    for model in (False, True):
+    names = {(True, False): "Gerçek model", (True, True): 'Gerçek model, "hedef yok" 0,3 sn bekletiliyor'}
+    for model, hold in ((False, False), *names):
         good: dict[Case, dict[str, Any]] = {}
-        for case in plan(model):
+        for case in plan(model, hold):
             for attempt, summary, measured in attempts(root, case):
                 if reasons := invalid_reasons(summary, measured, case):
                     bad.append(f"- {case.name}, {attempt}. deneme: {'; '.join(reasons)}")
@@ -403,7 +417,7 @@ def report(root: Path) -> str:
                     good.setdefault(case, measured)
         if model and not good:
             continue
-        found_by, of = ("Gerçek model", "") if model else ("Ground truth", f"/{len(plan())}")
+        found_by, of = (names[model, hold], "") if model else ("Ground truth", f"/{len(plan())}")
         lines += [f"{found_by}, geçerli koşu: {len(good)}{of}", "", table(good), ""]
         missing = [c.name for c in plan() if c not in good] if not model else []
         if missing and good:
@@ -419,7 +433,7 @@ def arguments(words: list[str] | None = None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="komut", required=True)
     commands.add_parser("liste", help="koşuların adları")
     one = commands.add_parser("kos", help="tek koşu")
-    one.add_argument("kosu", type=Case.read, help="<hareket>_<uzaklık>_<tekrar>[_model], ör. duran_12_1")
+    one.add_argument("kosu", type=Case.read, help="<hareket>_<uzaklık>_<tekrar>[_model|_modelbekle], ör. duran_12_1")
     one.add_argument("--ornek", type=to.instance_number, default=1, help="PX4'ün örnek numarası (1–9)")
     one.add_argument("--vision", type=Path, required=True, help="Vision deposunun klasörü")
     one.add_argument("--derleme", type=Path, default=to.REPO / "build/px4_sitl_default", help="PX4'ün derlemesi")

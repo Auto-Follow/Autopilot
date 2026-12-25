@@ -22,9 +22,13 @@ def test_the_name_of_a_run_is_the_motion_the_distance_and_the_repeat():
     for case in ma.plan():
         assert ma.Case.read(case.name) == case
     assert ma.Case.read("duran_7_2_model") == ma.Case("duran", 7, 2, model=True)
+    assert ma.Case.read("duran_7_2_modelbekle") == ma.Case("duran", 7, 2, model=True, hold=True)
+    assert ma.Case.read("duran_7_2_modelbekle").name == "duran_7_2_modelbekle"
 
 
-@pytest.mark.parametrize("wrong", ["duran_12", "duran_13_1", "kosan_12_1", "duran_12_4", "duran_12_0", "duran_12_1_x"])
+@pytest.mark.parametrize(
+    "wrong", ["duran_12", "duran_13_1", "kosan_12_1", "duran_12_4", "duran_12_0", "duran_12_1_x", "duran_12_1_bekle"]
+)
 def test_a_run_that_is_not_of_the_measurement_is_refused(wrong):
     with pytest.raises(ValueError):
         ma.Case.read(wrong)
@@ -222,10 +226,33 @@ def test_the_table_has_a_row_for_every_place_with_the_worst_of_the_repeats():
         ma.Case("duran", 25, 1): run("bıraktı", 60.0, None, 3),
     }
     _, _, *rows = ma.table(runs).splitlines()
-    assert rows[0] == "| duran | 12 | tuttu 2/2 | 100,0 | 4,0 | 0 | 7 | 10,5 | 13,0 |"
-    assert rows[1] == "| duran | 25 | bıraktı 1/1 | 60,0 | – | 3 | 5 | 11,0 | 13,0 |"
+    assert rows[0] == "| duran | 12 | tuttu 2/2 | 100,0 | 4,0 | 0 | 7 | 10,5 | 13,0 | – |"
+    assert rows[1] == "| duran | 25 | bıraktı 1/1 | 60,0 | – | 3 | 5 | 11,0 | 13,0 | – |"
 
 
 def test_the_repeats_that_differ_are_all_told():
     runs = {ma.Case("duran", 12, r): run(said) for r, said in ((1, "tuttu"), (2, "bıraktı"), (3, "tuttu"))}
     assert "| tuttu 2/3, bıraktı 1/3 |" in ma.table(runs)
+
+
+def test_the_table_tells_the_fastest_growth_of_the_distance_at_the_end():
+    runs = {ma.Case("duran", 12, r): run() | {"uzaklik_egilimi_m_s": v} for r, v in ((1, -0.2), (2, 0.94), (3, 0.1))}
+    assert ma.table(runs).splitlines()[-1].endswith("| 0,9 |")
+
+
+# --- the chain waits before it says "no target" ---
+
+
+def test_with_the_wait_the_frames_of_the_chain_count_not_its_messages():
+    waits, plain = (ma.Case("duran", 12, 1, model=True, hold=hold) for hold in (True, False))
+    few = GOOD | {"yon_hizi": 20.0, "kare_hizi": 30.0}
+    assert ma.invalid_reasons(summary(0.3), few, waits) == []
+    assert "20.0 yön" in ma.invalid_reasons(summary(0.3), few, plain)[0]
+    assert "26.0 yön" in ma.invalid_reasons(summary(0.3), GOOD | {"kare_hizi": 26.0}, waits)[0]
+
+
+def test_the_chain_of_a_run_waits_only_where_the_name_says_so():
+    assert ma.Case.read("uzaklasan_16_1_modelbekle").condition.hold_s == 0.3
+    assert ma.Case.read("uzaklasan_16_1_modelbekle").condition.model
+    assert ma.Case.read("uzaklasan_16_1_model").condition.hold_s == 0
+    assert ma.Case.read("uzaklasan_16_1").condition.hold_s == 0

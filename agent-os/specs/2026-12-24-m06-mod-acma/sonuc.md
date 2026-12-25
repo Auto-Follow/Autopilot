@@ -122,7 +122,7 @@ Simdeki sonuca göre öneri; karar uçuşu yapacak ekibindir (dron ~9 m'de, vars
 
 1. **Mod, insan 9–16 m uzakta ve bütünüyle görüntüdeyken, dururken açılsın.** 7 m'de açılınca insan kısa süre kadrajdan taşıyor, 20 m'de dron yaklaşırken birkaç kez fren yapıyor.
 2. **İlk deneme duran insanla, sonra drona doğru yürüyenle yapılsın.** Gerçek modelle ölçülen bütün koşularda tutan bu ikisi.
-3. **"Hedef yok" kuralı bugünkü gibi kalırsa uzaklaşan insanın bırakılması beklenmeli.** Gönderen taraf 0,3 sn'den kısa boşlukta "hedef yok" yerine susarsa takip sürüyor: 0,4 sn'lik sessizlik ground truth ile zararsız (bölüm 2), kural gerçek modelle birer koşuda bütün rotayı izletti (takip ölçümü, C). Kuralla mod açma denenmedi.
+3. **"Hedef yok" kuralı bugünkü gibi kalırsa uzaklaşan insanın bırakılması beklenmeli.** Gönderen taraf 0,3 sn'den kısa boşlukta "hedef yok" yerine susarsa takip sürüyor: 0,4 sn'lik sessizlik ground truth ile zararsız (bölüm 2), kural gerçek modelle birer koşuda bütün rotayı izletti (takip ölçümü, C). Kuralla mod açma sonradan ölçüldü: `../2026-12-25-m06-hedef-yok-bekletme/sonuc.md`.
 4. Dron bırakırsa Hold'a geçiyor. Pilot modu yeniden açmadan önce insana 9–16 m'ye kadar yaklaşsın.
 
 ## Bu sonucun kapsamadıkları
