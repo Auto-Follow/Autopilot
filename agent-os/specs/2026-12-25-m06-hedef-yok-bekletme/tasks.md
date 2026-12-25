@@ -19,10 +19,11 @@ Başka sim ya da QGroundControl açık olmamalı.
 
 1. Bugünkü davranış (insan 16 m'de uzaklaşıyor, gerçek model):
    `~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -B ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/mod_acma.py kos uzaklasan_16_1_model --kok ~/bekletme_deneme --vision ~/Desktop/Projects/Auto-Follow/Vision`
-   Görürsün: ~4 dk sonra tek satırda "bıraktı".
+   Görürsün: ~4 dk sonra tek satırda çoğu kez "bıraktı"; "tuttu" çıkarsa tablodaki son sütun aranın hâlâ açıldığını gösterir (ör. 0,9 m/s).
 2. Aynı koşu, kuralla:
    `~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -B ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/mod_acma.py kos uzaklasan_16_1_modelbekle --kok ~/bekletme_deneme --vision ~/Desktop/Projects/Auto-Follow/Vision`
    Görürsün: ~4 dk sonra tek satırda "tuttu".
 3. Tablo:
    `~/Desktop/Projects/Auto-Follow/.venv-tez/bin/python -B ~/Desktop/Projects/Auto-Follow/Autopilot/tez/sim/mod_acma.py tablo --kok ~/bekletme_deneme`
-   Görürsün: iki ayrı tabloda birer koşu ve `sonuc.md`'dekine yakın sayılar.
+   Görürsün: iki ayrı tabloda birer koşu; kurallıda "Hedefsiz bekleyiş" 0 ve son sütun 0,0.
+   - 25.12 19:51: üç adım birleşmiş ana kopyada denendi.
