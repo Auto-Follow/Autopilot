@@ -19,6 +19,7 @@ Kuralın uygulandığı, zincirin 27 koşudaki kaydından denetlendi: "hedef yok
 "Frenleme": modun hedefsiz bekleyişe geçme sayısı.
 
 - **Uzaklaşan ve yana yürüyen insanda uzaklık 15 m'ye oturuyor ve orada kalıyor**; ground truth ile aynı değer (14,9 m).
+- **Kuralsız 16 m, 30 sn'lik sürenin sınırında:** üç koşuda mod 24–28. sn'de bıraktı. Birleştirmeden sonra denetim için yapılan dördüncü kuralsız koşu (sayılara katılmadı) süre bitmeden bırakmadı, ama 51 kez frenledi; ara 25,6 m'ye çıkmıştı ve 0,9 m/s ile açılıyordu. Aynı anda yinelenen kurallı koşu yine 0 frenlemeyle tuttu (en uzak 17,1 m). Kuralın etkisini "bıraktı" sözcüğünden çok frenleme sayısı ve aranın açılma hızı gösteriyor.
 - **20 m'de uzaklaşan insan yine izlenemiyor.** Üç koşuda zincir 87 kez "hedef yok" dedi; 87'sinde de insanın yarısından çoğu görüntünün dışındaydı, yani neden modelin kaçırması değil: dron hızlanırken burnu eğiliyor, gövdeye sabit kamera aşağı bakıyor, insan üst kenardan ~0,5 sn çıkıyor. 30 sn'nin sonunda uzaklık 30–31 m.
 
 ## 2. Bütün rota, gerçek model
