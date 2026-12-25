@@ -56,6 +56,8 @@ SETTINGS = {  # parameters of m15 that are changed
 
 
 HEIGHT = 9.0  # [m] MIS_TAKEOFF_ALT of the airframe 22001
+AUTO_FOLLOW, FOLLOW_TARGET = 23, 19  # vehicle_status.nav_state: the external mode 1, and PX4's own follow mode
+MODES = {23: "AUTO FOLLOW", 19: "Follow Target", 4: "Hold", 5: "Return", 17: "Takeoff", 18: "Land"}
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,12 @@ class Condition:
     hidden_s: float = 0  # part D: the person is not seen for so many sim seconds, every HIDE_EVERY
     silent_s: float = 0  # part E: no direction is sent for so many
     hold_s: float = 0  # part F: the chain says "no target" only after so many without the person, and nothing before
+    position_error: float | None = None  # part G: [m] of the position Follow Target gets; None flies AUTO FOLLOW
+
+    @property
+    def mode(self) -> int:
+        """The nav_state of the mode that follows."""
+        return AUTO_FOLLOW if self.position_error is None else FOLLOW_TARGET
 
 
 # Part C: only the speeds that are followed in A, with the setting that follows them; the slower one first
@@ -142,7 +150,22 @@ CONDITIONS_F = {
     for name, condition in {"model": CONDITIONS["model"], **CONDITIONS_D}.items()
     if name in ("model", "sakla0.2", "sakla0.5")
 }
-ALL_TIMINGS, ALL_CONDITIONS = TIMINGS | TIMINGS_D, CONDITIONS | CONDITIONS_D | CONDITIONS_E | CONDITIONS_F
+# Part G: PX4's own Follow Target on the same route, with the parameters of the airframe; it gets the position of the
+# person (konum_paylas.py), exact or as a phone's GPS, and not the direction. AUTO FOLLOW with the setting that
+# follows the speed best in part A
+CONDITIONS_G = {
+    "ft0": Condition("Follow Target, hatasız konum", position_error=0),
+    "ft": Condition("Follow Target, telefon GPS'i (~3 m hata)", position_error=3),
+}
+G_RUNS = ((1.4, "varsayilan"), (2.5, "hizsiniri"), (3.5, "hizsiniri"))
+G_BESIDE = {  # the runs of AUTO FOLLOW beside them: parts A, C and F
+    "": "AUTO FOLLOW, kusursuz yön",
+    "model": "AUTO FOLLOW, gerçek model",
+    "modelbekle": 'AUTO FOLLOW, gerçek model, "hedef yok" 0,3 sn bekletiliyor',
+}
+POSITIONS_LOGGED = 2  # [1/s] follow_target in the ULog at most (it comes 4 times a second)
+ALL_TIMINGS = TIMINGS | TIMINGS_D
+ALL_CONDITIONS = CONDITIONS | CONDITIONS_D | CONDITIONS_E | CONDITIONS_F | CONDITIONS_G
 ALL_SETTINGS = SETTINGS | SETTINGS_D3
 HIDE_EVERY = 15  # [s] of the route between two times the person is hidden (or the directions stop)
 HIDE_FIRST = (10, 15, 20)  # [s] of the route: the first time, by the repeat, so that every repeat tries other places
@@ -163,10 +186,8 @@ STREAM = re.compile(r"[ \t]*<plugin [^>]*GstCameraSystem.*?</plugin>\n", re.S)  
 PLAYBACK = re.compile(r'[ \t]*<plugin [^>]*"gz::sim::systems::LogRecord"/>\n')  # half of the disk space of a run
 PARTITION = "takip_olcumu_"  # + PX4 instance: the Gazebo partition of a run
 DRONE = "x500_kamera_35"
-AUTO_FOLLOW = 23  # vehicle_status.nav_state of the external mode 1
 ARMED = 2  # vehicle_status.arming_state
 FOLLOWING = 1  # auto_follow_status.state: a target is followed
-MODES = {23: "AUTO FOLLOW", 4: "Hold", 5: "Return", 17: "Takeoff", 18: "Land"}
 LONGEST_S = 900.0  # [s] of a route: the slowest one takes ~500
 STOPPED = 4  # exit code: a simulation of somebody else is open
 
@@ -271,6 +292,16 @@ def plan_f() -> list[Case]:
     return [replace(case, repeat=repeat) for repeat in range(1, REPEATS + 1) for case in rows_f()]
 
 
+def rows_g() -> list[Case]:
+    """The first repeat of every value of part G."""
+    return [Case(speed, "pi", "varsayilan", 1, name) for speed, _ in G_RUNS for name in CONDITIONS_G]
+
+
+def plan_g() -> list[Case]:
+    """The runs of part G: every value once, then again."""
+    return [replace(case, repeat=repeat) for repeat in range(1, REPEATS + 1) for case in rows_g()]
+
+
 def hide_times(case: Case, seconds: float) -> list[float]:
     """[s] of the route: when the person is hidden or the directions stop, up to `seconds`."""
     condition = ALL_CONDITIONS[case.condition]
@@ -327,8 +358,10 @@ def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
     if walked["degisti"] or walked["hiz_m_s"] != case.speed:
         reasons.append(f"insan {speed_text(walked['hiz_m_s'])} yürüdü (istenen {speed_text(case.speed)})")
     seconds, on = followed_seconds(summary)
-    if not on:
-        reasons.append("AUTO FOLLOW rota başlarken açık değildi")
+    condition, moved = ALL_CONDITIONS[case.condition], summary.get("hareket", {})
+    mode = MODES[condition.mode]
+    if not on or summary["modlar"]["takip_girisi"][0]["mod"] != mode:
+        reasons.append(f"{mode} rota başlarken açık değildi")
     if any(d["not"].startswith("elle") for d in summary["modlar"]["takipten_dusus"]):
         reasons.append("mod elle değiştirildi")
     if loss(summary) is None and summary["rota"]["son_yuzde"] < ROUTE_DONE:
@@ -336,7 +369,6 @@ def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
     px4 = summary["px4"]
     if not px4 or not px4["genel"]:
         return [*reasons, "ULog yok"]
-    condition, moved = ALL_CONDITIONS[case.condition], summary.get("hareket", {})
     if condition.hidden_s:
         # with the chain's wait the mode may never see that the person was gone: the chain's own frames tell it
         waits = moved.get("bulunamama", 0) if condition.hold_s else px4["genel"]["kayip_bekle_girisi"]
@@ -347,13 +379,15 @@ def invalid_reasons(summary: dict[str, Any], case: Case) -> list[str]:
         sent, gaps = (moved.get(key, 0) for key in ("kesinti", "sessizlik"))
         if not sent or gaps < sent - 1:
             reasons.append(f"mesaj {sent} kez kesildi, PX4'ün kaydında {gaps} sessizlik var")
-    rate = ALL_TIMINGS[case.timing].rate
-    told = px4["genel"]["kabul_edilen_mesaj"] + px4["genel"]["hedef_yok_mesaji"]
-    if condition.hold_s:  # the frames without a message are the wait, not a slow chain
-        told = moved.get("kare", 0)
-    got = told / max(seconds, 1e-3)
+    rate, what = ALL_TIMINGS[case.timing].rate, "yön"
+    if condition.mode == FOLLOW_TARGET:
+        rate, what, got = POSITIONS_LOGGED, "konum", px4["genel"].get("konum_mesaji_hizi_hz") or 0
+    elif condition.hold_s:  # the frames without a message are the wait, not a slow chain
+        got = moved.get("kare", 0) / max(seconds, 1e-3)
+    else:
+        got = (px4["genel"]["kabul_edilen_mesaj"] + px4["genel"]["hedef_yok_mesaji"]) / max(seconds, 1e-3)
     if on and got < RATE_MIN * rate:
-        reasons.append(f"saniyede {got:.1f} yön geldi (beklenen {rate:g})")
+        reasons.append(f"saniyede {got:.1f} {what} geldi (beklenen {rate:g})")
     holes = sum(h["sure_s"] for h in px4["ulog_delikleri"])
     if holes >= HOLES_MAX_S:
         reasons.append(f"ULog'da {holes:.2f} sn delik")
@@ -488,7 +522,7 @@ def summaries(root: Path, case: Case) -> list[dict[str, Any]]:
     for path in sorted((root / case.name).glob("*/20*/ozet.json"), key=lambda p: int(p.parts[-3])):
         moved = path.with_name(MOTION)
         extra = json.loads(moved.read_text(encoding="utf-8")) if moved.exists() else {}
-        out.append(json.loads(path.read_text(encoding="utf-8")) | {"hareket": extra})
+        out.append(json.loads(path.read_text(encoding="utf-8")) | {"hareket": extra, "klasor": path.parent})
     return out
 
 
@@ -657,6 +691,62 @@ def table_f(root: Path) -> str:
         for case in (c for c in rows_f() if c.speed == speed and ALL_CONDITIONS[c.condition].hold_s):
             rows += [replace(case, condition=case.condition.removesuffix("bekle")), case]
     return comparison(root, [(value_text(case), case) for case in rows])
+
+
+def way_metrics(summary: dict[str, Any]) -> dict[str, float]:
+    """The person in the picture and the distance to them while the mode was on during the route, from the table of
+    the trial (takip_olcumu.csv)."""
+    import pandas as pd
+
+    way = pd.read_csv(summary["klasor"] / "takip_olcumu.csv", usecols=["t_sim", "uzaklik_m", "gorunen_yuzde"])
+    way = way[np.any([(way.t_sim >= a) & (way.t_sim <= b) for a, b in spans(summary)], axis=0)]
+    return {
+        "goruntude_yuzde": round(float(100 * np.mean(way.gorunen_yuzde >= 50)), 1),
+        "uzaklik_ortanca_m": round(float(way.uzaklik_m.median()), 1),
+        "en_yakin_m": round(float(way.uzaklik_m.min()), 1),
+    }
+
+
+def table_g(root: Path) -> str:
+    """Part G as Markdown: at every speed AUTO FOLLOW (parts A, C and F) and then Follow Target; the sections, and how
+    the person was kept (the worst of the repeats, the middle one of the distances)."""
+    rows = []
+    for speed, setting in G_RUNS:
+        rows += [(text, Case(speed, "pi", setting, 1, name)) for name, text in G_BESIDE.items()]
+        rows += [(c.text, Case(speed, "pi", "varsayilan", 1, name)) for name, c in CONDITIONS_G.items()]
+    cases = [replace(case, repeat=repeat) for _, case in rows for repeat in range(1, REPEATS + 1)]
+    summary_of = valid_runs(root, cases)
+    columns = [
+        ("En uzun kayıp (sn)", 1, ("hareket", "en_uzun_kayip_s")),
+        ("Uzaklık hatası, %95 sınırı (m)", 1, ("hareket", "uzaklik_hatasi_mutlak_p95_m")),
+        ("En büyük eğim (°)", 0, ("hareket", "egim_en_cok_derece")),
+        ("En büyük dönüş hızı (°/s)", 0, ("hareket", "donus_en_cok_derece_s")),
+    ]
+    head = "| İnsan (m/s) | Mod | "
+    results = [head + " | ".join([*SECTIONS, "Bıraktığı an (rota sn)"]) + " |", "|" + "---|" * (len(SECTIONS) + 3)]
+    kept = [head + " | ".join(["Görüntüde (%)", "Uzaklık, medyan (m)", "En yakın (m)", *(c[0] for c in columns)]) + " |"]
+    kept.append("|" + "---|" * (len(columns) + 5))
+    for name, case in rows:
+        own = [s for c, s in summary_of.items() if replace(c, repeat=1) == case]
+        if not own:
+            continue
+        start = f"| {case.speed:g}".replace(".", ",") + f" | {name} | "
+        cells = [cell(section_results(s)[section] for s in own) for section in SECTIONS]
+        losses = [f"{at['t_rota_s']:.0f}" for s in own if (at := loss(s))]
+        results.append(start + " | ".join([*cells, ", ".join(losses) or "–"]) + " |")
+        way = [way_metrics(s) for s in own]
+        numbers = [
+            f"{min(w['goruntude_yuzde'] for w in way):.1f}",
+            f"{np.median([w['uzaklik_ortanca_m'] for w in way]):.1f}",
+            f"{min(w['en_yakin_m'] for w in way):.1f}",
+        ]
+        for _, digits, keys in columns:
+            value = worst(own, *keys)
+            numbers.append("–" if value is None else f"{value:.{digits}f}")
+        kept.append(start + " | ".join(n.replace(".", ",") for n in numbers) + " |")
+    lines = [f"Geçerli koşu: {len(summary_of)}. Hücre: {REPEATS} tekrarın en kötü sonucu.", "", *results, ""]
+    lines += ["Mod açıkken, rota boyunca (tekrarların en kötüsü; mod insanı bıraktıysa o ana kadar):", "", *kept]
+    return "\n".join([*lines, *not_counted(root, [c for c in cases if c.condition in CONDITIONS_G])])
 
 
 def value_text(case: Case) -> str:
@@ -839,6 +929,7 @@ class Run:
         self.children: dict[str, subprocess.Popen[bytes]] = {}
         self.ended = threading.Event()
         self.disturbed = 0  # times the person was hidden or the directions were stopped
+        self.station: Any = None  # the MAVLink link of the ground station (heartbeats)
         home = folder / "home"  # Gazebo and the chain write into the home folder: not into the user's
         home.mkdir(parents=True)
         kept = {k: v for k, v in os.environ.items() if not k.startswith(("GZ_", "PX4_"))}
@@ -909,10 +1000,28 @@ class Run:
         from pymavlink import mavutil
 
         address = f"udpout:127.0.0.1:{18570 + self.instance}"
-        link = mavutil.mavlink_connection(address, source_system=255, source_component=190)
+        link = self.station = mavutil.mavlink_connection(address, source_system=255, source_component=190)
         while not self.ended.wait(1.0):
             with contextlib.suppress(OSError):  # PX4 is not there yet, or already gone
                 link.mav.heartbeat_send(mavutil.mavlink.MAV_TYPE_GCS, mavutil.mavlink.MAV_AUTOPILOT_INVALID, 0, 0, 0)
+
+    def share_position(self, error: float, seed: int) -> None:
+        """Sends the position of the person to PX4, this far off [m] (konum_paylas.py), and waits for it there."""
+        link = f"udpin:127.0.0.1:{14030 + self.instance}"
+        command = [sys.executable, SIM / "konum_paylas.py", "--dunya", WORLD, "--baglanti", link]
+        self.start("konum", [*command, "--hata", f"{error:g}", "--seed", seed])
+        self.wait("insanın konumu", lambda: abs(self.field("follow_target", "lat")) > 0, 30)
+
+    def in_follow_target(self) -> bool:
+        """Asks PX4 for its Follow Target mode, as QGroundControl does (the pxh> line has no word for it): whether it
+        flies it."""
+        from pymavlink import mavutil
+
+        if self.field("vehicle_status", "nav_state") == FOLLOW_TARGET:
+            return True
+        # custom mode (1), main mode AUTO (4), sub mode FOLLOW_TARGET (8): px4_custom_mode.h
+        self.station.mav.command_long_send(1, 1, mavutil.mavlink.MAV_CMD_DO_SET_MODE, 0, 1, 4, 8, 0, 0, 0, 0)
+        return False
 
     def hider(self) -> Callable[[float], None]:
         """Hides the person for so many sim seconds (kutu_paylas.py). Made long before its first message: Gazebo
@@ -1039,10 +1148,14 @@ def fly(run: Run, vision: Path, case: Case) -> None:
     hides = hide_times(case, LONGEST_S)
     hide = run.hider() if condition.hidden_s else run.freeze
     wait, what = (condition.hidden_s, "insan saklandı") if condition.hidden_s else (condition.silent_s, "mesaj kesildi")
-    run.px4("commander", "mode", "ext1")
-    run.wait("AUTO FOLLOW", lambda: run.field("auto_follow_status", "state") == FOLLOWING, 10)
+    if condition.position_error is None:
+        run.px4("commander", "mode", "ext1")
+        run.wait("AUTO FOLLOW", lambda: run.field("auto_follow_status", "state") == FOLLOWING, 10)
+    else:
+        run.share_position(condition.position_error, case.repeat)
+        run.wait("Follow Target", run.in_follow_target, 15)
     # the drone comes to its own distance before the person walks: from 13 m to ~12 at 9 m height, to 7 or 20 at others
-    run.rest(5 if condition.height == HEIGHT else 12)
+    run.rest(5 if condition.height == HEIGHT and condition.mode == AUTO_FOLLOW else 12)
     route = run.start("rota", [sys.executable, "-B", SIM / "rota.py", ROUTE, "--hiz", speed])
     if route.wait(30) != 0:
         raise RunError(f"rota başlamadı: {run.screen('rota')[-300:]}")
@@ -1061,7 +1174,7 @@ def fly(run: Run, vision: Path, case: Case) -> None:
             run.say("rota bitti")
             break
         state = run.field("vehicle_status", "nav_state")
-        if state == state and state != AUTO_FOLLOW:
+        if state == state and state != condition.mode:
             run.say(
                 f"mod bırakıldı: {MODES.get(int(state), int(state))}, "
                 f"rotanın {(time.monotonic() - begun) * run.sim_speed:.0f}. sn'si"
@@ -1190,7 +1303,7 @@ def arguments(words: list[str] | None = None) -> argparse.Namespace:
         command.add_argument("--kok", type=Path, required=True, help="koşuların klasörü (deponun dışında)")
     for command in (every, commands.choices["tablo"]):
         command.add_argument(
-            "--bolum", choices=("a", "c", "d", "d3", "e", "f"), default="a", help="spec'in bölümü (varsayılan a)"
+            "--bolum", choices=("a", "c", "d", "d3", "e", "f", "g"), default="a", help="spec'in bölümü (varsayılan a)"
         )
     names = [name for name in CONDITIONS if name]
     every.add_argument("--kosul", nargs="+", choices=names, default=names, help="C'nin koşulları (varsayılan hepsi)")
@@ -1201,11 +1314,13 @@ def main() -> int:
     a = arguments()
     root = a.kok.expanduser().resolve()
     if a.komut == "tablo":
-        print({"a": table, "c": table_c, "d": table_d, "d3": table_d3, "e": table_e, "f": table_f}[a.bolum](root))
+        tables = {"a": table, "c": table_c, "d": table_d, "d3": table_d3, "e": table_e, "f": table_f, "g": table_g}
+        print(tables[a.bolum](root))
         return 0
     vision, build = a.vision.expanduser().resolve(), a.derleme.expanduser().resolve()
     if a.komut == "hepsi":
         plans = {"a": plan, "c": lambda: plan_c(a.kosul), "d": plan_d, "d3": plan_d3, "e": plan_e, "f": plan_f}
+        plans["g"] = plan_g
         cases = plans[a.bolum]()
         return run_all(root, vision, build, a.yan_yana, cases)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that close() runs

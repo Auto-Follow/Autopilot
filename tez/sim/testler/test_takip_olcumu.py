@@ -605,3 +605,68 @@ def test_the_table_of_part_f_has_the_same_run_without_the_wait_before_it(tmp_pat
         moved.with_name(to.MOTION).write_text(json.dumps({"kare": 99999}), encoding="utf-8")
     names = [r.split(" | ")[0] for r in to.table_f(tmp_path).splitlines() if r.startswith("| ") and "1.4" in r]
     assert names[:2] == ["| gerçek model, 9 m", '| gerçek model, 9 m; "hedef yok" 0,3 sn bekletiliyor']
+
+
+# --- part G: PX4's own Follow Target on the same route ---------------------------------------------------------------
+
+FT = to.Case(2.5, "pi", "varsayilan", 1, "ft")
+
+
+def follow_target_summary(rate=2.0, mode="Follow Target"):
+    """A summary of a run with Follow Target: PX4 tells of the shared positions, not of the directions."""
+    made = summary(walked=2.5)
+    made["px4"]["genel"] = {"konum_mesaji_hizi_hz": rate}
+    made["modlar"]["takip_girisi"] = [{"mod": mode, "t_rota_s": -12.0}]
+    return made
+
+
+def write_way(folder, distances, seen=100.0):
+    """takip_olcumu.csv of a run whose mode was on from 45 s (the route from 50 s): a row a second."""
+    rows = [f"{t},{d},{seen},1" for t, d in enumerate(distances, start=45)]
+    (folder / "takip_olcumu.csv").write_text(
+        "\n".join(["t_sim,uzaklik_m,gorunen_yuzde,takip_modunda", *rows]), encoding="utf-8"
+    )
+
+
+def test_part_g_has_18_runs_of_follow_target_and_every_value_once_before_any_is_repeated():
+    plan = to.plan_g()
+    assert len(plan) == len(set(plan)) == 18
+    assert [c.repeat for c in plan] == [1] * 6 + [2] * 6 + [3] * 6
+    assert all(to.Case.read(c.name) == c for c in plan)
+    assert {c.speed for c in plan} == {1.4, 2.5, 3.5}
+    assert {to.ALL_CONDITIONS[c.condition].position_error for c in plan} == {0, 3}
+
+
+def test_only_part_g_flies_follow_target():
+    for name, condition in to.ALL_CONDITIONS.items():
+        assert to.MODES[condition.mode] == ("Follow Target" if name in to.CONDITIONS_G else "AUTO FOLLOW")
+    assert to.parameters(FT) == {}
+
+
+def test_a_run_with_follow_target_counts_by_its_positions_not_by_directions():
+    assert to.invalid_reasons(follow_target_summary(), FT) == []
+    assert "konum" in to.invalid_reasons(follow_target_summary(rate=1.5), FT)[0]
+    assert "konum" in to.invalid_reasons(follow_target_summary(rate=None), FT)[0]
+
+
+def test_a_run_that_flew_the_other_mode_does_not_count():
+    assert "Follow Target" in to.invalid_reasons(follow_target_summary(mode="AUTO FOLLOW"), FT)[0]
+
+
+def test_the_distance_and_the_picture_are_those_of_the_route_only(tmp_path):
+    write_way(tmp_path, [2.0] * 5 + [10.0, 12.0, 14.0])
+    made = summary() | {"klasor": tmp_path}
+    assert to.way_metrics(made) == {"goruntude_yuzde": 100.0, "uzaklik_ortanca_m": 12.0, "en_yakin_m": 10.0}
+
+
+def test_the_table_of_part_g_has_auto_follow_at_the_same_speed_before_follow_target(tmp_path):
+    for case, made in (
+        (to.Case(2.5, "pi", "hizsiniri", 1), summary(walked=2.5, messages=99999)),
+        (FT, follow_target_summary()),
+    ):
+        write_run(tmp_path, case, 1, made)
+        (path,) = tmp_path.glob(f"{case.name}/1/*/ozet.json")
+        write_way(path.parent, [11.0] * 20)
+    rows = [r for r in to.table_g(tmp_path).splitlines() if r.startswith("| 2,5")]
+    assert [r.split(" | ")[1].split(",")[0] for r in rows] == ["AUTO FOLLOW", "Follow Target"] * 2
+    assert "11,0" in rows[-1]
