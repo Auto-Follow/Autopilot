@@ -2,7 +2,7 @@
 """sim_rota: starts a route file in the running simulation, or checks one without it (m06 spec requirements 6 and
 15).
 
-    sim_rota <rota> [bölüm]          the person walks the route, from its start or from the section
+    sim_rota <rota> [bölüm [yüzde]]  the person walks the route, from its start, from the section, or from inside it
     sim_rota [<rota> [bölüm]] --hiz <hız>   the speed of every "git" line, chosen live: m/s (0,3-6), yuruyus,
                                      kosu or rota (the route's own speeds); alone it changes only the speed
     sim_rota --denetle <rota>        checks the file line by line; no simulation needed (--json for the interface)
@@ -43,7 +43,7 @@ REPO = SIM.parents[1]
 ROUTES = SIM / "models" / "insan" / "rotalar"  # the routes of the repository (<route_folder> of the world)
 OWN_FOLDER = "auto-follow-rotalar"  # in the home folder: the user's own (kOwnRouteFolder of RotaDosyasi.hpp)
 OLD_FOLDER = "auto_follow_rotalar"  # its name until 23.12.2026: still read, after the new one (kOldRouteFolder)
-TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>" or "<route> <section>"
+TOPIC = sim_ortak.person_topic("rota")  # read by the plugin: "<route>", "<route> <section>" or "... <percent of it>"
 SPEED_TOPIC = sim_ortak.person_topic("hiz")  # read by the plugin: the speed of the "git" lines [m/s], 0 = their own
 SEND_TRIES = 4  # a message of gz topic -p can get lost (22.12: 4 of 152): it is sent again
 SEND_WAIT_S = 1.5  # [s] for the plugin to tell that it has it; it tells the box Rota twice a second
@@ -347,7 +347,7 @@ def listing(home: Path | None = None) -> list[str]:
 
 # --- The command ----------------------------------------------------------------------------------------------------
 
-USAGE = "Kullanım: sim_rota <rota> [bölüm] [--hiz <hız>]"
+USAGE = "Kullanım: sim_rota <rota> [bölüm [yüzde]] [--hiz <hız>]"
 
 
 def speed_of(word: str) -> float:
@@ -360,6 +360,16 @@ def speed_of(word: str) -> float:
     if value is not None and (value == 0.0 or sim_ortak.CHOSEN_SPEED_MIN <= value <= sim_ortak.CHOSEN_SPEED_MAX):
         return value
     raise RouteError(f'hız "{word}" anlaşılmadı: 0,3 ile 6 m/s arası bir sayı, yuruyus (1,4), kosu (3,5) ya da rota')
+
+
+def percent_of(word: str) -> int:
+    """How far into its section a route starts [%]: "50" or "%50", as the plugin takes it (StartPercent)."""
+    text = word.strip().removeprefix("%").removesuffix("%")
+    if text.isascii() and text.isdigit() and len(text) <= 2:
+        return int(text)
+    raise RouteError(
+        f'bölümün yüzdesi "{word}" anlaşılmadı: 0 ile 99 arasında tam sayı (ör. sim_rota takip_testi donus 50)'
+    )
 
 
 def take_speed(arguments: list[str]) -> tuple[list[str], str | None]:
@@ -414,6 +424,7 @@ def main(argv: list[str] | None = None) -> int:
         say(f"{USAGE}   (ör. sim_rota takip_testi donus)")
         say("          sim_rota --denetle <rota> [--json]   (sim gerekmez: dosyayı satır satır denetler)")
         say("İnsanı rotanın başından ya da verilen bölümünden yürütür; rota yürürken verilirse o bölüme geçer.")
+        say("Yüzde, bölümün içinden başlatır (süresine göre): sim_rota takip_testi donus 50 dönüşün ortasından.")
         say(
             "İnsan başladığı noktada değilse önce oraya koşar (3,5 m/s), durur, sonra başlar; bu geçiş rotaya sayılmaz."
         )
@@ -590,10 +601,11 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
         return 0
     if not arguments or not arguments[0]:
         return fail("rota adı verilmedi.", say)
-    if len(arguments) > 2:
-        return fail("en çok iki şey verilir: rota ve bölüm.", say)
-    section = arguments[1] if len(arguments) == 2 else ""
+    if len(arguments) > 3:
+        return fail("en çok üç şey verilir: rota, bölüm ve bölümün yüzdesi.", say)
+    section = arguments[1] if len(arguments) > 1 else ""
     try:
+        percent = percent_of(arguments[2]) if len(arguments) > 2 else 0
         file, name, own = locate(arguments[0])
     except RouteError as error:
         return fail(str(error), say)
@@ -616,11 +628,14 @@ def send(arguments: list[str], say: Callable[[str], None]) -> int:
         return 1  # the route is not sent either: it would be walked at another speed than asked
     # The plugin finds a route of the repository by its name; an own file goes by its full path (the plugin looks in
     # its own ~/auto-follow-rotalar too, but Gazebo may run with another HOME)
-    data = (str(file) if own else name) + (f" {section}" if section else "")
+    data = (str(file) if own else name) + (f" {section}" if section else "") + (f" {percent}" if percent else "")
     if not send_route(data, topics, say):
         return 1
     at = f", insanın hızı {sim_ortak.speed_text(speed)}" if speed is not None else ""
-    say(f"Gönderildi: {name}{f' ({section} bölümünden)' if section else ''}{at}. Rota başlamazsa nedeni sim "
+    start = (
+        f" ({section} bölümünün %{percent} noktasından)" if percent else f" ({section} bölümünden)" if section else ""
+    )
+    say(f"Gönderildi: {name}{start}{at}. Rota başlamazsa nedeni sim "
         f"terminalinde yazar (ve Rota kutusunda: gz topic -e -t {sim_ortak.STATUS_TOPIC}).")  # fmt: skip
     if checked.warnings:
         say(f"{len(checked.warnings)} uyarı (rota yine de gönderildi):")

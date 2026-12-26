@@ -176,7 +176,11 @@ def test_sim_rota_lists_the_sections_of_the_real_route_files(tmp_path):
     [
         ([], "HATA: rota adı verilmedi."),
         (["yok"], 'HATA: "yok" adında bir rota yok.'),
-        (["kare", "ilk", "fazla"], "HATA: en çok iki şey verilir: rota ve bölüm."),
+        (["kare", "ilk", "5", "fazla"], "HATA: en çok üç şey verilir: rota, bölüm ve bölümün yüzdesi."),
+        (
+            ["kare", "ilk", "yarı"],
+            'HATA: bölümün yüzdesi "yarı" anlaşılmadı: 0 ile 99 arasında tam sayı (ör. sim_rota takip_testi donus 50)',
+        ),
     ],
 )
 def test_sim_rota_lists_the_routes_when_the_route_is_wrong(repo_with_routes, tmp_path, args, error):
@@ -208,7 +212,15 @@ def test_sim_rota_stops_when_no_simulation_runs(repo_with_routes, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("args", "data"), [(["kare"], "kare"), (["kare", "ikinci"], "kare ikinci"), (["tek.txt", "son"], "tek son")]
+    ("args", "data"),
+    [
+        (["kare"], "kare"),
+        (["kare", "ikinci"], "kare ikinci"),
+        (["tek.txt", "son"], "tek son"),
+        (["kare", "ikinci", "50"], "kare ikinci 50"),
+        (["kare", "ikinci", "%7"], "kare ikinci 7"),
+        (["kare", "ikinci", "0"], "kare ikinci"),
+    ],
 )
 def test_sim_rota_sends_the_route_to_the_plugin(repo_with_routes, tmp_path, args, data):
     gz(tmp_path / "bin", tmp_path / "gz.log", ["/clock", "/model/insan/rota", "/model/insan/rota_2"])

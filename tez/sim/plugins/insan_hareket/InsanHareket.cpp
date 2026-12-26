@@ -441,11 +441,13 @@ void InsanHareket::DirectionCommand(double _dt, double &_speed_out, double &_tur
 
 void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 {
-	// The message: the route (its name, or its file by the full path) and, if wanted, the section to start from.
+	// The message: the route (its name, or its file by the full path) and, if wanted, the section to start from and
+	// how far into it [%].
 	std::istringstream message(_msg.data());
 	std::string asked;
 	std::string section;
-	message >> asked >> section;
+	std::string into;
+	message >> asked >> section >> into;
 
 	// The route of the repository of that name, found the way Gazebo finds the files of a model (model://...); then
 	// the user's own folder (FindRoute).
@@ -477,6 +479,13 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 
 	if (!read.error.empty()) {
 		RefuseRoute(_msg.data(), "[" + where.path + "] " + read.error);
+		return;
+	}
+
+	const int start_percent = StartPercent(into);
+
+	if (start_percent < 0) {
+		RefuseRoute(_msg.data(), "bölümün yüzdesi [" + into + "] 0 ile 99 arasında tam sayı olmalı");
 		return;
 	}
 
@@ -534,6 +543,7 @@ void InsanHareket::OnRoute(const gz::msgs::StringMsg &_msg)
 	_refusal_open = false;
 	_route_new = true;
 	_route_job = first_job;
+	_route_share = start_percent / 100.0;
 	_route_progress = 0.0;
 	_route_arrived = false;
 	_percent_shown.Reset();
@@ -601,6 +611,11 @@ void InsanHareket::TellStatus(double _now)
 			// just started (BeginRoute has not run yet) or on the way to where it begins: no line, no percent
 			if (!_route_new && !job.approach) {
 				status.percent = static_cast<int>(std::floor(RoutePercent()));
+				const RouteTimes times = TimesOfRoute();
+				status.remaining_s = static_cast<int>(std::lround(std::max(0.0, times.total - times.done)));
+				status.section_percent = times.section_total > 0.0
+					? static_cast<int>(std::floor(std::clamp(100.0 * times.section_done / times.section_total, 0.0, 100.0)))
+					: 100;
 				status.line = job.line;
 				status.text = job.text;
 				status.job = job.kind == RouteJob::Kind::Go ? "git" : job.kind == RouteJob::Kind::Turn ? "don" : "bekle";
@@ -657,20 +672,11 @@ void InsanHareket::BeginRoute()
 		}
 	}
 
-	double start_x = x; // where the job to start from begins: where the person would stand then, had they followed
-	double start_y = y; // the route from its start
-
-	for (std::size_t i = 0; i < _route.size(); ++i) {
-		RouteJob &job = _route[i];
-
-		if (i == _route_job) {
-			start_x = x;
-			start_y = y;
-		}
+	for (RouteJob &job : _route) {
+		job.from_x = x; // where it begins: where the person would stand then, had they followed the route from its start
+		job.from_y = y;
 
 		if (job.kind == RouteJob::Kind::Go) {
-			job.from_x = x;
-			job.from_y = y;
 			job.expected = std::hypot(job.x - x, job.y - y) / job.speed;
 			x = job.x;
 			y = job.y;
@@ -689,13 +695,40 @@ void InsanHareket::BeginRoute()
 
 	const std::string section = _route[_route_job].section; // the section that is started
 
+	// Inside the section: the job that would be done then, and how much of it. (Before the first section: of all lines
+	// before it.)
+	std::vector<double> expected;
+
+	for (std::size_t i = _route_job; i < _route.size() && _route[i].section == section; ++i) {
+		const RouteJob &job = _route[i];
+		expected.push_back(job.kind == RouteJob::Kind::Go
+				   ? std::hypot(job.x - job.from_x, job.y - job.from_y) / JobSpeed(job.speed, _chosen_speed, false)
+				   : job.expected);
+	}
+
+	const JobPoint start = PointOf(expected, _route_share);
+	_route_job += start.job;
+	RouteJob &begun = _route[_route_job];
+	double start_x = begun.from_x; // where the person goes to first
+	double start_y = begun.from_y;
+
+	if (begun.kind == RouteJob::Kind::Go) {
+		start_x += start.share * (begun.x - begun.from_x);
+		start_y += start.share * (begun.y - begun.from_y);
+
+	} else {
+		begun.begun = start.share * (begun.kind == RouteJob::Kind::Turn ? std::abs(begun.angle) : begun.duration);
+		_route_progress = begun.begun;
+	}
+
 	// A first job that only goes to where it begins (each section of takip_testi begins so) has been done by the
 	// approach, or there is nothing to do. Left in, it would make a person who stops a little off the point turn
 	// towards it and take one more step.
 	const RouteJob &first = _route[_route_job];
 
-	if (first.kind == RouteJob::Kind::Go && std::hypot(first.x - first.from_x, first.y - first.from_y) < kApproachSkip) {
+	if (first.kind == RouteJob::Kind::Go && std::hypot(first.x - start_x, first.y - start_y) < kApproachSkip) {
 		++_route_job;
+		_route_progress = 0.0;
 	}
 
 	const double dx = start_x - _pose.Pos().X();
@@ -731,7 +764,8 @@ void InsanHareket::BeginRoute()
 
 	approach.push_back(walk);
 	_route.insert(_route.begin() + static_cast<std::ptrdiff_t>(_route_job), approach.begin(), approach.end());
-	gzmsg << "InsanHareket: insan [" << (section.empty() ? "-" : section) << "] bölümünün başına gidiyor ("
+	gzmsg << "InsanHareket: insan [" << (section.empty() ? "-" : section) << "] bölümünün "
+	      << (_route_share > 0.0 ? "%" + std::to_string(std::lround(100 * _route_share)) + "'ine" : "başına") << " gidiyor ("
 	      << std::lround(distance) << " m)" << std::endl;
 }
 
@@ -844,7 +878,7 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 		}
 
 		++_route_job;
-		_route_progress = 0.0;
+		_route_progress = _route_job < _route.size() ? _route[_route_job].begun : 0.0;
 		_route_arrived = false;
 	}
 
@@ -855,10 +889,10 @@ void InsanHareket::RouteCommand(double _dt, double &_speed_out, double &_turn_ra
 	gzmsg << "InsanHareket: rota bitti" << std::endl;
 }
 
-double InsanHareket::RoutePercent()
+RouteTimes InsanHareket::TimesOfRoute() const
 {
-	double total = 0.0;
-	double done = 0.0;
+	RouteTimes out;
+	const std::string section = _route_job < _route.size() ? _route[_route_job].section : "";
 
 	for (std::size_t i = 0; i < _route.size(); ++i) {
 		const RouteJob &job = _route[i];
@@ -866,10 +900,10 @@ double InsanHareket::RoutePercent()
 		const double expected = job.kind == RouteJob::Kind::Go && !job.approach
 			? std::hypot(job.x - job.from_x, job.y - job.from_y) / JobSpeed(job.speed, _chosen_speed, false)
 			: job.expected;
-		total += expected;
+		double done = 0.0;
 
 		if (i < _route_job) {
-			done += expected;
+			done = expected;
 
 		} else if (i == _route_job) {
 			// the share of the current job that is done
@@ -887,11 +921,25 @@ double InsanHareket::RoutePercent()
 				share = job.duration > 0.0 ? _route_progress / job.duration : 1.0;
 			}
 
-			done += expected * std::clamp(share, 0.0, 1.0);
+			done = expected * std::clamp(share, 0.0, 1.0);
+		}
+
+		out.total += expected;
+		out.done += done;
+
+		if (job.section == section) {
+			out.section_total += expected;
+			out.section_done += done;
 		}
 	}
 
-	return _percent_shown.Show(total > 0.0 ? done / total : 1.0, _chosen_speed);
+	return out;
+}
+
+double InsanHareket::RoutePercent()
+{
+	const RouteTimes times = TimesOfRoute();
+	return _percent_shown.Show(times.total > 0.0 ? times.done / times.total : 1.0, _chosen_speed);
 }
 
 void InsanHareket::Announce(double _now, const std::string &_route_file, const std::string &_section, double _percent,

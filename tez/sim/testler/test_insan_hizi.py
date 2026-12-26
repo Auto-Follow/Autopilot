@@ -133,7 +133,7 @@ def test_the_plugin_listens_for_the_speed_and_uses_it_live():
     assert "job.speed" not in route_command.replace("JobSpeed(job.speed", "")
     assert route_command.count("JobSpeed(") >= 1
     # the expected time (the percent) of a "git" is its way at the speed in force
-    assert "JobSpeed(" in body("RoutePercent")
+    assert "JobSpeed(" in body("TimesOfRoute")
     tell = body("TellStatus")
     assert "status.chosen_speed = _chosen_speed;" in tell
     told = tell[tell.index("const std::string told") :].split(";", 1)[0]

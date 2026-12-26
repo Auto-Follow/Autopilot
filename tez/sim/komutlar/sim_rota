@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sim_rota <rota> [bölüm]: açık simde insanı bir rota dosyasındaki yolda yürütür; --denetle <rota>: simsiz denetler (rota.py).
+# sim_rota <rota> [bölüm [yüzde]]: açık simde insanı bir rota dosyasındaki yolda yürütür; --denetle <rota>: simsiz denetler (rota.py).
 set -e
 # The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
 REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
