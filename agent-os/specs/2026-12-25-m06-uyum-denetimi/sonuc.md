@@ -16,7 +16,7 @@ Vision zincirinde ve arayüzde davranış hatası bulunmadı.
 
 ## Uyum denetimi
 
-Yarım: U1 bitti, U3'ün bir bölümü yapıldı; U2, U4–U8 koşulmadı. Düzenek: `Follow/3_m06_Simulasyon/Deneme/2026-12-25-uyum-denetimi/betikler/`.
+Düzenek: `Follow/3_m06_Simulasyon/Deneme/2026-12-25-uyum-denetimi/betikler/`.
 
 ### U1 açılış sırası
 
@@ -27,7 +27,11 @@ QGC'nin yerinde onun gibi davranan bir betik var (gerçek QGC denenmedi).
 | QGC, arayüz, sim ("Simi aç") | Geçti: kalkış, Follow Target, iniş |
 | sim, QGC, yardımcılar, arayüz (hepsi terminalden) | Geçti |
 | sim, arayüz, yardımcılar, QGC | Geçti |
-| arayüz, QGC, sim, yardımcılar | Koştu, çıktısı henüz okunmadı |
+| arayüz, QGC, sim, yardımcılar | Geçti |
+
+### U2 bütün akış (tek oturumda)
+
+Simi aç, kalkış, Follow Target, kayıt, rota, kaydı durdur; zincir (v02_onnx), active mode, AUTO FOLLOW, ikinci kayıt, iniş, özet, kaydın oynatılması, Simi kapat. Hepsi geçti, Olaylar'da hata satırı yok. Aynı anda ikinci bir sim koştuğu için RTF 0,5 dolayındaydı; bu koşudan takip başarısı okunmaz.
 
 ### U3 ani ölüm (`kill -9`)
 
@@ -36,15 +40,45 @@ QGC'nin yerinde onun gibi davranan bir betik var (gerçek QGC denenmedi).
 | Ground truth, konum, köprü betikleri | Uçuş sürdü, Olaylar "durdu" dedi, yeniden başlatılınca bağlandı |
 | QGC | Uçuş ve kayıt sürdü, Durum nedenini yazdı, açılınca bağlandı |
 | Zincir (AUTO FOLLOW sırasında) | Dron 2,6 sn'de Hold'a geçti; zincir yeniden açılıp active oldu |
-| Kayıt | **Hata, B1** |
-| Arayüz, Gazebo, PX4 | Koşulmadı |
+| Kayıt | **Hata, B1** (düzeltildi): Durum "kayıt yok" diyor, yeni kayıt başlıyor. Ölen denemenin dosyaları yerinde kalıyor |
+| Arayüz (AUTO FOLLOW ve kayıt sürerken) | Uçuş, zincir ve kayıt sürdü. Yeniden açılan arayüz hepsini buldu, kaydı durdurdu, indirdi, simi kapattı |
+| Gazebo | **Hata, B4** (düzeltildi): Durum "Gazebo aniden kapandı" diyor ve Simi kapat'ı veriyor; donmuş sim 28 sn'de kapandı, yeniden açıldı |
+| PX4 | Gazebo, yardımcılar, zincir ve kayıt 8 sn içinde kendiliğinden kapandı; sim yeniden açıldı |
+
+### U4 üç kez aç, uç, kaydet, kapat (arayüz hiç kapanmadan)
+
+Üç tur da geçti. Her kapanıştan sonra yalnız QGC'nin yerindeki betik ve arayüz açık kaldı; portlar ve arayüzün açık dosya sayısı (42) ilk hâline döndü.
+
+### U5 aynı programın ikinci kopyası (birincisi çalışırken)
+
+| İkinci kopya | Sonuç |
+|---|---|
+| Arayüz, köprü, `sim_konum_paylas`, sim | Açılmadı, birincisi etkilenmedi. İlk üçü nedenini yazıyor |
+| `sim_kutu_paylas` | Yan yana çalıştı, uçuş ve arayüz etkilenmedi |
+| Vision zinciri (gölge) | Yan yana çalıştı, bkz. B8 |
+| `sim_kayit` | Yan yana çalıştı, bkz. B7 |
+
+### U6 portu başka program tutuyor
+
+| Port | Sonuç |
+|---|---|
+| Arayüzün MAVLink portu | Durum söylüyor |
+| Arayüzün zincir ve köprü portları | **Hata, B5** (düzeltildi) |
+| `sim_konum_paylas` | Olaylar nedeniyle birlikte "başlatılamadı" diyor |
+| Köprünün istek portu, zincirin ayar portu | Program çalışmayı sürdürüyor, nedenini günlüğüne yazıyor |
+| Kaydın video portu | Kayıt sürüyor, video 0 kare; 5 sn sonra Kayıt kartında uyarı çıkıyor (koddan). Durum'da yok |
+
+Bu denemede **B6** bulundu (düzeltildi).
 
 ### Bulgular
 
 | # | Önem | Bulgu | Durum |
 |---|---|---|---|
-| B1 | ORTA | `sim_kayit` aniden ölürse (elektrik, bellek) `denemeler/aktif` bağı kalıyor. Arayüz bunu hep "kayıt sürüyor" sayıyor: yeni kayıt başlatılamıyor, Durdur "bulunamadı" diyor. Koda göre arayüzü yeniden açmak da çözmez; terminalden yeni `sim_kayit` bağı yeniler. | Düzeltilmedi |
+| B1 | ORTA | `sim_kayit` aniden ölürse (elektrik, bellek) `denemeler/aktif` bağı kalıyor. Arayüz bunu hep "kayıt sürüyor" sayıyor: yeni kayıt başlatılamıyor, Durdur "bulunamadı" diyor. Koda göre arayüzü yeniden açmak da çözmez; terminalden yeni `sim_kayit` bağı yeniler. | Düzeltildi (Vision `0db3ac5`), testi var |
 | B2 | KÜÇÜK | Aynı durumda köprü, olaylarını ölen denemenin klasörüne yazmayı sürdürür (koddan). | Not |
 | B3 | KÜÇÜK | Sim açılırken Olaylar'a bir kez boş yere "Simülasyon görünmüyor" düşebiliyor (iki koşuda görüldü). | Not |
-
-B1'in düzeltmesi: `arayuz/qml/main.qml` `recording`, `records.activeFolder`'a değil yalnız `sim_kayit` sürecine ve `records.jobs`'a baksın; `RecordsContent.qml`'deki "sürüyor" da `recording`'e bağlansın. Önce düşen test: `record_ask_guards.json`, `sinama_artik_bag` adımından sonra `!root.recording`.
+| B4 | ORTA | Gazebo çökünce PX4 donup kalıyor. Durum "açılıyor olabilir" diyordu, ▶ kapalıydı ve Simi kapat çıkmıyordu: simi arayüzden kapatmanın yolu yoktu. | Düzeltildi (Vision `cd6380f`), testi var |
+| B5 | KÜÇÜK | Zincirin (5610) ya da köprünün (5613) portu başka programdaysa arayüz susuyor, kartlar boş kalıyordu. | Düzeltildi (Vision `1ddda15`), testi var |
+| B6 | ORTA | Dron yerdeyken başlatılan her kayıt sonuna kadar "PX4 ULog yazmıyor" diyordu, oysa ULog yazılıyordu: PX4 dosyayı 0,43 sn sonra açıyor, `sim_kayit` hemen soruyordu (12'de 12). | Düzeltildi (`7ac330668e`), testi var; canlıda 12'de 12 doğru |
+| B7 | KÜÇÜK | Bir kayıt sürerken terminalden ikinci `sim_kayit` başlatılırsa zincirin kaydı ikincinin klasörüne geçiyor; birinci denemenin `algilama.csv` dosyası orada kesiliyor. Arayüzden ikinci kayıt başlatılamaz. | Not |
+| B8 | KÜÇÜK | Terminalden ikinci bir zincir açılırsa arayüz ikisinin durumunu karıştırıyor (kare hızı 30 yerine 52 göründü). Zincir kendi terminalinde uyarıyor, arayüz söylemiyor. | Not |
