@@ -2,6 +2,8 @@
 section and the table. No simulation: the summaries are the parts of ozet.json the measurement reads."""
 
 import json
+import os
+import signal
 import time
 from dataclasses import replace
 from xml.etree import ElementTree
@@ -690,3 +692,21 @@ def test_the_ulogs_of_a_trial_are_read_as_one(tmp_path, monkeypatch):
     logged = to.logged(tmp_path, ["a", "b"])
     assert logged["a"]["timestamp"].tolist() == [1, 2, 3]
     assert logged["b"]["timestamp"].tolist() == [4]
+
+
+def test_only_the_first_sigterm_ends_the_run_the_closing_is_not_cut_short():
+    before = signal.getsignal(signal.SIGTERM)
+    closed = False
+    try:
+        to.end_on_sigterm()
+        with pytest.raises(SystemExit):
+            try:
+                os.kill(os.getpid(), signal.SIGTERM)
+                time.sleep(5)
+            finally:  # close()
+                os.kill(os.getpid(), signal.SIGTERM)
+                time.sleep(0.05)
+                closed = True
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert closed

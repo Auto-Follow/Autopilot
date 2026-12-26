@@ -16,7 +16,6 @@ import argparse
 import json
 import math
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -451,7 +450,7 @@ def main() -> int:
     if a.komut == "tablo":
         print(report(root))
         return 0
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that close() runs
+    to.end_on_sigterm()
     return run_case(a.kosu, root, a.vision.expanduser().resolve(), a.derleme.expanduser().resolve(), a.ornek)
 
 

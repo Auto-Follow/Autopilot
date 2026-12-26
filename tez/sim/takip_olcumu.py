@@ -1211,6 +1211,17 @@ def summarize(run: Run, trial: Path, with_chain: bool) -> dict[str, Any] | None:
     return json.loads((trial / "ozet.json").read_text(encoding="utf-8"))
 
 
+def end_on_sigterm() -> None:
+    """SIGTERM ends the run so that close() runs. Only the first one: a second one (Ctrl+C pressed again) would cut
+    close() short and leave the simulation open."""
+
+    def end(*_: object) -> None:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(1)
+
+    signal.signal(signal.SIGTERM, end)
+
+
 def run_case(case: Case, root: Path, vision: Path, build: Path, instance: int) -> int:
     """One run, its summary and what came out of it; the exit code."""
     if other := other_simulation():
@@ -1336,7 +1347,7 @@ def main() -> int:
         plans["g"] = plan_g
         cases = plans[a.bolum]()
         return run_all(root, vision, build, a.yan_yana, cases)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that close() runs
+    end_on_sigterm()
     return run_case(a.kosu, root, vision, build, a.ornek)
 
 
