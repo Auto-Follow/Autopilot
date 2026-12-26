@@ -94,7 +94,7 @@ def test_the_logger_is_stopped_started_and_told_to_log_now(tmp_path):
         calls.append((module, *arguments))
         if module == "param":
             return {"SDLOG_MODE": "x SDLOG_MODE [1,2] : 0", "SDLOG_BACKEND": "x SDLOG_BACKEND [1,2] : 3"}[arguments[1]]
-        return "INFO  [logger] Running in mode: all" if arguments[0] == "status" else ""
+        return "INFO Running in mode: all\nINFO Log file: ./log/a.ulg" if arguments[0] == "status" else ""
 
     px4.run = run
     done, _ = px4.restart_logger(now=True)
@@ -105,6 +105,38 @@ def test_the_logger_is_stopped_started_and_told_to_log_now(tmp_path):
     px4.restart_logger(now=False, between=lambda: calls.append("arada"))
     assert ("logger", "on") not in calls
     assert calls[2:4] == [("logger", "stop"), "arada"]  # the closed ULogs are counted before a new one can open
+
+
+def test_a_ulog_that_opens_a_moment_after_logger_on_is_waited_for(tmp_path, monkeypatch):
+    """On the ground PX4 opens the ULog ~0.43 s after `logger on` (measured, 12 of 12): asked at once, the recording
+    said "PX4 ULog yazmıyor" to its end, while the ULog was being written."""
+    clock = {"now": 0.0}
+    monkeypatch.setattr(kayit.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(kayit.time, "sleep", lambda s: clock.update(now=clock["now"] + s))
+    px4 = kayit.Px4(1, 4, tmp_path, tmp_path)
+    opens_at = {"s": 0.43}
+
+    def run(module, *arguments):
+        if arguments[0] != "status":
+            return ""
+        log = "\nINFO Log file: ./log/a.ulg" if clock["now"] >= opens_at["s"] else ""
+        return "INFO Running in mode: all" + log
+
+    px4.run = run
+    done, said = px4.restart_logger(now=True)
+    assert done
+    assert "Log file: ./log/a.ulg" in said
+    assert px4.log_file() == (tmp_path / "log" / "a.ulg").resolve()
+    # not told to log now (the bridge): nothing to wait for
+    clock["now"] = 0.0
+    px4.restart_logger(now=False)
+    assert clock["now"] == 0.0
+    # a ULog that never opens: the wait ends, and the caller warns
+    opens_at["s"] = 1e9
+    done, said = px4.restart_logger(now=True)
+    assert done
+    assert "Log file" not in said
+    assert clock["now"] <= kayit.ULOG_OPENS + 0.2
 
 
 # --- Gazebo and the blocks ------------------------------------------------------------------------------------------

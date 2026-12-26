@@ -84,6 +84,7 @@ LOGGER_BUFFER = "1000"  # [KiB] LOGGER_BUF of ROMFS/px4fmu_common/init.d-posix/r
 # (logged_topics.cpp:70-72, 463), so the recording starts the logger again once they appear.
 LATE_TOPICS = ("follow_target_estimator", "follow_target_status")
 LATE_EVERY = 2.0  # [s] of real time between two looks for them
+ULOG_OPENS = 3.0  # [s] of real time PX4 gets to open its ULog after `logger on` (on the ground 0.43 s at RTF 1)
 # The programs that may be running next to the simulation, by the file they run, and the block they are (deneme.yaml)
 BLOCK_PROGRAMS = {
     "yon_paylas.py": ("yon_kaynagi", "sim_yon_paylas"),
@@ -184,6 +185,12 @@ class Px4:
             said += self.run("logger", "on")
         # `logger start` prints on PX4's own console, not to its client: whether it runs is asked with `status`
         status = self.run("logger", "status")
+        # told to log now, PX4 opens the ULog a moment later when it is not armed: asked once, a recording begun on the
+        # ground said "PX4 ULog yazmıyor" to its end
+        deadline = time.monotonic() + (ULOG_OPENS if now and "mavlink" not in options else 0.0)
+        while "Running in mode" in status and "Log file:" not in status and time.monotonic() < deadline:
+            time.sleep(0.1)
+            status = self.run("logger", "status")
         return "Running in mode" in status, (said + status).strip()
 
     def has_topic(self, name: str) -> bool:
