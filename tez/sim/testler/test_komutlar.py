@@ -22,7 +22,7 @@ SIM = Path(sim_ortak.__file__).resolve().parent
 COMMANDS = SIM / "komutlar"
 NAMES = sorted(path.name for path in COMMANDS.iterdir())
 # The commands with a help of their own; the others pass --help on to their Python script
-OWN_HELP = ["sim_dur", "sim_kur", "sim_rota", "sim_test"]
+OWN_HELP = ["sim_dur", "sim_kalip", "sim_kur", "sim_rota", "sim_test"]
 Result = subprocess.CompletedProcess[str]
 PYTHON_SCRIPTS = {
     "sim_konum_paylas": "konum_paylas.py",
