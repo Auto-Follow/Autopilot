@@ -18,6 +18,8 @@ Vision zincirinde ve arayüzde davranış hatası bulunmadı.
 
 Düzenek: `Follow/3_m06_Simulasyon/Deneme/2026-12-25-uyum-denetimi/betikler/`.
 
+Bu bilgisayarda iki ekran kartı var. Düzeneğin 45 numaralı simleri işlemcinin içindeki zayıf kartta çizdi; tek başına koşarken bile RTF 0,72 çıktı. Terminalden açılan sim `~/.bashrc`'deki `DRI_PRIME=1` ile güçlü kartta çizer. U7 ve U8 güçlü kartta koştu.
+
 ### U1 açılış sırası
 
 QGC'nin yerinde onun gibi davranan bir betik var (gerçek QGC denenmedi).
@@ -31,7 +33,7 @@ QGC'nin yerinde onun gibi davranan bir betik var (gerçek QGC denenmedi).
 
 ### U2 bütün akış (tek oturumda)
 
-Simi aç, kalkış, Follow Target, kayıt, rota, kaydı durdur; zincir (v02_onnx), active mode, AUTO FOLLOW, ikinci kayıt, iniş, özet, kaydın oynatılması, Simi kapat. Hepsi geçti, Olaylar'da hata satırı yok. Aynı anda ikinci bir sim koştuğu için RTF 0,5 dolayındaydı; bu koşudan takip başarısı okunmaz.
+Simi aç, kalkış, Follow Target, kayıt, rota, kaydı durdur; zincir (v02_onnx), active mode, AUTO FOLLOW, ikinci kayıt, iniş, özet, kaydın oynatılması, Simi kapat. Hepsi geçti, Olaylar'da hata satırı yok. RTF 0,5 dolayındaydı: aynı anda ikinci bir sim koşuyordu ve düzenek zayıf ekran kartında çiziyordu (aşağıda). Bu koşudan takip başarısı okunmaz.
 
 ### U3 ani ölüm (`kill -9`)
 
