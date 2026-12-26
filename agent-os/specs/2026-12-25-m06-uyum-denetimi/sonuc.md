@@ -108,7 +108,7 @@ Follow Target ile 11 rota turu; v02_onnx zinciri active mode'da, kayıt ve üç 
 
 ## Kendin dene
 
-1. Arayüzü aç: `~/Desktop/Projects/Auto-Follow/Vision/arayuz/build/auto-follow-arayuz`
+1. Arayüzü aç: `auto-follow-arayuz`
 2. ▶ ile simi aç. Dron yerdeyken Kayıt'ı başlat. Kayıt kartında "ULog yazmıyor" uyarısı çıkmamalı.
 3. Başka bir terminalde Gazebo'yu öldür: `pkill -9 -f "gz sim"`
 4. Durum kırmızı "Gazebo durdu" demeli. Oradaki Simi kapat'a bas; ~30 sn'de kapanmalı, sonra ▶ yeniden açmalı.
