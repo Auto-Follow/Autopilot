@@ -425,13 +425,25 @@ def status(st: Standing) -> str:
     )
 
 
+def distances(names: list[str], d: Decision) -> list[str]:
+    """The distance each trial kept on the compared part, in a few words."""
+    return [
+        f"{n} medyan {ozet.fmt(st.numbers.get('uzaklik_ortanca_m'), ' m')}, hata %95 sınırı "
+        f"{ozet.fmt(st.numbers.get('uzaklik_hatasi_mutlak_p95_m'), ' m')}"
+        for n, st in zip(names, d.standings, strict=True)
+    ]
+
+
 def verdict(summaries: list[dict[str, Any]], tables: list[pd.DataFrame], d: Decision) -> list[str]:
     """Plain sentences: which is better and on what part, how each did on it, where each breaks, what differs."""
     names = [s["deneme"] for s in summaries]
     part = part_text(summaries, d)
     if d.winner is None:
-        label = "Fark yok" if d.no_verdict.startswith("en iyi") else "Karar yok"
+        alike = d.no_verdict.startswith("en iyi")
+        label = "İnsanı görüntüde tutmada fark yok" if alike else "Karar yok"
         out = [f"<b>{label}: {d.no_verdict}.</b> Dayanak: {part}."]
+        if alike:  # the order looks only at the view: the distance may well differ, no trial is called better for it
+            out.append("<b>Uzaklık:</b> " + "; ".join(distances(names, d)) + ".")
     else:
         order = f" Sıra: {', '.join(names[i] for i in d.order)}." if len(names) > 2 else ""
         out = [f"<b>Daha iyi: {names[d.winner]}.</b> Dayanak: {part}. Bu kısımda {reason(names, d)}.{order}"]
@@ -987,7 +999,8 @@ def mode_text(s: dict[str, Any]) -> str:
 def block_name(card: dict[str, Any], block: str) -> str:
     """The name of a block of a card ("–" if the card does not tell it)."""
     entry = ((card or {}).get("bloklar") or {}).get(block)
-    return str(entry.get("ad", "–")) if isinstance(entry, dict) else (str(entry) if entry else "–")
+    name = entry.get("ad") if isinstance(entry, dict) else entry  # "ad: null": e.g. no follow mode was ever entered
+    return str(name) if name else "–"
 
 
 def html_report(

@@ -413,6 +413,13 @@ def test_a_parameter_two_of_three_trials_have_is_named_if_they_differ(tmp_path):
 # --- Adım 60c (r10): only the compared part, [0, its end], tells whether a trial followed and lost the person --------
 
 
+def test_a_trial_that_never_entered_a_follow_mode_has_no_name_for_it() -> None:
+    """26.12: the card of such a trial has the follower's name empty; the report wrote "takipçi None"."""
+    card = {"bloklar": {"takipci": {"ad": None}, "yon_kaynagi": {"ad": "sim_yon_paylas"}}}
+    assert karsilastir.block_name(card, "takipci") == "–"
+    assert karsilastir.block_name(card, "yon_kaynagi") == "sim_yon_paylas"
+
+
 def test_a_loss_before_the_route_after_which_the_trial_followed_the_whole_route_is_not_a_loss_of_the_part(
     tmp_path, monkeypatch, capsys
 ):
@@ -642,12 +649,31 @@ def test_one_flight_recorded_with_a_walk_to_the_route_and_without_gets_no_winner
     ornek_deneme.flight(root, "ikinci_kayit", minute=2, walk=ornek_deneme.WALK_S)
     printed, table, page = compare(tmp_path, monkeypatch, capsys, "ilk_kayit", "ikinci_kayit")
     for text in (printed, table, page):
-        assert "Fark yok: en iyi denemeler bu kısımda aynı." in text and "Daha iyi" not in text
+        assert "İnsanı görüntüde tutmada fark yok: en iyi denemeler bu kısımda aynı." in unmarked(text)
+        assert "Daha iyi" not in text
         assert "farklı uzunluklarını" not in text
         assert "ikinci_kayit: insan önce 14,0 sn rotanın başına yürüdü. Bu yürüyüş sayılarda yok" in unmarked(text)
         assert "ilk_kayit: insan önce" not in unmarked(text)
     row = next(line for line in table.splitlines() if line.startswith("İnsanın en az yarısı görüntüde"))
     assert row.count("70,0 %") == 2
+
+
+def test_two_flights_that_keep_the_person_in_view_alike_still_tell_their_distances(tmp_path, monkeypatch, capsys):
+    """26.12: a setting tried on the whole route, the person in view all the time in both: the report said only "Fark
+    yok ... aynı" though the distance error had gone from 3,1 to 7,2 m."""
+    root = tmp_path / "denemeler"
+    ornek_deneme.flight(root, "eski", minute=1)
+    far = ornek_deneme.flight(root, "yeni", minute=2) / dk.TRUTH
+    rows = pd.read_csv(far)
+    rows["ground_distance"] += 4.0
+    rows.to_csv(far, index=False)
+    printed, table, page = compare(tmp_path, monkeypatch, capsys, "eski", "yeni")
+    for text in (printed, table, page):
+        assert "İnsanı görüntüde tutmada fark yok: en iyi denemeler bu kısımda aynı." in unmarked(text)
+        assert (
+            "Uzaklık: eski medyan 11,0 m, hata %95 sınırı 0,4 m; yeni medyan 15,0 m, hata %95 sınırı 3,6 m."
+            in unmarked(text)
+        )
 
 
 def test_the_better_of_two_flights_is_better_whatever_walk_is_before_it(tmp_path, monkeypatch, capsys):
