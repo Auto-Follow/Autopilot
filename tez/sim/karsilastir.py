@@ -987,7 +987,8 @@ def mode_text(s: dict[str, Any]) -> str:
 def block_name(card: dict[str, Any], block: str) -> str:
     """The name of a block of a card ("–" if the card does not tell it)."""
     entry = ((card or {}).get("bloklar") or {}).get(block)
-    return str(entry.get("ad", "–")) if isinstance(entry, dict) else (str(entry) if entry else "–")
+    name = entry.get("ad") if isinstance(entry, dict) else entry  # "ad: null": e.g. no follow mode was ever entered
+    return str(name) if name else "–"
 
 
 def html_report(

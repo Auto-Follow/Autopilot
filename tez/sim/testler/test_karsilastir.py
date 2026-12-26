@@ -413,6 +413,13 @@ def test_a_parameter_two_of_three_trials_have_is_named_if_they_differ(tmp_path):
 # --- Adım 60c (r10): only the compared part, [0, its end], tells whether a trial followed and lost the person --------
 
 
+def test_a_trial_that_never_entered_a_follow_mode_has_no_name_for_it() -> None:
+    """26.12: the card of such a trial has the follower's name empty; the report wrote "takipçi None"."""
+    card = {"bloklar": {"takipci": {"ad": None}, "yon_kaynagi": {"ad": "sim_yon_paylas"}}}
+    assert karsilastir.block_name(card, "takipci") == "–"
+    assert karsilastir.block_name(card, "yon_kaynagi") == "sim_yon_paylas"
+
+
 def test_a_loss_before_the_route_after_which_the_trial_followed_the_whole_route_is_not_a_loss_of_the_part(
     tmp_path, monkeypatch, capsys
 ):
