@@ -580,6 +580,54 @@ private:
 	double _shown{0.0};     // [%] shown last
 };
 
+// How far into its section a route starts: the third word of a request, a whole percent 0-99 ("" = its beginning).
+// -1: something else.
+inline int StartPercent(const std::string &_word)
+{
+	if (_word.empty()) {
+		return 0;
+	}
+
+	if (_word.size() > 2 || _word.find_first_not_of("0123456789") != std::string::npos) {
+		return -1;
+	}
+
+	return std::stoi(_word);
+}
+
+// Where a share (0-1) of a row of jobs is, by the time each is expected to take: the job and how much of it is done.
+struct JobPoint {
+	std::size_t job{0};
+	double share{0.0};
+};
+
+inline JobPoint PointOf(const std::vector<double> &_expected, double _share)
+{
+	double left = 0.0; // [s] to the point
+
+	for (const double expected : _expected) {
+		left += expected * _share;
+	}
+
+	for (std::size_t i = 0; i < _expected.size(); ++i) {
+		if (left < _expected[i]) {
+			return {i, left / _expected[i]};
+		}
+
+		left -= _expected[i];
+	}
+
+	return {};
+}
+
+// How long the jobs of a route take and how much of that is done [s]: of the whole route and of the section being walked.
+struct RouteTimes {
+	double total{0.0};
+	double done{0.0};
+	double section_total{0.0};
+	double section_done{0.0};
+};
+
 // What the message of the box Rota says (m06 spec, Varsayımlar: "Rota slotunun durum mesajı").
 struct RouteStatus {
 	double t_sim{0.0};          // [s] the time of the simulation
@@ -591,6 +639,8 @@ struct RouteStatus {
 	std::string route;          // the name of the route being walked (empty: none)
 	std::string section;        // its section (empty: before the first, or none)
 	int percent{-1};            // how much of the route is done [%] (-1: null, as during the approach)
+	int section_percent{-1};    // ... and of the section (-1: null)
+	int remaining_s{-1};        // [s] to the end of the route at the speed in force; the approach is not in it (-1: null)
 	bool approach{false};       // the person goes to where the route or the section begins
 	int line{0};                // the line of the file being walked (0: null)
 	std::string text;           // that line as written
@@ -645,6 +695,8 @@ inline std::string StatusJson(const RouteStatus &_s)
 	       + ", \"hz\": null, \"ms\": null, \"input\": {\"command\": " + JsonStringOrNull(_s.command)
 	       + "}, \"output\": {\"route\": " + JsonStringOrNull(_s.route) + ", \"section\": " + JsonStringOrNull(_s.section)
 	       + ", \"percent\": " + (_s.percent < 0 ? std::string("null") : std::to_string(_s.percent))
+	       + ", \"section_percent\": " + (_s.section_percent < 0 ? std::string("null") : std::to_string(_s.section_percent))
+	       + ", \"remaining_s\": " + (_s.remaining_s < 0 ? std::string("null") : std::to_string(_s.remaining_s))
 	       + ", \"approach\": " + (_s.approach ? "true" : "false")
 	       + ", \"line\": " + (_s.line > 0 ? std::to_string(_s.line) : std::string("null"))
 	       + ", \"text\": " + (_s.line > 0 ? JsonString(CleanUtf8(_s.text, kLineTextMax)) : std::string("null"))

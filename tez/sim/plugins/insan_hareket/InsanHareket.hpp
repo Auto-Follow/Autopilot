@@ -150,6 +150,9 @@ private:
 	// chosen speed), shown through _percent_shown (never back, no jump at a new speed). Called with the mutex held.
 	double RoutePercent();
 
+	/// \brief How long the route and the section being walked take, and how much of that is done.
+	RouteTimes TimesOfRoute() const;
+
 	// How far the person still goes before they can stand still [m] (0 while standing): to the end of the step
 	// they are taking, and as many whole steps more as they need to brake.
 	double StopDistance() const;
@@ -195,6 +198,7 @@ private:
 		double from_x{0.0};   // Go: where the way to the point begins (the point before; the first: its own point)
 		double from_y{0.0};
 		double expected{0.0}; // [s] how long the job is expected to take: way / speed, angle / rate, or duration
+		double begun{0.0};    // Turn [rad], Wait [s]: done already when it is begun (a start inside its section)
 		bool approach{false}; // Go: not a line of the file but the run to where the route begins (expected 0)
 		int line{0};          // its line in the file (0: the approach)
 		std::string text;     // that line as written
@@ -215,6 +219,7 @@ private:
 	std::size_t _route_job{0};   // the job that is being done
 	double _route_progress{0.0}; // Turn: [rad] turned so far; Wait: [s] waited so far
 	bool _route_arrived{false};  // Go: close enough to the point, now stopping
+	double _route_share{0.0};    // how far into its section the route starts, 0-1 (BeginRoute)
 	bool _route_new{false};      // just started: BeginRoute is called in PreUpdate, where the person is known
 	double _chosen_speed{0.0};   // [m/s] the speed of the "git" lines chosen on /model/<actor>/hiz (0: their own)
 	RoutePercentShown _percent_shown; // the percent of the route shown (RoutePercent)

@@ -24,6 +24,8 @@ ROUTES = sorted((SIM / "models" / "insan" / "rotalar").glob("*.txt"))
 #   find <asked> <repo file or -> <folder>   path, name, own, error (one per line)
 #   status <key=value>...                    the JSON of the box Rota
 #   clean <max> <text>                       CleanUtf8 (the text given as hex bytes)
+#   percent <word>                           StartPercent
+#   point <share> <seconds>...               PointOf: the job and the share of it
 #   refusal <status> <open 0|1> <age [s]>    ShowRefusal: the status and reason after a refused request
 DRIVER = r"""
 #include <fstream>
@@ -81,6 +83,8 @@ int main(int argc, char **argv)
 			else if (key == "route") s.route = value;
 			else if (key == "section") s.section = value;
 			else if (key == "percent") s.percent = std::stoi(value);
+			else if (key == "section_percent") s.section_percent = std::stoi(value);
+			else if (key == "remaining_s") s.remaining_s = std::stoi(value);
 			else if (key == "approach") s.approach = value == "1";
 			else if (key == "line") s.line = std::stoi(value);
 			else if (key == "text") s.text = value;
@@ -90,6 +94,15 @@ int main(int argc, char **argv)
 			else if (key == "request_reason") s.request_reason = value;
 		}
 		std::cout << auto_follow::StatusJson(s);
+
+	} else if (what == "percent") {
+		std::cout << auto_follow::StartPercent(argv[2]);
+
+	} else if (what == "point") {
+		std::vector<double> expected;
+		for (int i = 3; i < argc; ++i) { expected.push_back(std::stod(argv[i])); }
+		const auto_follow::JobPoint point = auto_follow::PointOf(expected, std::stod(argv[2]));
+		std::cout << point.job << " " << point.share;
 
 	} else if (what == "refusal") {
 		auto_follow::RouteStatus s;
@@ -304,6 +317,8 @@ def test_the_message_has_the_keys_of_the_sim_row_in_their_order(driver):
             "route": None,
             "section": None,
             "percent": None,
+            "section_percent": None,
+            "remaining_s": None,
             "approach": False,
             "line": None,
             "text": None,
@@ -329,6 +344,8 @@ def test_the_message_of_a_line_being_walked(driver):
             route="takip_testi",
             section="donus",
             percent=41,
+            section_percent=7,
+            remaining_s=172,
             line=57,
             text=text,
             job="git",
@@ -341,12 +358,58 @@ def test_the_message_of_a_line_being_walked(driver):
         "route": "takip_testi",
         "section": "donus",
         "percent": 41,
+        "section_percent": 7,
+        "remaining_s": 172,
         "approach": False,
         "line": 57,
         "text": text,
         "job": "git",
         "request": {"data": "takip_testi donus", "result": "started", "reason": None},
     }
+
+
+def test_how_far_into_the_section_a_request_starts(driver):
+    """The third word of a request; sim_rota takes the same (with a % sign too)."""
+    for word, percent in {
+        "": 0,
+        "0": 0,
+        "7": 7,
+        "50": 50,
+        "99": 99,
+        "100": -1,
+        "-5": -1,
+        "5.5": -1,
+        "x": -1,
+        "%5": -1,
+    }.items():
+        out = subprocess.run([str(driver), "percent", word], capture_output=True, text=True, check=True).stdout
+        assert int(out) == percent, word
+        if word and "%" not in word:
+            if percent < 0:
+                with pytest.raises(rota.RouteError, match="0 ile 99 arasında"):
+                    rota.percent_of(word)
+            else:
+                assert rota.percent_of(word) == rota.percent_of(f"%{word}") == percent
+
+
+@pytest.mark.parametrize(
+    ("share", "seconds", "job", "part"),
+    [
+        (0.0, [10, 5], 0, 0.0),
+        (0.5, [10, 10], 1, 0.0),
+        (0.25, [10, 10], 0, 0.5),
+        (0.9, [0, 4, 6], 2, 5 / 6),
+        (0.0, [0, 4], 1, 0.0),  # a section that begins with "git" to where it begins: the job after it
+        (0.5, [0, 0], 0, 0.0),
+        (0.5, [], 0, 0.0),
+    ],
+)
+def test_the_job_that_is_done_at_a_share_of_the_section(driver, share, seconds, job, part):
+    out = subprocess.run(
+        [str(driver), "point", str(share), *map(str, seconds)], capture_output=True, text=True, check=True
+    )
+    found = out.stdout.split()
+    assert int(found[0]) == job and float(found[1]) == pytest.approx(part, abs=1e-5)
 
 
 def test_a_long_or_broken_line_still_makes_a_valid_short_message(driver):
