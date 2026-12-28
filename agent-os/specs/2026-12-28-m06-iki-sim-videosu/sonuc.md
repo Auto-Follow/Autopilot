@@ -11,8 +11,8 @@ Aynı porta yayın yapan iki gerçek simle, penceresiz denendi
 
 - Uyarı, ikinci simin ilk karesinden önce geldi: yayın eklentisi yüklenince sayılıyor.
 - İkinci sim açılınca sürmekte olan kaydın videosu kurtarılmıyor; uyarı kaydı yeniden başlatmayı söylüyor.
-- Eski videolar etkilenmedi mi diye bakılmadı: ölçüm koşuları yayınsız dünyada koşuyor, video yayını kullanmıyor.
+- Yan yana koşan ölçümler etkilenmemişti: dünyalarında yayın yok. Elle iki sim açılmış eski bir kayıt var mı, aranmadı.
 
 **Denenmeyen:** QGroundControl açıkken iki sim (ekranında iki görüntü karışır, kapsam dışı).
 
-**Testler:** ana kopyada birleştirmeden sonra koşuldu, hepsi geçti (8 yeni).
+**Testler:** ana kopyada birleştirmeden sonra koşuldu, 1223 test geçti (7 yeni).
