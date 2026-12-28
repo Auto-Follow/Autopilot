@@ -23,7 +23,7 @@ input:
 output:
   kind: message
   signal: "FOLLOW_TARGET (enlem, boylam, hız)"
-  link: "MAVLink, UDP 14030"
+  link: "MAVLink 2, UDP 14030"
   text: "FOLLOW_TARGET: enlem, boylam, yükseklik, hız; saniyede 4 mesaj, saniyede 1 yeni konum"
   carrier: "MAVLink FOLLOW_TARGET (UDP 14030: PX4'ün yük bilgisayarı bağlantısı); kart sim_konum_paylas'ın /auto_follow/sim_durum'undan okur"
   hz: 4
