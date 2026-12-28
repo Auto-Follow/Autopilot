@@ -859,6 +859,11 @@ class Bridge:
 
     # -- from PX4
 
+    def px4_missing(self) -> bool:
+        """The bridge's own PX4 (its number and GZ_PARTITION) ran and does not now, as --px4-yoksa-dur's watch last saw:
+        what talks on the port then is another sim's PX4 with the same number (the port is by the number alone)."""
+        return self.px4_gone is not None and self.px4_gone.missing is not None
+
     def alive(self) -> bool:
         """PX4 talks, and its clock came in the last PX4_QUIET_S: a PX4 started again often sends its HEARTBEAT before
         its first ATTITUDE, by which the bridge sees the restart; until then its boxes would be live with the old
@@ -890,6 +895,8 @@ class Bridge:
             self.t = t
 
     def datagram(self, data: bytes) -> None:
+        if self.px4_missing():
+            return  # not this sim's PX4; its own is read again within a second of its return
         self.heard = self.wall()
         for frame in ulog_akisi.frames(data):
             if isinstance(frame, ulog_akisi.Chunk):
@@ -1163,10 +1170,16 @@ class Bridge:
                  f"auto_follow_status {af:.0f}/s{lost}")  # fmt: skip
         self.chunks_line = 0
 
+    def answer_awaited(self) -> bool:
+        """After close(): PX4 may still answer LOGGING_STOP."""
+        return not self.px4_missing()
+
     def close(self) -> None:
-        """LOGGING_STOP (else PX4 goes on sending ~0.3 MB/s to nobody) and the last messages, status off."""
+        """LOGGING_STOP (else PX4 goes on sending ~0.3 MB/s to nobody; not once its PX4 is gone: another sim's PX4 with
+        the same number may listen there) and the last messages, status off."""
         self.closing = True
-        self.run(self.control.close(self.t or 0.0))
+        if not self.px4_missing():
+            self.run(self.control.close(self.t or 0.0))
         now = self.wall()
         for entry in (self.live.follow_entry(self.t, now, "off", "köprü kapandı"),
                       self.live.drone_entry(self.t, now, "off", "köprü kapandı")):  # fmt: skip
@@ -1392,7 +1405,7 @@ def main() -> int:
             next_tick = now + TICK_PERIOD
             bridge.tick()
     bridge.close()
-    deadline = time.monotonic() + CLOSE_WAIT_S
+    deadline = time.monotonic() + (CLOSE_WAIT_S if bridge.answer_awaited() else 0.0)
     while time.monotonic() < deadline:  # the answer to LOGGING_STOP, and the last acked chunks of the stream
         readable, _, _ = select.select([link], [], [], 0.05)
         if readable:

@@ -1202,6 +1202,47 @@ def test_with_px4_yoksa_dur_the_bridge_finishes_once_px4_is_gone():
     assert sum("PX4 3 sn'dir çalışmıyor (--px4-yoksa-dur 3)" in line for line in px4.said) == 1
 
 
+def bridge_whose_px4_is_gone() -> tuple[FakePx4, list[bool]]:
+    """A bridge that streamed, whose own PX4 (its number and GZ_PARTITION) has just been missed; what still comes to
+    its port is from another sim's PX4 with the same number."""
+    px4 = FakePx4()
+    there = [True]
+    px4.bridge.px4_gone = sim_ortak.Px4Gone(10.0, lambda: there[0])
+    px4.start_stream(flight())
+    px4.wait(2.0)
+    there[0] = False
+    for _ in range(15):
+        px4.clock.now += 0.1
+        px4.bridge.tick()
+    assert not px4.bridge.finished
+    return px4, there
+
+
+def test_closing_after_its_px4_is_gone_sends_nothing_to_the_port():
+    """Another sim's PX4 with the same number may listen there by then: its stream would be stopped."""
+    px4, _ = bridge_whose_px4_is_gone()
+    before = len(px4.got)
+    px4.bridge.close()
+    assert px4.got[before:] == []
+    assert not px4.bridge.answer_awaited()  # main() then ends at once
+    assert not any("LOGGING_STOP;" in line for line in px4.said)  # no hole: that logger does not run any more
+    assert px4.last("takip_modu")["status"] == "off" and px4.last("dron")["status"] == "off"
+
+
+def test_another_sims_px4_with_the_same_number_is_not_read():
+    px4, there = bridge_whose_px4_is_gone()
+    before, t = len(px4.got), px4.bridge.t
+    px4.t = 0.0  # it has just started
+    px4.wait(5.0)
+    assert px4.got[before:] == [] and px4.bridge.t == t
+    assert not any("PX4 yeniden başladı" in line for line in px4.said)
+    assert px4.last("dron")["status"] == "stopped"
+    there[0] = True  # its own PX4 started again: read as before
+    px4.wait(2.0)
+    assert any("PX4 yeniden başladı" in line for line in px4.said)
+    assert px4.commands()[-1] == px4_kopru.LOGGING_STOP and px4.bridge.answer_awaited()
+
+
 def test_without_the_option_the_bridge_waits_for_the_next_px4():
     px4 = FakePx4()
     assert px4.bridge.px4_gone is None
