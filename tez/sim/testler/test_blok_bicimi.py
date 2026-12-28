@@ -14,7 +14,9 @@ a copy of Vision's (vision/zincir/katalog.py, bicim_denetle): the repositories d
 
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -181,6 +183,9 @@ def test_the_loop_closes_in_the_world() -> None:
         (lambda c: c["output"]["fields"].append(dict(c["output"]["fields"][0])), "'image' iki kez"),
         (lambda c: c["output"].update(signal="x" * 41), "output.signal en çok 40 karakter"),
         (lambda c: c["output"].update(link=3), "output.link türü yanlış"),
+        (lambda c: c["output"].update(lamp_note=3), "output.lamp_note türü yanlış"),
+        (lambda c: c["output"].update(empty="x", lamp_empty="x" * 13), "output.lamp_empty en çok 12 karakter"),
+        (lambda c: c["output"].update(lamp_empty="yok"), "lamp_empty yalnız empty ile"),
         (lambda c: c["options"][0].update(input={"signal": "x"}), "options[0].input.link eksik"),
         (
             lambda c: c["options"][0].update(input={"signal": "x" * 41, "link": "y"}),
@@ -362,8 +367,37 @@ def test_mavlink_messages_and_ports_are_the_scripts() -> None:
     script = (SIM / "konum_paylas.py").read_text(encoding="utf-8")
     assert "FOLLOW_TARGET" in position["signal"] and "follow_target_send" in script
     assert "UDP 14030" in position["link"] and 'default="udpin:127.0.0.1:14030"' in script
-    assert "MAVLink 2" not in position["link"] and "MAVLINK20" not in script  # pymavlink's MAVLink 1 there
+    assert "MAVLink 2" in position["link"]  # test_the_position_goes_out_as_mavlink_2
     assert "UDP 5600" in found["kayit"]["input"]["link"] and "default=5600" in (SIM / "kayit.py").read_text("utf-8")
+
+
+POSITION_LINK = """
+import socket, sys, time
+from pymavlink import mavutil
+import pymavlink.dialects.v20.common as v20
+px4 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+px4.bind(("127.0.0.1", 0))
+px4.settimeout(5)
+link = mavutil.mavlink_connection("udpin:127.0.0.1:0")
+mavlink = v20.MAVLink(None, 1, 1)
+px4.sendto(mavlink.heartbeat_encode(2, 12, 0, 0, 3).pack(mavlink), link.port.getsockname())
+assert link.wait_heartbeat(timeout=5) is not None
+link.mav.follow_target_send(1, 1, 0, 0, 0.0, [0.0] * 3, [0.0] * 3, [0.0] * 4, [0.0] * 3, [0.0] * 3, 0)
+print(px4.recv(300)[0])
+"""
+
+
+def test_the_position_goes_out_as_mavlink_2() -> None:
+    """konum_paylas.py asks for no version: pymavlink answers PX4's MAVLink 2 with MAVLink 2 (its first byte 0xfd).
+
+    In a process of its own: yon_paylas, which other tests import, asks for MAVLink 2 for the whole process.
+    """
+    assert "MAVLINK20" not in (SIM / "konum_paylas.py").read_text(encoding="utf-8")
+    environment = {k: v for k, v in os.environ.items() if k != "MAVLINK20"}
+    run = subprocess.run(
+        [sys.executable, "-c", POSITION_LINK], env=environment, capture_output=True, text=True, timeout=30
+    )
+    assert run.stdout.strip() == str(0xFD), run.stderr
 
 
 def test_gz_topics_are_the_ones_the_sim_publishes() -> None:
@@ -394,6 +428,7 @@ def test_the_drone_card_says_its_live_values_are_measured() -> None:
     assert out["signal"].startswith("motor komutları")
     assert all(f["what"].startswith("ölçülen") for f in out["fields"]), out["fields"]
     assert "ölçülen" in out["text"]
+    assert "motor komutuna değil" in out["lamp_note"] and "ölçülen" in out["lamp_note"]  # the lamp's tip
 
 
 # --- the checker itself ---------------------------------------------------------------------------------------------

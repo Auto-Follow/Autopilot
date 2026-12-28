@@ -77,6 +77,8 @@ END = {
     "live": ((str,), False),  # the path of the live value in the message the interface gets
     "no_live": ((str,), False),  # why it cannot be seen live
     "empty": ((str,), False),  # what an empty (null) live value means
+    "lamp_empty": ((str,), False),  # the lamp's word for it ("hedef yok"); "yok": no message comes
+    "lamp_note": ((str,), False),  # what the lamp follows, when that is not the named data
     "len": ((int,), False),  # the live value is a list of this many
     "norm": ((int, float), False),  # ... of this length (a direction: 1)
     "fields": ((list,), False),
@@ -85,6 +87,7 @@ END = {
     "link_real": ((str,), False),  # how it travels in the real flight, when that differs
 }
 SIGNAL_MAX = 40  # [characters] the data's name is the first words of the card's end line
+LAMP_MAX = 12  # [characters] the lamp's word stands in the place of "geliyor" and "gecikiyor"
 SOURCE = {"slot": ((str,), True), "when": ((str,), False), "via": ((str,), False)}
 FIELD = {
     "name": ((str,), True),
@@ -186,6 +189,10 @@ def check_end(file: str, end: str, data: Any) -> None:
         raise CardError(f"{file}: {end}: live ile no_live birlikte olmaz")
     if "live" in data and "*" in data["live"].split(".")[:-1]:
         raise CardError(f"{file}: {end}.live: * yalnız sonda olur (kayıt listesi)")
+    if "lamp_empty" in data and "empty" not in data:
+        raise CardError(f"{file}: {end}: lamp_empty yalnız empty ile birlikte olur")
+    if len(data.get("lamp_empty", "")) > LAMP_MAX:
+        raise CardError(f"{file}: {end}.lamp_empty en çok {LAMP_MAX} karakter")
     check_signal(file, end, data)
     if "hz" in data and not data["hz"] > 0:
         raise CardError(f"{file}: {end}.hz 0'dan büyük olmalı [1/sn]")

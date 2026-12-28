@@ -33,6 +33,7 @@ output:
   hz: 50
   rule: "PX4'ün kendi denetimi (kilitli v1.17.0): hız ve eğim sınırları MPC_* parametrelerinde"
   live: output
+  lamp_note: "motor komutuna değil, ölçülen hız ve eğime bakar"
   fields:
     - {name: vel, unit: m/s, what: "ölçülen hız (kuzey, doğu, aşağı)", key: vel, len: 3}
     - {name: speed, unit: m/s, what: "ölçülen yatay hız", key: speed, min: 0}
