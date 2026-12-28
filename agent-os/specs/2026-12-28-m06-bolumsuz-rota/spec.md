@@ -10,5 +10,11 @@
 
 ## Görevler
 
-- [ ] Kod ve testler
-- [ ] Bütün sim testleri, gerçek bir kayıtla deneme, sonuç
+- [x] Kod ve testler
+- [x] Bütün sim testleri, gerçek bir kayıtla deneme, sonuç
+
+## Sonuç (28.12.2026)
+
+- `karsilastirma.txt` ve `ozet.txt` artık tek satır yazıyor: "Bölüm bölüm ölçüm yok: bölümler yalnız takip_testi'nde ölçülür, bu kayıt bütün olarak ölçüldü". Grafikte boş iki kutunun içinde "bu rotada ölçülen bölüm yok" yazıyor.
+- Denemelerden birinde bölüm varsa tablo eskisi gibi; grafikte ortak bölüm yoksa "ortak bölüm yok" yazıyor.
+- İki gerçek sim kaydının bölüm adları değiştirilerek denendi. Sim testleri: 1211 geçti; geçici klasörde düşen tek test, alt depo inmediği için (`server.config`), ana kopyada ayrıca koşulur.
