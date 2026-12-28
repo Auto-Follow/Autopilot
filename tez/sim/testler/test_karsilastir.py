@@ -464,6 +464,8 @@ def test_two_trials_of_a_route_without_known_sections_and_of_different_lengths_a
     for text in (printed, table, page):
         assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
         assert "tam hiç kopmadı" in text and "(kaydedilen 10,0 sn boyunca)." in text  # no weakest section
+    assert table.count(ozet.NO_SECTIONS) == 1 and "Bölüm bölüm: " not in table  # said once, not seven rows of "–"
+    assert not any(line.strip().startswith(tuple(ozet.SECTION_NAMES.values())) for line in table.splitlines())
 
 
 def test_two_whole_records_a_line_apart_are_of_the_same_part(tmp_path, monkeypatch, capsys):
@@ -490,6 +492,7 @@ def test_a_first_trial_in_no_section_of_its_route_is_compared(tmp_path, monkeypa
         assert "Karar yok: rota kayıtta hiç başlamamış (basa_sardi)." in text and "Daha iyi" not in text
         assert "None" not in text
     assert "basa_sardi rota başladıktan 7,0 sn sonra koptu (bölüm dışında)" in printed
+    assert ozet.NO_SECTIONS not in table and section_row(table, "Düz")[0] == "–"  # the other trial has sections
 
 
 # --- A section, or a part, of too few lines to measure (prv, 04.12.2026): "–", and the rest is compared ---------------
@@ -586,7 +589,7 @@ def test_a_route_with_a_section_ozet_does_not_know_is_named_by_its_length(tmp_pa
     for text in (printed, table, page):
         assert "Daha iyi: tam." in text and "Dayanak: rotanın ilk 8,0 saniyesi, hepsinin kaydettiği kısım." in text
         assert "yarım" not in text and "En zayıf bölüm" not in text
-    assert section_row(table, "Geri") == ["–", "–"]
+    assert table.count(ozet.NO_SECTIONS) == 1 and "  Geri" not in table  # its own geri is not takip_testi's
     assert "kisa rota başladıktan 7,0 sn sonra koptu (Geri bölümü)" in printed  # the section it dropped in
 
 

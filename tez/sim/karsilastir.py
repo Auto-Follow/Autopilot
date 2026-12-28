@@ -668,6 +668,10 @@ def plot_sections(summaries: list[dict[str, Any]], trials: list[ozet.Trial], pat
         ax.set_title(title, pad=4, fontsize=7.8)
         ax.grid(axis="x", visible=False)
         ax.margins(y=0.15)
+        if not keys:  # an empty plot would look like a lost measurement
+            why = "ortak bölüm yok" if any(s["bolumler"] for s in summaries) else "bu rotada\nölçülen bölüm yok"
+            ax.text(0.5, 0.5, why, transform=ax.transAxes, ha="center", va="center", fontsize=6.5, color=INK2)
+            ax.set_yticks([])
     axes[0].set_ylim(0, 125)
     plot_top(axes[2], trials, summaries)
     fig.savefig(path, dpi=170, bbox_inches="tight")
@@ -959,8 +963,9 @@ def text_table(summaries: list[dict[str, Any]], verdict_lines: list[str]) -> str
         d = delta(a, value(summaries[-1], where, key), unit, nd) if key != "uzaklik_p5_m" else ""
         lines.append(label.ljust(w) + "".join(cell(s, where, key, unit, nd).rjust(c) for s in summaries) + d.rjust(14))
     lines.append("")
-    lines.append("Bölüm bölüm: insanın en az yarısı görüntüde [%]")
-    for k in ozet.SECTIONS:
+    sections = any(s["bolumler"] for s in summaries)
+    lines.append("Bölüm bölüm: insanın en az yarısı görüntüde [%]" if sections else ozet.NO_SECTIONS)
+    for k in ozet.SECTIONS if sections else ():
         lines.append(
             "  "
             + ozet.SECTION_NAMES[k].ljust(w - 2)

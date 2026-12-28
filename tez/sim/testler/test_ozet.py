@@ -615,3 +615,11 @@ def test_a_flight_of_follow_target_is_measured_by_its_own_topics_although_m15_pu
     px4 = ozet.summarize(trial)["px4"]
     assert "Follow Target" in px4["kaynak"]
     assert px4["genel"]["konum_mesaji_hizi_hz"] == pytest.approx(2.0, abs=0.1)
+
+
+def test_the_summary_says_why_there_is_nothing_section_by_section(tmp_path):
+    """A route without takip_testi's sections (model_testi, a route of one's own): the reason once, not only silence."""
+    own = ornek_deneme.make(tmp_path, "kendi", minute=1, route="model_testi")
+    known = ornek_deneme.make(tmp_path, "bilinen", minute=2)
+    assert ozet.text_report(ozet.clean(ozet.write_summary(own))).count(ozet.NO_SECTIONS) == 1
+    assert ozet.NO_SECTIONS not in ozet.text_report(ozet.clean(ozet.write_summary(known)))

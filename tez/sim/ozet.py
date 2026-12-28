@@ -486,6 +486,10 @@ def measured_sections(trial: Trial) -> list[str]:
     return [s for s in SECTIONS if s in names] if names <= set(SECTIONS) else []
 
 
+# why there is nothing section by section (measured_sections; karsilastir.py says it too)
+NO_SECTIONS = "Bölüm bölüm ölçüm yok: bölümler yalnız takip_testi'nde ölçülür, bu kayıt bütün olarak ölçüldü"
+
+
 def person_speed(card: dict[str, Any], start: float, end: float) -> dict[str, Any]:
     """The chosen speed of the person on the route [start, end] (sim s), from sim.insan_hizi of the card (kayit.py,
     speed_card): etiket (words), hiz_m_s (at the start of the route, None: the route's own), degisti (it changed while
@@ -1035,6 +1039,8 @@ def text_report(s: dict[str, Any]) -> str:
             lines.append(row)
 
     table("Ölçümler (ground truth'tan)", TEXT_ROWS, s["genel"], s["bolumler"])
+    if not names:
+        lines.append(NO_SECTIONS)
     px4 = s["px4"]
     if px4:
         lines.append("")
