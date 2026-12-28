@@ -349,6 +349,27 @@ def test_a_stream_video_has_no_copies_counted_not_none_of_them(tmp_path):
     assert "%0" not in text.split("Kamera videosu")[1].split("\n")[0]
 
 
+def test_a_video_that_lacks_frames_is_told(tmp_path):
+    """Over 2 % of Gazebo's frames not in the video: its picture was found 2.2 s behind its time list (real trials of
+    5.5 and 14 %), at 0.4 % it was not. A card without the counts says nothing."""
+    folder = ornek_deneme.make(tmp_path, "eksik", vision=True)
+    card = dk.read_card(folder)
+
+    def told(gazebo, missing):
+        card["kayitlar"] = {"video": {"boyut": "yayin", "gazebo_karesi": gazebo, "eksik_kare": missing}}
+        dk.write_card(folder, card)
+        s = ozet.write_summary(folder)
+        return s["kamera"]["eksik_yuzde"], [u for u in s["uyarilar"] if "kamera videosunda" in u], ozet.text_report(s)
+
+    share, warnings, text = told(16599, 907)
+    assert share == 5.46 and len(warnings) == 1 and "%5,5'i eksik (907 / 16599)" in warnings[0]
+    assert "Uyarı: kamera videosunda karelerin" in text
+    assert told(2755, 11)[:2] == (0.4, [])
+    assert told(1000, 20)[:2] == (2.0, [])
+    assert told(None, None)[:2] == (None, [])
+    assert told(0, 0)[:2] == (None, [])
+
+
 # --- The route is the lines with a percent: the walk to where it begins is not part of it ---------------------------
 
 
