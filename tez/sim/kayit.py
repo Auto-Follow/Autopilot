@@ -106,6 +106,7 @@ STALL = 5.0  # [s] of real time a file that should grow does not: the live state
 START_LATE = 3.0  # [s] of sim time: a box first heard later than this after the recording began started in it
 SLOW = 0.9  # a sim speed (RTF) below this over 10 s is a warning
 APPROACH = "başına gidiyor"  # what the plugin of the person tells while it goes to where a route begins
+STREAM_PLUGIN = "/libGstCameraSystem.so"  # a Gazebo that has it loaded sends its camera to STREAM_PORT
 VIDEO_CHOICES = (STREAM, *SIZES, "tam", "yok")  # --video: the options of the catalogue (bloklar/kayit.yaml)
 
 
@@ -247,6 +248,33 @@ def graphics_card(
     drawn_with = look(os.environ.get("GZ_PARTITION"))
     card["sim"]["ekran_karti"] = asdict(drawn_with)
     return f"UYARI: Ekran kartı: {drawn_with.kart}: {drawn_with.neden}" if drawn_with.warning else None
+
+
+def stream_senders(proc: Path = Path("/proc")) -> int:
+    """How many Gazebos send their camera's stream now (STREAM_PLUGIN loaded). All send to one UDP port, the only one
+    QGroundControl listens on: from two, the frames of both arrive there, one after the other."""
+    count = 0
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            arguments = command_line((entry / "cmdline").read_bytes())
+            if "sim" in arguments and any(Path(a).name == "gz" for a in arguments[:2]):
+                count += STREAM_PLUGIN in (entry / "maps").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+    return count
+
+
+def unmixed_video(video: str, senders: int, port: int) -> tuple[str, str | None]:
+    """The --video to record with, and what to say if it is not the one asked for: with two sims the stream has the
+    pictures of both, so the video comes from the recorded sim's own camera topic."""
+    if video != STREAM or senders < 2:
+        return video, None
+    return "tam", (
+        f"NOT: Başka bir sim de görüntüsünü UDP {port}'e yolluyor; iki görüntü karışmasın diye video bu simin "
+        "kendi kamerasından alınıyor (--video tam)."
+    )
 
 
 def gazebo_log(partition: str | None, proc: Path = Path("/proc")) -> Path | None:
@@ -490,6 +518,7 @@ class Recording:
         self.frames_read = 0  # [bytes] of kamera_kareler.csv counted
         # the live state of the other boxes of the SİM row; a change of the person's chosen speed goes to olaylar.txt
         self.sim_states = SimStates(lambda: self.t_sim, self.on_person_speed)
+        self.mixed: str | None = None  # the warning that a second sim sent its pictures into this video
 
     # Gazebo calls these from its own thread
     def on_clock(self, message: Clock) -> None:
@@ -509,6 +538,16 @@ class Recording:
         with self.lock:
             if self.t_sim is not None:
                 self.pending.append(dk.Event(self.t_sim, kaynak, olay, not_))
+
+    def look_for_another_stream(self, senders: int) -> None:
+        """Notes, once, that a second sim was opened and sends to the port the video is taken from."""
+        if self.arguments.video != STREAM or senders < 2 or self.mixed is not None:
+            return
+        self.mixed = (
+            f"başka bir sim de görüntüsünü UDP {self.arguments.video_portu}'e yolluyor: videoda iki görüntü karışık"
+        )
+        self.note("kayit", "video karıştı", self.mixed)
+        self.say(f"UYARI: {self.mixed}. Öbür simi kapatıp kaydı yeniden başlat.")
 
     def on_route_command(self, message: StringMsg) -> None:
         self.note("gazebo", f"{dk.ROUTE_COMMAND}{message.data}", "sim_rota (/model/insan/rota)")
@@ -833,6 +872,8 @@ class RecordState:
                 "Gazebo'nun kamera topic'i geliyor mu?"
             )  # fmt: skip
             said.append(f"video yayını gelmiyor: {quiet:.0f} sn'dir yeni kare yok ({where})")
+        if recording.mixed:
+            said.append(recording.mixed)
         for name, child in recording.children.items():
             if child.poll() is not None:
                 said.append(f"{name} kaydedicisi kapandı (terminal/{name}.txt)")
@@ -1340,6 +1381,7 @@ def main() -> int:
     px4 = chosen[0]
     if arguments.dron == "x500_kamera_35_0" and px4.instance != 0:
         arguments.dron = f"x500_kamera_35_{px4.instance}"  # PX4 names its drone <model>_<instance>
+    arguments.video, other_video = unmixed_video(arguments.video, stream_senders(), arguments.video_portu)
 
     recording_node = Node()
     started_at = datetime.datetime.now()
@@ -1406,8 +1448,9 @@ def main() -> int:
                  "--port", str(arguments.video_portu)]  # fmt: skip
         recording.start_child("kamera", [*video, *sim_options])
     say(f"Kayıt: {folder}\nDurdurmak için Ctrl+C.")
-    if weak_card:
-        say(weak_card)
+    for told in (weak_card, other_video):
+        if told:
+            say(told)
     if moved:
         say(moved)
     warning = dk.storage_warning(arguments.kok)
@@ -1451,6 +1494,7 @@ def main() -> int:
             if time.monotonic() - looked >= LATE_EVERY:
                 looked = time.monotonic()
                 watch.look(recording.t_sim)
+                recording.look_for_another_stream(stream_senders())
                 if late:
                     late = restart_for_late_topics(px4, late, recording)
     except Exception as error:  # noqa: BLE001 - the ending must still run: PX4's logger is left "on" otherwise

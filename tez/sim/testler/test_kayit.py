@@ -169,6 +169,59 @@ def test_the_gazebo_log_is_found_when_gz_has_renamed_itself_into_one_line(tmp_pa
     assert kayit.gazebo_log("k2", proc) == log
 
 
+def gazebo(proc: Path, pid: int, partition: str, stream: bool) -> None:
+    """A made-up "gz sim" that has the plugin of the stream loaded, or not (the world of a measurement)."""
+    entry = process(proc, pid, ["gz", "sim", "-s"], proc, Path("/usr/bin/ruby"), {"GZ_PARTITION": partition})
+    library = "/p/build/px4_sitl_default/libGstCameraSystem.so" if stream else "/l/libc.so.6"
+    (entry / "maps").write_text(f"7f00-7f01 r-xp 00000000 103:05 42    {library}\n", encoding="utf-8")
+
+
+def test_the_sims_that_send_the_stream_are_counted(tmp_path):
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    assert kayit.stream_senders(proc) == 0
+    gazebo(proc, 7, "a", stream=True)
+    gazebo(proc, 8, "b", stream=False)  # a measurement: its world has no stream
+    process(proc, 9, ["gz", "sim", "-g"], proc, Path("/usr/bin/ruby"), {})  # its window; no maps to read
+    process(proc, 10, ["python3", "x.py"], proc, Path("/usr/bin/python3"), {})
+    assert kayit.stream_senders(proc) == 1
+    gazebo(proc, 11, "c", stream=True)
+    assert kayit.stream_senders(proc) == 2
+
+
+@pytest.mark.parametrize("senders, asked, taken", [
+    (1, "yayin", "yayin"), (0, "yayin", "yayin"), (2, "yayin", "tam"), (2, "720p", "720p"), (2, "yok", "yok"),
+])  # fmt: skip
+def test_with_two_sims_the_video_comes_from_the_recorded_ones_own_camera(senders, asked, taken):
+    video, why = kayit.unmixed_video(asked, senders, 5600)
+    assert video == taken
+    assert (why is not None) == (asked != taken)
+    if why is not None:
+        assert "5600" in why and "--video tam" in why
+
+
+def test_a_second_sim_opened_during_the_recording_is_said_once_and_stays_a_warning(tmp_path):
+    px4 = kayit.Px4(1, 0, tmp_path, tmp_path)
+    said: list[str] = []
+    recording = kayit.Recording(tmp_path, arguments(), px4, said.append)
+    recording.on_clock(sahte.clock(10.0))
+    state = kayit.RecordState(recording, started=100.0, t_start=10.0)
+    mixed = "başka bir sim de görüntüsünü UDP 5600'e yolluyor: videoda iki görüntü karışık"
+    recording.look_for_another_stream(1)
+    assert not said and mixed not in state.entry(100.5)["warnings"]
+    recording.look_for_another_stream(2)
+    recording.look_for_another_stream(2)
+    recording.look_for_another_stream(1)  # closed again: what was written stays mixed
+    assert len(said) == 1 and said[0].startswith("UYARI: ") and mixed in said[0]
+    assert mixed in state.entry(101.0)["warnings"]
+    assert [(e.kaynak, e.olay) for e in recording.pending] == [("kayit", "video karıştı")]
+
+    own = kayit.Recording(tmp_path, arguments("tam"), px4, said.append)
+    own.on_clock(sahte.clock(10.0))
+    own.look_for_another_stream(2)  # its frames do not come from the port
+    assert len(said) == 1 and not own.pending
+
+
 def test_the_arguments_of_a_process_are_read_with_nuls_or_as_one_renamed_line():
     assert kayit.command_line(b"python3\0x.py\0--a\0") == ["python3", "x.py", "--a"]
     assert kayit.command_line(b"gz sim -s w.sdf\0\0\0") == ["gz", "sim", "-s", "w.sdf"]
