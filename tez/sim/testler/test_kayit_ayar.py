@@ -18,6 +18,7 @@ from test_insan_hizi import with_speed
 from test_kayit import arguments
 
 import deneme_klasoru as dk
+import ekran_karti
 import karsilastir
 import kayit
 import ornek_deneme
@@ -94,6 +95,22 @@ def test_the_card_keeps_the_start_of_the_route_and_lists_the_changes(fake_ulog, 
     follower = card["bloklar"]["takipci"]
     assert follower["px4_parametreleri"]["AF_K_DIST"] == 0.5  # at the start of the route (13 s), as before
     assert follower["parametre_degisimleri"] == CHANGES
+
+
+def test_the_card_says_which_graphics_card_drew_the_sim_and_warns_of_the_weak_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("GZ_PARTITION", "k")
+    card = kayit.first_card(tmp_path, arguments("yok"), kayit.Px4(1, 0, tmp_path, tmp_path), datetime.datetime.now())
+    assert card["sim"]["ekran_karti"] is None
+    asked = []
+
+    def look(renderer):
+        return lambda partition: asked.append(partition) or ekran_karti.judge(renderer, "DRI_PRIME=1", 1)
+
+    assert kayit.graphics_card(card, look("AMD Radeon RX 6600M (radeonsi, navi23)")) is None
+    assert card["sim"]["ekran_karti"] == {"kart": "AMD Radeon RX 6600M", "durum": "iyi", "neden": "ayrı ekran kartı"}
+    said = kayit.graphics_card(card, look("AMD Radeon Graphics (radeonsi, renoir)"))
+    assert said.startswith("UYARI: Ekran kartı: AMD Radeon Graphics: güçlü kart istendi (DRI_PRIME=1)")
+    assert card["sim"]["ekran_karti"]["durum"] == "zayif" and asked == ["k", "k"]
 
 
 def test_a_ulog_that_cannot_be_read_leaves_the_changes_unknown(monkeypatch, tmp_path):
