@@ -364,6 +364,8 @@ PX4_FIELDS = {
                             ("float[3]", "acceleration"), ("float", "yaw")],
     "vehicle_status": [("uint64_t", "timestamp"), ("uint8_t", "nav_state"), ("uint8_t", "arming_state"),
                        ("char[10]", "name")],
+    "manual_control_setpoint": [("uint64_t", "timestamp"), ("uint64_t", "timestamp_sample"), ("float", "roll"),
+                                ("float", "pitch"), ("float", "yaw"), ("float", "throttle"), ("bool", "valid")],
 }  # fmt: skip
 STRUCT_CODES = {
     "int8_t": "b", "uint8_t": "B", "int16_t": "h", "uint16_t": "H", "int32_t": "i", "uint32_t": "I",

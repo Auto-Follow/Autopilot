@@ -9,9 +9,11 @@ It is the only one on the extra MAVLink link of the airframe's .post (PX4 listen
 24560 + instance). It asks PX4 for its live ULog (MAV_CMD_LOGGING_START) and decodes, as they come, the follow mode's
 auto_follow_status (m15; its code is not touched, only read), the drone's attitude, rates, speed and the speed asked
 of it, the mode and Follow Target's topics. Ten times a second it sends the boxes' messages to the interface (UDP
-5613; the keys of the SİM boxes' messages, sim_ortak.status_entry) and takes the interface's request for Follow
-Target (UDP 5612) to PX4 as DO_SET_MODE (1, 4, 8). Its events (the stream started, with the hole it leaves in PX4's
-ULog file; stopped, path C ...) go to the terminal and, while sim_kayit records, into the trial's olaylar.txt.
+5613; the keys of the SİM boxes' messages, sim_ortak.status_entry). From the interface (UDP 5612) it takes the request
+for Follow Target to PX4 as DO_SET_MODE (1, 4, 8), and the positions of its on-screen sticks as MANUAL_CONTROL, each as
+it comes: PX4 sees an RC over MAVLink, and a lost one when they stop. Its events (the stream started, with the hole it
+leaves in PX4's ULog file; stopped, path C ...) go to the terminal and, while sim_kayit records, into the trial's
+olaylar.txt.
 
 It also asks PX4 for its mode list (AVAILABLE_MODES) on its own link and puts it into the Dron message
 (output.available_modes; m06 Adım 62): PX4 sends the list only when asked, and QGC asks only when it connects, so an
@@ -128,6 +130,7 @@ TOPICS: dict[str, set[str] | None] = {
     "vehicle_local_position": {"timestamp", "vx", "vy", "vz"},
     "trajectory_setpoint": {"timestamp", "velocity"},
     "vehicle_status": {"timestamp", "nav_state", "arming_state"},
+    "manual_control_setpoint": {"timestamp", "valid", "roll", "pitch", "yaw", "throttle"},  # the RC PX4 listens to
     "follow_target": None,
     "follow_target_estimator": None,
     "follow_target_status": None,
@@ -157,6 +160,7 @@ STEPS: dict[str, tuple[str, ...]] = {
 STATE_NAMES = ("STATE_PASIF", "STATE_TAKIP", "STATE_KAYIP_BEKLE", "STATE_HOLD_ISTENDI")  # the constants of his msg
 CHECK_NAMES = ("CHECK_OK", "CHECK_NAME", "CHECK_NONFINITE", "CHECK_NORM", "CHECK_SEQ", "CHECK_AGE", "CHECK_NO_TARGET",
                "CHECK_POSITION", "CHECK_DEPRESSION", "CHECK_RANGE")  # fmt: skip
+STICKS = ("roll", "pitch", "yaw", "throttle")  # manual_control_setpoint's names; each -1 ... 1, 0 = centre
 TAKIP, KAYIP_BEKLE = 1, 2
 EXTERNAL_FIRST = 23  # nav_state of the first external mode (AUTO FOLLOW registers first)
 FOLLOW_TARGET, HOLD = 19, 4  # nav_states (dk.NAV_STATES)
@@ -634,6 +638,7 @@ class Live:
             sp = self.fresh_sample("trajectory_setpoint", t_sim)
             asked = list(sp["velocity"]) if sp is not None else None
             output = self.mode()
+            sticks = self.fresh_sample("manual_control_setpoint", t_sim)
             output.update({
                 "vel": compact(self.last_velocity, 3),
                 "speed_sp": compact(speed(asked), 2),
@@ -641,6 +646,8 @@ class Live:
                 "tilt_deg": compact(self.last_tilt, 1),
                 "rate_dps": compact(self.last_rate, 1),
                 "available_modes": self.available_modes,
+                "manual_control": None if sticks is None else
+                {"valid": bool(sticks["valid"])} | {name: compact(sticks[name], 2) for name in STICKS},
             })  # fmt: skip
             metrics = dict(self.metrics["dron"])
             hz = self.drone_rate.per_second(wall)
@@ -1058,18 +1065,21 @@ class Bridge:
     # -- from the interface
 
     def request(self, data: bytes, reply: Callable[[bytes], None]) -> None:
-        """A request of the interface: only {"request": "mode", "mode": "follow_target"} (AUTO FOLLOW and Hold go
-        through px4-commander, m20 spec)."""
+        """A request of the interface: {"request": "mode", "mode": "follow_target"} (AUTO FOLLOW and Hold go through
+        px4-commander, m20 spec) or {"request": "sticks", "roll": ..., "pitch": ..., "yaw": ..., "throttle": ...}."""
         try:
             asked = json.loads(data.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
             asked = None
+        if isinstance(asked, dict) and asked.get("request") == "sticks":
+            self.sticks(asked, reply)
+            return
         if not isinstance(asked, dict) or asked.get("request") != "mode" or asked.get("mode") != "follow_target":
             self.answer(
                 reply,
                 asked if isinstance(asked, dict) else {},
                 "unsupported",
-                'yalnız {"request": "mode", "mode": "follow_target"}: AUTO FOLLOW ve Hold px4-commander ile',
+                'yalnız sticks ve {"request": "mode", "mode": "follow_target"}: AUTO FOLLOW ve Hold px4-commander ile',
             )
             return  # fmt: skip
         if self.target is None or not self.alive():
@@ -1078,6 +1088,21 @@ class Bridge:
         command = self.mav.command_long_encode(self.target, 1, DO_SET_MODE, 0, 1, 4, 8, 0, 0, 0, 0)
         self.send_px4(command.pack(self.mav))
         self.request_waiting = (reply, asked, self.wall())
+
+    def sticks(self, asked: dict[str, object], reply: Callable[[bytes], None]) -> None:
+        """The interface's sticks to PX4 as one MANUAL_CONTROL (mavlink_receiver.cpp:2091). Twenty a second come, so one
+        that is good is not answered; the bridge repeats none: when the interface falls silent PX4 loses its RC, as with
+        a real one."""
+        values = [asked.get(name) for name in STICKS]
+        if not all(isinstance(v, int | float) and not isinstance(v, bool) and -1.0 <= v <= 1.0 for v in values):
+            reason = "roll, pitch, yaw ve throttle −1…1 arasında dört sayı olmalı"
+            self.answer(reply, asked, "unsupported", reason)
+            return
+        if self.target is None or not self.alive():
+            return  # no PX4 to steer; the boxes say so
+        roll, pitch, yaw, throttle = (round(1000 * v) for v in values)
+        message = self.mav.manual_control_encode(self.target, pitch, roll, (throttle + 1000) // 2, yaw, 0)
+        self.send_px4(message.pack(self.mav))
 
     def answer(self, reply: Callable[[bytes], None], asked: dict[str, object], result: str, reason: str | None) -> None:
         # as it was asked, cut short: the answer stays in the messages of the boxes (Live.last_request), and one longer

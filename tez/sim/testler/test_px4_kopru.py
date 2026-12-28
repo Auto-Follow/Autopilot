@@ -649,6 +649,66 @@ def test_without_px4_a_request_has_no_link():
     assert [a["result"] for a in answers] == ["no_link"]
 
 
+# --- The interface's sticks -----------------------------------------------------------------------------------------
+
+
+def sticks(**changed: object) -> bytes:
+    return json.dumps({"request": "sticks", "roll": 0.0, "pitch": 0.0, "yaw": 0.0, "throttle": 0.0} | changed).encode()
+
+
+def manual(px4: FakePx4) -> list[tuple]:
+    return [(m.target, m.x, m.y, m.z, m.r, m.buttons) for m in px4.got if m.get_type() == "MANUAL_CONTROL"]
+
+
+def test_the_sticks_go_to_px4_as_manual_control_at_once_and_unanswered():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    answers = request(px4, sticks())
+    answers += request(px4, sticks(roll=0.25, pitch=-1, yaw=1.0, throttle=-1.0))
+    answers += request(px4, sticks(throttle=1))
+    # x forward, y right, z throttle from 0, r yaw (mavlink_receiver.cpp:2091)
+    assert manual(px4) == [(1, 0, 0, 500, 0, 0), (1, -1000, 250, 0, 1000, 0), (1, 0, 0, 1000, 0, 0)]
+    assert answers == []
+
+
+def test_the_bridge_repeats_no_stick():
+    px4 = FakePx4()
+    px4.wait(0.2)
+    request(px4, sticks(roll=0.5))
+    px4.wait(2.0)
+    assert len(manual(px4)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad", [{"roll": 1.01}, {"pitch": None}, {"yaw": "0"}, {"throttle": True}, {"roll": math.nan}, {"yaw": -math.inf}]
+)
+def test_a_stick_that_is_no_number_in_range_moves_nothing(bad):
+    px4 = FakePx4()
+    px4.wait(0.2)
+    answers = request(px4, sticks(**bad))
+    assert [(a["request"], a["result"]) for a in answers] == [("sticks", "unsupported")]
+    assert manual(px4) == []
+
+
+def test_without_px4_the_sticks_go_nowhere():
+    px4 = FakePx4()
+    assert request(px4, sticks(roll=0.5)) == [] and manual(px4) == []
+
+
+def test_the_dron_message_tells_the_sticks_px4_took_while_they_are_fresh():
+    px4 = FakePx4()
+    ulog = flight()
+    ulog.topic("manual_control_setpoint")
+    ulog.data("manual_control_setpoint", timestamp=29_990_000, valid=True, roll=0.254, pitch=-1.0, yaw=0.0,
+              throttle=0.5)  # fmt: skip
+    px4.start_stream(ulog)
+    px4.wait(0.2)
+    assert px4.last("dron")["output"]["manual_control"] == {
+        "valid": True, "roll": 0.25, "pitch": -1.0, "yaw": 0.0, "throttle": 0.5}  # fmt: skip
+    px4.wait(1.5)
+    assert px4.last("dron")["output"]["manual_control"] is None
+
+
 # --- The mapping and the metrics ------------------------------------------------------------------------------------
 
 
