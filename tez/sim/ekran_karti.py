@@ -69,10 +69,10 @@ def judge(renderer: str | None, asked: str | None, cards: int) -> Card:
         return Card(name, GOOD, "ayrı ekran kartı")
     if cards > 1:
         return Card(
-            name, WEAK, "bilgisayarda başka bir ekran kartı var ama Gazebo zayıf olanla çiziyor: sim yavaş koşar"
+            name, WEAK, "bilgisayarda başka bir ekran kartı var ama Gazebo zayıf olanla çiziyor: sim yavaş koşabilir"
         )
     if asked:
-        return Card(name, WEAK, f"güçlü kart istendi ({asked}) ama bilgisayarda görünmüyor: sim yavaş koşar")
+        return Card(name, WEAK, f"güçlü kart istendi ({asked}) ama bilgisayarda görünmüyor: sim yavaş koşabilir")
     return Card(name, GOOD, "işlemcinin içindeki kart; bilgisayarda başka kart yok")
 
 

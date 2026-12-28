@@ -100,7 +100,7 @@ def test_the_json_the_interface_reads(tmp_path, monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {
         "kart": "AMD Radeon Graphics",
         "durum": "zayif",
-        "neden": "güçlü kart istendi (DRI_PRIME=1) ama bilgisayarda görünmüyor: sim yavaş koşar",
+        "neden": "güçlü kart istendi (DRI_PRIME=1) ama bilgisayarda görünmüyor: sim yavaş koşabilir",
     }
     ek.main([])
     assert capsys.readouterr().out.startswith("UYARI: Ekran kartı: AMD Radeon Graphics · güçlü kart istendi")
