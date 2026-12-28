@@ -39,6 +39,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,7 @@ from gz.msgs10.twist_pb2 import Twist
 from gz.transport13 import Node
 
 import deneme_klasoru as dk
+import ekran_karti
 from kamera_kaydi import FPS, SIZES, STREAM
 from sim_ortak import (
     PERSON_HEIGHT,
@@ -237,6 +239,16 @@ def parse_log_file(text: str, folder: Path) -> Path | None:
 # --- Gazebo ---------------------------------------------------------------------------------------------------------
 
 
+def graphics_card(
+    card: dict[str, Any], look: Callable[[str | None], ekran_karti.Card] = ekran_karti.look
+) -> str | None:
+    """Writes into the card which graphics card draws the sim; returns the warning to say if it is not the one meant
+    (a measurement made on the weak card is not to be compared with the others)."""
+    drawn_with = look(os.environ.get("GZ_PARTITION"))
+    card["sim"]["ekran_karti"] = asdict(drawn_with)
+    return f"UYARI: Ekran kartı: {drawn_with.kart}: {drawn_with.neden}" if drawn_with.warning else None
+
+
 def gazebo_log(partition: str | None, proc: Path = Path("/proc")) -> Path | None:
     """The Gazebo log (state.tlog) that the running Gazebo of this partition writes (duz_alan.sdf records every
     session with the LogRecord system); None if none is open. Found as the file a "gz sim" process has open."""
@@ -391,6 +403,7 @@ def first_card(folder: Path, arguments: argparse.Namespace, px4: Px4, started: d
             "insan_hizi": None,
             "kamera": None,
             "gazebo_bolumu": os.environ.get("GZ_PARTITION"),
+            "ekran_karti": None,  # {kart, durum, neden}: which card drew the sim (ekran_karti.py)
             "sim_hizi_ortalama": None,
         },
         "saat": {
@@ -1361,6 +1374,7 @@ def main() -> int:
 
     card = first_card(folder, arguments, px4, started_at)
     card["saat"]["kayit_basi_sim_s"] = recording.t_sim
+    weak_card = graphics_card(card)
     dk.write_card(folder, card)
     active = arguments.kok / dk.ACTIVE
     with contextlib.suppress(OSError):
@@ -1392,6 +1406,8 @@ def main() -> int:
                  "--port", str(arguments.video_portu)]  # fmt: skip
         recording.start_child("kamera", [*video, *sim_options])
     say(f"Kayıt: {folder}\nDurdurmak için Ctrl+C.")
+    if weak_card:
+        say(weak_card)
     if moved:
         say(moved)
     warning = dk.storage_warning(arguments.kok)

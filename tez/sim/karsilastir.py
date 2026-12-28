@@ -157,6 +157,7 @@ def flatten(d: Any, prefix: str = "") -> dict[str, str]:
 SKIP_SETTINGS = (
     "deneme.", "yazilim.px4_ikili", "bloklar.takipci.varsayilandan_farkli", "sim.px4_klasoru", "sim.sim_hizi",
     "sim.kamera", "yazilim.autopilot.kirli", "bloklar.vision_durumu",
+    "sim.ekran_karti.neden", "sim.ekran_karti.durum",  # the card's name (sim.ekran_karti.kart) says it
     "sim.insan_hizi",  # of the whole recording: the row "insanın hızı (rotada)" tells the route's (person_speed)
     "bloklar.takipci.parametre_degisimleri",  # of the whole recording: the row "PX4 ayarı (rotada)" tells the route's
 )  # fmt: skip
