@@ -6,7 +6,7 @@
 
 - `tez/sim/ucus_ozeti.py` ve kısa komutu `ucus_ozeti <log.ulg> [<oturum>.jsonl]`.
 - `ozet.py`: `ulog_frame`'in gerçek değer istemeyen kısmı `follow_speeds` oldu. İki özet aynı hesabı kullanır; `sim_ozet`'in sayıları değişmedi.
-- 28 test (`testler/test_ucus_ozeti.py`). Günlükleri gerçek ULog baytlarıdır, pyulog okur.
+- 29 test (`testler/test_ucus_ozeti.py`). Günlükleri gerçek ULog baytlarıdır, pyulog okur.
 
 ## Kabul ölçütleri
 
@@ -43,6 +43,10 @@ fark daha büyük olabilir.
 - İlk denemede günlüklerdeki üç durum yanlış ya da nedensizdi: failsafe bitince seçili moda dönüş, pilotun modu değiştirirken gelen Geofence,
   arka arkaya iki pilot isteği. Üçü de düzeltildi.
 - PX4'ün istek kaydı bırakmadan geçtiği modlar "PX4 kendisi (dışarıdan istek yok)" diye yazılıyor: Takeoff bitince Hold, görev bitince Return.
+
+- **Düzeltme (29.12, m25 provası sırasında bulundu):** failsafe'in nedeni son mesajdan okunuyordu; kumanda, telemetri ve Geofence koşularında
+  PX4'ün uyarı sesinin adını ("battery warning (fast)") yazdı. Artık PX4'ün kendi bayraklarından (`failsafe_flags`) okunuyor. Failsafe
+  sürerken stickle devralma da artık "kumanda" diye yazılıyor; PX4 bunun için mesaj bırakmıyor.
 
 ## Pi kaydı
 
