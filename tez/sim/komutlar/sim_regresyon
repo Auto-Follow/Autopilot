@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# sim_regresyon [--preset <ad>]: kod değişince takip bozuldu mu? Birkaç kısa ekransız uçuş, referansla karşılaştırır.
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+NAME=sim_regresyon
+# shellcheck source-path=SCRIPTDIR source=../analiz_python.sh
+. "$REPO/tez/sim/analiz_python.sh"
+# The script explains its options itself: sim_regresyon --help
+exec "$PYTHON" "$REPO/tez/sim/regresyon.py" "$@"
