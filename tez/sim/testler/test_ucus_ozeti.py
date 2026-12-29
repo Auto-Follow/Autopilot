@@ -194,6 +194,35 @@ def test_a_failsafe_that_ends_goes_back_to_the_chosen_mode(tmp_path):
     ]
 
 
+FLAGS = [("uint64_t", "timestamp"), ("bool", "manual_control_signal_lost"), ("bool", "geofence_breached"),
+         ("uint8_t", "battery_warning")]  # fmt: skip
+
+
+def with_flags(rows):
+    """failsafe_flags' messages for flight(extra=...), which has six topics before it."""
+    fake = sahte.FakeUlog()
+    fake.ids = {f"topic {i}": (i, []) for i in range(6)}
+    fake.topic("failsafe_flags", FLAGS)
+    for t, values in rows:
+        fake.data("failsafe_flags", timestamp=us(t), **values)
+    return fake.messages
+
+
+def test_the_cause_of_a_failsafe_is_its_flag_not_the_sound_px4_plays(tmp_path):
+    """Seen in the pilot's rehearsal (spec m25): the last message before it was the alarm tone's name. RC lost: Hold
+    for COM_FAIL_ACT_T, then Return; both have the same cause."""
+    modes = [*STAY, (110.0, FOLLOW, False, FOLLOW), (120.0, HOLD, True, FOLLOW), (125.0, RETURN, True, FOLLOW),
+             (130.0, POSITION_MODE, False, POSITION_MODE)]  # fmt: skip
+    flags = with_flags([(100.0, {}), (119.98, {"manual_control_signal_lost": True}), (128.0, {})])
+    extra = [*flags, said(119.99, "[tone_alarm] battery warning (fast)")]
+    changes = uo.mode_changes(uo.read_flight(flight(tmp_path / "log.ulg", modes, extra=extra)))
+    assert [c["neden"] for c in changes[2:]] == [
+        "PX4 failsafe: kumanda sinyali kesildi",
+        "PX4 failsafe: kumanda sinyali kesildi",
+        "kumanda: pilot stickleri oynattı",  # another mode than the one chosen before: PX4 wrote no message for it
+    ]
+
+
 def test_the_two_clocks_are_matched_by_the_directions(tmp_path):
     log = flight(tmp_path / "log.ulg", ONE_FOLLOW, lost=[(115.0, 117.0)])
     s = uo.summarize(
