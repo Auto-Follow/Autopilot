@@ -36,7 +36,7 @@ Yalnız gerçek uçuşta: reddedilen mesajların nedeni, batarya, GPS, günlükt
 kenara uzaklığı.
 
 Aynı olan ölçülerin JSON adları `ozet.json`'dakiyle aynıdır; kestirim olanların adı `_kestirim` ile biter. Sayılar uçuş boyunca ve takibe her giriş
-için ayrı verilir.
+için ayrı verilir. Takip yalnız AUTO FOLLOW'dur; PX4'ün Follow Target modu mod listesinde görünür, ölçülmez.
 
 ## İki kaydın saati
 
