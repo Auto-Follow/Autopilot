@@ -1,0 +1,24 @@
+# sim_regresyon'un rotası: takip kodunu zorlayan her hareketten birer kısa parça. Arayüzün rota listesinde yoktur.
+# Hızı sim_regresyon verir (yürüyüş 1,4, koşu 2,5 m/s). Satır biçimi: models/insan/rotalar/takip_testi.txt.
+# Rota değişirse referans da yeniden yazılır: sim_regresyon --referans-yaz
+
+bolum duz
+git   13    0    1.4
+bekle 1
+git   35    0    1.4      # drondan uzaklaşır
+
+bolum donus
+git   35    0    1.4
+git   35    14   1.4      # dik dönüş, sola
+git   23    14   1.4      # dik dönüş, sola
+
+bolum dur_kalk
+git   23    14   1.4
+bekle 2
+git   23    26   1.4      # yürür, durur
+bekle 2
+
+bolum geri
+git   23    26   1.4
+git   23    8    1.4      # drona doğru yürür
+bekle 1

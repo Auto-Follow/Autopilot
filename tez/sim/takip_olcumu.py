@@ -427,12 +427,17 @@ def silences(arrived: Any, during: list[tuple[float, float]], asked: float) -> l
     return out
 
 
-def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
-    """The distance to the person and the longest loss while the mode was on: ozet's, without the seconds after Hold
-    (the person walks on, the drone stays)."""
+def followed_truth(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, Any]:
+    """ozet's measures of the drone and the person while the mode was on, without the seconds after Hold (the person
+    walks on, the drone stays)."""
     t = trial.truth.t
     inside = np.any([(t >= a) & (t <= b) for a, b in during], axis=0)
-    found = ozet.truth_metrics(trial, trial.truth[inside])
+    return ozet.truth_metrics(trial, trial.truth[inside])
+
+
+def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
+    """The distance to the person and the longest loss while the mode was on."""
+    found = followed_truth(trial, during)
     return {k: found[k] for k in ("uzaklik_hatasi_mutlak_p95_m", "en_uzun_kayip_s")} | {"takip_s": found["sure_s"]}
 
 
@@ -856,9 +861,18 @@ def status_port(instance: int) -> int:
     return 5614 + 100 * instance
 
 
+def without_tilde(told: Any) -> Any:
+    """The preset with every ~ written out: the home folder of a run is empty."""
+    if isinstance(told, dict):
+        return {key: without_tilde(value) for key, value in told.items()}
+    if isinstance(told, list):
+        return [without_tilde(value) for value in told]
+    return str(Path(told).expanduser()) if isinstance(told, str) and told.startswith("~/") else told
+
+
 def chain_preset(
     vision: Path,
-    preset: str,
+    preset: str | Path,
     instance: int,
     folder: Path,
     age_ms: float | None = None,
@@ -866,21 +880,21 @@ def chain_preset(
     hold_s: float = 0,
 ) -> Path:
     """The preset with the drone, the ports and the record folder of this run, written into the run's folder; with
-    age_ms the direction of one of `every` frames is sent when it is that old; with hold_s "no target" waits."""
-    told = yaml.safe_load((vision / f"config/tarifler/{preset}.yaml").read_text(encoding="utf-8"))
+    age_ms the direction of one of `every` frames is sent when it is that old; with hold_s "no target" waits.
+    preset: a name in the repository, or a file."""
+    source = preset if isinstance(preset, Path) else vision / f"config/tarifler/{preset}.yaml"
+    told = without_tilde(yaml.safe_load(source.read_text(encoding="utf-8")))
     if age_ms is not None:
         told["bozucu"] = {"gecikme_ms": age_ms, "her": every}
     if hold_s:
         told["gonderici"] = told.get("gonderici", {}) | {"yok_bekletme_s": hold_s}
-    if "model" in told.get("algilayici", {}):  # ~ is the empty home folder of the run
-        told["algilayici"]["model"] = str(Path(told["algilayici"]["model"]).expanduser())
     profile = yaml.safe_load((vision / "config/profil/sim.yaml").read_text(encoding="utf-8"))
     told["kare_kaynagi"] = profile["kare_kaynagi"] | {"dron": f"{DRONE}_{instance}"}
     told["mavlink"] = {"baglanti": f"udpin:127.0.0.1:{14540 + instance}"}  # px4-rc.mavlink: 14540 + instance
     told["durum"] = {"adresler": [f"127.0.0.1:{status_port(instance)}"]}
     told["komut"] = {"adres": f"127.0.0.1:{status_port(instance) + 1}"}
     told["kayit"] = {"kok": str(folder / "vision")}
-    path = folder / f"{preset}_{instance}.yaml"
+    path = folder / f"{source.stem}_{instance}.yaml"
     path.write_text(yaml.safe_dump(told, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return path
 
@@ -1097,10 +1111,17 @@ class Run:
 
 
 def prepare(
-    run: Run, vision: Path, condition: Condition, timing: Timing, values: dict[str, Any], purpose: str
+    run: Run,
+    vision: Path,
+    condition: Condition,
+    timing: Timing,
+    values: dict[str, Any],
+    purpose: str,
+    model_preset: str | Path = MODEL_PRESET,
 ) -> "subprocess.Popen[bytes]":
     """Opens the simulation with these parameters of PX4, takes off, starts the Vision chain and the record: the
-    drone hovers and directions arrive. The process of the record. RunError if something does not come up."""
+    drone hovers and directions arrive. The process of the record. RunError if something does not come up.
+    model_preset: of a condition with the real model."""
     n, work = run.instance, run.folder / "px4"
     work.mkdir()
     shutil.copytree(run.build / "etc", run.folder / "etc")
@@ -1135,7 +1156,7 @@ def prepare(
     run.wait("Arm ve Takeoff", armed, 90)
     height = condition.height
     run.wait(f"{height:g} m'ye çıkış", lambda: run.field("vehicle_local_position", "z") < 0.3 - height, 60)
-    chosen = (MODEL_PRESET, MODEL_AGE_MS, 1) if condition.model else (timing.preset, timing.age_ms, timing.every)
+    chosen = (model_preset, MODEL_AGE_MS, 1) if condition.model else (timing.preset, timing.age_ms, timing.every)
     preset = chain_preset(vision, chosen[0], n, run.folder, *chosen[1:], hold_s=condition.hold_s)
     run.start("zincir", [vision / ".venv/bin/vision_zinciri", preset, "--etkin"])
     run.wait("ilk yönler", lambda: run.field("auto_follow_status", "accept_count") > 20, 40)
@@ -1154,10 +1175,19 @@ def route_ended(run: Run) -> bool:
     return "rota: bitti ya da yok" in told.partition(", bölüm ")[2]
 
 
-def fly(run: Run, vision: Path, case: Case) -> None:
-    """The whole run, until the route or the following ends. RunError if it cannot be one that counts."""
+def fly(
+    run: Run,
+    vision: Path,
+    case: Case,
+    route_file: str | Path = ROUTE,
+    more: dict[str, Any] | None = None,
+    model_preset: str | Path = MODEL_PRESET,
+) -> None:
+    """The whole run, until the route or the following ends. RunError if it cannot be one that counts. more:
+    parameters of PX4 on top of the case's."""
     condition, speed, timing = ALL_CONDITIONS[case.condition], case.speed, ALL_TIMINGS[case.timing]
-    record = prepare(run, vision, condition, timing, parameters(case), f"takip ölçümü: {case.name}")
+    values = parameters(case) | (more or {})
+    record = prepare(run, vision, condition, timing, values, f"takip ölçümü: {case.name}", model_preset)
     hides = hide_times(case, LONGEST_S)
     hide = run.hider() if condition.hidden_s else run.freeze
     wait, what = (condition.hidden_s, "insan saklandı") if condition.hidden_s else (condition.silent_s, "mesaj kesildi")
@@ -1169,10 +1199,10 @@ def fly(run: Run, vision: Path, case: Case) -> None:
         run.wait("Follow Target", run.in_follow_target, 15)
     # the drone comes to its own distance before the person walks: from 13 m to ~12 at 9 m height, to 7 or 20 at others
     run.rest(5 if condition.height == HEIGHT and condition.mode == AUTO_FOLLOW else 12)
-    route = run.start("rota", [sys.executable, "-B", SIM / "rota.py", ROUTE, "--hiz", speed])
+    route = run.start("rota", [sys.executable, "-B", SIM / "rota.py", route_file, "--hiz", speed])
     if route.wait(30) != 0:
         raise RunError(f"rota başlamadı: {run.screen('rota')[-300:]}")
-    run.say(f"rota başladı: {ROUTE}, {speed:g} m/s")
+    run.say(f"rota başladı: {Path(route_file).stem}, {speed:g} m/s")
     begun = time.monotonic()
     while time.monotonic() - begun < LONGEST_S / run.sim_speed:
         time.sleep(1)

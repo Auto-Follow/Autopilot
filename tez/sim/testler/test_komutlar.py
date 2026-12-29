@@ -35,6 +35,7 @@ ANALYSIS_SCRIPTS = {
     "sim_karsilastir": "karsilastir.py",
     "sim_ozet": "ozet.py",
     "sim_kayit": "kayit.py",
+    "sim_regresyon": "regresyon.py",
     "ucus_ozeti": "ucus_ozeti.py",
 }
 OLD_NAMES = ["karsilastir", "ozet"]  # of sim_karsilastir and sim_ozet: linked, not told (test_eski_adlar.py)
