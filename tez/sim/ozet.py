@@ -52,6 +52,7 @@ ULOG_TOPICS = [
     "auto_follow_status", "vehicle_local_position", "vehicle_status", "follow_target_estimator", "follow_target",
 ]  # fmt: skip
 CAMERA_SIZE = (2304, 1296)  # [px] a card that does not tell its camera is older than 05.12: then it was 2304 x 1296
+MISSING_MAX = 2.0  # [%] of Gazebo's frames the video may lack; trials above it were 2.2 s behind their time list
 HOLE_MIN_S = 0.3  # [s] a gap at least this long in vehicle_local_position (logged at 10-125 Hz) is a hole of the ULog
 HOLE_EVENT_S = 0.5  # [s] an event this long before a hole begins (or inside it) is taken as its cause
 
@@ -686,6 +687,7 @@ def camera_metrics(trial: Trial) -> dict[str, Any] | None:
     video = (trial.card.get("kayitlar") or {}).get("video")
     video = video if isinstance(video, dict) else {}
     stream = video.get("boyut") == "yayin"  # the stream has no copies: none counted (not 0), dk.STREAM_COPIES
+    gazebo, missing = video.get("gazebo_karesi"), video.get("eksik_kare")
     copies = int(f.kopya.sum())
     span = float(f.t_sim.iloc[-1] - f.t_sim.iloc[0])
     return {
@@ -697,10 +699,25 @@ def camera_metrics(trial: Trial) -> dict[str, Any] | None:
         "kopya_kare": None if stream else copies,
         "kopya_yuzde": None if stream else 100.0 * copies / len(f),
         "kopya_notu": dk.STREAM_COPIES if stream else video.get("kopya_notu"),
-        "eksik_kare": video.get("eksik_kare"),
+        "gazebo_karesi": gazebo,
+        "eksik_kare": missing,
+        "eksik_yuzde": round(100.0 * missing / gazebo, 2) if gazebo and missing is not None else None,
         "kodlama": video.get("kodlama"),
         "rota_basi_video_s": round(float(np.searchsorted(f.t_sim.to_numpy(), trial.route_start)) / VIDEO_FPS, 2),
     }
+
+
+def late_video(camera: dict[str, Any] | None) -> list[str]:
+    """The warning of a video that lacks frames: the computer did not keep up, and the picture then lags its own time
+    list. Only what is worked out from the video is wrong; the live algilama.csv is not."""
+    share = (camera or {}).get("eksik_yuzde")
+    if share is None or share <= MISSING_MAX:
+        return []
+    return [
+        f"kamera videosunda karelerin %{fmt(share)}'i eksik ({camera['eksik_kare']} / {camera['gazebo_karesi']}): "
+        "bilgisayar yetişememiş, görüntü kendi saatinden saniyelerce geri kalabilir. Oynatmada gerçek kutu insanın "
+        "üstünde durmayabilir; bu videodan hesaplanan bulma oranına ve IoU'ya güvenme"
+    ]
 
 
 def iou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -820,6 +837,7 @@ def summarize(trial: Trial) -> dict[str, Any]:
         "esikler": {"en_az_yarisi": HALF, "tamami": FULL, "kayip_en_kisa_s": LOSS_MIN_S, "iou_en_az": IOU_MIN},
         "uyarilar": ([note] if note else []) + trial.warnings,
     }
+    out["uyarilar"] += late_video(out["kamera"])
     sections = measured_sections(trial)
     for s in sections:
         p = route[route.section == s]
