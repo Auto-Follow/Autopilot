@@ -31,7 +31,12 @@ PYTHON_SCRIPTS = {
     "sim_yon_paylas": "yon_paylas.py",
 }
 # The commands that need the analysis packages (tez/sim/analiz_python.sh chooses their Python)
-ANALYSIS_SCRIPTS = {"sim_karsilastir": "karsilastir.py", "sim_ozet": "ozet.py", "sim_kayit": "kayit.py"}
+ANALYSIS_SCRIPTS = {
+    "sim_karsilastir": "karsilastir.py",
+    "sim_ozet": "ozet.py",
+    "sim_kayit": "kayit.py",
+    "ucus_ozeti": "ucus_ozeti.py",
+}
 OLD_NAMES = ["karsilastir", "ozet"]  # of sim_karsilastir and sim_ozet: linked, not told (test_eski_adlar.py)
 
 

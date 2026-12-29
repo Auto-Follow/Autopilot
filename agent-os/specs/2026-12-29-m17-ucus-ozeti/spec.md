@@ -26,9 +26,10 @@ Gerçek uçuşta insanın gerçek yeri bilinmez. Buna göre simin ölçüleri ü
 | İstenen ve ölçülen hız, kırpma, gecikme | günlükten | **aynısı** |
 | Mod geçişleri ve takipten çıkış nedeni | günlük + olaylar | **aynısı**, neden daha ayrıntılı: kumanda, yer istasyonu, PX4 failsafe, takip modu |
 | Dron–insan uzaklığı, uzaklık hatası | Gazebo'nun konumu | **kestirim**: takip modunun kendi hesabı (`range_est`, `range_desired`) |
-| Burna göre yön hatası, insanın hızı | Gazebo'nun konumu | **kestirim**: gelen yön mesajı (`los_frd`) ve modun filtresi (`target_vel_ned`) |
+| Burna göre yön hatası | Gazebo'nun konumu | **kestirim**: gelen yön mesajının yere göre hâli (`los_ned`) ve dronun yönü |
 | İnsanı bulma | bulma oranı (gerçek kutuya göre) | **başka ölçü**: kişi bulunan kare payı; insan görüntüde değilken de düşer |
 | Kayıp | insanın yarısından azı görüntüde | **başka ölçü**: Pi'nin en az 0,3 sn kişi bulamadığı aralık |
+| İnsanın hızı | Gazebo'nun konumu | **gösterilmez**: modun kestirimi (`target_vel_ned`) insan sık kaybedilince 1,4 yerine 5–8 m/s çıkıyor (sim kayıtlarında ölçüldü) |
 | IoU, yanlış alarm, kestirimin hatası, görünen kısım | Gazebo'nun konumu | **ölçülemez**; özette adıyla yazılır |
 
 Yalnız gerçek uçuşta: reddedilen mesajların nedeni, batarya, GPS, günlükteki boşluklar, kare hızı ve atlanan kareler, kutu yüksekliği, kutunun
