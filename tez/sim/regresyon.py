@@ -28,6 +28,7 @@ from typing import Any
 
 import numpy as np
 
+import ozet
 import takip_olcumu as to
 
 SIM = Path(__file__).resolve().parent
@@ -72,18 +73,19 @@ class Measure:
     better: int
     margin: float  # the smallest difference that means something
     digits: int = 1
+    decides: bool = False  # worse here is worse, whatever else got better: the person leaves the picture
 
 
 MEASURES = {
-    "gorunme": Measure("insan görüntüde (%)", MORE, 1),
+    "gorunme": Measure("insan görüntüde (%)", MORE, 1, decides=True),
     "uzaklik": Measure("uzaklık hatası (m)", LESS, 0.15, 2),
     "yon": Measure("yön hatası (derece)", LESS, 0.3, 2),
     "egim": Measure("en büyük eğim (derece)", LESS, 0.7),
     "donus": Measure("en hızlı dönüş (derece/sn)", LESS, 1),
-    "bekleme": Measure("hedefsiz bekleme (kez)", LESS, 0.5, 0),
+    "bekleme": Measure("hedefsiz bekleme (kez)", LESS, 0.5, 0, decides=True),
     "kestirim": Measure("insanın yerini kestirme hatası (m)", LESS, 0.15, 2),
     "gecikme": Measure("yönün gecikmesi (ms)", LESS, 10, 0),
-    "takip_s": Measure("takip süresi (sn)", MORE, 2),
+    "takip_s": Measure("takip süresi (sn)", MORE, 2, decides=True),
     "bulunan": Measure("insanın bulunduğu kare (%)", MORE, 1),
     "bulunamama": Measure("en uzun bulunamama (sn)", LESS, 0.2, 2),
     "model_yon": Measure("modelin yön hatası (derece)", LESS, 0.1, 2),
@@ -106,13 +108,13 @@ STEPS_OF_THE_CODE = {
 }
 
 
-def route_measures(summary: dict[str, Any], model: bool) -> dict[str, float]:
-    """The measures of a flight on the route."""
-    whole, px4, moved = summary["genel"], summary["px4"]["genel"], summary["hareket"]
+def route_measures(summary: dict[str, Any], followed: dict[str, Any], model: bool) -> dict[str, float]:
+    """The measures of a flight on the route; followed: takip_olcumu's followed_truth."""
+    px4, moved = summary["px4"]["genel"], summary["hareket"]
     found = {
-        "gorunme": whole["en_az_yarisi_goruntude_yuzde"],
+        "gorunme": followed["en_az_yarisi_goruntude_yuzde"],
         "uzaklik": moved["uzaklik_hatasi_mutlak_p95_m"],
-        "yon": whole["yon_hatasi_mutlak_p95_derece"],
+        "yon": followed["yon_hatasi_mutlak_p95_derece"],
         "egim": moved["egim_en_cok_derece"],
         "donus": moved["donus_en_cok_derece_s"],
         "bekleme": px4["kayip_bekle_girisi"],
@@ -230,14 +232,14 @@ def safety(marks: dict[str, float], mode: Series, state: Series, arrival: Series
     held = first(modes, HOLD)
     behaviours["uzun_kayip"] = held is not None
     behaviours["kendiliginden"] = held is not None and modes[1][-1] == HOLD
-    if held is not None and np.any(followed := states[1] == to.FOLLOWING):
-        measures["kayip_hold"] = held - float(states[0][followed & (states[0] < held)][-1])
+    if held is not None and len(followed := states[0][(states[1] == to.FOLLOWING) & (states[0] < held)]):
+        measures["kayip_hold"] = held - float(followed[-1])
 
     modes, _ = part("susma", "stick")
     held = first(modes, HOLD)
     behaviours["susma"] = held is not None
-    if held is not None:
-        measures["susma_hold"] = held - float(within(arrival, marks["susma"], held)[1][-1])
+    if held is not None and len(came := within(arrival, marks["susma"], held)[1]):
+        measures["susma_hold"] = held - float(came[-1])
 
     modes, _ = part("stick", "son")
     taken = first(modes, POSITION)
@@ -322,8 +324,9 @@ def read_route(run: to.Run, trial: Path, case: to.Case) -> dict[str, Any]:
     condition = to.ALL_CONDITIONS[case.condition]
     summary["hareket"] = to.write_motion(trial, summary, condition)
     lost = to.loss(summary)
+    followed = to.followed_truth(ozet.read_trial(trial, with_ulog=False), to.spans(summary))
     return {
-        "olculer": route_measures(summary, condition.model),
+        "olculer": route_measures(summary, followed, condition.model),
         "sayilmaz": unusable(summary, case),
         "birakildi": f"{lost['bolum']} bölümünde" if lost else None,
     }
@@ -352,6 +355,7 @@ class Row:
     now: str
     before: str
     verdict: str
+    decides: bool = False
 
 
 def number(value: float, digits: int) -> str:
@@ -368,14 +372,15 @@ def compare_flight(name: str, told: dict[str, Any], reference: dict[str, Any]) -
     for key, done in told["davranis"].items():
         rows.append(Row(name, BEHAVIOURS[key], "evet" if done else "HAYIR", "evet", SAME if done else BROKEN))
     if told["birakildi"] and not any(reference["birakildi"]):
-        rows.append(Row(name, "insan bırakıldı", told["birakildi"], "hiç", BROKEN))
+        rows.append(Row(name, f"insan bırakıldı ({told['birakildi']})", "EVET", "hayır", BROKEN))
     for key, value in told["olculer"].items():
         before, measure = reference["olculer"].get(key), MEASURES[key]
         if not before:
             continue
         low, high = number(min(before), measure.digits), number(max(before), measure.digits)
         shown = low if low == high else f"{low}–{high}"
-        rows.append(Row(name, measure.text, number(value, measure.digits), shown, judge(measure, value, before)))
+        judged = judge(measure, value, before)
+        rows.append(Row(name, measure.text, number(value, measure.digits), shown, judged, measure.decides))
     return rows
 
 
@@ -386,6 +391,8 @@ def verdict(rows: list[Row]) -> str:
         return BROKEN
     if UNKNOWN in found or not rows:
         return UNKNOWN
+    if any(row.verdict == WORSE and row.decides for row in rows):
+        return WORSE
     if CHANGED in found or {BETTER, WORSE} <= found:
         return CHANGED
     return next((v for v in (WORSE, BETTER) if v in found), SAME)
@@ -394,14 +401,17 @@ def verdict(rows: list[Row]) -> str:
 def report(rows: list[Row], reference: dict[str, Any], commit: str) -> str:
     """The table and the verdict, as the terminal shows them."""
     lines = [f"Regresyon testi · {time.strftime('%d.%m.%Y %H:%M')} · kod {commit}"]
-    lines.append(f"Referans: {reference['tarih']}, kod {reference['commit']}")
+    preset = f", preset {reference['preset']}" if "preset" in reference else ""
+    lines.append(f"Referans: {reference['tarih']}, kod {reference['commit']}{preset}")
     width = max([len(row.text) for row in rows], default=0)
     for name in dict.fromkeys(row.flight for row in rows):
         lines += ["", f"{FLIGHTS[name].text}", f"  {'':{width}}  {'şimdi':>10}  {'referans':>13}"]
         for row in (r for r in rows if r.flight == name):
             told = "" if row.verdict == SAME else f"  ← {row.verdict}"
             lines.append(f"  {row.text:{width}}  {row.now:>10}  {row.before:>13}{told}")
-    lines += ["", f"SONUÇ: {verdict(rows)}"]
+    counts = [(sum(r.verdict == v for r in rows), v) for v in (BROKEN, WORSE, BETTER, CHANGED, UNKNOWN)]
+    told = ", ".join(f"{n} {v.lower().replace('i̇', 'i')}" for n, v in counts if n)
+    lines += ["", f"SONUÇ: {verdict(rows)}" + (f" ({told})" if told else "")]
     return "\n".join(lines)
 
 
@@ -571,11 +581,6 @@ def main() -> int:
     options += ["--preset", str(preset)] if a.preset else []
     names = DETECTION if a.preset else CONTROL
     commit, begun = commit_of(REPO), time.monotonic()
-    last = root / "son"
-    shutil.rmtree(last, ignore_errors=True)  # the records of the test before: they are big
-    test = Test(last, options)
-    signal.signal(signal.SIGINT, test.halt)
-    signal.signal(signal.SIGTERM, test.halt)
     reference = json.loads(REFERENCE.read_text(encoding="utf-8")) if REFERENCE.exists() else {}
     if a.referans_yaz:
         jobs = [(f"{name}_{i}", name) for i in range(1, a.referans_yaz + 1) for name in names]
@@ -584,6 +589,11 @@ def main() -> int:
         return 2
     else:
         jobs = [(name, name) for name in names]
+    last = root / "son"
+    shutil.rmtree(last, ignore_errors=True)  # the records of the test before: they are big
+    test = Test(last, options)
+    signal.signal(signal.SIGINT, test.halt)
+    signal.signal(signal.SIGTERM, test.halt)
     at_once = min(a.yan_yana, len(jobs), 2 if a.preset else 9)  # the model takes the whole computer with two
     results = test.beside(jobs, at_once, say)
     if test.stop.is_set():
@@ -594,6 +604,8 @@ def main() -> int:
         if flights is None:
             print("Referans yazılmadı.")
             return 2
+        for told in flights.values() if a.preset else ():
+            told["preset"] = Path(preset).stem
         REFERENCE.write_text(json.dumps(reference | flights, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"Referans yazıldı: {REFERENCE} ({', '.join(names)}; {a.referans_yaz} tekrar). Commit et.")
         return 0

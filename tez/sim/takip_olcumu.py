@@ -427,12 +427,17 @@ def silences(arrived: Any, during: list[tuple[float, float]], asked: float) -> l
     return out
 
 
-def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
-    """The distance to the person and the longest loss while the mode was on: ozet's, without the seconds after Hold
-    (the person walks on, the drone stays)."""
+def followed_truth(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, Any]:
+    """ozet's measures of the drone and the person while the mode was on, without the seconds after Hold (the person
+    walks on, the drone stays)."""
     t = trial.truth.t
     inside = np.any([(t >= a) & (t <= b) for a, b in during], axis=0)
-    found = ozet.truth_metrics(trial, trial.truth[inside])
+    return ozet.truth_metrics(trial, trial.truth[inside])
+
+
+def followed_metrics(trial: ozet.Trial, during: list[tuple[float, float]]) -> dict[str, float]:
+    """The distance to the person and the longest loss while the mode was on."""
+    found = followed_truth(trial, during)
     return {k: found[k] for k in ("uzaklik_hatasi_mutlak_p95_m", "en_uzun_kayip_s")} | {"takip_s": found["sure_s"]}
 
 

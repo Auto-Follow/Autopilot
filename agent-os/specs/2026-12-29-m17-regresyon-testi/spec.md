@@ -37,6 +37,8 @@ Kısa rota (yaklaşık 78 m): düz yürüyüş, dik dönüşler, dur-kalk, dronu
 - Referans, değişmemiş kodla yapılan tekrarların **ölçü ölçü bütün değerleridir** (`tez/sim/regresyon_referansi.json`; hangi commit, ne zaman).
 - Bir ölçü, referansın en küçük ve en büyük değerinin dışına, **payından fazla** çıkarsa değişmiş sayılır. Pay: referansın kendi yayılımı ile o
   ölçünün anlamlı en küçük farkından büyük olanı (ör. uzaklıkta 0,15 m). Paylar koddadır ve tabloda yazar.
+- İnsanın görüntüde kalması, hedefsiz bekleme ya da takip süresi kötüleştiyse söz DAHA KÖTÜ'dür, başka ölçüler iyileşse de (ilk
+  denemede `AF_K_FF` 1, insan kadrajdan taştığı hâlde "DEĞİŞTİ" denmişti). Ölçüler yalnız mod açıkken sayılır.
 - İnsanın bırakılması ya da bir güvenlik davranışının olmaması tek başına BOZULDU'dur.
 - Sim gerçek zamanın %95'inden yavaşsa ya da yönler seyrekse uçuş sayılmaz; o uçuş bir kez tek başına yinelenir. Yine olmazsa "ölçülemedi" denir,
   sonuç uydurulmaz.
