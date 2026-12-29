@@ -17,7 +17,7 @@
 | Batarya %10, %4, %2 | yalnız uyarı, takip sürdü (`AF_LOW_BAT` 0, `COM_LOW_BAT_ACT` 0) |
 | Batarya, `AF_LOW_BAT` 2 / 1 (`COM_LOW_BAT_ACT` 3) | kritikte Land, 13 sn'de yerde / Return, 16 sn'de yerde |
 | Geofence aşıldı (`GF_ACTION` 2) | Hold; stick etkisiz; mod değişince Position |
-| GPS kesildi (`SIM_GPS_USED` 0) | uyarı; 4,5–5 sn sonra Descend. Altitude hem hemen hem Descend sırasında kabul edildi; dron yerinde durmadı, 6 sn sonra hâlâ 0,4–0,6 m/s |
+| GPS kesildi (`SIM_GPS_USED` 0) | uyarı; 4,5–5 sn sonra Descend. Altitude hem hemen hem Descend sırasında kabul edildi; dron yerinde durmadı, 11–12 sn sonra hâlâ 0,4–0,6 m/s |
 
 Provanın yedi adımı arayüzle de denendi (`canli.py kumanda`, `canli.py batarya`): iki koşu da hatasız bitti. QGC'nin mod listesinden Position
 seçmek yerine aynı isteği yapan `commander mode posctl` kullanıldı; QGC'nin kendisi açılmadı.
