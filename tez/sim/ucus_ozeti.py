@@ -34,7 +34,7 @@ import ozet
 from ozet import fmt, pct, q, stretches
 
 TOPICS = ["auto_follow_status", "vehicle_status", "vehicle_local_position", "vehicle_land_detected", "battery_status",
-          "vehicle_gps_position", "action_request"]  # fmt: skip
+          "vehicle_gps_position", "action_request", "failsafe_flags"]  # fmt: skip
 FOLLOW = "AUTO FOLLOW"  # the project's follow mode (dk.NAV_STATES)
 TRACKING, WAITING = 1, 2  # auto_follow_status.state: STATE_TAKIP, STATE_KAYIP_BEKLE
 SWITCH_MODE = 5  # action_request.action: ACTION_SWITCH_MODE (from the remote control)
@@ -42,6 +42,16 @@ STICKS_TEXT = "Pilot took over using sticks"  # Commander.cpp's message
 SET_NAV_STATE = "100001"  # vehicle_command::VEHICLE_CMD_SET_NAV_STATE, PX4's own: a mode asks for another one
 MODE_COMMANDS = ("DO_SET_MODE", "DO_REPOSITION", "DO_ORBIT", "NAV_TAKEOFF", "NAV_LAND", "NAV_RETURN_TO_LAUNCH",
                  "MISSION_START", SET_NAV_STATE)  # fmt: skip
+HEALTH_TEXT = "[health_and_arming_checks]"
+# failsafe_flags' field -> what happened
+FAILSAFES = {
+    "geofence_breached": "Geofence aşıldı",
+    "manual_control_signal_lost": "kumanda sinyali kesildi",
+    "gcs_connection_lost": "yer istasyonu bağlantısı kesildi",
+    "battery_warning": "Battery uyarısı",
+    "battery_low_remaining_time": "Battery, kalan uçuş süresi az",
+    "local_position_invalid": "konum geçersiz (GPS)",
+}
 REASON_S = 1.0  # [s] what changed the mode is in the log at most this long before the change
 # auto_follow_status.check_result (CHECK_*) -> why the sample was no use. 0: the last sample was good and none followed
 CHECKS = {
@@ -259,8 +269,7 @@ def change_reason(flight: Flight, t: float, before: str) -> str:
     now = status.iloc[max(int(np.searchsorted(status.t.to_numpy(), t + 1e-4, side="right")) - 1, 0)]
     last = status.iloc[max(int(np.searchsorted(status.t.to_numpy(), t - 1e-4)) - 1, 0)]
     if now.get("failsafe", 0) and now.nav_state != now.get("nav_state_user_intention", -1):
-        said = [text for at, text in flight.messages if t - REASON_S <= at <= t + 0.2 and "ailsafe" not in text]
-        return "PX4 failsafe" + (f": {said[-1].split(chr(9))[0].split('] ')[-1]}" if said else "")
+        return failsafe_cause(flight, t)
 
     requests = [(at, "kumanda: pilot stickleri oynattı") for at, text in flight.messages if STICKS_TEXT in text]
     asked = flight.topics.get("action_request")
@@ -280,8 +289,28 @@ def change_reason(flight: Flight, t: float, before: str) -> str:
     if near:
         return min(near)[1]
     if last.get("failsafe", 0) and now.nav_state == now.get("nav_state_user_intention", -1):
+        if (
+            now.nav_state_user_intention != last.nav_state_user_intention
+        ):  # no message: Commander tells it only outside one
+            return "kumanda: pilot stickleri oynattı"
         return "PX4 failsafe bitti, seçili moda döndü"
     return "PX4 kendisi (dışarıdan istek yok)"
+
+
+def failsafe_cause(flight: Flight, t: float) -> str:
+    """Which of PX4's failsafe flags rose last before the failsafe changed the mode at t [s]: up to COM_FAIL_ACT_T
+    earlier, for PX4 may wait in Hold first. Without such a flag: what its health check said."""
+    flags = flight.topics.get("failsafe_flags")
+    risen = []
+    for name, text in FAILSAFES.items():
+        if flags is not None and name in flags:
+            up = np.flatnonzero(np.diff(flags[name].astype(int)) > 0) + 1
+            risen += [(at, text) for at in flags.t.to_numpy()[up]]
+    risen = [x for x in risen if t - flight.param("COM_FAIL_ACT_T", 5.0) - REASON_S <= x[0] <= t + 0.2]
+    if risen:
+        return f"PX4 failsafe: {max(risen)[1]}"
+    said = [text for at, text in flight.messages if t - REASON_S <= at <= t + 0.2 and HEALTH_TEXT in text]
+    return "PX4 failsafe" + (f": {said[-1].split(chr(9))[0].split('] ')[-1]}" if said else "")
 
 
 def follow_request(flight: Flight, t: float) -> str:
