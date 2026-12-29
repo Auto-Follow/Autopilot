@@ -551,10 +551,17 @@ def preset_file(name: str, vision: Path) -> Path | None:
     return next((p.resolve() for p in places if p.is_file()), None)
 
 
+def another_test() -> bool:
+    """Whether a flight of a test or a measurement is open: two tests would use the same PX4 instances."""
+    return any(to.environment(pid).get("GZ_PARTITION", "").startswith(to.PARTITION) for pid in to.processes())
+
+
 def not_ready(a: argparse.Namespace, vision: Path, build: Path) -> str | None:
     """Why the test cannot begin."""
     if other := to.other_simulation():
         return f"açık bir sim, QGroundControl ya da arayüz var: {other}. Kapatıp yeniden dene."
+    if another_test():
+        return "başka bir regresyon testi ya da ölçüm sürüyor. Bitince yeniden dene."
     if not (build / "bin/px4").exists():
         return "PX4 derlenmemiş. Önce make px4_sitl, sonra sim_kur."
     if a.derleme == REPO / "build/px4_sitl_default" and (newer := stale(REPO, build)):

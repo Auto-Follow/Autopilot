@@ -188,6 +188,13 @@ def test_code_newer_than_the_build_is_found(tmp_path):
     assert rg.stale(tmp_path, tmp_path / "build") == code
 
 
+def test_nothing_begins_beside_another_test(monkeypatch):
+    monkeypatch.setattr(to, "other_simulation", lambda: None)
+    monkeypatch.setattr(to, "processes", lambda: [1, 2])
+    monkeypatch.setattr(to, "environment", lambda pid: {"GZ_PARTITION": f"{to.PARTITION}1"} if pid == 2 else {})
+    assert "sürüyor" in rg.not_ready(rg.arguments([]), Path("/yok"), Path("/yok"))
+
+
 def test_a_preset_is_a_file_or_a_name_in_the_repository_or_an_own_one(tmp_path, monkeypatch):
     vision, own = tmp_path / "Vision", tmp_path / "own"
     monkeypatch.setattr(rg, "OWN_PRESETS", own)
