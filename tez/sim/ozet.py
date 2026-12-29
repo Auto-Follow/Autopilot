@@ -302,15 +302,24 @@ def truth_metrics(trial: Trial, part: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def ulog_frame(trial: Trial) -> pd.DataFrame | None:
-    """auto_follow_status (50 Hz) with the drone's own speed and the ground truth at the same instants."""
-    if not trial.ulog or "auto_follow_status" not in trial.ulog:
+def follow_speeds(ulog: dict[str, pd.DataFrame] | None) -> pd.DataFrame | None:
+    """auto_follow_status (50 Hz) with the drone's own speed and the wanted ones at the same instants; None without
+    that topic. No ground truth in it: ucus_ozeti.py takes it for a real flight."""
+    if not ulog or "auto_follow_status" not in ulog:
         return None
-    af = trial.ulog["auto_follow_status"].copy()
-    lp = trial.ulog["vehicle_local_position"]
+    af = ulog["auto_follow_status"].copy()
+    lp = ulog["vehicle_local_position"]
     af["hiz_px4"] = np.interp(af.t, lp.t, np.hypot(lp.vx, lp.vy))
     af["hiz_istek"] = np.hypot(af["vel_cmd[0]"], af["vel_cmd[1]"])
     af["hiz_yasa"] = np.hypot(af["vel_cmd_law[0]"], af["vel_cmd_law[1]"])
+    return af
+
+
+def ulog_frame(trial: Trial) -> pd.DataFrame | None:
+    """follow_speeds with the ground truth at the same instants."""
+    af = follow_speeds(trial.ulog)
+    if af is None:
+        return None
     tr = trial.truth
     for col in ("ground_distance", "person_x", "person_y", "drone_speed", "visible"):
         af["gercek_" + col] = np.interp(af.t, tr.t, tr[col], left=np.nan, right=np.nan)

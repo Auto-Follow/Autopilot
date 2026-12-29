@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# ucus_ozeti <günlük.ulg> [oturum.jsonl]: gerçek bir uçuşun özetini yazar ve gösterir (ucus_ozeti.py).
+set -e
+# The repository, found from where this file really is: the command runs through its link in ~/.local/bin.
+REPO="$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")"
+NAME=ucus_ozeti
+# shellcheck source-path=SCRIPTDIR source=../analiz_python.sh
+. "$REPO/tez/sim/analiz_python.sh"
+# The script explains its options itself: ucus_ozeti --help
+exec "$PYTHON" "$REPO/tez/sim/ucus_ozeti.py" "$@"
